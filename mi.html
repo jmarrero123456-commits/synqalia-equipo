@@ -6116,12 +6116,13 @@ addEventListener('DOMContentLoaded', () => { const c = document.querySelector('#
   }
   window.__sqMeet = {
     agenda: () => state.agenda, catchups: () => state.catchups, open: (ev) => openMeetRoom(ev), cleanTitle,
+    team: () => state.team.filter((p) => !isGroup(p)).map((p) => p.nombre), // para «Crear una reunión» desde una grabación (plaud.js)
     async attach(ev, g) {
       const {p, team} = mtEntity(ev);
       const ex = mtRecord(ev);
       const id = ex ? ex.id : ((state.mtOpen && state.mtOpen.ev.fecha === ev.fecha && state.mtOpen.ev.inicio === ev.inicio) ? state.mtOpen.id : newCuId());
       const d = state.cuDraft[id] || (state.cuDraft[id] = {persona: p.nombre, equipoId: p.id, fecha: ev.fecha, notas: ex ? (ex.notas || '') : ''});
-      d.extra = Object.assign({evento: {fecha: ev.fecha, inicio: toMadHM(ev.fecha, ev.inicio), fin: ev.fin ? toMadHM(ev.fecha, ev.fin) : null, titulo: cleanTitle(ev.titulo), organiza: ev.organiza || null}}, team ? {} : {tipo: 'reunion', miembros: (ex && ex.miembros) || p.miembros});
+      d.extra = Object.assign({evento: {fecha: ev.fecha, inicio: toMadHM(ev.fecha, ev.inicio), fin: ev.fin ? toMadHM(ev.fecha, ev.fin) : null, titulo: cleanTitle(ev.titulo), organiza: ev.organiza || null}}, team ? {} : {tipo: 'reunion', miembros: (Array.isArray(ev.miembros) && ev.miembros.length ? ev.miembros : null) || (ex && ex.miembros) || p.miembros});
       const {ta, txt} = notesOf(id);
       if (txt.includes(plaudHead(g))) return id; // ya estaba
       const body = 'El resumen, el índice y la transcripción de Plaud están en «🎙️ Plaud», en esta reunión.';
@@ -6741,7 +6742,7 @@ addEventListener('DOMContentLoaded', () => { const c = document.querySelector('#
 <script src="graph-live.js?v=20261125a" defer></script>
 <script src="aviso-reunion.js?v=20261127a" defer></script>
 <script src="nueva-reunion.js?v=20261127a" defer></script>
-<script src="plaud.js?v=20261127a" defer></script>
+<script src="plaud.js?v=20261128a" defer></script>
 <script src="mensajes.js?v=20261126b" defer></script>
 <script src="correo.js?v=20261124a" defer></script>
 <script src="buzon.js?v=20261127ia1" defer></script>
