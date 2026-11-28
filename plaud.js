@@ -4,7 +4,9 @@
    - Aquí se empareja cada grabación con la reunión de la agenda que más coincide en hora y se añade sola a sus notas
      (mismo sitio que «Grabar y transcribir»). Aviso abajo con «Abrir», «Otra reunión» y «Deshacer».
    - Lo que no encaja (sin reunión a esa hora, o Plaud aún sin transcribir) queda en «Grabaciones del Plaud», en Agenda,
-     para ponerlo en una reunión con un toque o dejarlo sin reunión. */
+     para ponerlo en una reunión con un toque o dejarlo sin reunión.
+   - 28/11/2026: cualquier grabación se puede llevar a otra reunión (las de la agenda de ese día o las que ya hay en Reuniones,
+     ±14 días) o a una reunión nueva («＋ Crear reunión»: título, con quién, día y horas; queda en Reuniones). */
 (async () => {
   if (!document.getElementById('view-reuniones') || window.__sqPlaud) return;
   window.__sqPlaud = true;
@@ -158,12 +160,70 @@
     if (ms) setTimeout(() => { if (toastEl === t) cerrarToast(); }, ms);
   }
   const evDe = (a) => Object.assign({}, (eventosDe(a.fecha).find((e) => e.inicio === a.inicio && clean(e.titulo) === a.titulo)) || { inicio: a.inicio, fin: a.fin, titulo: a.titulo }, { fecha: a.fecha });
-  function selectEventos(g, excluir) {
-    const evs = eventosDe(g.fecha).filter((e) => !(excluir && e.inicio === excluir.inicio && clean(e.titulo) === excluir.titulo));
-    if (!evs.length) return null;
+  // reuniones a las que se puede llevar una grabación: las de la agenda de ese día y las que ya tienes en Reuniones (±14 días)
+  const aLocal = (f, h) => (window.__sqTz && h ? window.__sqTz.toLocal(f, h) : h);
+  const mismo = (e, x) => x && e.fecha === x.fecha && e.inicio === x.inicio && clean(e.titulo) === clean(x.titulo);
+  function opcionesReunion(g, excluir) {
+    const ex = excluir ? { fecha: excluir.fecha || g.fecha, inicio: excluir.inicio, titulo: excluir.titulo } : null;
+    const dia = eventosDe(g.fecha).filter((e) => !mismo(e, ex));
+    const t0 = new Date(g.fecha + 'T12:00:00').getTime();
+    const otras = ((M() && M().catchups()) || []).filter((c) => c && c.evento && c.evento.fecha && c.evento.inicio)
+      .map((c) => ({ fecha: c.evento.fecha, inicio: aLocal(c.evento.fecha, c.evento.inicio), fin: c.evento.fin ? aLocal(c.evento.fecha, c.evento.fin) : null, titulo: c.evento.titulo || c.persona || 'Reunión', organiza: c.evento.organiza || null }))
+      .filter((e) => Math.abs(new Date(e.fecha + 'T12:00:00').getTime() - t0) <= 14 * 864e5 && !mismo(e, ex) && !dia.some((d) => mismo(d, e)))
+      .sort((a, b) => Math.abs(new Date(a.fecha + 'T12:00:00') - t0) - Math.abs(new Date(b.fecha + 'T12:00:00') - t0) || String(b.fecha + b.inicio).localeCompare(String(a.fecha + a.inicio)))
+      .filter((e, i, arr) => arr.findIndex((z) => mismo(z, e)) === i).slice(0, 30);
+    return { dia, otras };
+  }
+  // desplegable «Elegir reunión…» + «＋ Crear una reunión nueva…»
+  function selectReunion(g, excluir, onPick, texto) {
+    const { dia, otras } = opcionesReunion(g, excluir);
     const s = document.createElement('select'); s.setAttribute('aria-label', 'Elegir reunión');
-    s.innerHTML = '<option value="">Elegir reunión de ese día…</option>' + evs.map((e, i) => `<option value="${i}">${esc(e.inicio)}${e.fin ? '–' + esc(e.fin) : ''} · ${esc(clean(e.titulo))}</option>`).join('');
-    s._evs = evs; return s;
+    const evs = [...dia, ...otras];
+    const op = (e, i) => `<option value="${i}">${e.fecha !== g.fecha ? esc(diaTxt(e.fecha)) + ' · ' : ''}${esc(e.inicio)}${e.fin ? '–' + esc(e.fin) : ''} · ${esc(clean(e.titulo))}</option>`;
+    s.innerHTML = `<option value="">${esc(texto || 'Elegir reunión…')}</option>`
+      + (dia.length ? `<optgroup label="${esc(diaTxt(g.fecha))} · en tu agenda">${dia.map((e, i) => op(e, i)).join('')}</optgroup>` : '')
+      + (otras.length ? `<optgroup label="Otras reuniones que has tenido">${otras.map((e, i) => op(e, dia.length + i)).join('')}</optgroup>` : '')
+      + '<option value="nueva">＋ Crear una reunión nueva…</option>';
+    s.onchange = () => { const v = s.value; s.value = ''; if (v === 'nueva') dialogoCrear(g); else if (v !== '') onPick(evs[+v]); };
+    return s;
+  }
+  // «Crear una reunión»: para las reuniones que no estaban en la agenda. Se guarda en Reuniones con la grabación dentro.
+  function dialogoCrear(g) {
+    cerrarToast();
+    const dlg = document.createElement('dialog'); dlg.className = 'pl-dlg';
+    const ini = aLocal(g.fecha, g.hIni), fin = aLocal(g.fecha, g.hFin);
+    const tit = nombrePlaud(g) && !/^\d{4}-\d{2}-\d{2} /.test(g.nombre) ? nombrePlaud(g) : '';
+    const team = (M() && M().team && M().team()) || [];
+    dlg.innerHTML = `<form method="dialog" class="pl-dlg-f">
+      <h3>Crear una reunión con esta grabación</h3>
+      <p class="pl-st">Grabación del ${esc(diaTxt(g.fecha).toLowerCase())}, ${esc(ini)}–${esc(fin)} (${g.minutos || 0} min). La reunión queda en Reuniones con el resumen, la transcripción y el audio de Plaud.</p>
+      <label>Título<input name="t" required maxlength="120" value="${esc(tit)}" placeholder="p. ej. Reunión con el casero del local de Triana"></label>
+      <label>Con quién <span class="pl-st">(opcional; si es alguien de tu equipo, sale en su historial)</span><input name="p" list="pl-dl-team" maxlength="200" placeholder="Nombres separados por comas"></label>
+      <datalist id="pl-dl-team">${team.map((n) => '<option value="' + esc(n) + '">').join('')}</datalist>
+      <div class="pl-dlg-r"><label>Día<input name="f" type="date" required value="${esc(g.fecha)}"></label><label>Empieza<input name="i" type="time" required value="${esc(ini)}"></label><label>Termina<input name="e" type="time" value="${esc(fin)}"></label></div>
+      <p class="pl-st err" hidden></p>
+      <div class="pl-dlg-b"><button type="button" class="pl-btn" value="no">Cancelar</button><button type="submit" class="pl-btn pri" value="ok">Crear reunión</button></div>
+    </form>`;
+    document.body.appendChild(dlg);
+    const f = dlg.querySelector('form'); const er = dlg.querySelector('.err');
+    dlg.querySelector('[value="no"]').onclick = () => dlg.close();
+    dlg.addEventListener('close', () => dlg.remove());
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const t = f.t.value.trim(); if (!t) return;
+      const per = f.p.value.split(',').map((x) => x.trim()).filter(Boolean);
+      const uno = per.length === 1 && team.find((n) => n.toLowerCase() === per[0].toLowerCase());
+      // si es con una persona del equipo, el título la nombra para que salga en su historial
+      const titulo = uno && !t.toLowerCase().includes(uno.toLowerCase().split(' ')[0]) ? t + ' · Reunión con ' + uno : t;
+      const ev = { fecha: f.f.value, inicio: f.i.value, fin: f.e.value && f.e.value > f.i.value ? f.e.value : null, titulo, organiza: null, miembros: per };
+      const bt = f.querySelector('.pri'); bt.disabled = true; bt.textContent = 'Creando…'; er.hidden = true;
+      try {
+        if (recs.get(g.id) && recs.get(g.id).asignado) await quitar(recs.get(g.id));
+        await asignar(recs.get(g.id) || g, ev, false);
+        dlg.close(); toastHecha(recs.get(g.id), false); paint();
+      } catch (x) { bt.disabled = false; bt.textContent = 'Crear reunión'; er.textContent = 'No se ha podido crear: ' + x.message; er.hidden = false; }
+    };
+    dlg.showModal(); setTimeout(() => f.t.focus(), 30);
   }
   async function mover(g, ev) {
     try { await quitar(g); await asignar(recs.get(g.id), ev, false); toastHecha(recs.get(g.id), false); }
@@ -179,19 +239,18 @@
       t.querySelector('.op').onclick = () => { cerrarToast(); M().open(evDe(a)); };
       t.querySelector('.un').onclick = async () => { cerrarToast(); await quitar(g); await saveRec(g.id, { autoVisto: true }); paint(); };
       t.querySelector('.ot').onclick = (ev) => {
-        const s = selectEventos(g, a);
-        if (!s) { ev.target.textContent = 'No hay otras ese día'; ev.target.disabled = true; return; }
-        ev.target.replaceWith(s);
-        s.onchange = () => { if (s.value !== '') { cerrarToast(); mover(g, s._evs[+s.value]); } };
+        const s = selectReunion(g, a, (e) => { cerrarToast(); mover(g, e); }, 'Llevar a otra reunión…');
+        ev.target.replaceWith(s); s.focus();
       };
     }, dudosa ? 0 : 20000);
   }
   function toastSuelta(g) {
     toast(`<div class="b"><span class="k">🎙️ Plaud</span><button class="x" aria-label="Cerrar">×</button></div>
       <div class="t">Grabación sin reunión en la agenda</div>
-      <div class="s">${esc(diaTxt(g.fecha))} · ${esc(g.hIni)}–${esc(g.hFin)} · ${g.minutos || 0} min. Está en «Grabaciones del Plaud», en Agenda.</div>
-      <div class="b"><button class="ver">Ver</button></div>`, (t) => {
-      t.querySelector('.ver').onclick = () => { cerrarToast(); const tab = document.getElementById('tab-reuniones'); if (tab) tab.click(); setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); };
+      <div class="s">${esc(diaTxt(g.fecha))} · ${esc(g.hIni)}–${esc(g.hFin)} · ${g.minutos || 0} min. Está en Grabaciones: ponla en una reunión o crea una nueva.</div>
+      <div class="b"><button class="cr">Crear reunión</button><button class="ver">Ver en Grabaciones</button></div>`, (t) => {
+      t.querySelector('.cr').onclick = () => dialogoCrear(g);
+      t.querySelector('.ver').onclick = () => { cerrarToast(); mod.f = 'sin'; mod.abiertos.add(g.id); irA('grabaciones'); };
     }, 15000);
   }
 
@@ -229,8 +288,8 @@
   function accionesSuelta(g, bx, b) {
     if (g.estadoTx === 'lista') {
       if (b) { const p = document.createElement('button'); p.className = 'pl-btn pri'; p.type = 'button'; p.textContent = 'Poner en «' + clean(b.ev.titulo).slice(0, 40) + '»'; p.onclick = async () => { p.disabled = true; await asignar(g, b.ev, false).catch((e) => alert(e.message)); toastHecha(recs.get(g.id), false); paint(); }; bx.appendChild(p); }
-      const s = selectEventos(g, b ? { inicio: b.ev.inicio, titulo: clean(b.ev.titulo) } : null);
-      if (s) { s.onchange = async () => { if (s.value === '') return; s.disabled = true; await asignar(g, s._evs[+s.value], false).catch((e) => alert(e.message)); toastHecha(recs.get(g.id), false); paint(); }; bx.appendChild(s); }
+      const c = document.createElement('button'); c.className = 'pl-btn' + (b ? '' : ' pri'); c.type = 'button'; c.textContent = '＋ Crear reunión'; c.onclick = () => dialogoCrear(g); bx.appendChild(c);
+      bx.appendChild(selectReunion(g, b ? { fecha: g.fecha, inicio: b.ev.inicio, titulo: clean(b.ev.titulo) } : null, async (e) => { await asignar(g, e, false).catch((x) => alert(x.message)); toastHecha(recs.get(g.id), false); paint(); }, 'Poner en otra reunión…'));
     }
     if (!g.descartado) { const d = document.createElement('button'); d.className = 'pl-btn lnk'; d.type = 'button'; d.textContent = 'Dejar sin reunión'; d.onclick = async () => { await saveRec(g.id, { descartado: true }); paint(); }; bx.appendChild(d); }
     else { const d = document.createElement('button'); d.className = 'pl-btn lnk'; d.type = 'button'; d.textContent = 'Volver a ofrecer reunión'; d.onclick = async () => { await saveRec(g.id, { descartado: false }); paint(); }; bx.appendChild(d); }
@@ -299,8 +358,7 @@
       if (ab) {
         const acc = document.createElement('div'); acc.className = 'b pl-acc';
         if (g.asignado) {
-          const s2 = selectEventos(g, g.asignado);
-          if (s2) { s2.options[0].textContent = 'Cambiar a otra reunión…'; s2.onchange = () => { if (s2.value !== '') mover(g, s2._evs[+s2.value]); }; acc.appendChild(s2); }
+          acc.appendChild(selectReunion(g, g.asignado, (e) => mover(g, e), 'Cambiar a otra reunión…'));
           const qb = document.createElement('button'); qb.className = 'pl-btn lnk'; qb.type = 'button'; qb.textContent = 'Quitar de la reunión';
           qb.onclick = async () => { await quitar(g); await saveRec(g.id, { autoVisto: true }); paint(); }; acc.appendChild(qb);
         } else accionesSuelta(g, acc, g.estadoTx === 'lista' ? mejor(g) : null);
@@ -411,6 +469,16 @@
   .pl-rh .b{display:flex;gap:6px;flex-wrap:wrap}
   .pl-trozo{font-style:italic}
   .pl-rec .pl-pan{margin-top:4px}
+  .pl-dlg{border:0;border-radius:16px;padding:0;width:min(520px,calc(100vw - 24px));background:var(--panel,#fff);color:inherit;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+  .pl-dlg::backdrop{background:rgba(15,20,30,.45)}
+  .pl-dlg-f{display:grid;gap:12px;padding:18px 20px}
+  .pl-dlg-f h3{margin:0;font-size:17px}
+  .pl-dlg-f p{margin:0}
+  .pl-dlg-f label{display:grid;gap:4px;font-size:13px;font-weight:600}
+  .pl-dlg-f input{font:inherit;font-size:14px;font-weight:400;padding:8px 10px;border-radius:9px;border:1px solid var(--line,#e5e7eb);background:transparent;color:inherit;min-width:0}
+  .pl-dlg-r{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px}
+  .pl-dlg-b{display:flex;justify-content:flex-end;gap:8px}
+  .pl-st.err{color:#b42318}
   .pl-sp0{color:#0f766e}.pl-sp1{color:#7c3aed}.pl-sp2{color:#c2410c}.pl-sp3{color:#2563eb}.pl-sp4{color:#be185d}`;
   document.head.appendChild(css2);
   const mmss = (ms) => { const s = Math.floor((Number(ms) || 0) / 1000); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return (h ? h + ':' + pad(m) : m) + ':' + pad(x); };
