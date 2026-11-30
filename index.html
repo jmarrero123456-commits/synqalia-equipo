@@ -248,6 +248,12 @@
   .modal { position:fixed; inset:0; display:grid; place-items:center; z-index:60; background:rgba(10,14,30,.4); padding:16px; }
   .modal .box { background:var(--panel); border-radius:14px; padding:20px; width:min(440px,100%); display:grid; gap:14px; border:1px solid var(--line); }
   .modal h3 { margin:0; }
+  .lk { color:var(--accent); font-weight:600; } .lk.off { color:var(--muted); font-style:italic; }
+  .lkbox { width:min(520px,100%) !important; } .lklist { display:grid; gap:4px; max-height:46vh; overflow:auto; }
+  .lko { text-align:left; border:1px solid var(--line); background:var(--panel); color:inherit; border-radius:10px; padding:8px 11px; cursor:pointer; font:inherit; display:grid; gap:1px; }
+  .lko b { font-size:14px; } .lko span { font-size:12px; color:var(--muted); } .lko.on { border-color:var(--accent); box-shadow:0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); } .lko.new { color:var(--accent); font-weight:700; }
+  .lkf { display:flex; gap:6px; } .lkpick { flex:1; text-align:left; border:1px solid var(--line); background:var(--bg, transparent); color:inherit; border-radius:8px; padding:8px 10px; font:inherit; cursor:pointer; } .lkgo { border:1px solid var(--line); background:transparent; border-radius:8px; padding:0 10px; cursor:pointer; color:var(--accent); }
+  .backlinks { margin-top:14px; display:grid; gap:4px; } .backlinks h4 { margin:0 0 4px; font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
   .toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:var(--ink); color:var(--bg); padding:9px 16px; border-radius:10px; font-size:14px; z-index:70; }
   .empty { color:var(--muted); padding:8px 2px; font-size:14px; }
   .loading { color:var(--muted); padding:40px; text-align:center; }
@@ -859,6 +865,7 @@ function cellHtml(c, v) {
     case 'number': return /presupuesto|pendiente|canon|deuda/.test(c.key) ? fmtE(v) : fmtN(v);
     case 'people': return `<span class="avs">${(v || []).map(avatar).join('')}</span>`;
     case 'files': return `${v.length} 📎`;
+    case 'link': { const t = S.items.find((i) => i.id === +v); return t ? `<span class="lk">${esc(t.name)}</span>` : '<span class="lk off">(borrado)</span>'; }
     default: return esc(v);
   }
 }
@@ -1078,7 +1085,7 @@ function startResize(e, b, key, root) {
   document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
 }
 const PALETTE = ['#579bfc', '#00c875', '#fdab3d', '#df2f4a', '#9d50dd', '#037f4c', '#ff5ac4', '#cab641', '#007eb5', '#7f5347', '#66ccff', '#784bd1'];
-const TYPES = { text: 'Texto', long_text: 'Texto largo', number: 'Número', date: 'Fecha', status: 'Estado / desplegable', people: 'Persona', files: 'Enlaces / documentos' };
+const TYPES = { text: 'Texto', long_text: 'Texto largo', number: 'Número', date: 'Fecha', status: 'Estado / desplegable', people: 'Persona', files: 'Enlaces / documentos', link: 'Enlace a otro tablero' };
 function slugKey(b, title) {
   let base = title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'col';
   let k = base, i = 2; while (b.columns.some((c) => c.key === k)) k = `${base}_${i++}`; return k;
@@ -1091,17 +1098,19 @@ function formModal(title, inner, okText = 'Guardar') {
     const done = (v) => { r.innerHTML = ''; res(v); };
     f.onsubmit = (e) => { e.preventDefault(); done(Object.fromEntries(new FormData(f))); };
     r.querySelector('#cx').onclick = () => done(null);
-    f.querySelector('[name=type]')?.addEventListener('change', (e) => f.querySelector('#optbox').classList.toggle('hidden', e.target.value !== 'status'));
+    f.querySelector('[name=type]')?.addEventListener('change', (e) => { f.querySelector('#optbox').classList.toggle('hidden', e.target.value !== 'status'); f.querySelector('#lkbox')?.classList.toggle('hidden', e.target.value !== 'link'); });
   });
 }
 async function addColumn(b) {
   const v = await formModal('Añadir columna', `
     <label class="field"><span>Nombre de la columna</span><input name="title" required></label>
     <label class="field"><span>Tipo</span><select name="type">${Object.entries(TYPES).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
-    <label class="field hidden" id="optbox"><span>Opciones (una por línea)</span><textarea name="options" placeholder="Pendiente\nEn curso\nHecho"></textarea></label>`, 'Añadir');
+    <label class="field hidden" id="optbox"><span>Opciones (una por línea)</span><textarea name="options" placeholder="Pendiente\nEn curso\nHecho"></textarea></label>
+    <label class="field hidden" id="lkbox"><span>Enlaza con el tablero</span><select name="lkboard">${S.boards.filter((x) => x.space_id === b.space_id && x.id !== b.id).map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>`, 'Añadir');
   if (!v || !v.title.trim()) return;
   const col = { key: slugKey(b, v.title.trim()), title: v.title.trim(), type: v.type };
   if (v.type === 'status') col.options = (v.options || '').split('\n').map((x) => x.trim()).filter(Boolean).map((label, i) => ({ label, color: PALETTE[i % PALETTE.length] }));
+  if (v.type === 'link') { if (!v.lkboard) return toast('No hay otro tablero en este grupo de trabajo'); col.link = { board: +v.lkboard }; }
   await saveBoard(b, { columns: [...b.columns, col] });
   toast('Columna añadida'); renderMain();
   const tw = document.getElementById('tw'); if (tw) tw.scrollLeft = tw.scrollWidth;
@@ -1298,6 +1307,46 @@ function confirmBox(title, text) {
   });
 }
 
+/* ---------------- enlaces entre tableros (Lead / Proyecto en Operaciones) ---------------- */
+// El valor guardado es el id de la ficha enlazada: el nombre se lee siempre de la ficha, así que si cambia, cambia en todas partes.
+function linkPicker(c, itemId) {
+  const tb = board(c.link && c.link.board); if (!tb) return toast('El tablero enlazado ya no existe');
+  const it = S.items.find((i) => i.id === itemId); if (!it) return;
+  const cur = it.data[c.key] ? +it.data[c.key] : null;
+  const r = document.getElementById('modal-root');
+  r.innerHTML = `<div class="modal"><div class="box lkbox" role="dialog" aria-label="${esc(c.title)}"><h3>${esc(c.title)} · ${esc(tb.name)}</h3>
+    <input class="input" id="lkq" placeholder="Busca por nombre…" autocomplete="off"><div class="lklist" id="lkl"></div>
+    <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">${cur ? '<button type="button" class="btn" id="lkx">Quitar enlace</button>' : '<span></span>'}<button type="button" class="btn" id="lkc">Cerrar</button></div></div></div>`;
+  const close = () => { r.innerHTML = ''; S.cellEdit = false; renderMain(); };
+  const q = r.querySelector('#lkq'), list = r.querySelector('#lkl');
+  const norm = (x) => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const choose = async (id) => { r.innerHTML = ''; await setField(itemId, c.key, id); S.cellEdit = false; renderMain(); if (S.open) renderDrawer(); };
+  const draw = () => {
+    const t = norm(q.value.trim());
+    const all = topItems(tb.id).filter((i) => !t || norm(i.name + ' ' + Object.values(i.data || {}).join(' ')).includes(t));
+    const grp = (i) => (tb.groups.find((g) => g.id === i.group_id) || {}).title || '';
+    let h = all.slice(0, 40).map((i) => `<button type="button" class="lko ${i.id === cur ? 'on' : ''}" data-v="${i.id}"><b>${esc(i.name)}</b><span>${esc(grp(i))}</span></button>`).join('');
+    if (!all.length) h = '<div class="empty" style="padding:10px">No hay ninguno con ese nombre.</div>';
+    if (q.value.trim()) h += `<button type="button" class="lko new" data-new="1">+ Crear «${esc(q.value.trim())}» en ${esc(tb.name)}</button>`;
+    list.innerHTML = h;
+    list.querySelectorAll('[data-v]').forEach((bt) => bt.onclick = () => choose(+bt.dataset.v));
+    const nb = list.querySelector('[data-new]');
+    if (nb) nb.onclick = async () => { const g = (tb.groups.find((x) => !x.closed) || tb.groups[0] || {}).id || null; const n = await createItem(tb, g, q.value.trim()); if (n) { toast(`Creado en ${tb.name}`); choose(n.id); } };
+  };
+  q.oninput = draw; draw(); q.focus();
+  q.onkeydown = (e) => { if (e.key === 'Escape') close(); if (e.key === 'Enter') { e.preventDefault(); list.querySelector('.lko')?.click(); } };
+  r.querySelector('#lkc').onclick = close;
+  const x = r.querySelector('#lkx'); if (x) x.onclick = () => choose(null);
+  r.querySelector('.modal').onclick = (e) => { if (e.target.classList.contains('modal')) close(); };
+}
+function backlinksHtml(it) {
+  const refs = [];
+  for (const ob of S.boards) for (const c of ob.columns.filter((x) => x.type === 'link' && x.link && x.link.board === it.board_id))
+    for (const o of topItems(ob.id)) if (+o.data[c.key] === it.id) refs.push({ o, ob, c });
+  if (!refs.length) return '';
+  return `<div class="backlinks"><h4>Enlazado en</h4>${refs.map(({ o, ob, c }) => `<button type="button" class="lko" data-lkgo="${o.id}"><b>${esc(o.name)}</b><span>${esc(ob.name)} · ${esc(c.title)}</span></button>`).join('')}</div>`;
+}
+
 /* ---------------- drawer ---------------- */
 async function openItem(id) {
   const it = S.items.find((i) => i.id === id); if (!it) return;
@@ -1320,6 +1369,7 @@ function fieldInput(c, it, prefix = '') {
     case 'people': inp = `<select ${attrs}><option value="">—</option>${S.members.map((m) => `<option value="${esc(m.email)}" ${(v || []).map((x) => x.toLowerCase()).includes(m.email.toLowerCase()) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`; break;
     case 'files': inp = `<textarea ${attrs} placeholder="Un enlace por línea (SharePoint, Drive…)">${esc((v || []).join('\n'))}</textarea>${(v || []).length ? `<div class="files">${v.map((u) => /^https?:/.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(decodeURIComponent(u.split('/').pop().split('?')[0]) || u)}</a>` : `<span>${esc(u)}</span>`).join('')}</div>` : ''}`; break;
     case 'long_text': inp = `<textarea ${attrs}>${esc(v || '')}</textarea>`; break;
+    case 'link': { const t = v ? S.items.find((i) => i.id === +v) : null; inp = `<span class="lkf"><button type="button" class="lkpick" data-lkpick="${it.id}" data-lkk="${esc(c.key)}" id="${id}">${t ? esc(t.name) : (v ? '(borrado)' : 'Elegir…')}</button>${t ? `<button type="button" class="lkgo" data-lkgo="${t.id}" title="Abrir su ficha">↗</button>` : ''}</span>`; break; }
     default: inp = `<input ${attrs} value="${esc(v ?? '')}">`;
   }
   const wide = ['long_text', 'files'].includes(c.type) || /comentario|siguiente|accion|conclusi|notas/.test(c.key);
@@ -1335,7 +1385,7 @@ function renderDrawer() {
   root.innerHTML = `<div class="scrim" id="scrim"></div><aside class="drawer" role="dialog" aria-label="${esc(it.name)}">
     <div class="dh">
       <div class="top"><span class="tag muted">${esc(b.name)}</span><select class="input" id="grp" style="width:auto;padding:4px 8px;font-size:13px">${b.groups.map((g) => `<option value="${esc(g.id)}" ${g.id === it.group_id ? 'selected' : ''}>${esc(g.title)}</option>`).join('')}</select><span style="flex:1"></span><button class="btn ghost sm danger" id="del">Eliminar</button><button class="btn sm" id="close">Cerrar ✕</button></div>
-      <div class="top"><input class="title" id="ttl" value="${esc(it.name)}"></div>
+      <div class="top">${b.settings?.autonombre ? `<div class="title" style="flex:1">${esc(it.name)}</div></div><div class="top"><input class="title" id="ttl" style="font-size:14px" value="${esc(it.data.titulo || '')}" placeholder="Título (cuando no hay proyecto enlazado)" title="El nombre se forma solo: código · proyecto (o este título) · lead">` : `<input class="title" id="ttl" value="${esc(it.name)}">`}</div>
       <div class="msg">Actualizado ${ago(it.updated_at)}${it.updated_by ? ' por ' + esc(member(it.updated_by)?.name || it.updated_by) : ''}</div>
       <div class="tabs">
         <button data-tab="datos" aria-selected="${tab === 'datos'}">Datos</button>
@@ -1345,7 +1395,7 @@ function renderDrawer() {
       </div>
     </div>
     <div class="db">
-      ${tab === 'datos' ? `<div class="fields">${b.columns.map((c) => fieldInput(c, it)).join('')}</div>` : ''}
+      ${tab === 'datos' ? `<div class="fields">${b.columns.map((c) => fieldInput(c, it)).join('')}</div>${backlinksHtml(it)}` : ''}
       ${tab === 'subs' ? `<div class="subs">${subs.map((s) => `<div class="subc ${isDoneVal(sst, s.data.estado) ? 'done' : ''}">
           <div class="sh"><input data-sname="${s.id}" value="${esc(s.name)}">${overdueOf(b, s, b.sub_columns) ? '<span class="tag late">vencida</span>' : ''}<button class="btn ghost sm danger" data-sdel="${s.id}">✕</button></div>
           <div class="fields">${b.sub_columns.map((c) => fieldInput(c, s, 's')).join('')}</div></div>`).join('') || '<div class="empty">Sin subtareas.</div>'}
@@ -1361,6 +1411,8 @@ function renderDrawer() {
   root.querySelector('#grp').onchange = (e) => updateItem(it.id, { group_id: e.target.value });
   const ttl = root.querySelector('#ttl'); ttl.onchange = () => ttl.value.trim() && updateItem(it.id, { name: ttl.value.trim() });
   root.querySelectorAll('.tabs [data-tab]').forEach((t) => t.onclick = () => { S.drawerTab = t.dataset.tab; renderDrawer(); });
+  root.querySelectorAll('[data-lkpick]').forEach((bt) => bt.onclick = () => { const c = b.columns.find((x) => x.key === bt.dataset.lkk); if (c) linkPicker(c, +bt.dataset.lkpick); });
+  root.querySelectorAll('[data-lkgo]').forEach((bt) => bt.onclick = () => openItem(+bt.dataset.lkgo));
   root.querySelectorAll('[data-k]').forEach((inp) => inp.onchange = () => {
     const t = inp.dataset.t; let v = inp.value;
     if (t === 'status' && v === '__new') { const sub = +inp.dataset.id !== it.id; return newLabel(b, inp.dataset.k, sub).then((lab) => lab ? setField(+inp.dataset.id, inp.dataset.k, lab) : renderDrawer()); }
@@ -1435,6 +1487,7 @@ function editCell(b, td) {
   const id = +td.dataset.cell, key = td.dataset.k; const it = S.items.find((i) => i.id === id); if (!it) return;
   const c = b.columns.find((x) => x.key === key); if (!c) return;
   if (c.type === 'files' || c.type === 'long_text') { openItem(id); return; }
+  if (c.type === 'link') { linkPicker(c, id); return; }
   const v = it.data[key];
   td.classList.add('editing'); S.cellEdit = true;
   if (c.type === 'people') td.innerHTML = `<select><option value="">—</option>${S.members.map((m) => `<option value="${esc(m.email)}" ${(v || []).map((x) => x.toLowerCase()).includes(m.email.toLowerCase()) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`;
@@ -1467,10 +1520,11 @@ function editCell(b, td) {
 function renameInline(nm, id) {
   const it = S.items.find((i) => i.id === id); if (!it) return;
   S.cellEdit = true;
-  nm.innerHTML = `<input class="rename" value="${esc(it.name)}">`;
+  const auto = board(it.board_id)?.settings?.autonombre; // tableros con nombre automático: se edita solo el título
+  nm.innerHTML = `<input class="rename" value="${esc(auto ? (it.data.titulo || '') : it.name)}"${auto ? ' placeholder="Título (el código y los enlaces se añaden solos)"' : ''}>`;
   const inp = nm.firstElementChild; inp.focus(); inp.select(); inp.onclick = (e) => e.stopPropagation();
   let done = false;
-  const finish = async (save) => { if (done) return; done = true; S.cellEdit = false; const v = inp.value.trim(); if (save && v && v !== it.name) await updateItem(id, { name: v }); S.renderPending = false; renderMain(); };
+  const finish = async (save) => { if (done) return; done = true; S.cellEdit = false; const v = inp.value.trim(); if (save && v && v !== it.name && v !== (auto ? it.data.titulo : null)) await updateItem(id, { name: v }); S.renderPending = false; renderMain(); };
   inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') finish(false); };
   inp.onblur = () => finish(true);
 }
