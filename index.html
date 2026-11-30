@@ -580,7 +580,7 @@ async function boot() {
   await loadAll();
 }
 sb.auth.onAuthStateChange((ev, session) => {
-  if (ev === 'SIGNED_OUT') { S.user = null; renderLogin(); }
+  if (ev === 'SIGNED_OUT') { snapBorra(); S.user = null; renderLogin(); }
 });
 
 const MS_ICON = '<svg width="18" height="18" viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>';
@@ -646,33 +646,65 @@ function renderLogin(mode = 'ms', msg = '', cls = '') {
 }
 
 /* ---------------- data ---------------- */
+// Copia de la última carga en este dispositivo: Equipo se pinta al instante con ella y se pone al día por detrás
+const SNAP_KEY = 'sq-equipo-snap-v1';
+function snapLee(email) {
+  try { const s = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null'); return s && s.email === email ? s : null; } catch { return null; }
+}
+function snapGuarda(email) {
+  try { localStorage.setItem(SNAP_KEY, JSON.stringify({ email, t: Date.now(), members: S.members, spaces: S.spaces, boards: S.boards, spaceMembers: S.spaceMembers, items: S.items })); } catch { /* sin espacio: se carga normal */ }
+}
+function snapBorra() { try { localStorage.removeItem(SNAP_KEY); } catch {} }
 async function loadAll() {
-  $app.innerHTML = '<div class="loading">Cargando los grupos de trabajo…</div>';
+  const email = S.user.email.toLowerCase();
+  const snap = snapLee(email);
+  let pintado = false;
+  if (snap) {
+    S.members = snap.members; S.spaces = snap.spaces; S.boards = snap.boards; S.spaceMembers = snap.spaceMembers; S.items = snap.items;
+    S.me = S.members.find((m) => m.email.toLowerCase() === email);
+    if (S.me) { try { route(); pintado = true; } catch (e) { console.error(e); } }
+  }
+  if (!pintado) $app.innerHTML = '<div class="loading">Cargando los grupos de trabajo…</div>';
   try {
-    const email = S.user.email.toLowerCase();
-    const [mem, sp, bo] = await Promise.all([
+    // todo a la vez: miembros, espacios, tableros, accesos y fichas
+    const [mem, sp, bo, sm, items] = await Promise.all([
       sb.from('members').select('email,name,role,color,activated'),
       sb.from('spaces').select('*').order('sort'),
       sb.from('boards').select('*').order('sort'),
+      sb.from('space_members').select('*'),
+      fetchItems(),
     ]);
     for (const r of [mem, sp, bo]) if (r.error) throw r.error;
-    S.members = mem.data; S.spaces = sp.data; S.boards = bo.data;
+    S.members = mem.data; S.spaces = sp.data; S.boards = bo.data; S.spaceMembers = sm.data || []; S.items = items;
     S.me = S.members.find((m) => m.email.toLowerCase() === email);
-    if (!S.me) { await sb.auth.signOut({ scope: 'local' }); S.user = null; return renderLogin('ms', `La cuenta ${email} no está dada de alta en Synqalia. Pide a Jaime que te añada al equipo.`, 'err'); }
-    const sm = await sb.from('space_members').select('*'); S.spaceMembers = sm.data || [];
-    await Promise.all([loadItems(), RS.loadGoals(CTX())]);
+    if (!S.me) { snapBorra(); await sb.auth.signOut({ scope: 'local' }); S.user = null; return renderLogin('ms', `La cuenta ${email} no está dada de alta en Synqalia. Pide a Jaime que te añada al equipo.`, 'err'); }
+    await RS.loadGoals(CTX());
     subscribe();
-    route();
-  } catch (e) { $app.innerHTML = `<div class="loading">No se ha podido cargar: ${esc(e.message)} <br><br><button class="btn" id="out">Salir</button></div>`; document.getElementById('out').onclick = () => sb.auth.signOut(); }
-}
-async function loadItems() {
-  const all = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await sb.from('items').select('*').order('position').range(from, from + 999);
-    if (error) throw error; all.push(...data); if (data.length < 1000) break;
+    if (pintado) scheduleRender(); else route();
+    snapGuarda(email);
+  } catch (e) {
+    console.error(e);
+    if (pintado) { toast('Sin conexión: se muestran los datos guardados en este dispositivo'); return; }
+    $app.innerHTML = `<div class="loading">No se ha podido cargar: ${esc(e.message)} <br><br><button class="btn" id="out">Salir</button></div>`; document.getElementById('out').onclick = () => sb.auth.signOut();
   }
-  S.items = all;
 }
+// Fichas en páginas de 1000, pidiendo las dos primeras a la vez
+async function fetchItems() {
+  const page = (from) => sb.from('items').select('*').order('position').order('id').range(from, from + 999);
+  const all = [];
+  let from = 0;
+  for (;;) {
+    const [a, b] = await Promise.all([page(from), page(from + 1000)]);
+    if (a.error) throw a.error; if (b.error) throw b.error;
+    all.push(...a.data);
+    if (a.data.length < 1000) break;
+    all.push(...b.data);
+    if (b.data.length < 1000) break;
+    from += 2000;
+  }
+  return all;
+}
+async function loadItems() { S.items = await fetchItems(); }
 let channel;
 function subscribe() {
   if (channel) sb.removeChannel(channel);
