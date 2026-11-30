@@ -105,6 +105,36 @@
     setTimeout(() => document.addEventListener('pointerdown', function off(e) { if (menuEl && !menuEl.contains(e.target) && e.target !== btn && !btn.contains(e.target)) { closeMenu(); document.removeEventListener('pointerdown', off); } }), 0);
   }
 
+  /* ---------- desde un chat de Teams (Mensajes) ----------
+     Crea la reunión de Teams al momento, manda el enlace a ese chat de Teams y abre Teams para entrar.
+     A los demás les llega como mensaje con el enlace (Microsoft no deja hacer sonar una llamada desde fuera de Teams). */
+  function teamsChat(teamsId, btn, opts = {}) {
+    if (menuEl) { closeMenu(); return; }
+    menuEl = document.createElement('div');
+    menuEl.className = 'sqv-menu';
+    menuEl.setAttribute('role', 'menu');
+    menuEl.innerHTML = `<button type="button" role="menuitem" data-sqv="teams-chat">${I.teams}<span><b>Videollamada de Teams ahora</b><small>Manda el enlace a ${opts.grupo ? 'este grupo' : esc(String(opts.titulo || 'este chat').split(' ')[0])} y abre Teams</small></span></button>`;
+    document.body.appendChild(menuEl);
+    const r = btn.getBoundingClientRect();
+    menuEl.style.top = `${Math.round(r.bottom + 6)}px`;
+    menuEl.style.right = `${Math.max(8, Math.round(innerWidth - r.right))}px`;
+    menuEl.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-sqv]'); if (!b || b.disabled) return;
+      b.disabled = true; b.querySelector('small').textContent = 'Creando la reunión…';
+      const w = window.open('', '_blank'); // abrir ya la ventana (si no, el navegador la bloquea tras esperar)
+      try {
+        const { data, error } = await sb.functions.invoke('reuniones', { body: { action: 'teamsLlamarChat', id: teamsId } });
+        if (error) { let t = error.message; try { t = (await error.context.json()).error || t; } catch {} throw new Error(t); }
+        const u = teamsUrl(data && data.unirse);
+        if (w && u) w.location.href = u; else if (u) window.open(u, '_blank', 'noopener'); else w?.close();
+        closeMenu();
+        // que el mensaje con el enlace salga ya en el hilo
+        if (window.__sqGraphCall) window.__sqGraphCall({ action: 'teamsThread', id: teamsId }).catch(() => {});
+      } catch (err) { w?.close(); closeMenu(); alert('No se ha podido crear la videollamada de Teams: ' + err.message); }
+    });
+    setTimeout(() => document.addEventListener('pointerdown', function off(e) { if (menuEl && !menuEl.contains(e.target) && e.target !== btn && !btn.contains(e.target)) { closeMenu(); document.removeEventListener('pointerdown', off); } }), 0);
+  }
+
   /* ---------- iniciar / unirse ---------- */
   async function start(chatId, proveedor, titulo) {
     if (proveedor === 'teams') {
@@ -374,7 +404,7 @@
 
   window.__sqLlamada = {
     menu: (chatId, btn, opts = {}) => { chatTitles.set(chatId, opts.titulo || ''); return menu(chatId, btn, opts); },
-    bubble, hydrate, join,
+    bubble, hydrate, join, teamsChat,
     start: (chatId, proveedor, titulo) => { chatTitles.set(chatId, titulo || ''); return start(chatId, proveedor, titulo); },
   };
   document.dispatchEvent(new Event('sq-llamada-lista'));

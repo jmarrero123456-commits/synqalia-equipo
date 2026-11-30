@@ -428,7 +428,7 @@
          <p class="sqm-info">${live ? 'Cargando el hilo completo…' : 'Por ahora Synqalia solo recibe el último mensaje de cada chat. El hilo completo y responder desde aquí llegan al conectar Microsoft 365.'}</p>`;
     host.innerHTML = `<div class="sqm-conv${live ? ' sqm-dropok' : ''}">
       <div class="sqm-drop" aria-hidden="true"><span>${ICON.clip}Suelta aquí para enviar a Teams</span></div>
-      ${convHead(d.nombre || 'Chat de Teams', d.tipo === 'reunion' ? 'Chat de reunión de Teams' : d.tipo === 'grupo' ? 'Grupo de Teams' : 'Chat de Teams', 'teams', url ? `<a class="sqm-ib" href="${esc(url)}" target="_blank" rel="noopener" aria-label="Abrir en Teams" title="Abrir en Teams">${ICON.ext}</a>` : '')}
+      ${convHead(d.nombre || 'Chat de Teams', d.tipo === 'reunion' ? 'Chat de reunión de Teams' : d.tipo === 'grupo' ? 'Grupo de Teams' : 'Chat de Teams', 'teams', `${live ? `<button type="button" class="sqm-ib" data-act="llamar-teams" aria-label="Videollamada de Teams" title="Videollamada de Teams" aria-haspopup="menu">${ICON.video}</button>` : ''}${url ? `<a class="sqm-ib" href="${esc(url)}" target="_blank" rel="noopener" aria-label="Abrir en Teams" title="Abrir en Teams">${ICON.ext}</a>` : ''}`)}
       ${d.accion ? `<div class="sqm-ask${isTrue(d.pide) ? ' pide' : ''}"><span class="sqm-pide">${isTrue(d.pide) ? 'Te pide algo' : 'Resumen'}</span><p>${esc(d.accion)}</p></div>` : ''}
       <div class="sqm-thread">${bubbles}</div>
       <div class="sqm-foot">
@@ -719,6 +719,11 @@ ${hist}`;
     if (act === 'quitar-adj') { const l = st.att.get(st.open) || [], [a] = l.splice(+t.closest('[data-i]').dataset.i, 1); if (a && a.url) URL.revokeObjectURL(a.url); st.att.set(st.open, l); paintConv(); return; }
     if (act === 'noleido') { const id = st.open; await setVisto(id, false); closeConv(); return; }
     if (act === 'tarea') { openTask(null); return; }
+    if (act === 'llamar-teams') {
+      const d = st.teams.get(st.open); if (!d || !window.__sqLlamada) return;
+      window.__sqLlamada.teamsChat(st.open, t.closest('[data-act]'), { titulo: d.nombre || '', grupo: d.tipo === 'grupo' || d.tipo === 'reunion' });
+      return;
+    }
     if (act === 'llamar') {
       const c = st.chats.find((x) => x.id === st.open); if (!c || !window.__sqLlamada) return;
       window.__sqLlamada.menu(c.id, t.closest('[data-act]'), { graph: graphOn(), titulo: chatTitle(c), grupo: c.kind !== 'directo' });
@@ -827,7 +832,7 @@ ${hist}`;
     .subscribe();
 
   // llamada.js llega después: repintar la conversación abierta para que salgan el botón y las burbujas de llamada
-  document.addEventListener('sq-llamada-lista', () => { if (st.open && st.canal === 'synqalia') paintConv(); });
+  document.addEventListener('sq-llamada-lista', () => { if (st.open) paintConv(); });
   await Promise.all([loadTeams(), loadChats(), loadTareas().catch(() => {})]);
   paint();
   document.addEventListener('visibilitychange', async () => {
