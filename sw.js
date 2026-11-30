@@ -1,4 +1,4 @@
-// synqalia · service worker: guarda la app en el dispositivo para poder abrirla sin conexión.
+// synqalia · service worker (franja común): guarda la app en el dispositivo para poder abrirla sin conexión.
 // - Páginas y archivos propios: primero la red (para recibir siempre la última versión); sin red, la copia guardada.
 // - Librerías y tipografías externas: la copia guardada al momento y se refresca en segundo plano.
 // - Nunca guarda datos ni llamadas a Supabase (las notas offline viven en IndexedDB, dentro de la app).
