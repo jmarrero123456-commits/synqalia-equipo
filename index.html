@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script>/* Tablets (pantalla táctil con lado corto ≥ 700 px): todo más grande (hasta un 50 %) para leer cómodo, como la app de Claude, en cualquier tablet y en la aplicación instalada. El PC con ratón no cambia.
+<script>/* Tablets (pantalla táctil con lado corto ≥ 700 px): todo más grande (hasta un 40 %) para leer cómodo, como la app de Claude, en cualquier tablet y en la aplicación instalada. El PC con ratón no cambia.
    Si el navegador no respeta el viewport (p. ej. «versión de escritorio» de Samsung Internet), se aplica zoom a la página. */
 (function () {
   var m = document.querySelector('meta[name="viewport"]'); if (!m || !window.matchMedia) return;
-  var ESCALA = 1.5, MIN_ANCHO = 680;
+  var ESCALA = 1.4, MIN_ANCHO = 680;
   function fit() {
     var s = window.screen, corto = Math.min(s.width, s.height), largo = Math.max(s.width, s.height);
     var ua = navigator.userAgent, tablet = matchMedia('(pointer: coarse)').matches || /Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
