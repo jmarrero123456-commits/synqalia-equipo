@@ -1392,7 +1392,7 @@ addEventListener('DOMContentLoaded', () => { const c = document.querySelector('#
 </style>
 <link rel="stylesheet" href="notas.css">
 <link rel="stylesheet" href="lista.css?v=20261119f">
-<link rel="stylesheet" href="synqalia.css?v=20261126a">
+<link rel="stylesheet" href="synqalia.css?v=20261130x">
 <link rel="stylesheet" href="compartir.css?v=20261128a">
 <link rel="stylesheet" href="mensajes.css?v=20261130e">
 <link rel="stylesheet" href="llamada.css?v=20261130a">
@@ -1407,11 +1407,11 @@ addEventListener('DOMContentLoaded', () => { const c = document.querySelector('#
 <script>if("serviceWorker" in navigator) addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));</script>
 </head>
 <body class="sq-has-bar">
-<header class="sq-bar"><a class="sq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></a><nav class="sq-switch sq-switch-bar" aria-label="Zona de Synqalia"><a href="mi.html" aria-current="page">Mi trabajo</a><a href="./?z=equipo">Equipo</a></nav></header>
+<header class="sq-bar"><a class="sq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></a><nav class="sq-switch sq-switch-bar" aria-label="Zona de Synqalia"><a href="mi.html" aria-current="page">Mi trabajo</a><a href="./?z=equipo">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav></header>
 <div class="app">
   <aside class="sq-side" aria-label="Navegación">
     <div class="sq-brand"><svg class="mark" width="36" height="36" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><div class="wordmark"><h1>Synq<span class="alia">alia</span></h1><div class="tagline">Una sola inteligencia</div></div></div>
-    <nav class="sq-switch" aria-label="Zona de Synqalia"><a href="mi.html" aria-current="page">Mi trabajo</a><a href="./?z=equipo">Equipo</a></nav>
+    <nav class="sq-switch" aria-label="Zona de Synqalia"><a href="mi.html" aria-current="page">Mi trabajo</a><a href="./?z=equipo">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav>
     <div class="sq-sec"><span>Mi trabajo</span><button type="button" class="sq-collapse" id="sq-collapse" aria-label="Recoger el menú" title="Recoger el menú">«</button></div>
     <nav class="tabs" role="tablist" aria-label="Secciones">
     <button role="tab" id="tab-hoy" data-view="hoy" aria-selected="true"><span class="ti" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 10.5 12 4l8.5 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-4v-6h-6v6H5A1.5 1.5 0 0 1 3.5 19z"/></svg></span><span class="tlab">Inicio</span></button>
@@ -1445,7 +1445,7 @@ addEventListener('DOMContentLoaded', () => { const c = document.querySelector('#
   <header class="top">
     <div class="brand">
       <svg class="mark" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg>
-      <div class="wordmark"><h1>Synq<span class="alia">alia</span></h1><div class="tagline">Tu trabajo, una sola inteligencia</div></div><nav class="sq-switch sq-switch-m" aria-label="Zona de Synqalia"><a href="mi.html" aria-current="page">Mi trabajo</a><a href="./?z=equipo">Equipo</a></nav><button type="button" class="ms-link" id="ms-link" title="Microsoft 365"><span class="dot"></span><span id="ms-label">Microsoft 365</span></button>
+      <div class="wordmark"><h1>Synq<span class="alia">alia</span></h1><div class="tagline">Tu trabajo, una sola inteligencia</div></div><nav class="sq-switch sq-switch-m" aria-label="Zona de Synqalia"><a href="mi.html" aria-current="page">Mi trabajo</a><a href="./?z=equipo">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav><button type="button" class="ms-link" id="ms-link" title="Microsoft 365"><span class="dot"></span><span id="ms-label">Microsoft 365</span></button>
     </div>
     <div class="vt"><h2 id="view-title">Inicio</h2></div>
     <div class="date"><div class="date-row"><div id="today-label"></div><button type="button" id="btn-refresh" class="refresh-btn" title="Actualizar ahora" aria-label="Actualizar ahora"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 5.2A5.6 5.6 0 1 0 13.6 9"/><path d="M13.6 2.4v3h-3"/></svg></button></div><div id="sync-label" class="status">Conectando…</div><div id="olk-label" class="olk"></div></div>
@@ -6816,5 +6816,6 @@ addEventListener('DOMContentLoaded', () => { const c = document.querySelector('#
   }
   if (document.readyState === 'complete') build(); else addEventListener('load', build);
 })();</script>
+<script src="xima-nav.js?v=20261130a" defer></script>
 </body>
 </html>
