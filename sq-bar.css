@@ -1,4 +1,5 @@
-/* Synqalia · franja superior común a Mi trabajo (mi.html), Equipo (index.html) y Xima (xima.html).
+/* (Se copia dentro de cada página con tools/barra.py; no se enlaza.)
+   Synqalia · franja superior común a Mi trabajo (mi.html), Equipo (index.html) y Xima (xima.html).
    Es la misma pieza, con las mismas medidas, en las tres zonas. Al cambiar de zona la franja
    no se repinta: el navegador la mantiene fija y solo cambia lo de debajo. */
 
