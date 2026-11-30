@@ -1,21 +1,9 @@
-/* Cambio de zona sin parpadeo: transición entre páginas (Chrome, Edge, Samsung Internet) */
-@view-transition { navigation: auto; }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: .16s; }
+/* La franja de arriba (logo + Mi trabajo | Equipo | Xima) está en sq-bar.css, común a las tres zonas. */
 /* synqalia · piezas comunes de Mi trabajo (mi.html) y Equipo (index.html)
    Mismo marco en las dos zonas: barra lateral oscura con la marca, selector
    «Mi trabajo | Equipo», navegación y usuario abajo; franja superior con el título. */
 
-/* ---------- Selector de zona ---------- */
-.sq-switch { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; border-radius: 10px;
-  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); }
-.sq-switch a { text-align: center; text-decoration: none; padding: 7px 8px; border-radius: 8px; font: 700 12.5px/1.1 "Manrope", system-ui, sans-serif;
-  color: rgba(255,255,255,.62); white-space: nowrap; transition: background .15s, color .15s; }
-.sq-switch a:hover { color: #fff; background: rgba(255,255,255,.06); }
-.sq-switch a[aria-current="page"] { color: #062b27; background: var(--gold-2, #5fe0cf); }
 .side .sq-switch { margin: 2px 0 8px; }
-/* «Xima» solo para quien tiene acceso (xima-nav.js) */
-.sq-switch a.sq-x { display: none; }
-html.sq-xima-on .sq-switch a.sq-x { display: block; }
 
 /* ---------- Mi trabajo: barra lateral (escritorio) ---------- */
 .sq-side { display: contents; }
@@ -76,27 +64,6 @@ html.sq-xima-on .sq-switch a.sq-x { display: block; }
 
 .sq-brand svg.mark .mark-dot { fill: var(--gold-2, #5fe0cf); }
 
-/* ---------- Franja superior fija común (logo + Mi trabajo | Equipo) ---------- */
-:root { --sq-bar: 54px; }
-.sq-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 60; height: calc(var(--sq-bar) + env(safe-area-inset-top, 0px));
-  padding: env(safe-area-inset-top, 0px) 18px 0; display: flex; align-items: center; gap: 16px;
-  background: #0b0e13; border-bottom: 1px solid rgba(255,255,255,.08); color: #fff; }
-.sq-logo { display: flex; align-items: center; gap: 6px; text-decoration: none; color: #fff; flex: none; }
-.sq-logo svg.mark { width: 32px; height: 32px; color: #fff; }
-.sq-logo svg.mark .mark-dot { fill: var(--gold-2, #5fe0cf); }
-.sq-logo span { font: 800 22px/1 "Manrope", system-ui, sans-serif; letter-spacing: -.02em; }
-.sq-logo span b { font-weight: 800; color: var(--gold-2, #5fe0cf); }
-.sq-switch-bar { margin-left: auto; width: 250px; }
-body.sq-has-bar { padding-top: calc(var(--sq-bar) + env(safe-area-inset-top, 0px)); }
-body.sq-has-bar:has(.login) { padding-top: 0; }
-body:has(.login) .sq-bar { display: none; }
-@media (max-width: 560px) {
-  :root { --sq-bar: 52px; }
-  .sq-bar { padding-left: 14px; padding-right: 10px; gap: 10px; }
-  .sq-logo { gap: 5px; } .sq-logo svg.mark { width: 31px; height: 31px; } .sq-logo span { font-size: 20px; }
-  .sq-switch-bar { width: auto; flex: 0 1 210px; }
-  .sq-switch-bar a { padding: 7px 8px; font-size: 12px; }
-}
 
 /* el logo y el selector ya están en la franja: fuera de las barras laterales y cabeceras */
 .sq-has-bar .sq-side > .sq-brand, .sq-has-bar .sq-side > .sq-switch, .sq-has-bar .side .sq-switch,
@@ -340,7 +307,7 @@ body:has(.login) .sq-bar { display: none; }
 /* ---------- Mi trabajo en PC: sin faldón azul; el nombre de la sección va en la franja de arriba ---------- */
 @media (min-width: 700px) {
   .sq-has-bar .app { padding-top: 18px; }
-  .sq-has-bar .app > .top { position: fixed; top: env(safe-area-inset-top, 0px); left: 168px; right: 286px; height: var(--sq-bar); z-index: 61;
+  .sq-has-bar .app > .top { view-transition-name: sq-titulo; position: fixed; top: env(safe-area-inset-top, 0px); left: 168px; right: 286px; height: var(--sq-bar); z-index: 61;
     margin: 0; padding: 0 0 0 18px; background: none; border: 0; box-shadow: none; border-radius: 0; border-left: 1px solid rgba(255,255,255,.12);
     display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; }
   .sq-has-bar .app > .top::before, .sq-has-bar .app > .top::after { display: none !important; }
@@ -595,11 +562,7 @@ body:has(.login) .sq-bar { display: none; }
    ===================================================================== */
 @media (max-width: 560px) {
   /* Franja de arriba: solo la «q», el nombre de la sección y Mi trabajo | Equipo */
-  body:has(.app > .top .vt) .sq-logo span { display: none; }
-  .sq-logo svg.mark { width: 30px; height: 30px; }
-  .sq-switch-bar { flex: 0 0 auto; width: auto; }
-  .sq-switch-bar a { padding: 6px 10px; font-size: 12.5px; }
-  .sq-has-bar .app > .top { position: fixed !important; top: env(safe-area-inset-top, 0px); left: 52px; right: 190px; height: var(--sq-bar); z-index: 61;
+  .sq-has-bar .app > .top { view-transition-name: sq-titulo; position: fixed !important; top: env(safe-area-inset-top, 0px); left: 52px; right: 190px; height: var(--sq-bar); z-index: 61;
     margin: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; box-shadow: none !important; border-radius: 0 !important;
     display: flex !important; align-items: center; min-width: 0; pointer-events: none; }
   .sq-has-bar .app > .top::before, .sq-has-bar .app > .top::after { display: none !important; }
