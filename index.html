@@ -1324,7 +1324,7 @@ function confirmBox(title, text) {
 /* ---------------- enlaces entre tableros (Lead / Proyecto en Operaciones) ---------------- */
 // El valor guardado es el id de la ficha enlazada: el nombre se lee siempre de la ficha, así que si cambia, cambia en todas partes.
 function linkPicker(c, itemId) {
-  const tb = board(c.link && c.link.board); if (!tb) return toast('El tablero enlazado ya no existe');
+  const tb = board(c.link && c.link.board); if (!tb || !space(tb.space_id)) return toast(c.key === 'operacion' ? 'La obra se enlaza desde la operación, con «🛠 Pedir obra» (Expansión)' : 'No tienes acceso a ese tablero');
   const it = S.items.find((i) => i.id === itemId); if (!it) return;
   const cur = it.data[c.key] ? +it.data[c.key] : null;
   const r = document.getElementById('modal-root');
@@ -1398,7 +1398,7 @@ function renderDrawer() {
   const tab = S.drawerTab;
   root.innerHTML = `<div class="scrim" id="scrim"></div><aside class="drawer" role="dialog" aria-label="${esc(it.name)}">
     <div class="dh">
-      <div class="top"><span class="tag muted">${esc(b.name)}</span><select class="input" id="grp" style="width:auto;padding:4px 8px;font-size:13px">${b.groups.map((g) => `<option value="${esc(g.id)}" ${g.id === it.group_id ? 'selected' : ''}>${esc(g.title)}</option>`).join('')}</select><span style="flex:1"></span><button class="btn ghost sm danger" id="del">Eliminar</button><button class="btn sm" id="close">Cerrar ✕</button></div>
+      <div class="top"><span class="tag muted">${esc(b.name)}</span><select class="input" id="grp" style="width:auto;padding:4px 8px;font-size:13px">${b.groups.map((g) => `<option value="${esc(g.id)}" ${g.id === it.group_id ? 'selected' : ''}>${esc(g.title)}</option>`).join('')}</select><span style="flex:1"></span>${b.settings?.obras && space(b.space_id) ? '<button class="btn sm" id="pedirobra" title="Crea la obra en Works, enlazada a esta operación">🛠 Pedir obra</button>' : ''}${space(b.space_id) ? '<button class="btn ghost sm danger" id="del">Eliminar</button>' : '<span class="tag muted" title="Ficha de otro grupo de trabajo, enlazada con la tuya">Solo lectura</span>'}<button class="btn sm" id="close">Cerrar ✕</button></div>
       <div class="top">${b.settings?.autonombre ? `<div class="title" style="flex:1">${esc(it.name)}</div></div><div class="top"><input class="title" id="ttl" style="font-size:14px" value="${esc(it.data.titulo || '')}" placeholder="Título (cuando no hay proyecto enlazado)" title="El nombre se forma solo: código · proyecto (o este título) · lead">` : `<input class="title" id="ttl" value="${esc(it.name)}">`}</div>
       <div class="msg">Actualizado ${ago(it.updated_at)}${it.updated_by ? ' por ' + esc(member(it.updated_by)?.name || it.updated_by) : ''}</div>
       <div class="tabs">
@@ -1421,7 +1421,18 @@ function renderDrawer() {
     </div></aside>`;
   root.querySelector('#scrim').onclick = closeDrawer;
   root.querySelector('#close').onclick = closeDrawer;
-  root.querySelector('#del').onclick = () => deleteItem(it.id);
+  const delb = root.querySelector('#del'); if (delb) delb.onclick = () => deleteItem(it.id);
+  const pob = root.querySelector('#pedirobra');
+  if (pob) pob.onclick = async () => {
+    pob.disabled = true;
+    const { data: oid, error } = await sb.rpc('pedir_obra', { p_op: it.id });
+    pob.disabled = false;
+    if (error) return err(error);
+    if (!S.items.find((i) => i.id === oid)) { const { data: ob } = await sb.from('items').select('*').eq('id', oid).maybeSingle(); if (ob) S.items.push(ob); }
+    if (!board(S.items.find((i) => i.id === oid)?.board_id)) { const { data: bs } = await sb.from('boards').select('*'); if (bs) S.boards = bs.sort((a, c) => a.sort - c.sort); }
+    toast('Obra pedida a Works y enlazada a esta operación'); renderDrawer();
+  };
+  if (!space(b.space_id)) { root.querySelectorAll('.drawer input, .drawer select, .drawer textarea, .drawer [data-lkpick]').forEach((x) => { x.disabled = true; }); root.querySelectorAll('.drawer .tabs [data-tab="subs"], .drawer .tabs [data-tab="com"], .drawer .tabs [data-tab="hist"]').forEach((x) => { x.hidden = true; }); }
   root.querySelector('#grp').onchange = (e) => updateItem(it.id, { group_id: e.target.value });
   const ttl = root.querySelector('#ttl'); ttl.onchange = () => ttl.value.trim() && updateItem(it.id, { name: ttl.value.trim() });
   root.querySelectorAll('.tabs [data-tab]').forEach((t) => t.onclick = () => { S.drawerTab = t.dataset.tab; renderDrawer(); });
