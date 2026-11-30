@@ -259,3 +259,8 @@ body.sqm-lock { overflow: hidden; }
 .sqm-drop svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .sqm-conv.drag .sqm-drop { display: grid; }
 .sqm-send.busy { opacity: .6; cursor: progress; }
+
+/* Envío inmediato en Teams (30/11/2026): el mensaje se ve al pulsar, con «Enviando…» */
+.sqm-b.sqm-env { opacity: .7; }
+.sqm-b.sqm-err { outline: 1px solid #d64545; }
+.sqm-b.sqm-err .sqm-bt { color: #d64545; }
