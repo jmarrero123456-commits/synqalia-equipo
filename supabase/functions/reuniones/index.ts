@@ -3,6 +3,11 @@
 // moverReunion {enlace, fecha, inicio, fin, lugar?} (24/11/2026: solo reuniones que convoca el usuario o citas suyas; Microsoft avisa a los asistentes).
 // 25/11/2026 (asistente por voz): huecos {emails, duracion, desde?, dias?, franjaDesde?, franjaHasta?, max?} = primeros huecos comunes en varios días;
 // cancelarReunion {id, comentario?} = anula una reunión que convoca el usuario (Microsoft avisa a los asistentes).
+// 25/11/2026 (videollamadas del chat): teamsAhora {titulo?, minutos?} = reunión de Teams que empieza ya, solo en el calendario
+// del usuario y SIN convocar a nadie (el enlace se deja en el chat de Synqalia). Devuelve { unirse }.
+// 30/11/2026: teamsLlamarChat {id} = lo mismo desde un chat de Teams de Mensajes: crea la reunión y manda el enlace a ese chat
+// de Teams (id = personal_docs col «teams»; usa su gid). Devuelve { unirse, enviado }.
+// 25/11/2026: crearReunion sin asistentes = bloquear tiempo en el calendario (ocupado; sin Teams salvo que se pida).
 // Usa el mismo token de Microsoft que la función «graph» (permisos ya aprobados: Mail.ReadWrite y Calendars.ReadWrite).
 // Tras crear una reunión pide a «graph» una sincronización rápida de la agenda para que salga al momento en synqalia.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -180,6 +185,7 @@ async function huecos(ctx: Ctx, b: any) {
 }
 
 // Crear la reunión en el calendario y enviar la convocatoria a los asistentes (con enlace de Teams si se pide).
+// Sin asistentes = bloquear tiempo: solo en el calendario del usuario, como ocupado, y sin Teams salvo que se pida (teams: true).
 async function crearReunion(ctx: Ctx, b: any) {
   const titulo = String(b.titulo || "").trim().slice(0, 250); if (!titulo) throw new Error("Falta el título");
   const fecha = String(b.fecha || ""), ini = String(b.inicio || ""), fin = String(b.fin || "");
@@ -190,8 +196,7 @@ async function crearReunion(ctx: Ctx, b: any) {
     .filter((x) => EMAIL_RE.test(x.email) && x.email !== meMail && !seen.has(x.email) && seen.add(x.email))
     .map((x) => ({ type, emailAddress: { address: x.email, ...(x.nombre ? { name: x.nombre } : {}) } }));
   const attendees = [...att(b.asistentes, "required"), ...att(b.opcionales, "optional")].slice(0, 100);
-  if (!attendees.length) throw new Error("Añade al menos una persona");
-  const teams = b.teams !== false;
+  const teams = attendees.length ? b.teams !== false : b.teams === true;
   const texto = String(b.texto || "").trim();
   const ev: any = {
     subject: titulo,
@@ -199,12 +204,13 @@ async function crearReunion(ctx: Ctx, b: any) {
     end: { dateTime: `${fecha}T${fin}:00`, timeZone: TZ_WIN },
     attendees,
     body: { contentType: "HTML", content: texto ? toHtml(texto) : "" },
-    allowNewTimeProposals: true,
+    showAs: "busy",
   };
+  if (attendees.length) ev.allowNewTimeProposals = true;
   if (teams) { ev.isOnlineMeeting = true; ev.onlineMeetingProvider = "teamsForBusiness"; }
   if (b.lugar) ev.location = { displayName: String(b.lugar).slice(0, 120) };
   const e: any = await g(ctx, "/me/events", { method: "POST", prefer: [`outlook.timezone="${TZ_WIN}"`], body: JSON.stringify(ev) });
-  return { creada: true, id: e.id, enlace: `https://outlook.cloud.microsoft/calendar/item/${owaId(e.id)}`, unirse: e.onlineMeeting?.joinUrl || null, asistentes: attendees.length };
+  return { creada: true, id: e.id, enlace: `https://outlook.cloud.microsoft/calendar/item/${owaId(e.id)}`, unirse: e.onlineMeeting?.joinUrl || null, asistentes: attendees.length, bloqueo: !attendees.length };
 }
 
 // Mover una reunión (otro día u otra hora, y opcionalmente el lugar). El id sale del enlace de Outlook que guarda la agenda.
@@ -235,6 +241,37 @@ async function cancelarReunion(ctx: Ctx, b: any) {
   if (!e.isOrganizer) throw new Error("NO_ORGANIZADOR");
   await g(ctx, `/me/events/${id}/cancel`, { method: "POST", body: JSON.stringify({ comment: String(b.comentario || "").slice(0, 500) }) });
   return { cancelada: true };
+}
+
+// Reunión de Teams «al momento» para una videollamada del chat: sin asistentes (nadie recibe convocatoria por correo).
+async function teamsAhora(ctx: Ctx, b: any) {
+  const min = Math.max(15, Math.min(240, Number(b.minutos) || 30));
+  const ini = new Date(), fin = new Date(ini.getTime() + min * 60000);
+  const titulo = String(b.titulo || "Videollamada").trim().slice(0, 200) || "Videollamada";
+  const ev: any = {
+    subject: titulo,
+    start: { dateTime: ini.toISOString().slice(0, 19), timeZone: "UTC" },
+    end: { dateTime: fin.toISOString().slice(0, 19), timeZone: "UTC" },
+    isOnlineMeeting: true, onlineMeetingProvider: "teamsForBusiness",
+    body: { contentType: "HTML", content: toHtml("Videollamada iniciada desde el chat de Synqalia.") },
+    showAs: "busy",
+  };
+  const e: any = await g(ctx, "/me/events", { method: "POST", body: JSON.stringify(ev) });
+  const unirse = e.onlineMeeting?.joinUrl || null;
+  if (!unirse) throw new Error("Microsoft no ha devuelto el enlace de Teams");
+  return { unirse, id: e.id };
+}
+
+// Videollamada desde un chat de Teams (Mensajes): reunión al momento + mensaje con el enlace en ese chat.
+async function teamsLlamarChat(ctx: Ctx, b: any) {
+  const id = String(b.id || "");
+  const { data: td } = await db.from("personal_docs").select("data").eq("owner", ctx.owner).eq("col", "teams").eq("id", id).maybeSingle();
+  const gid = td?.data?.gid;
+  if (!gid) throw new Error("Este chat aún no tiene su referencia de Teams; prueba en un par de minutos");
+  const r = await teamsAhora(ctx, { titulo: `Videollamada · ${String(td.data.nombre || "chat de Teams").slice(0, 150)}` });
+  const html = `📹 <b>Videollamada de Teams ahora</b><br><a href="${escH(r.unirse).replace(/"/g, "&quot;")}">Unirse a la reunión</a>`;
+  await g(ctx, `/chats/${encodeURIComponent(gid)}/messages`, { method: "POST", body: JSON.stringify({ body: { contentType: "html", content: html } }) });
+  return { unirse: r.unirse, enviado: true };
 }
 
 const syncAgenda = (auth: string) => fetch(`${SB_URL}/functions/v1/graph`, { method: "POST", headers: { Authorization: auth, "Content-Type": "application/json" }, body: JSON.stringify({ action: "respond" }) }).catch(() => null);
@@ -270,6 +307,8 @@ Deno.serve(async (req) => {
       await syncAgenda(auth);
       return json(r);
     }
+    if (body.action === "teamsAhora") return json(await teamsAhora(ctx, body));
+    if (body.action === "teamsLlamarChat") return json(await teamsLlamarChat(ctx, body));
     if (body.action === "cancelarReunion") {
       const r = await cancelarReunion(ctx, body);
       await syncAgenda(auth);
