@@ -359,6 +359,37 @@ td.neg{color:var(--bad)}
 <style>
 /* Xima bajo la franja común de Synqalia (sq-bar.css) */
 .kpibar{top:calc(var(--sq-bar) + env(safe-area-inset-top, 0px))}
+/* Menú lateral de Xima: mismo aspecto que Mi trabajo (synqalia.css · .sq-side) */
+:root{--navy:#0d1015;--navy-2:#161b23;--gold-2:#5fe0cf}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--navy:#05070a;--navy-2:#0e131b}}
+:root[data-theme="dark"]{--navy:#05070a;--navy-2:#0e131b}
+.xs-side{color:#fff;background:radial-gradient(900px 260px at 78% -30%, rgba(56,208,189,.16), transparent 60%), radial-gradient(700px 240px at 10% -50%, rgba(43,79,216,.22), transparent 60%), linear-gradient(180deg, var(--navy-2), var(--navy))}
+.xs-side nav.tabs{margin:0;border:0;padding:0;background:transparent}
+.xs-side nav.tabs button{position:relative;display:flex;align-items:center;justify-content:flex-start;gap:8px;padding:6px 8px;border:0;border-radius:7px;background:transparent;color:rgba(255,255,255,.68);font-weight:500;font-size:12.5px;text-align:left;cursor:pointer;font-family:inherit}
+.xs-side nav.tabs button:hover{background:rgba(255,255,255,.06);color:#fff}
+.xs-side nav.tabs button[aria-selected="true"]{background:rgba(255,255,255,.09);color:#fff;font-weight:650;border-bottom-color:transparent}
+.xs-side nav.tabs button[aria-selected="true"]::after{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:3px;background:linear-gradient(180deg, var(--gold-2), #6f8cff)}
+.xs-side .ti{display:block;line-height:0;color:rgba(255,255,255,.55);flex:none}
+.xs-side .ti svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.xs-side nav.tabs button[aria-selected="true"] .ti{color:var(--gold-2)}
+.xs-side .tlab{flex:1}
+.xs-side .count{margin-left:auto;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(255,255,255,.1);color:#fff;white-space:nowrap}
+.xs-sep{display:block;height:1px;background:rgba(255,255,255,.1);margin:8px 6px}
+@media (min-width:700px){
+  .xs-side{position:fixed;left:0;bottom:0;top:calc(var(--sq-bar) + env(safe-area-inset-top, 0px));width:188px;z-index:20;padding-top:8px;overflow:auto}
+  .xs-side nav.tabs{display:grid;gap:1px;padding:0 8px;overflow:visible}
+  .xs-side nav.tabs button{white-space:normal;line-height:1.25;min-height:32px}
+  .xs-app{margin-left:188px}
+}
+@media (max-width:699px){
+  .xs-side{position:sticky;top:calc(var(--sq-bar) + env(safe-area-inset-top, 0px));z-index:21}
+  .xs-side nav.tabs{display:flex;gap:2px;overflow-x:auto;padding:6px 8px;scrollbar-width:none}
+  .xs-side nav.tabs button{flex:none;white-space:nowrap;padding:8px 10px}
+  .xs-side nav.tabs button[aria-selected="true"]::after{left:10px;right:10px;top:auto;bottom:2px;width:auto;height:2px}
+  .xs-sep{width:1px;height:auto;margin:6px 4px}
+  .kpibar{top:calc(var(--sq-bar) + env(safe-area-inset-top, 0px) + 46px)}
+}
+@media print{.xs-side{display:none}.xs-app{margin-left:0}}
 /* Xima a todo el ancho de la pantalla (PC, tablet y móvil) */
 .wrap{max-width:none !important;padding-left:clamp(14px,2.2vw,32px);padding-right:clamp(14px,2.2vw,32px)}
 .docpage{max-width:960px}
@@ -375,6 +406,21 @@ td.neg{color:var(--bad)}
 <g clip-path="url(#spT)"><g class="sp-top"><path d="M-0.22 100.0 27.830000000000002 61.06 0.99 23.0H25.52L40.92 45.22L56.1 23.0H79.64L52.8 60.18L81.4 100.0H56.32L40.37 76.13L24.64 100.0Z" fill="currentColor"/><path d="M94.77000000000001 100.0V23.0H116.55000000000001V100.0Z" fill="currentColor"/><path d="M138.06 100.0V23.0H155.99L183.05 67.44L209.45000000000002 23.0H227.38L227.60000000000002 100.0H207.58L207.36 59.19L187.56 92.41H177.88000000000002L158.19000000000003 60.29V100.0Z" fill="currentColor"/><path d="M239.76000000000002 100.0 273.75 23.0H295.2L329.3 100.0H306.64L300.59000000000003 85.03999999999999H268.03000000000003L261.98 100.0ZM294.21000000000004 68.98 284.31 44.339999999999996 274.41 68.98Z" fill="currentColor"/></g></g><g clip-path="url(#spB)"><g class="sp-bot"><path d="M-0.22 100.0 27.830000000000002 61.06 0.99 23.0H25.52L40.92 45.22L56.1 23.0H79.64L52.8 60.18L81.4 100.0H56.32L40.37 76.13L24.64 100.0Z" fill="currentColor"/><path d="M94.77000000000001 100.0V23.0H116.55000000000001V100.0Z" fill="currentColor"/><path d="M138.06 100.0V23.0H155.99L183.05 67.44L209.45000000000002 23.0H227.38L227.60000000000002 100.0H207.58L207.36 59.19L187.56 92.41H177.88000000000002L158.19000000000003 60.29V100.0Z" fill="currentColor"/><path d="M239.76000000000002 100.0 273.75 23.0H295.2L329.3 100.0H306.64L300.59000000000003 85.03999999999999H268.03000000000003L261.98 100.0ZM294.21000000000004 68.98 284.31 44.339999999999996 274.41 68.98Z" fill="currentColor"/></g></g>
 <rect class="sp-line" x="-6" y="58.5" width="111" height="6" fill="#F2665A"/></svg>
 <img class="sp-prov" id="spProv" alt=""></div></div>
+<aside class="xs-side" aria-label="Secciones de Xima">
+  <nav class="tabs" role="tablist" id="tabs">
+    <button role="tab" data-tab="adquisiciones"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></span><span class="tlab">Adquisiciones</span><span class="count">Pronto</span></button>
+    <button role="tab" data-tab="inversion"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"/><path d="M7 16V10M12 16V6M17 16v-4"/></svg></span><span class="tlab">Inversión</span></button>
+    <button role="tab" data-tab="presupuesto"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span><span class="tlab">Presupuesto total de proyecto</span></button>
+    <button role="tab" data-tab="ubicacion"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg></span><span class="tlab">Ubicación</span></button>
+    <button role="tab" data-tab="viabilidad"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/></svg></span><span class="tlab">Viabilidad</span></button>
+    <button role="tab" data-tab="analisis"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.8 4.7 4.7 1.8-4.7 1.8L12 16.5l-1.8-4.7L5.5 10l4.7-1.8z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></span><span class="tlab">Análisis IA</span></button>
+    <button role="tab" data-tab="marca"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M14.6 9.2c-.6-.8-1.5-1.2-2.6-1.2-1.6 0-2.6.8-2.6 2s1.1 1.6 2.6 2 2.6.8 2.6 2-1 2-2.6 2c-1.1 0-2.1-.5-2.7-1.3M12 6.5v11"/></svg></span><span class="tlab">Rentabilidad (Provalliance)</span></button>
+    <button role="tab" data-tab="config"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg></span><span class="tlab">Configuración</span></button>
+    <span class="xs-sep" role="presentation"></span>
+    <button role="tab" data-tab="proyectos"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg></span><span class="tlab">Proyectos analizados</span></button>
+  </nav>
+</aside>
+<div class="xs-app">
 <header class="top">
   <div class="wrap">
     <div class="brandmark"><span class="xima"><svg class="ximalogo" role="img" aria-label="Xima" viewBox="-6.0 15.0 339.8 95.0"><defs><mask id="xm"><rect x="-10" y="0" width="347.76" height="140" fill="#fff"/><rect x="-10" y="54.5" width="347.76" height="14" fill="#000"/></mask></defs><g mask="url(#xm)"><path d="M-0.22 100.0 27.830000000000002 61.06 0.99 23.0H25.52L40.92 45.22L56.1 23.0H79.64L52.8 60.18L81.4 100.0H56.32L40.37 76.13L24.64 100.0Z" fill="currentColor"/><path d="M94.77000000000001 100.0V23.0H116.55000000000001V100.0Z" fill="currentColor"/><path d="M138.06 100.0V23.0H155.99L183.05 67.44L209.45000000000002 23.0H227.38L227.60000000000002 100.0H207.58L207.36 59.19L187.56 92.41H177.88000000000002L158.19000000000003 60.29V100.0Z" fill="currentColor"/><path d="M239.76000000000002 100.0 273.75 23.0H295.2L329.3 100.0H306.64L300.59000000000003 85.03999999999999H268.03000000000003L261.98 100.0ZM294.21000000000004 68.98 284.31 44.339999999999996 274.41 68.98Z" fill="currentColor"/></g><rect x="0" y="58.5" width="104.9" height="6" fill="#F2665A"/></svg></span><img class="logo" id="provLogo" alt="Provalliance"></div>
@@ -394,17 +440,8 @@ td.neg{color:var(--bad)}
 </header>
 <div class="kpibar"><div class="wrap" id="kpis"></div></div>
 <div class="wrap">
-  <nav class="tabs" role="tablist" id="tabs">
-    <button role="tab" data-tab="inversion"><span class="step">1</span>Inversión</button>
-    <button role="tab" data-tab="presupuesto">Presupuesto</button>
-    <button role="tab" data-tab="ubicacion">Ubicación</button>
-    <button role="tab" data-tab="viabilidad"><span class="step">2</span>Viabilidad</button>
-    <button role="tab" data-tab="analisis"><span class="step">3</span>Análisis IA</button>
-    <button role="tab" data-tab="marca">Rentabilidad marca <span class="chip mute" style="margin-left:4px">Interno</span></button>
-    <button role="tab" data-tab="proyectos">Proyectos</button>
-    <button role="tab" data-tab="config">Configuración</button>
-  </nav>
   <main id="main"></main>
+</div>
 </div>
 <div id="toast" role="status"></div>
 
@@ -1070,6 +1107,9 @@ function locCalc(p,k){
  return{L,rLV,rS,rD,pasoLV,semana,pasoDia,servDia,capt,parts,score,filled:!!L.tipoCalle,medido:rLV!=null,diasSem}
 }
 let CNT={on:false,start:0,n:0,franja:'manana',timer:null};
+function renderAdquisiciones(){
+ $('#main').innerHTML=`<div class="card"><h2>Adquisiciones <small>Próximamente</small></h2><p class="note">Esta sección está en preparación. Los estudios siguen como hasta ahora en Inversión, Presupuesto total de proyecto, Ubicación, Viabilidad y Análisis IA.</p></div>`;
+}
 function renderUbicacion(){
  if(!P.loc)P.loc=locDef(P.marca);const L=P.loc;
  $('#main').innerHTML=`<div class="grid2"><div class="stack">
@@ -1614,8 +1654,8 @@ function loadLocal(){
 
 /* ============ navegación y eventos ============ */
 function show(t){
- tab=t;document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));
- ({inversion:renderInversion,presupuesto:renderDoc,viabilidad:renderViabilidad,analisis:renderAnalisis,proyectos:renderProyectos,marca:renderMarca,ubicacion:renderUbicacion,config:renderConfig})[t]();
+ tab=t;document.querySelectorAll('#tabs button').forEach(b=>{const on=b.dataset.tab===t;b.setAttribute('aria-selected',on);if(on&&innerWidth<700)try{b.scrollIntoView({inline:'nearest',block:'nearest'})}catch(e){}});
+ ({adquisiciones:renderAdquisiciones,inversion:renderInversion,presupuesto:renderDoc,viabilidad:renderViabilidad,analisis:renderAnalisis,proyectos:renderProyectos,marca:renderMarca,ubicacion:renderUbicacion,config:renderConfig})[t]();
  renderKPIs();
  if(location.hash!=='#'+t)history.replaceState(null,'','#'+t);
 }
@@ -1702,7 +1742,7 @@ $('#provLogo').src=LOGOS.PROV;
 {const sp=$('#spProv');if(sp)sp.src=LOGOS.PROV;setTimeout(()=>{const el=$('#splash');if(el)el.remove()},2400)}
 const start=(location.hash||'').slice(1);
 var pendingOpen=start.startsWith('proyecto-')?start.slice(9):null;
-show(['inversion','presupuesto','ubicacion','viabilidad','analisis','marca','proyectos','config'].includes(start)?start:'inversion');
+show(['adquisiciones','inversion','presupuesto','ubicacion','viabilidad','analisis','marca','proyectos','config'].includes(start)?start:'inversion');
 initCaps();
 </script>
 </body>
