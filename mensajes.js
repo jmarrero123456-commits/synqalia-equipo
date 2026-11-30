@@ -350,7 +350,8 @@
       const adj = Array.isArray(m.adjuntos) ? m.adjuntos.map((a) => { const u = safeFile(a.url); return u ? `<a class="sqm-tadj" href="${esc(u)}" target="_blank" rel="noopener">📎 ${esc(a.nombre)}</a>` : `<span class="sqm-tadj">📎 ${esc(a.nombre)}</span>`; }).join('') : '';
       st.view.push({ de: m.mio ? 'Tú' : (m.de || ''), texto: m.texto || (imgs ? '[imagen]' : adj ? '[archivo]' : ''), fecha: m.fecha || '' });
       const mi = st.view.length - 1;
-      html += `<div class="sqm-b ${m.mio ? 'me' : ''}${imgs ? ' sqm-bimg' : ''}" data-mi="${mi}">${mtask(mi)}${who}${imgs}${adj}${m.texto ? `<p>${esc(m.texto)}</p>` : ''}<span class="sqm-bt">${esc(ok(m) ? hhmm(m.fecha) : (m.hora || ''))}</span></div>`;
+      const bt = m.error ? 'No se ha enviado' : m.enviando ? 'Enviando…' : (ok(m) ? hhmm(m.fecha) : (m.hora || ''));
+      html += `<div class="sqm-b ${m.mio ? 'me' : ''}${imgs ? ' sqm-bimg' : ''}${m.enviando ? ' sqm-env' : ''}${m.error ? ' sqm-err' : ''}" data-mi="${mi}">${m.enviando ? '' : mtask(mi)}${who}${imgs}${adj}${m.texto ? `<p>${esc(m.texto)}</p>` : ''}<span class="sqm-bt">${esc(bt)}</span></div>`;
       lastFrom = m.mio ? '' : m.de;
     });
     return html;
@@ -373,6 +374,7 @@
   /* ---------- adjuntos para Teams: 📎, arrastrar o pegar (Ctrl+V) ---------- */
   const MAX_ADJ = 25 * 1024 * 1024, MAX_N = 10;
   st.att = new Map(); // chat id → [{ file, url }]
+  st.envio = new Map(); // chat id → mensajes enviados que aún no ha traído el hilo
   const kb = (n) => n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1024 / 1024).toFixed(1).replace('.', ',') + ' MB';
   function attTray(id) {
     const l = st.att.get(id) || [];
@@ -421,7 +423,9 @@
     const live = graphOn() && !!d.gid;
     const keepTxt = host.querySelector('#sqm-in')?.value || '';
     const url = safeUrl(d.enlace);
-    const msgs = Array.isArray(d.mensajes) ? d.mensajes : null;
+    // mensajes que acabas de enviar: se ven al momento («Enviando…») hasta que el hilo de Teams los trae
+    const enCurso = (st.envio.get(id) || []).filter((t) => t.enviando || t.error || !(d.hilo_at && new Date(d.hilo_at) >= new Date(t.fecha)));
+    const msgs = Array.isArray(d.mensajes) || enCurso.length ? [...(Array.isArray(d.mensajes) ? d.mensajes : []), ...enCurso] : null;
     const bubbles = msgs && msgs.length
       ? teamsThread(msgs)
       : `<div class="sqm-b"><p>${esc(d.ultimo || '—')}</p><span class="sqm-bt">${esc(d.hora || '')}</span></div>
@@ -762,22 +766,39 @@ ${hist}`;
     if (f.dataset.act === 'teams-send') {
       const id = st.open, pend = st.att.get(id) || [];
       if ((!body && !pend.length) || !id) return;
-      const btn = f.querySelector('.sqm-send'), btns = [...f.querySelectorAll('button')];
-      btns.forEach((b) => { b.disabled = true; }); ta.disabled = true;
+      // se pinta al momento y la caja queda libre para seguir escribiendo; el envío sigue por detrás
+      const nImg = pend.filter((a) => /^image\//.test(a.file.type)).length, nDoc = pend.length - nImg;
+      const extra = [nImg ? `📷 ${nImg > 1 ? nImg + ' imágenes' : 'Imagen'}` : '', nDoc ? `📎 ${pend.filter((a) => !/^image\//.test(a.file.type)).map((a) => a.file.name).join(', ')}` : ''].filter(Boolean).join(' · ');
+      const temp = { id: 'tmp' + Date.now(), mio: true, de: '', texto: [body, extra].filter(Boolean).join('\n'), fecha: new Date().toISOString(), enviando: true };
+      st.envio.set(id, [...(st.envio.get(id) || []), temp]);
+      ta.value = ''; grow(ta);
+      st.att.delete(id); // la bandeja se vacía ya; si falla, se recupera
+      paintConv();
+      const quitar = () => st.envio.set(id, (st.envio.get(id) || []).filter((x) => x !== temp));
+      const fallo = (msg) => {
+        quitar();
+        if (!st.att.get(id)?.length) st.att.set(id, pend); else pend.forEach((a) => a.url && URL.revokeObjectURL(a.url));
+        if (st.open === id) { const t2 = document.getElementById('sqm-in'); if (t2 && !t2.value) { t2.value = body; grow(t2); } }
+        paintConv();
+        alert(msg);
+      };
       let subidos = [];
       try {
         if (pend.length) {
-          if (btn) btn.classList.add('busy');
           const assets = await window.claude.use('assets'); // módulo propio de archivos (hoy Supabase Storage)
           for (const a of pend) { const r = await assets.upload(a.file); subidos.push({ path: r.id, nombre: a.file.name, tipo: a.file.type || 'application/octet-stream' }); }
         }
         const r = await window.__sqGraphCall({ action: 'teamsSend', id, texto: body, adjuntos: subidos });
         if (r && r.enviado === false) {
           const assets = await window.claude.use('assets'); subidos.forEach((x) => assets.delete(x.path).catch(() => {}));
-          alert(r.motivo || 'No se ha podido enviar a Teams.');
-        } else { ta.value = ''; clearAtt(id); paintConv(); }
-      } catch (err) { alert('No se ha podido enviar a Teams: ' + err.message); }
-      finally { const f2 = document.querySelector('.sqm-compose[data-act="teams-send"]'); if (f2) { f2.querySelectorAll('button').forEach((b) => { b.disabled = false; b.classList.remove('busy'); }); const t2 = f2.querySelector('textarea'); t2.disabled = false; t2.focus(); } }
+          fallo(r.motivo || 'No se ha podido enviar a Teams.');
+        } else {
+          temp.enviando = false; // enviado: queda hasta que llegue el hilo (que ya lo trae)
+          pend.forEach((a) => a.url && URL.revokeObjectURL(a.url));
+          if (st.open === id) paintConv();
+          setTimeout(() => { quitar(); if (st.open === id) paintConv(); }, 30000);
+        }
+      } catch (err) { fallo('No se ha podido enviar a Teams: ' + err.message); }
       return;
     }
     if (!body || !st.open) return;
