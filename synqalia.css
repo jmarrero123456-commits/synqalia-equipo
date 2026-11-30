@@ -1,3 +1,6 @@
+/* Cambio de zona sin parpadeo: transición entre páginas (Chrome, Edge, Samsung Internet) */
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .16s; }
 /* synqalia · piezas comunes de Mi trabajo (mi.html) y Equipo (index.html)
    Mismo marco en las dos zonas: barra lateral oscura con la marca, selector
    «Mi trabajo | Equipo», navegación y usuario abajo; franja superior con el título. */
