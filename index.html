@@ -288,6 +288,8 @@
   .side .brand { padding:20px 18px 14px; gap:12px; }
   .side .brand .wordmark h1 { font-size:24px; }
   .nav .sec { color:rgba(255,255,255,.45); font-size:10.5px; font-weight:800; letter-spacing:.12em; }
+  .nav button.grp-t { background:transparent; border:0; width:100%; text-align:left; cursor:pointer; font-family:inherit; }
+  .nav button.grp-t:hover { color:rgba(255,255,255,.85); }
   .nav button { color:rgba(255,255,255,.72); font-weight:600; font-size:14px; position:relative; }
   .nav button:hover { background:rgba(255,255,255,.06); color:#fff; }
   .nav button[aria-current="true"] { background:rgba(255,255,255,.09); color:#fff; font-weight:700; }
@@ -675,10 +677,16 @@ function renderSide() {
   let h = `<div class="brand">${logo(36)}<div class="wordmark"><h1>Synq<span class="alia">alia</span></h1><div class="tagline">Una sola inteligencia</div></div><button class="side-x" id="sidex" title="Contraer el panel">«</button></div><nav class="nav">
     <div class="sq-switch" role="navigation" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></div>
     <button data-go="home" aria-current="${cur('home')}">${S.me.role === 'admin' ? 'Todos los grupos' : 'Inicio'}</button>`;
+  // Grupos de trabajo plegables (se recuerda en el navegador; el grupo que estás viendo se abre solo)
+  let shut = []; try { shut = JSON.parse(localStorage.getItem('sq-grp-shut') || '[]'); } catch {}
   for (const s of S.spaces) {
-    h += `<div class="sec"><span>${esc(s.name)}</span></div>`;
+    const here = (v.kind === 'space' && v.id === s.id) || (v.kind === 'board' && board(v.id)?.space_id === s.id);
+    const closed = shut.includes(s.id) && !here;
+    const bs = S.boards.filter((b) => b.space_id === s.id);
+    h += `<button class="sec grp-t" data-grp="${esc(s.id)}" aria-expanded="${!closed}"><span>${closed ? '▸' : '▾'} ${esc(s.name)}</span>${closed ? `<span class="n">${bs.length}</span>` : ''}</button>`;
+    if (closed) continue;
     h += `<button data-space="${esc(s.id)}" aria-current="${cur('space', s.id)}">Resumen</button>`;
-    for (const b of S.boards.filter((b) => b.space_id === s.id)) {
+    for (const b of bs) {
       const open = topItems(b.id).filter((i) => !isClosed(b, i)).length;
       h += `<button data-board="${b.id}" aria-current="${cur('board', b.id)}"><span>${esc(b.name)}</span><span class="n">${open}</span></button>`;
     }
@@ -693,6 +701,12 @@ function renderSide() {
   el.querySelector('#logout').onclick = () => sb.auth.signOut();
   el.querySelector('#sidex').onclick = () => toggleSide();
   el.querySelectorAll('[data-newboard]').forEach((b) => b.onclick = () => newBoard(b.dataset.newboard));
+  el.querySelectorAll('[data-grp]').forEach((b) => b.onclick = () => {
+    let sh = []; try { sh = JSON.parse(localStorage.getItem('sq-grp-shut') || '[]'); } catch {}
+    const id = b.dataset.grp; sh = b.getAttribute('aria-expanded') === 'true' ? [...new Set([...sh, id])] : sh.filter((x) => x !== id);
+    try { localStorage.setItem('sq-grp-shut', JSON.stringify(sh)); } catch {}
+    if (b.getAttribute('aria-expanded') === 'true' && ((S.view.kind === 'space' && S.view.id === id) || (S.view.kind === 'board' && board(S.view.id)?.space_id === id))) go({ kind: 'home' }); else renderSide();
+  });
   const ns = el.querySelector('#newspace'); if (ns) ns.onclick = newSpace;
 }
 function headHtml(title, sub, right = '') {
@@ -864,7 +878,7 @@ function cellHtml(c, v) {
     case 'date': return `<span class="${v < today() ? '' : ''}">${fmtD(v)}</span>`;
     case 'number': return /presupuesto|pendiente|canon|deuda/.test(c.key) ? fmtE(v) : fmtN(v);
     case 'people': return `<span class="avs">${(v || []).map(avatar).join('')}</span>`;
-    case 'files': return `${v.length} 📎`;
+    case 'files': return c.key === 'carpeta' ? '📁 Carpeta' : `${v.length} 📎`;
     case 'link': { const t = S.items.find((i) => i.id === +v); return t ? `<span class="lk">${esc(t.name)}</span>` : '<span class="lk off">(borrado)</span>'; }
     default: return esc(v);
   }
