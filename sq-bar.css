@@ -1,0 +1,46 @@
+/* Synqalia · franja superior común a Mi trabajo (mi.html), Equipo (index.html) y Xima (xima.html).
+   Es la misma pieza, con las mismas medidas, en las tres zonas. Al cambiar de zona la franja
+   no se repinta: el navegador la mantiene fija y solo cambia lo de debajo. */
+
+/* Cambio de zona sin parpadeo (Chrome, Edge, Samsung Internet) */
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .16s; }
+::view-transition-group(sq-bar), ::view-transition-old(sq-bar), ::view-transition-new(sq-bar) { animation: none; }
+::view-transition-old(sq-bar) { display: none; }
+
+/* ---------- Selector de zona ---------- */
+.sq-switch { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; border-radius: 10px;
+  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); }
+.sq-switch a { text-align: center; text-decoration: none; padding: 7px 8px; border-radius: 8px; font: 700 12.5px/1.1 "Manrope", system-ui, sans-serif;
+  color: rgba(255,255,255,.62); white-space: nowrap; transition: background .15s, color .15s; }
+.sq-switch a:hover { color: #fff; background: rgba(255,255,255,.06); }
+.sq-switch a[aria-current="page"] { color: #062b27; background: #5fe0cf; }
+/* «Xima» solo para quien tiene acceso; se decide antes de pintar (clase en <html>), así el selector no salta */
+.sq-switch a.sq-x { display: none; }
+html.sq-xima-on .sq-switch a.sq-x { display: block; }
+
+/* ---------- Franja ---------- */
+:root { --sq-bar: 54px; }
+.sq-bar { view-transition-name: sq-bar; position: fixed; top: 0; left: 0; right: 0; z-index: 60; box-sizing: border-box;
+  height: calc(var(--sq-bar) + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) 18px 0; margin: 0; display: flex; align-items: center; gap: 16px;
+  background: #0b0e13; border-bottom: 1px solid rgba(255,255,255,.08); color: #fff; letter-spacing: -.003em; -webkit-font-smoothing: antialiased; }
+.sq-logo { display: flex; align-items: center; gap: 6px; text-decoration: none; color: #fff; flex: none; }
+.sq-logo svg.mark { width: 32px; height: 32px; color: #fff; }
+.sq-logo svg.mark .mark-dot { fill: #5fe0cf; }
+.sq-logo span { font: 800 22px/1 "Manrope", system-ui, sans-serif; letter-spacing: -.02em; color: #fff; }
+.sq-logo span b { font-weight: 800; color: #5fe0cf; }
+.sq-switch-bar { margin-left: auto; width: 250px; box-sizing: border-box; }
+body.sq-has-bar { padding-top: calc(var(--sq-bar) + env(safe-area-inset-top, 0px)); }
+body.sq-has-bar:has(.login) { padding-top: 0; }
+body:has(.login) .sq-bar { display: none; }
+/* móvil y Fold abierto (hasta 699 px): franja compacta, la misma en las tres zonas */
+@media (max-width: 699px) {
+  :root { --sq-bar: 52px; }
+  .sq-bar { padding-left: 14px; padding-right: 10px; gap: 10px; }
+  .sq-logo { gap: 5px; } .sq-logo svg.mark { width: 30px; height: 30px; }
+  .sq-logo span { display: none; } /* en el móvil, solo la «q» (igual en las tres zonas) */
+  .sq-switch-bar { flex: 0 0 auto; width: auto; }
+  .sq-switch-bar a { padding: 6px 10px; font-size: 12.5px; }
+}
+@media print { .sq-bar { display: none; } body.sq-has-bar { padding-top: 0; } }

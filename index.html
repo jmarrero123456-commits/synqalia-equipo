@@ -4,23 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script>/* Tablets (pantalla táctil con lado corto ≥ 700 px): todo más grande (hasta un 40 %) para leer cómodo, como la app de Claude, en cualquier tablet y en la aplicación instalada. El PC con ratón no cambia.
-   Si el navegador no respeta el viewport (p. ej. «versión de escritorio» de Samsung Internet), se aplica zoom a la página. */
+   Si el navegador no respeta el viewport (p. ej. «versión de escritorio» de Samsung Internet), se aplica zoom a la página.
+   El zoom que hizo falta se recuerda y se aplica antes de pintar: al cambiar de zona la página (y la franja de arriba) no encoge ni crece. */
 (function () {
+  var html = document.documentElement;
+  try { if (localStorage.getItem('sq-xima') === '1') html.classList.add('sq-xima-on'); } catch (e) {}
   var m = document.querySelector('meta[name="viewport"]'); if (!m || !window.matchMedia) return;
-  var ESCALA = 1.4, MIN_ANCHO = 680;
+  var ESCALA = 1.4, MIN_ANCHO = 680, KEY = 'sq-zoom';
+  function guarda(z) { try { if (z) localStorage.setItem(KEY, z); else localStorage.removeItem(KEY); } catch (e) {} }
   function fit() {
     var s = window.screen, corto = Math.min(s.width, s.height), largo = Math.max(s.width, s.height);
     var ua = navigator.userAgent, tablet = matchMedia('(pointer: coarse)').matches || /Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-    var html = document.documentElement;
-    if (!tablet || corto < 700) { m.content = 'width=device-width, initial-scale=1'; html.style.zoom = ''; return; }
+    if (!tablet || corto < 700) { m.content = 'width=device-width, initial-scale=1'; html.style.zoom = ''; guarda(''); return; }
     var w = matchMedia('(orientation: landscape)').matches ? largo : corto;
     var k = Math.max(1, Math.min(ESCALA, w / MIN_ANCHO)), objetivo = Math.round(w / k);
-    m.content = 'width=' + objetivo;
+    if (m.content !== 'width=' + objetivo) m.content = 'width=' + objetivo;
     html.classList.add('sq-tablet');
-    setTimeout(function () { // plan B: viewport ignorado → zoom
-      html.style.zoom = '';
-      if (window.innerWidth > objetivo * 1.08) html.style.zoom = String(Math.min(ESCALA, window.innerWidth / objetivo));
-    }, 300);
+    var z0 = ''; try { z0 = localStorage.getItem(KEY) || ''; } catch (e) {}
+    if (html.style.zoom !== z0) html.style.zoom = z0; // el de la última vez, ya antes del primer pintado
+    function comprueba() { // plan B: viewport ignorado → zoom (solo se toca si de verdad cambia)
+      var z = window.innerWidth > objetivo * 1.08 ? String(Math.min(ESCALA, Math.round(window.innerWidth / objetivo * 1000) / 1000)) : '';
+      if (html.style.zoom !== z) html.style.zoom = z;
+      guarda(z);
+    }
+    requestAnimationFrame(comprueba); setTimeout(comprueba, 300);
   }
   fit(); addEventListener('orientationchange', function () { setTimeout(fit, 150); }); addEventListener('resize', function () { clearTimeout(fit._t); fit._t = setTimeout(fit, 200); });
   if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', function () { setTimeout(fit, 150); });
@@ -29,7 +36,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2215%22 fill=%22%23121821%22/%3E%3Cg transform=%22translate%287 7%29%22%3E%3Ccircle cx=%2221%22 cy=%2220%22 r=%229.5%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%226%22/%3E%3Cpath d=%22M30.5 20v16%22 stroke=%22%23fff%22 stroke-width=%226%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2230.5%22 cy=%2244%22 r=%223.6%22 fill=%22%235fe0cf%22/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=block" rel="stylesheet">
 <style>
   /* Layout: barra lateral con grupos de trabajo y tableros + área de trabajo; ficha lateral para cada elemento. En móvil la barra lateral se pliega. */
   :root {
@@ -469,7 +476,8 @@
   .nav .mylink span { font-size:11.5px; font-weight:500; color:rgba(255,255,255,.55); }
   .nav .mylink:hover { background:rgba(95,224,207,.16); }
 </style>
-<link rel="stylesheet" href="synqalia.css?v=20261130y">
+<link rel="stylesheet" href="sq-bar.css?v=20261130a">
+<link rel="stylesheet" href="synqalia.css?v=20261130z">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#121821">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -1751,6 +1759,6 @@ async function newSpace() {
 
 boot();
 </script>
-<script src="xima-nav.js?v=20261130a" defer></script>
+<script src="xima-nav.js?v=20261130b" defer></script>
 </body>
 </html>

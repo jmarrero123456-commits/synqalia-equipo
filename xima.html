@@ -1,26 +1,33 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" class="sq-xima-on">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script>/* Tablets (pantalla táctil con lado corto ≥ 700 px): todo más grande (hasta un 40 %) para leer cómodo, como la app de Claude, en cualquier tablet y en la aplicación instalada. El PC con ratón no cambia.
-   Si el navegador no respeta el viewport (p. ej. «versión de escritorio» de Samsung Internet), se aplica zoom a la página. */
+   Si el navegador no respeta el viewport (p. ej. «versión de escritorio» de Samsung Internet), se aplica zoom a la página.
+   El zoom que hizo falta se recuerda y se aplica antes de pintar: al cambiar de zona la página (y la franja de arriba) no encoge ni crece. */
 (function () {
+  var html = document.documentElement;
+  try { if (localStorage.getItem('sq-xima') === '1') html.classList.add('sq-xima-on'); } catch (e) {}
   var m = document.querySelector('meta[name="viewport"]'); if (!m || !window.matchMedia) return;
-  var ESCALA = 1.4, MIN_ANCHO = 680;
+  var ESCALA = 1.4, MIN_ANCHO = 680, KEY = 'sq-zoom';
+  function guarda(z) { try { if (z) localStorage.setItem(KEY, z); else localStorage.removeItem(KEY); } catch (e) {} }
   function fit() {
     var s = window.screen, corto = Math.min(s.width, s.height), largo = Math.max(s.width, s.height);
     var ua = navigator.userAgent, tablet = matchMedia('(pointer: coarse)').matches || /Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-    var html = document.documentElement;
-    if (!tablet || corto < 700) { m.content = 'width=device-width, initial-scale=1'; html.style.zoom = ''; return; }
+    if (!tablet || corto < 700) { m.content = 'width=device-width, initial-scale=1'; html.style.zoom = ''; guarda(''); return; }
     var w = matchMedia('(orientation: landscape)').matches ? largo : corto;
     var k = Math.max(1, Math.min(ESCALA, w / MIN_ANCHO)), objetivo = Math.round(w / k);
-    m.content = 'width=' + objetivo;
+    if (m.content !== 'width=' + objetivo) m.content = 'width=' + objetivo;
     html.classList.add('sq-tablet');
-    setTimeout(function () { // plan B: viewport ignorado → zoom
-      html.style.zoom = '';
-      if (window.innerWidth > objetivo * 1.08) html.style.zoom = String(Math.min(ESCALA, window.innerWidth / objetivo));
-    }, 300);
+    var z0 = ''; try { z0 = localStorage.getItem(KEY) || ''; } catch (e) {}
+    if (html.style.zoom !== z0) html.style.zoom = z0; // el de la última vez, ya antes del primer pintado
+    function comprueba() { // plan B: viewport ignorado → zoom (solo se toca si de verdad cambia)
+      var z = window.innerWidth > objetivo * 1.08 ? String(Math.min(ESCALA, Math.round(window.innerWidth / objetivo * 1000) / 1000)) : '';
+      if (html.style.zoom !== z) html.style.zoom = z;
+      guarda(z);
+    }
+    requestAnimationFrame(comprueba); setTimeout(comprueba, 300);
   }
   fit(); addEventListener('orientationchange', function () { setTimeout(fit, 150); }); addEventListener('resize', function () { clearTimeout(fit._t); fit._t = setTimeout(fit, 200); });
   if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', function () { setTimeout(fit, 150); });
@@ -30,6 +37,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=block" rel="stylesheet">
+<link rel="stylesheet" href="sq-bar.css?v=20261130a">
 <style>
 /* Layout: cabecera de proyecto + barra de KPIs fija + pestañas; formularios a la izquierda, resultados a la derecha */
 :root{
@@ -196,7 +205,7 @@ main{padding-bottom:60px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px;min-width:0}
 .card h2{font-size:16px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .card h2 small{font-family:var(--f-body);font-weight:500;color:var(--muted);font-size:13px}
-.sticky{position:sticky;top:86px}
+.sticky{position:sticky;top:calc(var(--sq-bar) + env(safe-area-inset-top, 0px) + 86px)}
 @media (max-width:960px){.sticky{position:static}}
 .note{font-size:13px;color:var(--muted)}
 .note.box{background:var(--accent-soft);color:var(--ink);padding:10px 12px;border-radius:8px}
@@ -300,30 +309,19 @@ td.neg{color:var(--bad)}
 [hidden]{display:none!important}
 </style>
 <style>
-@view-transition { navigation: auto; }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: .16s; }
-/* Synqalia · franja de zona sobre Xima */
-.xq-bar{position:sticky;top:0;z-index:40;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 16px;background:#121821;color:#fff;font-family:"Manrope",system-ui,sans-serif}
-.xq-logo{display:flex;align-items:center;gap:8px;color:#fff;text-decoration:none;font:800 17px/1 "Manrope",system-ui,sans-serif;letter-spacing:-.02em}
-.xq-logo b{color:#5fe0cf;font-weight:800}
-.xq-sw{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;padding:3px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
-.xq-sw a{text-align:center;text-decoration:none;padding:7px 12px;border-radius:8px;font:700 12.5px/1.1 "Manrope",system-ui,sans-serif;color:rgba(255,255,255,.62);white-space:nowrap}
-.xq-sw a:hover{color:#fff;background:rgba(255,255,255,.06)}
-.xq-sw a[aria-current="page"]{color:#062b27;background:#5fe0cf}
-.kpibar{top:52px}
+/* Xima bajo la franja común de Synqalia (sq-bar.css) */
+.kpibar{top:calc(var(--sq-bar) + env(safe-area-inset-top, 0px))}
 /* Xima a todo el ancho de la pantalla (PC, tablet y móvil) */
 .wrap{max-width:none !important;padding-left:clamp(14px,2.2vw,32px);padding-right:clamp(14px,2.2vw,32px)}
 .docpage{max-width:960px}
-@media (max-width:480px){.xq-logo span{display:none}.xq-sw a{padding:7px 9px}}
 .xq-aviso{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:var(--bg,#f3f4f6);padding:20px}
 .xq-aviso>div{max-width:440px;background:var(--surface,#fff);border:1px solid var(--line,#dde2e8);border-radius:12px;padding:22px 24px;text-align:center}
 .xq-aviso h2{margin:0 0 8px}.xq-aviso a{color:var(--accent,#1d4e89);font-weight:600}
-@media print{.xq-bar{display:none}}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 </head>
-<body>
-<header class="xq-bar"><a class="xq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="26" height="26" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle cx="30.5" cy="44" r="3.6" fill="#5fe0cf"/></svg><span>Synq<b>alia</b></span></a><nav class="xq-sw" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo">Equipo</a><a href="xima.html" aria-current="page">Xima</a></nav></header>
+<body class="sq-has-bar">
+<header class="sq-bar"><a class="sq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></a><nav class="sq-switch sq-switch-bar" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo">Equipo</a><a class="sq-x" href="xima.html" aria-current="page">Xima</a></nav></header>
 <div id="splash" aria-hidden="true"><div class="spin-wrap">
 <svg class="splogo" viewBox="-6 15 340 95"><defs><clipPath id="spT"><rect x="-10" y="0" width="360" height="54.5"/></clipPath><clipPath id="spB"><rect x="-10" y="68.5" width="360" height="60"/></clipPath></defs>
 <g clip-path="url(#spT)"><g class="sp-top"><path d="M-0.22 100.0 27.830000000000002 61.06 0.99 23.0H25.52L40.92 45.22L56.1 23.0H79.64L52.8 60.18L81.4 100.0H56.32L40.37 76.13L24.64 100.0Z" fill="currentColor"/><path d="M94.77000000000001 100.0V23.0H116.55000000000001V100.0Z" fill="currentColor"/><path d="M138.06 100.0V23.0H155.99L183.05 67.44L209.45000000000002 23.0H227.38L227.60000000000002 100.0H207.58L207.36 59.19L187.56 92.41H177.88000000000002L158.19000000000003 60.29V100.0Z" fill="currentColor"/><path d="M239.76000000000002 100.0 273.75 23.0H295.2L329.3 100.0H306.64L300.59000000000003 85.03999999999999H268.03000000000003L261.98 100.0ZM294.21000000000004 68.98 284.31 44.339999999999996 274.41 68.98Z" fill="currentColor"/></g></g><g clip-path="url(#spB)"><g class="sp-bot"><path d="M-0.22 100.0 27.830000000000002 61.06 0.99 23.0H25.52L40.92 45.22L56.1 23.0H79.64L52.8 60.18L81.4 100.0H56.32L40.37 76.13L24.64 100.0Z" fill="currentColor"/><path d="M94.77000000000001 100.0V23.0H116.55000000000001V100.0Z" fill="currentColor"/><path d="M138.06 100.0V23.0H155.99L183.05 67.44L209.45000000000002 23.0H227.38L227.60000000000002 100.0H207.58L207.36 59.19L187.56 92.41H177.88000000000002L158.19000000000003 60.29V100.0Z" fill="currentColor"/><path d="M239.76000000000002 100.0 273.75 23.0H295.2L329.3 100.0H306.64L300.59000000000003 85.03999999999999H268.03000000000003L261.98 100.0ZM294.21000000000004 68.98 284.31 44.339999999999996 274.41 68.98Z" fill="currentColor"/></g></g>
@@ -363,6 +361,7 @@ td.neg{color:var(--bad)}
 <div id="toast" role="status"></div>
 
 <script src="xima-plataforma.js?v=20261130a"></script>
+<script src="xima-nav.js?v=20261130b" defer></script>
 <script>
 /* ============ utilidades ============ */
 const $=s=>document.querySelector(s);
