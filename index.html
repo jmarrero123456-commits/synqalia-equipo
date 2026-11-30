@@ -79,7 +79,7 @@
   .btn:disabled { opacity:.5; cursor:default; }
 
   /* shell */
-  .shell { display:grid; grid-template-columns:250px 1fr; height:100vh; }
+  .shell { display:grid; grid-template-columns:196px 1fr; height:100vh; }
   .side { background:var(--panel); border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
   .side .brand { padding:16px 16px 10px; }
   .side .brand h1 { font-size:24px; }
@@ -136,7 +136,7 @@
   @media (max-width:560px) { .toolbar.tb-main .tb-seg { display:none; } .tb-seg-more { display:flex; } .toolbar.tb-main { gap:6px; } }
   .page { grid-template-columns:minmax(0,1fr); }
   .page > * { min-width:0; }
-  .shell { grid-template-columns:250px minmax(0,1fr); }
+  .shell { grid-template-columns:196px minmax(0,1fr); }
   .card, .kpi, .grid2 > *, .r > *, .bar > *, .kc, .feed .r > * { min-width:0; overflow-wrap:anywhere; }
   .grid2 { grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr)); }
   .r > .tag { align-self:start; justify-self:end; overflow-wrap:normal; }
@@ -291,8 +291,13 @@
 
   /* barra lateral oscura */
   .side { background:var(--glow); border-right:0; color:#fff; }
-  .side .brand { padding:20px 18px 14px; gap:12px; }
-  .side .brand .wordmark h1 { font-size:24px; }
+  .side .brand { padding:12px 12px 8px; gap:8px; }
+  .side .brand svg { width:28px; height:28px; }
+  .side .brand .wordmark h1 { font-size:19px; }
+  .side .brand .tagline { display:none; }
+  .side .nav { padding-left:8px; padding-right:8px; }
+  .side .nav button { padding:6px 8px; font-size:13px; }
+  .side .sq-switch a { padding-left:4px; padding-right:4px; font-size:11.5px; }
   .nav .sec { color:rgba(255,255,255,.45); font-size:10.5px; font-weight:800; letter-spacing:.12em; }
   .nav button.grp-t { background:transparent; border:0; width:100%; text-align:left; cursor:pointer; font-family:inherit; }
   .nav button.grp-t:hover { color:rgba(255,255,255,.85); }
@@ -307,9 +312,11 @@
 
   /* franja superior del área de trabajo */
   .page { padding-top:0; max-width:none; }
-  .band { margin:0 -26px; padding:26px 26px 24px; background:var(--glow); }
+  .band { margin:0 -26px; padding:12px 24px 12px; background:var(--glow); }
+  .band .head { gap:10px; }
+  .band .head p { font-size:13px; margin-top:2px; }
   @media (max-width:860px) { .band { margin:0 -12px; padding:12px 12px 14px; } .band .head h2 { font-size:24px; } }
-  .head h2 { font:700 28px/1.1 var(--display); letter-spacing:-.02em; color:#fff; }
+  .head h2 { font:700 21px/1.15 var(--display); letter-spacing:-.02em; color:#fff; }
   .head p { color:rgba(255,255,255,.62); font-weight:500; }
   .head .btn:not(.primary) { background:rgba(255,255,255,.08); border-color:rgba(255,255,255,.2); color:#fff; }
   .head .btn.primary { background:var(--gold); border-color:var(--gold); color:#062b27; font-weight:800; }
@@ -462,7 +469,7 @@
   .nav .mylink span { font-size:11.5px; font-weight:500; color:rgba(255,255,255,.55); }
   .nav .mylink:hover { background:rgba(95,224,207,.16); }
 </style>
-<link rel="stylesheet" href="synqalia.css?v=20261130x">
+<link rel="stylesheet" href="synqalia.css?v=20261130y">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#121821">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
