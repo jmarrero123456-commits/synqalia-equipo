@@ -3,18 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script>/* Tablets (pantalla táctil con lado corto ≥ 700 px): todo un 30 % más grande para que la letra se lea como en el PC, en cualquier tablet y también en la aplicación instalada. El PC con ratón no cambia. */
+<script>/* Tablets (pantalla táctil con lado corto ≥ 700 px): todo más grande (hasta un 50 %) para leer cómodo, como la app de Claude, en cualquier tablet y en la aplicación instalada. El PC con ratón no cambia.
+   Si el navegador no respeta el viewport (p. ej. «versión de escritorio» de Samsung Internet), se aplica zoom a la página. */
 (function () {
   var m = document.querySelector('meta[name="viewport"]'); if (!m || !window.matchMedia) return;
-  var ESCALA = 1.3, MIN_ANCHO = 700;
+  var ESCALA = 1.5, MIN_ANCHO = 680;
   function fit() {
     var s = window.screen, corto = Math.min(s.width, s.height), largo = Math.max(s.width, s.height);
     var ua = navigator.userAgent, tablet = matchMedia('(pointer: coarse)').matches || /Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-    if (!tablet || corto < 700) { m.content = 'width=device-width, initial-scale=1'; return; }
+    var html = document.documentElement;
+    if (!tablet || corto < 700) { m.content = 'width=device-width, initial-scale=1'; html.style.zoom = ''; return; }
     var w = matchMedia('(orientation: landscape)').matches ? largo : corto;
-    var k = Math.max(1, Math.min(ESCALA, w / MIN_ANCHO));
-    m.content = 'width=' + Math.round(w / k);
-    document.documentElement.classList.add('sq-tablet');
+    var k = Math.max(1, Math.min(ESCALA, w / MIN_ANCHO)), objetivo = Math.round(w / k);
+    m.content = 'width=' + objetivo;
+    html.classList.add('sq-tablet');
+    setTimeout(function () { // plan B: viewport ignorado → zoom
+      html.style.zoom = '';
+      if (window.innerWidth > objetivo * 1.08) html.style.zoom = String(Math.min(ESCALA, window.innerWidth / objetivo));
+    }, 300);
   }
   fit(); addEventListener('orientationchange', function () { setTimeout(fit, 150); }); addEventListener('resize', function () { clearTimeout(fit._t); fit._t = setTimeout(fit, 200); });
   if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', function () { setTimeout(fit, 150); });
