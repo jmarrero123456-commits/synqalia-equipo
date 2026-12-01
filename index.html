@@ -429,6 +429,8 @@
   .fpop .fr a, .fpop .fr > span { flex:1; min-width:0; display:flex; gap:8px; align-items:center; padding:7px 10px; color:var(--ink); text-decoration:none; font-size:13px; font-weight:600; }
   .fpop .fr a span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .fpop .fr a:hover { color:var(--accent); }
   .fpop .fr button { flex:none; width:28px !important; padding:6px 0 !important; text-align:center !important; color:var(--muted); } .fpop .fr button:hover { color:var(--bad) !important; }
+  .fpop .fup { display:inline-flex; align-items:center; justify-content:center; width:100%; height:32px; border:1px dashed var(--line); border-radius:8px; font-size:13px; font-weight:700; color:var(--muted); cursor:pointer; } .fpop .fup:hover { border-color:var(--accent); color:var(--accent); }
+  .fpop .fmon { display:block; margin-top:6px; width:100%; text-align:center !important; border:1px solid var(--warn) !important; color:var(--warn); border-radius:8px; padding:6px !important; }
   .fpop .fe { padding:8px 10px; color:var(--muted); font-size:13px; } .fpop .fw { padding:6px 10px; font-size:11.5px; color:var(--warn); }
   .fpop .fadd { display:flex; gap:6px; padding:6px 4px 2px; border-top:1px solid var(--line); margin-top:4px; }
   .fpop .fadd input { flex:1; min-width:0; height:32px; border:1px solid var(--line); border-radius:8px; padding:0 8px; font:inherit; font-size:13px; }
@@ -592,6 +594,7 @@ body:has(.login) .sq-bar { display: none; }
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import * as RS from './resumen.js?v=2';
+import * as FS from './storage.js?v=1';
 
 const SUPABASE_URL = 'https://bijxbyoahhbvvegvwrlu.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6';
@@ -1751,7 +1754,7 @@ function fieldInput(c, it, prefix = '') {
     case 'date': inp = `<input type="date" ${attrs} value="${esc(v || '')}">`; break;
     case 'number': inp = `<input type="number" step="any" inputmode="decimal" ${attrs} value="${v ?? ''}">`; break;
     case 'people': inp = `<select ${attrs}><option value="">—</option>${S.members.map((m) => `<option value="${esc(m.email)}" ${(v || []).map((x) => x.toLowerCase()).includes(m.email.toLowerCase()) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`; break;
-    case 'files': inp = `<textarea ${attrs} placeholder="Un enlace por línea (SharePoint, Drive…)">${esc((v || []).join('\n'))}</textarea>${(v || []).length ? `<div class="files">${v.map((u) => /^https?:/.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(decodeURIComponent(u.split('/').pop().split('?')[0]) || u)}</a>` : `<span>${esc(u)}</span>`).join('')}</div>` : ''}`; break;
+    case 'files': inp = `<textarea ${attrs} placeholder="Un enlace por línea (SharePoint, Drive…)">${esc((v || []).join('\n'))}</textarea>${(v || []).length ? `<div class="files">${v.map((u) => FS.isRef(u) ? `<a href="#" data-sq="${esc(u)}">📎 ${esc(FS.refName(u))}</a>` : /^https?:/.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(decodeURIComponent(u.split('/').pop().split('?')[0]) || u)}</a>` : `<span>${esc(u)}</span>`).join('')}</div>` : ''}`; break;
     case 'long_text': inp = `<textarea ${attrs}>${esc(v || '')}</textarea>`; break;
     case 'link': { const t = v ? S.items.find((i) => i.id === +v) : null; inp = `<span class="lkf"><button type="button" class="lkpick" data-lkpick="${it.id}" data-lkk="${esc(c.key)}" id="${id}">${t ? esc(t.name) : (v ? '(borrado)' : 'Elegir…')}</button>${t ? `<button type="button" class="lkgo" data-lkgo="${t.id}" title="Abrir su ficha">↗</button>` : ''}</span>`; break; }
     default: inp = `<input ${attrs} value="${esc(v ?? '')}">`;
@@ -1877,8 +1880,25 @@ async function addMember() {
 
 /* ---------------- tabla: edición en la celda, etiquetas, menú de fila, deshacer ---------------- */
 const parseNum = (s) => { s = String(s ?? '').trim().replace(/[€\s]/g, ''); if (!s) return null; if (/,/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); const n = Number(s); return Number.isFinite(n) ? n : NaN; };
-const fileName = (u) => { try { const x = new URL(u); if (/sharepoint\.com/.test(x.host)) { const t = { b: 'PDF', x: 'Excel', w: 'Word', p: 'PowerPoint', f: 'Carpeta', i: 'Imagen' }[(x.pathname.match(/^\/:(\w):/) || [])[1]]; return `SharePoint · ${t || 'archivo'}`; } return decodeURIComponent(x.pathname.split('/').filter(Boolean).pop() || x.host); } catch { return String(u); } };
+const fileName = (u) => { if (FS.isRef(u)) return FS.refName(u); try { const x = new URL(u); if (/sharepoint\.com/.test(x.host)) { const t = { b: 'PDF', x: 'Excel', w: 'Word', p: 'PowerPoint', f: 'Carpeta', i: 'Imagen' }[(x.pathname.match(/^\/:(\w):/) || [])[1]]; return `SharePoint · ${t || 'archivo'}`; } return decodeURIComponent(x.pathname.split('/').filter(Boolean).pop() || x.host); } catch { return String(u); } };
 const fileIcon = (u) => { const n = fileName(u).toLowerCase(); return /carpeta/.test(n) ? '📁' : /pdf/.test(n) ? '📕' : /xls|excel/.test(n) ? '📗' : /doc|word/.test(n) ? '📘' : /ppt|powerpoint/.test(n) ? '📙' : /jpe?g|png|imagen|webp/.test(n) ? '🖼️' : '📄'; };
+async function importMonday() {
+  toast('Trayendo los archivos de Monday…');
+  const { data, error } = await sb.functions.invoke('equipo-archivos', { body: { action: 'importar' } });
+  if (error) return err(error);
+  const n = data?.hechos || 0, e = data?.errores?.length || 0;
+  toast(e ? `${n} archivos traídos · ${e} con error${/caducad/.test(data.errores.join()) ? ' (enlace caducado: pide a Claude que los renueve)' : ''}` : `${n} archivos traídos a Synqalia`);
+  const { data: rows } = await sb.from('items').select('*').in('id', [...new Set(S.items.filter((i) => JSON.stringify(i.data).includes('monday.com/protected_static')).map((i) => i.id))]);
+  for (const r of rows || []) { const it = S.items.find((i) => i.id === r.id); if (it) Object.assign(it, r); }
+  renderMain(); if (S.open) renderDrawer();
+}
+document.addEventListener('click', async (e) => {
+  const a = e.target.closest?.('[data-sq]'); if (!a) return;
+  e.preventDefault(); e.stopPropagation();
+  const w = window.open('about:blank', '_blank');
+  try { const u = await FS.teamStorage(sb).url(a.dataset.sq); if (w) w.location = u; else location.href = u; }
+  catch (er) { if (w) w.close(); err(er); }
+}, true);
 function filesPop(b, c, id, td) {
   document.querySelector('.colmenu')?.remove();
   const it = S.items.find((i) => i.id === id); if (!it) return;
@@ -1886,13 +1906,22 @@ function filesPop(b, c, id, td) {
   const m = document.createElement('div'); m.className = 'colmenu fpop';
   const draw = () => {
     m.innerHTML = `<div class="cm-t">${esc(c.title)} <span>${esc(it.name)}</span></div>
-      ${list.map((u, i) => `<div class="fr">${/^https?:/.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener" title="${esc(u)}">${fileIcon(u)} <span>${esc(fileName(u))}</span></a>` : `<span>📄 ${esc(u)}</span>`}<button data-del="${i}" title="Quitar">✕</button></div>`).join('') || '<div class="fe">Sin archivos todavía.</div>'}
-      ${list.some((u) => /monday\.com\/protected_static/.test(u)) ? '<div class="fw">Los archivos guardados en Monday solo se abren con sesión de Monday iniciada.</div>' : ''}
-      <div class="fadd"><input placeholder="Pega un enlace (SharePoint, Drive…)" id="fu"><button id="fa">Añadir</button></div>`;
+      ${list.map((u, i) => `<div class="fr">${FS.isRef(u) ? `<a href="#" data-sq="${esc(u)}" title="Guardado en Synqalia">${fileIcon(u)} <span>${esc(fileName(u))}</span></a>` : /^https?:/.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener" title="${esc(u)}">${fileIcon(u)} <span>${esc(fileName(u))}</span></a>` : `<span>📄 ${esc(u)}</span>`}<button data-del="${i}" title="Quitar">✕</button></div>`).join('') || '<div class="fe">Sin archivos todavía.</div>'}
+      ${list.some((u) => /monday\.com\/protected_static/.test(u)) ? `<div class="fw">Este archivo sigue en Monday y solo se abre con sesión de Monday.${S.me.role === 'admin' ? ' <button id="fmon" class="fmon">Traer los archivos de Monday a Synqalia</button>' : ''}</div>` : ''}
+      <div class="fadd"><input placeholder="Pega un enlace (SharePoint, Drive…)" id="fu"><button id="fa">Añadir</button></div>
+      <div class="fadd" style="border:0;margin:0;padding-top:0"><label class="fup">⬆ Subir archivo<input type="file" id="ff" multiple hidden></label></div>`;
     const inp = m.querySelector('#fu');
     const add = async () => { const u = inp.value.trim(); if (!u) return inp.focus(); if (!/^https?:\/\//.test(u)) { toast('Pega un enlace que empiece por https://'); return; } list.push(u); await setField(id, c.key, [...list]); draw(); m.querySelector('#fu').focus(); };
     m.querySelector('#fa').onclick = add; inp.onkeydown = (e) => { if (e.key === 'Enter') add(); if (e.key === 'Escape') done(); };
-    m.querySelectorAll('[data-del]').forEach((x) => x.onclick = async () => { list.splice(+x.dataset.del, 1); await setField(id, c.key, [...list]); draw(); });
+    m.querySelectorAll('[data-del]').forEach((x) => x.onclick = async () => { const [u] = list.splice(+x.dataset.del, 1); await setField(id, c.key, [...list]); draw(); if (FS.isRef(u) && !S.items.some((i) => JSON.stringify(i.data).includes(u))) FS.teamStorage(sb).remove(u).catch(() => {}); });
+    m.querySelector('#ff').onchange = async (e) => {
+      const files = [...e.target.files]; if (!files.length) return;
+      const lab = m.querySelector('.fup'); lab.firstChild.textContent = `Subiendo ${files.length}…`;
+      try { for (const f of files) { if (f.size > 50 * 1024 * 1024) { toast(`«${f.name}» pasa de 50 MB`); continue; } list.push(await FS.teamStorage(sb).upload(b.id, id, f)); } await setField(id, c.key, [...list]); toast('Archivo subido'); }
+      catch (er) { err(er); }
+      draw();
+    };
+    const fm = m.querySelector('#fmon'); if (fm) fm.onclick = () => { done(); importMonday(); };
   };
   draw();
   document.body.appendChild(m);
