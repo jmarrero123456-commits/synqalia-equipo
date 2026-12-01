@@ -27,14 +27,15 @@
   function avisa() { try { window.dispatchEvent(new CustomEvent('sq-mods', { detail: efectivos() })); } catch (e) {} }
   window.SQV = { verComo: function () { return lee('sq-vercomo'); }, mods: efectivos, puede: function (k) { var m = efectivos(); if (!m || m.admin) return true; if (k === 'hoy') return true; if (k === 'xima') return !!m.xima; if (k === 'ia') k = 'asistente'; return (m.mi || []).indexOf(k) >= 0; } };
 
+  // Cliente propio, siempre con la cuenta real (sin «Ver como»), para saber si eres administrador
+  var propio = null;
   async function cliente() {
-    for (var i = 0; i < 30 && !window.__sb; i++) await new Promise(function (r) { setTimeout(r, 100); });
-    if (window.__sb) return window.__sb;
+    if (propio) return propio;
     var mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
-    return (window.__sb = mod.createClient(URL_SB, KEY));
+    return (propio = mod.createClient(URL_SB, KEY, { auth: { storageKey: 'sb-bijxbyoahhbvvegvwrlu-auth-token', autoRefreshToken: false, persistSession: true, detectSessionInUrl: false } }));
   }
 
-  function pintaSelector(sb, gente, grupos) {
+  function pintaSelector(sb, gente, grupos, hasta) {
     var bar = document.querySelector('header.sq-bar'); if (!bar || bar.querySelector('.sq-vc')) return;
     var vc = lee('sq-vercomo');
     var box = document.createElement('div'); box.className = 'sq-vc' + (vc ? ' on' : '');
@@ -47,7 +48,7 @@
           var g = grupos.filter(function (x) { return x.email.toLowerCase() === p.email.toLowerCase(); }).map(function (x) { return x.nombre; });
           return '<button type="button" role="menuitem" data-e="' + esc(p.email) + '"' + (vc && vc.email === p.email ? ' aria-current="true"' : '') + '><b>' + esc(p.name) + '</b><small>' + esc(g.join(' · ') || 'Sin grupo de trabajo') + (p.activated ? '' : ' · aún no ha entrado') + '</small></button>';
         }).join('')
-      + '<p class="sq-vc-n">Ves sus menús, sus grupos de trabajo y su acceso a Xima. Sus tareas, notas y mensajes son privados: en Mi trabajo verás los tuyos.</p></div>';
+      + '<p class="sq-vc-n">Ves su Synqalia tal cual (sus tareas, notas, listas, mensajes y grupos) <b>solo en lectura</b>: no se puede cambiar ni enviar nada. Para configurar durante la puesta en marcha' + (hasta ? ', hasta el ' + hasta : '') + '. Cada uso queda registrado.</p></div>';
     var sw = bar.querySelector(':scope > .sq-switch-bar'); if (sw) bar.insertBefore(box, sw); else bar.appendChild(box);
     var b = box.querySelector('.sq-vc-b'), m = box.querySelector('.sq-vc-m');
     var cierra = function () { m.hidden = true; b.setAttribute('aria-expanded', 'false'); };
@@ -63,12 +64,16 @@
         if (!em) guarda('sq-vercomo', null);
         else {
           var p = gente.find(function (x) { return x.email === em; }); var md = p.modulos || {};
-          guarda('sq-vercomo', { email: p.email, name: p.name,
+          var vc = { email: p.email, name: p.name, uid: null,
             mods: { admin: false, mi: Array.isArray(md.mi) ? md.mi : ['tareas', 'notas', 'lista', 'mensajes'], xima: !!md.xima },
-            spaces: grupos.filter(function (x) { return x.email.toLowerCase() === em.toLowerCase(); }).map(function (x) { return x.space_id; }) });
-          try { sb.rpc('audit_ver_como', { p_email: p.email }).then(function () {}, function () {}); } catch (e) {}
+            spaces: grupos.filter(function (x) { return x.email.toLowerCase() === em.toLowerCase(); }).map(function (x) { return x.space_id; }) };
+          Promise.all([sb.rpc('ver_como_info', { p_email: p.email }), sb.rpc('audit_ver_como', { p_email: p.email })]).then(function (r) {
+            vc.uid = r[0] && r[0].data && r[0].data.uid || null;
+            guarda('sq-vercomo', vc); location.reload();
+          }, function () { guarda('sq-vercomo', vc); location.reload(); });
+          return;
         }
-        setTimeout(function () { location.reload(); }, em ? 250 : 0);
+        location.reload();
       };
     });
   }
@@ -78,6 +83,16 @@
     var d = document.createElement('div'); d.id = 'sq-vc-x';
     d.style.cssText = 'position:fixed;inset:calc(var(--sq-bar,54px) + env(safe-area-inset-top,0px)) 0 0 0;z-index:55;display:grid;place-items:center;background:#f4f6f9;font:500 16px/1.5 Manrope,system-ui,sans-serif;color:#3b4252;text-align:center;padding:24px';
     d.innerHTML = '<div><div style="font-size:40px">🔒</div><b style="display:block;font-size:20px;color:#161b26;margin:6px 0">' + esc(vc.name.split(' ')[0]) + ' no tiene acceso a Xima</b>Puedes dárselo en Equipo › Equipo y accesos › Qué puede usar cada persona.</div>';
+    document.body.appendChild(d);
+  }
+  // Transparencia: quien usa Synqalia sabe que, durante la puesta en marcha, el administrador puede verla en modo lectura
+  function avisoPersona() {
+    if (lee('sq-aviso-vercomo-v1')) return;
+    var d = document.createElement('div');
+    d.setAttribute('role', 'status');
+    d.style.cssText = 'position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:80;max-width:min(560px,calc(100vw - 24px));background:#111827;color:#fff;border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.25);font:500 13.5px/1.4 Manrope,system-ui,sans-serif';
+    d.innerHTML = '<span>Mientras ponemos en marcha Synqalia, el administrador puede ver tu espacio <b>en modo lectura</b> para configurarlo. No puede cambiar ni enviar nada en tu nombre.</span><button type="button" style="flex:none;border:0;border-radius:8px;padding:8px 12px;background:#5fe0cf;color:#062b27;font:700 13px Manrope,system-ui,sans-serif;cursor:pointer">Entendido</button>';
+    d.querySelector('button').onclick = function () { guarda('sq-aviso-vercomo-v1', 1); d.remove(); };
     document.body.appendChild(d);
   }
   async function arranca() {
@@ -94,9 +109,11 @@
     if (antes !== JSON.stringify(r.data)) avisa();
     if (!r.data.admin) {
       if (/\/xima\.html$/.test(location.pathname) && !r.data.xima) location.replace('mi.html');
+      avisoPersona();
       return;
     }
-    var g = await Promise.all([sb.rpc('admin_members'), sb.from('space_members').select('space_id,email'), sb.from('spaces').select('id,name')]);
+    var g = await Promise.all([sb.rpc('admin_members'), sb.from('space_members').select('space_id,email'), sb.from('spaces').select('id,name'), sb.rpc('ver_como_info', { p_email: '' })]);
+    var hastaIso = g[3] && g[3].data && g[3].data.hasta, hasta = hastaIso ? new Date(hastaIso).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
     var gente = (g[0].data || []).filter(function (p) { return p.role !== 'admin'; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
     var nombres = {}; (g[2].data || []).forEach(function (x) { nombres[x.id] = x.name; });
     var grupos = (g[1].data || []).map(function (x) { return { space_id: x.space_id, email: x.email, nombre: nombres[x.space_id] || x.space_id }; });
@@ -107,9 +124,10 @@
       if (!p) { guarda('sq-vercomo', null); location.reload(); return; }
       var md = p.modulos || {}, nuevo = { admin: false, mi: Array.isArray(md.mi) ? md.mi : ['tareas', 'notas', 'lista', 'mensajes'], xima: !!md.xima };
       var sp = grupos.filter(function (x) { return x.email.toLowerCase() === p.email.toLowerCase(); }).map(function (x) { return x.space_id; });
-      if (JSON.stringify(nuevo) !== JSON.stringify(vc.mods) || JSON.stringify(sp) !== JSON.stringify(vc.spaces)) { guarda('sq-vercomo', { email: p.email, name: p.name, mods: nuevo, spaces: sp }); aplica(nuevo); avisa(); }
+      if (JSON.stringify(nuevo) !== JSON.stringify(vc.mods) || JSON.stringify(sp) !== JSON.stringify(vc.spaces)) { guarda('sq-vercomo', { email: p.email, name: p.name, uid: vc.uid || null, mods: nuevo, spaces: sp }); aplica(nuevo); avisa(); }
+      if (!hastaIso || new Date(hastaIso) < new Date()) { guarda('sq-vercomo', null); location.reload(); return; } // modo caducado
     }
-    pintaSelector(sb, gente, grupos);
+    if (hastaIso && new Date(hastaIso) > new Date()) pintaSelector(sb, gente, grupos, hasta);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arranca); else arranca();
 })();
