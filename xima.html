@@ -467,6 +467,12 @@ body:not(.xs-has) .xs-card,body:not(.xs-has) .xs-psec{display:none!important}
 .xs-pcard .k{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12.5px;border-top:1px solid var(--line);padding-top:6px}
 .xs-pcard.open{box-shadow:inset 3px 0 0 var(--gold-2)}
 .xs-cempty{font-size:12px;color:var(--muted);padding:4px}
+.xs-pcard{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.xs-col.drop{outline:2px dashed var(--accent);outline-offset:-2px;background:var(--accent-soft)}
+.xs-pcard.dragging{opacity:.35}
+.xs-ghost{position:fixed;z-index:200;pointer-events:none;transform:rotate(2deg);box-shadow:0 14px 34px rgba(0,0,0,.25);opacity:.95}
+body.xs-dragging{cursor:grabbing;user-select:none}
+.xs-bhint{font-size:12.5px;color:var(--muted);margin:-6px 0 10px}
 @media (max-width:699px){
   .xs-card{margin:0;padding:0;border:0;background:none;flex-direction:row;flex:none}
   .xs-cinfo,.xs-cstate,.xs-cmore{display:none!important}
@@ -1715,8 +1721,8 @@ function xsPlFill(){
    <td><div class="row"><button class="btn small" data-open="${esc(p.id)}">Abrir</button><button class="btn small danger" data-pdel="${esc(p.id)}">${pendingDel===p.id?'¿Eliminar?':'Eliminar'}</button></div></td></tr>`}).join('');
    el.innerHTML=`<div class="card"><div class="tbl plist"><table><thead><tr><th>Proyecto</th><th>Estado</th><th class="n">Inversión neta</th><th class="n">Tasa esfuerzo</th><th class="n">ROI</th><th class="n">Recuperación</th><th>Reglas</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;return}
  const openIds=OPENS.map(o=>o.p.id);
- el.innerHTML=`<div class="xs-board">${ESTADOS.map(([v,t])=>{const ps=list.filter(p=>(p.estado||'estudio')===v).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
-  return`<div class="xs-col"><div class="xs-colh"><span class="xs-cdot" style="background:${XS_ECOL[v]||'#8a939f'}"></span><b>${t}</b><span>${ps.length}</span></div>
+ el.innerHTML=`<p class="xs-bhint">Arrastra una tarjeta a otra columna para cambiar su estado${matchMedia('(pointer:coarse)').matches?' (mantén pulsado y arrastra)':''}.</p><div class="xs-board">${ESTADOS.map(([v,t])=>{const ps=list.filter(p=>(p.estado||'estudio')===v).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+  return`<div class="xs-col" data-xest="${v}"><div class="xs-colh"><span class="xs-cdot" style="background:${XS_ECOL[v]||'#8a939f'}"></span><b>${t}</b><span>${ps.length}</span></div>
   ${ps.length?ps.map(p=>{const k=p.kpis||{};const vc=k.veredicto==='VIABLE'?'good':k.veredicto==='NO VIABLE'?'bad':k.veredicto?'warn':'mute';
    return`<button type="button" class="xs-pcard ${openIds.includes(p.id)?'open':''}" data-open="${esc(p.id)}"><span class="top">${logo(p.marca,p.marca==='OMC'?26:p.marca==='TBC'?24:12)}<small>${p.tipo==='propio'?'Salón propio':'Franquiciado'}</small></span>
    <b>${esc(p.nombre||'Sin nombre')}</b><span class="c">${esc(p.ciudad||'—')}${p.responsable?' · '+esc(p.responsable):''}</span>
@@ -1875,6 +1881,7 @@ function xsNewOpen(){
 function xsNewClose(){$('#xsNew').hidden=true}
 document.addEventListener('click',e=>{
  const t=e.target;
+ if(xsNoClick&&t.closest('.xs-pcard')){xsNoClick=false;e.stopPropagation();e.preventDefault();return}
  if(t.closest('[data-xsnew]')){e.preventDefault();xsNewOpen();return}
  const op=t.closest('[data-open]');if(op){e.stopPropagation();e.preventDefault();xsOpenProject(op.dataset.open);return}
  const ot=t.closest('[data-xso]');if(ot){const o=OPENS[+ot.dataset.xso];if(o)xsActivate(o);return}
@@ -1888,6 +1895,31 @@ $('#xsNew').addEventListener('click',e=>{if(e.target.id==='xsNew')xsNewClose()})
 $('#xsNewOk').onclick=()=>{const m=$('#xsNewB').value,u=$('#xsNewU').value;xsNewClose();xsStash();
  const p=newProject(m);p.tipo=$('#xsNewT2').value||'franquicia';P=p;dirty=true;if(u&&u!=='calle')setUbic(u);
  const o={p,dirty:true,tab:'ubicacion'};OPENS.push(o);xsActivate(o,'ubicacion');toast('Proyecto nuevo de '+(BRANDS[m]?.nombre||m)+' con su plantilla')};
+
+/* arrastrar tarjetas entre columnas de estado (ratón, tablet y móvil) */
+let xsDrag=null,xsNoClick=false;
+function xsSetEstado(id,v){const p=PROJECTS.find(x=>x.id===id);if(!p||(p.estado||'estudio')===v)return;p.estado=v;if(P.id===id)P.estado=v;OPENS.forEach(o=>{if(o.p.id===id)o.p.estado=v});
+ if(store.db)store.db.doc('projects/'+id).set(clone(p)).then(()=>toast('«'+(p.nombre||'Proyecto')+'» → '+((ESTADOS.find(x=>x[0]===v)||[,''])[1])),()=>toast('No se pudo cambiar el estado.'));else{lsSet('sa.projects',PROJECTS);toast('«'+(p.nombre||'Proyecto')+'» → '+((ESTADOS.find(x=>x[0]===v)||[,''])[1]))}
+ xsPlFill()}
+function xsColAt(x,y){const el=document.elementFromPoint(x,y);return el&&el.closest('.xs-col')}
+function xsDragStart(){const d=xsDrag;if(!d||d.on)return;d.on=true;const r=d.c.getBoundingClientRect();d.dx=d.x-r.left;d.dy=d.y-r.top;
+ const g=d.c.cloneNode(true);g.classList.add('xs-ghost');g.style.width=r.width+'px';g.style.left=r.left+'px';g.style.top=r.top+'px';document.body.appendChild(g);d.g=g;d.c.classList.add('dragging');document.body.classList.add('xs-dragging');if(navigator.vibrate)try{navigator.vibrate(15)}catch(_){}}
+function xsDragEnd(drop){const d=xsDrag;xsDrag=null;if(!d)return;clearTimeout(d.timer);if(!d.on)return;
+ document.querySelectorAll('.xs-col.drop').forEach(c=>c.classList.remove('drop'));d.g&&d.g.remove();d.c.classList.remove('dragging');document.body.classList.remove('xs-dragging');xsNoClick=true;setTimeout(()=>{xsNoClick=false},400);
+ if(drop){const col=xsColAt(drop.x,drop.y);if(col)xsSetEstado(d.id,col.dataset.xest)}}
+document.addEventListener('pointerdown',e=>{const c=e.target.closest('.xs-pcard');if(!c||e.button>0||xsView!=='board')return;
+ xsDrag={c,id:c.dataset.open,x:e.clientX,y:e.clientY,on:false,touch:e.pointerType!=='mouse'};
+ if(xsDrag.touch)xsDrag.timer=setTimeout(xsDragStart,350)});
+document.addEventListener('pointermove',e=>{const d=xsDrag;if(!d)return;
+ if(!d.on){const moved=Math.hypot(e.clientX-d.x,e.clientY-d.y)>8;if(d.touch){if(moved){clearTimeout(d.timer);xsDrag=null}return}if(!moved)return;xsDragStart()}
+ d.g.style.left=(e.clientX-d.dx)+'px';d.g.style.top=(e.clientY-d.dy)+'px';
+ const col=xsColAt(e.clientX,e.clientY);document.querySelectorAll('.xs-col.drop').forEach(c=>{if(c!==col)c.classList.remove('drop')});if(col)col.classList.add('drop');
+ if(e.clientY<60)scrollBy(0,-12);else if(e.clientY>innerHeight-60)scrollBy(0,12)});
+document.addEventListener('touchmove',e=>{if(xsDrag&&xsDrag.on)e.preventDefault()},{passive:false});
+document.addEventListener('pointerup',e=>{if(xsDrag)xsDragEnd({x:e.clientX,y:e.clientY})});
+document.addEventListener('pointercancel',()=>{if(xsDrag)xsDragEnd(null)});
+document.addEventListener('contextmenu',e=>{if(xsDrag&&e.target.closest('.xs-pcard'))e.preventDefault()});
+document.addEventListener('dragstart',e=>{if(e.target.closest&&e.target.closest('.xs-pcard'))e.preventDefault()});
 $('#xsCSave').onclick=async()=>{await saveProject();xsSync()};
 {const _sh=show;show=function(t){const r=_sh.apply(this,arguments);const o=xsCur();if(o&&XS_SECS.includes(t))o.tab=t;try{xsTabs()}catch(e){}return r}}
 $('#xsCDup').onclick=()=>{xsStash();$('#bDup').click();OPENS.push({p:P,dirty:true,tab:XS_SECS.includes(tab)?tab:'ubicacion'});xsSync()};
