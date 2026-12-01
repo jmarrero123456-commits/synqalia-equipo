@@ -136,11 +136,16 @@ function css() {
   document.head.appendChild(s);
 }
 
+/* ---------- nombres de los módulos (se pueden cambiar pulsando el título) ---------- */
+export function titulo(sid, kind) {
+  const t = C.space(sid)?.settings?.titulos?.[kind];
+  return t || (kind === 'pagos' ? 'Pagos' : kind === 'presupuesto' ? 'Presupuesto ' + spaceYear(sid) : kind);
+}
+
 /* ---------- navegación lateral ---------- */
 export function sideButtons(sid, cur) {
   if (!hasObras(sid)) return '';
-  const y = spaceYear(sid);
-  return `<button data-obv="pagos" aria-current="${cur('pagos', sid)}">Pagos</button><button data-obv="presupuesto" aria-current="${cur('presupuesto', sid)}">Presupuesto ${y}</button>`;
+  return `<button data-obv="pagos" aria-current="${cur('pagos', sid)}">${esc(titulo(sid, 'pagos'))}</button><button data-obv="presupuesto" aria-current="${cur('presupuesto', sid)}">${esc(titulo(sid, 'presupuesto'))}</button>`;
 }
 
 function scopeTabs() {
@@ -328,7 +333,7 @@ export async function renderPresupuesto(el, sid, ctx) {
   const avisos = sal.filter((s) => s.situacion !== 'abierto' && sum(PARTIDAS.filter(([k]) => k !== 'cierre'), ([k]) => +(val(s.id, k)?.importe || 0)) > 0);
   const st = pres?.estado || 'nuevo';
   const marcas = [...new Set(sal.map((s) => s.marca))].sort(); const zonas = [...new Set(sal.map((s) => s.zona || 'Sin zona'))].sort();
-  let h = `<div class="page">${C.headHtml(`Presupuesto de obras ${y} · salones propios`, `${sal.length} salones propios activos (lista de Maxneo). Las obras de franquiciados no entran.`,
+  let h = `<div class="page">${C.headHtml(titulo(sid, 'presupuesto'), `Obras de salones propios · ${sal.length} salones activos (lista de Maxneo). Las obras de franquiciados no entran.`,
     `${pres ? `<span class="ob-chip ${st}">${st === 'borrador' ? 'Borrador' : st === 'enviado' ? 'Enviado a dirección' : 'Aprobado'}</span>` : ''}
      ${pres && edit ? '<button class="btn sm" id="pr-trae">Traer lo pendiente</button>' : ''}
      ${pres && st === 'borrador' ? '<button class="btn sm primary" id="pr-env">Enviar a dirección</button>' : ''}
@@ -451,7 +456,7 @@ export function renderPagos(el, sid, ctx) {
   const all = obrasBoards(sid).concat(C.S.boards.filter((b) => b.space_id === sid && isMantBoard(b))).flatMap((b) => C.topItems(b.id).map((it) => ({ b, it })));
   const list = all.filter(({ it }) => (num(it.data.pendiente_de_pago) || 0) > 0 && inScope(it)).sort((a, z) => (dias(desde(z.it)) || 0) - (dias(desde(a.it)) || 0));
   const tot = sum(list, ({ it }) => num(it.data.pendiente_de_pago)); const v90 = list.filter(({ it }) => (dias(desde(it)) || 0) > 90);
-  let h = `<div class="page">${C.headHtml('Pagos y cierre económico', 'Obras terminadas o en curso con importes pendientes de pagar al proveedor.', `<button class="btn sm" data-obgo="space">← Resumen</button>`)}
+  let h = `<div class="page">${C.headHtml(titulo(sid, 'pagos'), 'Pagos y cierre económico: obras terminadas o en curso con importes pendientes de pagar al proveedor.', `<button class="btn sm" data-obgo="space">← Resumen</button>`)}
     <div class="ob-tb">${scopeTabs()}</div>
     <div class="ob-kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="${tot ? 'bad' : ''}"><span>Pendiente de pago</span><b>${eur(tot)}</b><small>${list.length} obras</small></div><div class="${v90.length ? 'bad' : ''}"><span>Más de 90 días</span><b>${eur(sum(v90, ({ it }) => num(it.data.pendiente_de_pago)))}</b><small>${v90.length} obras</small></div><div><span>Mayor importe</span><b>${list.length ? eur(Math.max(...list.map(({ it }) => num(it.data.pendiente_de_pago)))) : '—'}</b><small>${list.length ? esc([...list].sort((a, z) => num(z.it.data.pendiente_de_pago) - num(a.it.data.pendiente_de_pago))[0].it.name) : ''}</small></div></div>
     <div class="card" style="padding:0;overflow:auto"><table class="ob-t"><thead><tr><th>Obra</th><th>Salón</th><th>Quién paga</th><th>Proveedor</th><th>Fase</th><th class="n">Pendiente</th><th class="n">Días</th><th></th></tr></thead><tbody>
