@@ -422,6 +422,10 @@
   /* el título de la columna nunca invade la de al lado: se parte en dos líneas y, si no cabe, termina en «…» */
   table.grid th .thl { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; hyphens:auto; padding-right:4px; }
   th.colh { cursor:pointer; user-select:none; }
+  th.colh { cursor:grab; touch-action:pan-y; } th.colh.dragging { opacity:.35; }
+  body.coldragging, body.coldragging * { cursor:grabbing !important; user-select:none !important; }
+  .colghost { position:fixed; z-index:90; pointer-events:none; background:var(--panel); border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:5px 10px; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; box-shadow:0 8px 24px rgba(13,27,51,.2); }
+  .coldrop { position:fixed; z-index:89; width:3px; background:var(--accent); border-radius:2px; pointer-events:none; }
   th.colh:hover { color:var(--ink); background:color-mix(in srgb, var(--accent) 7%, var(--panel)); }
   th .rz { position:absolute; top:0; right:-3px; width:8px; height:100%; cursor:col-resize; z-index:3; }
   th .rz::after { content:""; position:absolute; top:22%; bottom:22%; left:3px; width:2px; border-radius:2px; background:transparent; }
@@ -1235,7 +1239,10 @@ function renderBoard(el, b) {
   el.querySelector('#cols').onclick = () => columnsPanel(b);
   el.querySelector('#bmenu').onclick = (e) => boardMenu(b, e.currentTarget);
   el.querySelector('#addcol')?.addEventListener('click', () => addColumn(b));
-  el.querySelectorAll('th.colh').forEach((th) => th.onclick = (e) => { if (e.target.classList.contains('rz')) return; columnMenu(b, th.dataset.colh, th); });
+  el.querySelectorAll('th.colh').forEach((th) => {
+    th.onclick = (e) => { if (e.target.classList.contains('rz') || S.colDragged) { S.colDragged = false; return; } columnMenu(b, th.dataset.colh, th); };
+    th.onpointerdown = (e) => { if (e.button !== 0 || e.target.classList.contains('rz')) return; startColDrag(e, b, th, el); };
+  });
   el.querySelectorAll('.rz').forEach((rz) => rz.onmousedown = (e) => startResize(e, b, rz.dataset.rz, el));
   // mantener la posición horizontal de la tabla entre repintados
   const tw = el.querySelector('#tw');
@@ -1365,6 +1372,43 @@ async function saveBoard(b, patch) {
   Object.assign(b, patch);
   const { error } = await sb.from('boards').update(patch).eq('id', b.id);
   if (error) err(error);
+}
+/* arrastrar la cabecera de una columna para cambiar su orden (Nombre siempre primero) */
+function startColDrag(e, b, th, root) {
+  const key = th.dataset.colh, x0 = e.clientX, y0 = e.clientY;
+  let ghost = null, line = null, target = null, after = false;
+  const tw = root.querySelector('#tw');
+  const heads = () => [...root.querySelectorAll('th.colh')];
+  const move = (ev) => {
+    if (!ghost) {
+      if (Math.abs(ev.clientX - x0) < 6 && Math.abs(ev.clientY - y0) < 6) return;
+      ghost = document.createElement('div'); ghost.className = 'colghost'; ghost.textContent = th.textContent.trim(); document.body.appendChild(ghost);
+      line = document.createElement('div'); line.className = 'coldrop'; document.body.appendChild(line);
+      th.classList.add('dragging'); document.body.classList.add('coldragging');
+    }
+    ghost.style.left = ev.clientX + 12 + 'px'; ghost.style.top = ev.clientY + 10 + 'px';
+    // desplazar la tabla si se acerca al borde
+    const r = tw.getBoundingClientRect();
+    if (ev.clientX > r.right - 40) tw.scrollLeft += 18; else if (ev.clientX < r.left + (b.settings?.name_width || 290) + 30) tw.scrollLeft -= 18;
+    const hs = heads(); target = null;
+    for (const h of hs) { const hr = h.getBoundingClientRect(); if (ev.clientX >= hr.left && ev.clientX <= hr.right) { target = h; after = ev.clientX > hr.left + hr.width / 2; break; } }
+    if (!target && hs.length && ev.clientX > hs.at(-1).getBoundingClientRect().right) { target = hs.at(-1); after = true; }
+    if (target) { const hr = target.getBoundingClientRect(); const lx = after ? hr.right : hr.left; const nameR = root.querySelector('th.name').getBoundingClientRect().right; line.style.display = lx < nameR - 1 ? 'none' : 'block'; line.style.left = lx - 1 + 'px'; line.style.top = r.top + 'px'; line.style.height = Math.min(r.height, innerHeight - r.top) + 'px'; }
+  };
+  const up = async () => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up);
+    if (!ghost) return;
+    ghost.remove(); line.remove(); th.classList.remove('dragging'); document.body.classList.remove('coldragging');
+    S.colDragged = true; setTimeout(() => { S.colDragged = false; }, 50);
+    if (!target) return;
+    const tk = target.dataset.colh; if (tk === key) return;
+    const cols = b.columns.filter((c) => c.key !== key); const moved = b.columns.find((c) => c.key === key);
+    let i = cols.findIndex((c) => c.key === tk); if (after) i++;
+    cols.splice(i, 0, moved);
+    if (cols.map((c) => c.key).join() === b.columns.map((c) => c.key).join()) return;
+    await saveBoard(b, { columns: cols }); renderMain(); toast(`Columna «${moved.title}» movida`);
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', up);
 }
 function startResize(e, b, key, root) {
   e.preventDefault(); e.stopPropagation();
@@ -1509,7 +1553,7 @@ function tableHtml(b, its, cols) {
   const nw = b.settings?.name_width || 290;
   const tw = nw + cols.reduce((a, c) => a + colW(c), 0) + 56;
   let h = `<div class="hrow"><button data-hs="-1" title="Desplazar a la izquierda">◀</button><div class="hbar" id="hbar" title="Arrastra para moverte por las columnas"><div class="th"></div></div><button data-hs="1" title="Desplazar a la derecha">▶</button></div><div class="tablewrap" id="tw"><table class="grid" style="width:${tw}px"><colgroup><col data-c="__name" style="width:${nw}px">${cols.map((c) => `<col data-c="${esc(c.key)}" style="width:${colW(c)}px">`).join('')}<col style="width:56px"></colgroup>
-    <thead><tr><th class="name"><span class="thl"><button class="nsort" title="Ordenar por nombre">Nombre ${sortArrow(b, '__name') || '<span class="sarr off">⇅</span>'}</button></span><span class="rz" data-rz="__name" title="Arrastra para cambiar el ancho"></span></th>${cols.map((c) => `<th class="colh" data-colh="${esc(c.key)}" title="${esc(c.title)} · pulsa para opciones de la columna"><span class="thl">${esc(c.title)} ${sortArrow(b, c.key)}</span><span class="rz" data-rz="${esc(c.key)}" title="Arrastra para cambiar el ancho"></span></th>`).join('')}<th class="addcol"><button class="btn ghost sm" id="addcol" title="Añadir columna">+</button></th></tr></thead><tbody>`;
+    <thead><tr><th class="name"><span class="thl"><button class="nsort" title="Ordenar por nombre">Nombre ${sortArrow(b, '__name') || '<span class="sarr off">⇅</span>'}</button></span><span class="rz" data-rz="__name" title="Arrastra para cambiar el ancho"></span></th>${cols.map((c) => `<th class="colh" data-colh="${esc(c.key)}" title="${esc(c.title)} · pulsa para opciones o arrástrala para moverla"><span class="thl">${esc(c.title)} ${sortArrow(b, c.key)}</span><span class="rz" data-rz="${esc(c.key)}" title="Arrastra para cambiar el ancho"></span></th>`).join('')}<th class="addcol"><button class="btn ghost sm" id="addcol" title="Añadir columna">+</button></th></tr></thead><tbody>`;
   for (const g of groups) {
     const all = its.filter((i) => i.group_id === g.id);
     const gi = groupItems(b, all, g.id);
