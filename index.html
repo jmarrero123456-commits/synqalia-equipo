@@ -2000,13 +2000,15 @@ function linkPicker(c, itemId) {
     const t = norm(q.value.trim());
     const all = topItems(tb.id).filter((i) => !t || norm(i.name + ' ' + Object.values(i.data || {}).join(' ')).includes(t));
     const grp = (i) => (tb.groups.find((g) => g.id === i.group_id) || {}).title || '';
-    let h = all.slice(0, 40).map((i) => `<button type="button" class="lko ${i.id === cur ? 'on' : ''}" data-v="${i.id}"><b>${esc(i.name)}</b><span>${esc(grp(i))}</span></button>`).join('');
+    const lkc = tb.columns.find((x) => x.type === 'link'); // p. ej. la empresa de una persona
+    const extra = (i) => { const t = lkc && i.data[lkc.key] ? S.items.find((x) => x.id === +i.data[lkc.key]) : null; return t ? ' · ' + t.name : ''; };
+    let h = all.slice(0, 40).map((i) => `<button type="button" class="lko ${i.id === cur ? 'on' : ''}" data-v="${i.id}"><b>${esc(i.name)}</b><span>${esc(grp(i) + extra(i))}</span></button>`).join('');
     if (!all.length) h = '<div class="empty" style="padding:10px">No hay ninguno con ese nombre.</div>';
     if (q.value.trim()) h += `<button type="button" class="lko new" data-new="1">+ Crear «${esc(q.value.trim())}» en ${esc(tb.name)}</button>`;
     list.innerHTML = h;
     list.querySelectorAll('[data-v]').forEach((bt) => bt.onclick = () => choose(+bt.dataset.v));
     const nb = list.querySelector('[data-new]');
-    if (nb) nb.onclick = async () => { const g = (tb.groups.find((x) => !x.closed) || tb.groups[0] || {}).id || null; const n = await createItem(tb, g, q.value.trim()); if (n) { toast(`Creado en ${tb.name}`); choose(n.id); } };
+    if (nb) nb.onclick = async () => { const g = (tb.settings?.grupo_por && tb.groups.find((x) => !x.opcion && !x.closed && /sin clasificar|sin tipo/i.test(x.title)) || tb.groups.find((x) => !x.closed) || tb.groups[0] || {}).id || null; const n = await createItem(tb, g, q.value.trim()); if (n) { toast(`Creado en ${tb.name}`); choose(n.id); } };
   };
   q.oninput = draw; draw(); q.focus();
   q.onkeydown = (e) => { if (e.key === 'Escape') close(); if (e.key === 'Enter') { e.preventDefault(); list.querySelector('.lko')?.click(); } };
