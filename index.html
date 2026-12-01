@@ -422,6 +422,19 @@
   /* el título de la columna nunca invade la de al lado: se parte en dos líneas y, si no cabe, termina en «…» */
   table.grid th .thl { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; hyphens:auto; padding-right:4px; }
   th.colh { cursor:pointer; user-select:none; }
+  .fchip { display:inline-flex; align-items:center; gap:4px; border:1px solid var(--line); background:var(--soft); border-radius:999px; padding:1px 9px; font-size:12px; font-weight:700; color:var(--ink); }
+  td.ed:hover .fchip { border-color:var(--accent); color:var(--accent); }
+  .colmenu.fpop { width:320px; gap:2px; }
+  .fpop .fr { display:flex; min-width:0; align-items:center; gap:4px; border-radius:8px; } .fpop .fr:hover { background:var(--soft); }
+  .fpop .fr a, .fpop .fr > span { flex:1; min-width:0; display:flex; gap:8px; align-items:center; padding:7px 10px; color:var(--ink); text-decoration:none; font-size:13px; font-weight:600; }
+  .fpop .fr a span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .fpop .fr a:hover { color:var(--accent); }
+  .fpop .fr button { flex:none; width:28px !important; padding:6px 0 !important; text-align:center !important; color:var(--muted); } .fpop .fr button:hover { color:var(--bad) !important; }
+  .fpop .fup { display:inline-flex; align-items:center; justify-content:center; width:100%; height:32px; border:1px dashed var(--line); border-radius:8px; font-size:13px; font-weight:700; color:var(--muted); cursor:pointer; } .fpop .fup:hover { border-color:var(--accent); color:var(--accent); }
+  .fpop .fmon { display:block; margin-top:6px; width:100%; text-align:center !important; border:1px solid var(--warn) !important; color:var(--warn); border-radius:8px; padding:6px !important; }
+  .fpop .fe { padding:8px 10px; color:var(--muted); font-size:13px; } .fpop .fw { padding:6px 10px; font-size:11.5px; color:var(--warn); }
+  .fpop .fadd { display:flex; gap:6px; padding:6px 4px 2px; border-top:1px solid var(--line); margin-top:4px; }
+  .fpop .fadd input { flex:1; min-width:0; height:32px; border:1px solid var(--line); border-radius:8px; padding:0 8px; font:inherit; font-size:13px; }
+  .fpop .fadd button { flex:none; border:1px solid var(--accent) !important; color:var(--accent); text-align:center !important; padding:0 10px !important; }
   th.colh { cursor:grab; touch-action:pan-y; } th.colh.dragging { opacity:.35; }
   body.coldragging, body.coldragging * { cursor:grabbing !important; user-select:none !important; }
   .colghost { position:fixed; z-index:90; pointer-events:none; background:var(--panel); border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:5px 10px; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; box-shadow:0 8px 24px rgba(13,27,51,.2); }
@@ -581,6 +594,7 @@ body:has(.login) .sq-bar { display: none; }
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import * as RS from './resumen.js?v=2';
+import * as FS from './storage.js?v=1';
 
 const SUPABASE_URL = 'https://bijxbyoahhbvvegvwrlu.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6';
@@ -1148,7 +1162,7 @@ function cellHtml(c, v) {
     case 'date': return `<span class="${v < today() ? '' : ''}">${fmtD(v)}</span>`;
     case 'number': return /presupuesto|pendiente|canon|deuda/.test(c.key) ? fmtE(v) : fmtN(v);
     case 'people': return `<span class="avs">${(v || []).map(avatar).join('')}</span>`;
-    case 'files': return c.key === 'carpeta' ? '📁 Carpeta' : `${v.length} 📎`;
+    case 'files': return c.key === 'carpeta' ? `<span class="fchip" title="${esc(fileName(v[0] || ''))}">📁 Carpeta</span>` : `<span class="fchip" title="${esc(v.map(fileName).join('\n'))}">📎 ${v.length}</span>`;
     case 'link': { const t = S.items.find((i) => i.id === +v); return t ? `<span class="lk">${esc(t.name)}</span>` : '<span class="lk off">(borrado)</span>'; }
     default: return esc(v);
   }
@@ -1243,7 +1257,7 @@ function renderBoard(el, b) {
     th.onclick = (e) => { if (e.target.classList.contains('rz') || S.colDragged) { S.colDragged = false; return; } columnMenu(b, th.dataset.colh, th); };
     th.onpointerdown = (e) => { if (e.button !== 0 || e.target.classList.contains('rz')) return; startColDrag(e, b, th, el); };
   });
-  el.querySelectorAll('.rz').forEach((rz) => rz.onmousedown = (e) => startResize(e, b, rz.dataset.rz, el));
+  el.querySelectorAll('.rz').forEach((rz) => { rz.onmousedown = (e) => startResize(e, b, rz.dataset.rz, el); rz.ondblclick = (e) => { e.preventDefault(); e.stopPropagation(); autoFitCol(b, rz.dataset.rz, el); }; rz.onclick = (e) => e.stopPropagation(); });
   // mantener la posición horizontal de la tabla entre repintados
   const tw = el.querySelector('#tw');
   if (tw) {
@@ -1410,6 +1424,24 @@ function startColDrag(e, b, th, root) {
   };
   addEventListener('pointermove', move); addEventListener('pointerup', up);
 }
+/* doble clic en el borde de la cabecera: ancho óptimo para que el título quepa en una línea */
+async function autoFitCol(b, key, root) {
+  const th = key === '__name' ? root.querySelector('th.name') : root.querySelector(`th.colh[data-colh="${CSS.escape(key)}"]`);
+  const lbl = th?.querySelector('.thl'); if (!th || !lbl) return;
+  const probe = lbl.cloneNode(true);
+  Object.assign(probe.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'nowrap', display: 'inline-block', webkitLineClamp: 'unset', width: 'auto', maxWidth: 'none', overflow: 'visible' });
+  th.appendChild(probe);
+  const cs = getComputedStyle(th);
+  let w = Math.ceil(probe.getBoundingClientRect().width + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 12);
+  probe.remove();
+  if (key === '__name') w += 40; // flecha de subtareas y margen del nombre
+  w = Math.max(70, Math.min(w, 600));
+  const colEl = root.querySelector(`col[data-c="${CSS.escape(key)}"]`); const table = root.querySelector('table.grid');
+  if (colEl && table) { const old = colEl.getBoundingClientRect().width; colEl.style.width = w + 'px'; table.style.width = (parseInt(table.style.width) + w - old) + 'px'; }
+  if (key === '__name') await saveBoard(b, { settings: { ...(b.settings || {}), name_width: w } });
+  else await saveBoard(b, { columns: b.columns.map((c) => c.key === key ? { ...c, width: w } : c) });
+  renderMain();
+}
 function startResize(e, b, key, root) {
   e.preventDefault(); e.stopPropagation();
   const colEl = root.querySelector(`col[data-c="${CSS.escape(key)}"]`); const table = root.querySelector('table.grid');
@@ -1419,6 +1451,8 @@ function startResize(e, b, key, root) {
   const up = async () => {
     document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); document.body.classList.remove('resizing');
     const w = parseInt(colEl.style.width);
+    if (Math.abs(w - startW) >= 1) { S.colDragged = true; setTimeout(() => { S.colDragged = false; }, 60); }
+    if (Math.abs(w - startW) < 1) return; // solo un clic (p. ej. el primero de un doble clic): no se guarda nada
     if (key === '__name') await saveBoard(b, { settings: { ...(b.settings || {}), name_width: w } });
     else await saveBoard(b, { columns: b.columns.map((c) => c.key === key ? { ...c, width: w } : c) });
   };
@@ -1553,7 +1587,7 @@ function tableHtml(b, its, cols) {
   const nw = b.settings?.name_width || 290;
   const tw = nw + cols.reduce((a, c) => a + colW(c), 0) + 56;
   let h = `<div class="hrow"><button data-hs="-1" title="Desplazar a la izquierda">◀</button><div class="hbar" id="hbar" title="Arrastra para moverte por las columnas"><div class="th"></div></div><button data-hs="1" title="Desplazar a la derecha">▶</button></div><div class="tablewrap" id="tw"><table class="grid" style="width:${tw}px"><colgroup><col data-c="__name" style="width:${nw}px">${cols.map((c) => `<col data-c="${esc(c.key)}" style="width:${colW(c)}px">`).join('')}<col style="width:56px"></colgroup>
-    <thead><tr><th class="name"><span class="thl"><button class="nsort" title="Ordenar por nombre">Nombre ${sortArrow(b, '__name') || '<span class="sarr off">⇅</span>'}</button></span><span class="rz" data-rz="__name" title="Arrastra para cambiar el ancho"></span></th>${cols.map((c) => `<th class="colh" data-colh="${esc(c.key)}" title="${esc(c.title)} · pulsa para opciones o arrástrala para moverla"><span class="thl">${esc(c.title)} ${sortArrow(b, c.key)}</span><span class="rz" data-rz="${esc(c.key)}" title="Arrastra para cambiar el ancho"></span></th>`).join('')}<th class="addcol"><button class="btn ghost sm" id="addcol" title="Añadir columna">+</button></th></tr></thead><tbody>`;
+    <thead><tr><th class="name"><span class="thl"><button class="nsort" title="Ordenar por nombre">Nombre ${sortArrow(b, '__name') || '<span class="sarr off">⇅</span>'}</button></span><span class="rz" data-rz="__name" title="Arrastra para cambiar el ancho · doble clic: ancho óptimo"></span></th>${cols.map((c) => `<th class="colh" data-colh="${esc(c.key)}" title="${esc(c.title)} · pulsa para opciones o arrástrala para moverla"><span class="thl">${esc(c.title)} ${sortArrow(b, c.key)}</span><span class="rz" data-rz="${esc(c.key)}" title="Arrastra para cambiar el ancho · doble clic: ancho óptimo"></span></th>`).join('')}<th class="addcol"><button class="btn ghost sm" id="addcol" title="Añadir columna">+</button></th></tr></thead><tbody>`;
   for (const g of groups) {
     const all = its.filter((i) => i.group_id === g.id);
     const gi = groupItems(b, all, g.id);
@@ -1574,7 +1608,7 @@ function tableHtml(b, its, cols) {
       for (const c of cols) {
         const v = it.data[c.key];
         if (c.type === 'status') h += `<td>${statusSelect(c, it)}</td>`;
-        else h += `<td class="${c.type === 'number' ? 'num' : 'txt'} ed" data-cell="${it.id}" data-k="${esc(c.key)}" title="${esc(Array.isArray(v) ? v.join(', ') : v ?? '')}${c.type === 'files' ? '' : ' · pulsa para editar'}">${cellHtml(c, v)}</td>`;
+        else h += `<td class="${c.type === 'number' ? 'num' : 'txt'} ed" data-cell="${it.id}" data-k="${esc(c.key)}" title="${c.type === 'files' ? 'Pulsa para ver o añadir archivos' : esc(Array.isArray(v) ? v.join(', ') : v ?? '') + ' · pulsa para editar'}">${cellHtml(c, v)}</td>`;
       }
       h += `<td class="rm"><button data-rm="${it.id}" title="Más acciones (también con clic derecho en la fila)">⋯</button></td></tr>`;
       if (sopen) h += subRowsHtml(b, it, subs, cols.length + 2, g.color || '#579bfc');
@@ -1740,7 +1774,7 @@ function fieldInput(c, it, prefix = '') {
     case 'date': inp = `<input type="date" ${attrs} value="${esc(v || '')}">`; break;
     case 'number': inp = `<input type="number" step="any" inputmode="decimal" ${attrs} value="${v ?? ''}">`; break;
     case 'people': inp = `<select ${attrs}><option value="">—</option>${S.members.map((m) => `<option value="${esc(m.email)}" ${(v || []).map((x) => x.toLowerCase()).includes(m.email.toLowerCase()) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`; break;
-    case 'files': inp = `<textarea ${attrs} placeholder="Un enlace por línea (SharePoint, Drive…)">${esc((v || []).join('\n'))}</textarea>${(v || []).length ? `<div class="files">${v.map((u) => /^https?:/.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(decodeURIComponent(u.split('/').pop().split('?')[0]) || u)}</a>` : `<span>${esc(u)}</span>`).join('')}</div>` : ''}`; break;
+    case 'files': inp = `<textarea ${attrs} placeholder="Un enlace por línea (SharePoint, Drive…)">${esc((v || []).join('\n'))}</textarea>${(v || []).length ? `<div class="files">${v.map((u) => FS.isRef(u) ? `<a href="#" data-sq="${esc(u)}">📎 ${esc(FS.refName(u))}</a>` : /^https?:/.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(decodeURIComponent(u.split('/').pop().split('?')[0]) || u)}</a>` : `<span>${esc(u)}</span>`).join('')}</div>` : ''}`; break;
     case 'long_text': inp = `<textarea ${attrs}>${esc(v || '')}</textarea>`; break;
     case 'link': { const t = v ? S.items.find((i) => i.id === +v) : null; inp = `<span class="lkf"><button type="button" class="lkpick" data-lkpick="${it.id}" data-lkk="${esc(c.key)}" id="${id}">${t ? esc(t.name) : (v ? '(borrado)' : 'Elegir…')}</button>${t ? `<button type="button" class="lkgo" data-lkgo="${t.id}" title="Abrir su ficha">↗</button>` : ''}</span>`; break; }
     default: inp = `<input ${attrs} value="${esc(v ?? '')}">`;
@@ -1866,11 +1900,63 @@ async function addMember() {
 
 /* ---------------- tabla: edición en la celda, etiquetas, menú de fila, deshacer ---------------- */
 const parseNum = (s) => { s = String(s ?? '').trim().replace(/[€\s]/g, ''); if (!s) return null; if (/,/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); const n = Number(s); return Number.isFinite(n) ? n : NaN; };
+const fileName = (u) => { if (FS.isRef(u)) return FS.refName(u); try { const x = new URL(u); if (/sharepoint\.com/.test(x.host)) { const t = { b: 'PDF', x: 'Excel', w: 'Word', p: 'PowerPoint', f: 'Carpeta', i: 'Imagen' }[(x.pathname.match(/^\/:(\w):/) || [])[1]]; return `SharePoint · ${t || 'archivo'}`; } return decodeURIComponent(x.pathname.split('/').filter(Boolean).pop() || x.host); } catch { return String(u); } };
+const fileIcon = (u) => { const n = fileName(u).toLowerCase(); return /carpeta/.test(n) ? '📁' : /pdf/.test(n) ? '📕' : /xls|excel/.test(n) ? '📗' : /doc|word/.test(n) ? '📘' : /ppt|powerpoint/.test(n) ? '📙' : /jpe?g|png|imagen|webp/.test(n) ? '🖼️' : '📄'; };
+async function importMonday() {
+  toast('Trayendo los archivos de Monday…');
+  const { data, error } = await sb.functions.invoke('equipo-archivos', { body: { action: 'importar' } });
+  if (error) return err(error);
+  const n = data?.hechos || 0, e = data?.errores?.length || 0;
+  toast(e ? `${n} archivos traídos · ${e} con error${/caducad/.test(data.errores.join()) ? ' (enlace caducado: pide a Claude que los renueve)' : ''}` : `${n} archivos traídos a Synqalia`);
+  const { data: rows } = await sb.from('items').select('*').in('id', [...new Set(S.items.filter((i) => JSON.stringify(i.data).includes('monday.com/protected_static')).map((i) => i.id))]);
+  for (const r of rows || []) { const it = S.items.find((i) => i.id === r.id); if (it) Object.assign(it, r); }
+  renderMain(); if (S.open) renderDrawer();
+}
+document.addEventListener('click', async (e) => {
+  const a = e.target.closest?.('[data-sq]'); if (!a) return;
+  e.preventDefault(); e.stopPropagation();
+  const w = window.open('about:blank', '_blank');
+  try { const u = await FS.teamStorage(sb).url(a.dataset.sq); if (w) w.location = u; else location.href = u; }
+  catch (er) { if (w) w.close(); err(er); }
+}, true);
+function filesPop(b, c, id, td) {
+  document.querySelector('.colmenu')?.remove();
+  const it = S.items.find((i) => i.id === id); if (!it) return;
+  const list = [...(it.data[c.key] || [])];
+  const m = document.createElement('div'); m.className = 'colmenu fpop';
+  const draw = () => {
+    m.innerHTML = `<div class="cm-t">${esc(c.title)} <span>${esc(it.name)}</span></div>
+      ${list.map((u, i) => `<div class="fr">${FS.isRef(u) ? `<a href="#" data-sq="${esc(u)}" title="Guardado en Synqalia">${fileIcon(u)} <span>${esc(fileName(u))}</span></a>` : /^https?:/.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener" title="${esc(u)}">${fileIcon(u)} <span>${esc(fileName(u))}</span></a>` : `<span>📄 ${esc(u)}</span>`}<button data-del="${i}" title="Quitar">✕</button></div>`).join('') || '<div class="fe">Sin archivos todavía.</div>'}
+      ${list.some((u) => /monday\.com\/protected_static/.test(u)) ? `<div class="fw">Este archivo sigue en Monday y solo se abre con sesión de Monday.${S.me.role === 'admin' ? ' <button id="fmon" class="fmon">Traer los archivos de Monday a Synqalia</button>' : ''}</div>` : ''}
+      <div class="fadd"><input placeholder="Pega un enlace (SharePoint, Drive…)" id="fu"><button id="fa">Añadir</button></div>
+      <div class="fadd" style="border:0;margin:0;padding-top:0"><label class="fup">⬆ Subir archivo<input type="file" id="ff" multiple hidden></label></div>`;
+    const inp = m.querySelector('#fu');
+    const add = async () => { const u = inp.value.trim(); if (!u) return inp.focus(); if (!/^https?:\/\//.test(u)) { toast('Pega un enlace que empiece por https://'); return; } list.push(u); await setField(id, c.key, [...list]); draw(); m.querySelector('#fu').focus(); };
+    m.querySelector('#fa').onclick = add; inp.onkeydown = (e) => { if (e.key === 'Enter') add(); if (e.key === 'Escape') done(); };
+    m.querySelectorAll('[data-del]').forEach((x) => x.onclick = async () => { const [u] = list.splice(+x.dataset.del, 1); await setField(id, c.key, [...list]); draw(); if (FS.isRef(u) && !S.items.some((i) => JSON.stringify(i.data).includes(u))) FS.teamStorage(sb).remove(u).catch(() => {}); });
+    m.querySelector('#ff').onchange = async (e) => {
+      const files = [...e.target.files]; if (!files.length) return;
+      const lab = m.querySelector('.fup'); lab.firstChild.textContent = `Subiendo ${files.length}…`;
+      try { for (const f of files) { if (f.size > 50 * 1024 * 1024) { toast(`«${f.name}» pasa de 50 MB`); continue; } list.push(await FS.teamStorage(sb).upload(b.id, id, f)); } await setField(id, c.key, [...list]); toast('Archivo subido'); }
+      catch (er) { err(er); }
+      draw();
+    };
+    const fm = m.querySelector('#fmon'); if (fm) fm.onclick = () => { done(); importMonday(); };
+  };
+  draw();
+  document.body.appendChild(m);
+  const r = td.getBoundingClientRect(); m.style.left = Math.max(8, Math.min(r.left, innerWidth - 330)) + 'px'; m.style.top = Math.max(8, Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8)) + 'px';
+  const close = (e) => { if (!m.contains(e.target)) done(); };
+  const done = () => { m.remove(); document.removeEventListener('mousedown', close); renderMain(); };
+  setTimeout(() => document.addEventListener('mousedown', close));
+  if (!list.length) setTimeout(() => m.querySelector('#fu')?.focus());
+}
 function editCell(b, td) {
   if (td.classList.contains('editing')) return;
   const id = +td.dataset.cell, key = td.dataset.k; const it = S.items.find((i) => i.id === id); if (!it) return;
   const c = (it.parent_id ? b.sub_columns : b.columns).find((x) => x.key === key); if (!c) return;
-  if (c.type === 'files' || c.type === 'long_text') { openItem(id); return; }
+  if (c.type === 'files') { filesPop(b, c, id, td); return; }
+  if (c.type === 'long_text') { openItem(id); return; }
   if (c.type === 'link') { linkPicker(c, id); return; }
   const v = it.data[key];
   td.classList.add('editing'); S.cellEdit = true;
