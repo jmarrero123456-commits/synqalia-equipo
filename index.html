@@ -95,6 +95,12 @@
   .nav button { text-align:left; border:0; background:transparent; padding:7px 10px; border-radius:8px; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px; color:var(--ink); }
   .nav button:hover { background:var(--soft); }
   .nav button[aria-current="true"] { background:var(--accent-soft); color:var(--accent); font-weight:600; }
+  .gsel { display:flex; gap:6px; margin:6px 0 8px; }
+  .gsel select { flex:1; min-width:0; height:36px; border-radius:9px; border:1px solid rgba(255,255,255,.22); background:rgba(255,255,255,.08); color:#fff; font:inherit; font-weight:700; font-size:14px; padding:0 10px; cursor:pointer; }
+  .gsel select:hover, .gsel select:focus { border-color:#5fe0cf; outline:0; } .gsel select option { color:#111; background:#fff; font-weight:500; }
+  .gsel button { flex:none; width:36px; height:36px; border-radius:9px; border:1px dashed rgba(255,255,255,.3); background:transparent; color:#fff; font-size:20px; line-height:1; cursor:pointer; padding:0; justify-content:center; }
+  .gsel button:hover { border-color:#5fe0cf; color:#5fe0cf; background:rgba(95,224,207,.08); }
+  .gsel-e { flex:1; color:rgba(255,255,255,.6); font-size:13px; align-self:center; }
   .nav button.ng { margin-top:12px; border:1px dashed rgba(255,255,255,.22); justify-content:center; color:var(--muted); }
   .nav button.ng:hover { color:var(--accent); border-color:var(--accent); }
   .nav .n { font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
@@ -820,23 +826,25 @@ function renderSide() {
   const cur = (k, id) => v.kind === k && (id == null || v.id === id);
   let h = `<div class="brand">${logo(36)}<div class="wordmark"><h1>Synq<span class="alia">alia</span></h1><div class="tagline">Una sola inteligencia</div></div><button class="side-x" id="sidex" title="Contraer el panel">«</button></div><nav class="nav">
     <div class="sq-switch" role="navigation" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></div>
-    <button data-go="home" aria-current="${cur('home')}">${S.me.role === 'admin' ? 'Todos los grupos' : 'Inicio'}</button>`;
-  // Grupos de trabajo plegables (se recuerda en el navegador; el grupo que estás viendo se abre solo)
-  let shut = []; try { shut = JSON.parse(localStorage.getItem('sq-grp-shut') || '[]'); } catch {}
-  for (const s of S.spaces) {
-    const here = (v.kind === 'space' && v.id === s.id) || (v.kind === 'board' && board(v.id)?.space_id === s.id);
-    const closed = shut.includes(s.id) && !here;
-    const bs = S.boards.filter((b) => b.space_id === s.id);
-    h += `<button class="sec grp-t" data-grp="${esc(s.id)}" aria-expanded="${!closed}"><span>${closed ? '▸' : '▾'} ${esc(s.name)}</span>${closed ? `<span class="n">${bs.length}</span>` : ''}</button>`;
-    if (closed) continue;
-    h += `<button data-space="${esc(s.id)}" aria-current="${cur('space', s.id)}">Resumen</button>`;
+    <button data-go="home" aria-current="${cur('home')}">Grupos de trabajo</button>`;
+  // selector de grupo de trabajo: el que estás viendo, o el último elegido
+  const here = v.kind === 'space' ? v.id : v.kind === 'board' ? board(v.id)?.space_id : null;
+  let last = null; try { last = localStorage.getItem('sq-cur-grp'); } catch {}
+  const curG = S.spaces.find((x) => x.id === here) || S.spaces.find((x) => x.id === last) || S.spaces[0];
+  if (here) { try { localStorage.setItem('sq-cur-grp', here); } catch {} }
+  if (S.spaces.length || S.me.role === 'admin') {
+    h += `<div class="gsel">${S.spaces.length ? `<select id="gsel" aria-label="Grupo de trabajo">${S.spaces.map((x) => `<option value="${esc(x.id)}" ${x.id === curG?.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : '<span class="gsel-e">Sin grupos de trabajo</span>'}${S.me.role === 'admin' ? '<button id="newspace" title="Nuevo grupo de trabajo" aria-label="Nuevo grupo de trabajo">+</button>' : ''}</div>`;
+  }
+  if (curG) {
+    const bs = S.boards.filter((b) => b.space_id === curG.id);
+    h += `<button data-space="${esc(curG.id)}" aria-current="${cur('space', curG.id)}">Resumen</button>`;
     for (const b of bs) {
       const open = topItems(b.id).filter((i) => !isClosed(b, i)).length;
       h += `<button data-board="${b.id}" aria-current="${cur('board', b.id)}"><span>${esc(b.name)}</span><span class="n">${open}</span></button>`;
     }
-    h += `<button class="nb" data-newboard="${esc(s.id)}">+ Nuevo tablero</button>`;
+    h += `<button class="nb" data-newboard="${esc(curG.id)}">+ Nuevo tablero</button>`;
   }
-  if (S.me.role === 'admin') h += `<button class="nb ng" id="newspace">+ Nuevo grupo de trabajo</button><div class="sec">Administración</div><button data-go="team" aria-current="${cur('team')}">Equipo y accesos</button>`;
+  if (S.me.role === 'admin') h += `<div class="sec">Administración</div><button data-go="team" aria-current="${cur('team')}">Equipo y accesos</button>`;
   h += `</nav><div class="me">${avatar(S.me.email)}<div class="who"><b>${esc(S.me.name)}</b><span>${esc(S.me.email)}</span></div><button class="btn ghost sm" id="logout" title="Salir">Salir</button></div>`;
   el.innerHTML = h;
   el.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => go({ kind: b.dataset.go }));
@@ -845,12 +853,7 @@ function renderSide() {
   el.querySelector('#logout').onclick = () => sb.auth.signOut();
   el.querySelector('#sidex').onclick = () => toggleSide();
   el.querySelectorAll('[data-newboard]').forEach((b) => b.onclick = () => newBoard(b.dataset.newboard));
-  el.querySelectorAll('[data-grp]').forEach((b) => b.onclick = () => {
-    let sh = []; try { sh = JSON.parse(localStorage.getItem('sq-grp-shut') || '[]'); } catch {}
-    const id = b.dataset.grp; sh = b.getAttribute('aria-expanded') === 'true' ? [...new Set([...sh, id])] : sh.filter((x) => x !== id);
-    try { localStorage.setItem('sq-grp-shut', JSON.stringify(sh)); } catch {}
-    if (b.getAttribute('aria-expanded') === 'true' && ((S.view.kind === 'space' && S.view.id === id) || (S.view.kind === 'board' && board(S.view.id)?.space_id === id))) go({ kind: 'home' }); else renderSide();
-  });
+  const gs = el.querySelector('#gsel'); if (gs) gs.onchange = () => { try { localStorage.setItem('sq-cur-grp', gs.value); } catch {} S.view = { kind: 'space', id: gs.value }; location.hash = 'space-' + gs.value; };
   const ns = el.querySelector('#newspace'); if (ns) ns.onclick = newSpace;
 }
 function headHtml(title, sub, right = '') {
