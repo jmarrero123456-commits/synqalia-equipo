@@ -163,6 +163,8 @@ function css() {
   .ob-ap h4 { margin:0; font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
   .ob-ap .acts { display:flex; gap:6px; flex-wrap:wrap; } .ob-ap .eff { font-size:13px; display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; }
   .ob-ap.warn { border-color:var(--warn); } .ob-ap.ok { border-color:var(--ok); }
+  .ob-pet { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:8px; align-items:start; border:1px solid var(--line); border-radius:10px; padding:8px 10px; background:var(--panel); cursor:pointer; }
+  .ob-pet:hover { border-color:var(--accent); } .ob-pet .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-top:5px; }
   .ob-facs { background:var(--panel); } .ob-fac { border:1px solid var(--line); border-radius:10px; padding:9px 11px; display:grid; gap:6px; }
   .ob-fac .top { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:10px; align-items:center; }
   .ob-fac .imp { font-variant-numeric:tabular-nums; } .sc { color:var(--muted); font-size:11.5px; font-weight:500; }
@@ -187,7 +189,7 @@ export function titulo(sid, kind) {
 
 /* ---------- navegación lateral ---------- */
 export function sideButtons(sid, cur) {
-  if (!hasObras(sid)) return '';
+  if (!hasObras(sid)) { if (!espacioPide(sid)) return ''; const mine = new Set(C.S.boards.filter((b) => b.space_id === sid).map((b) => String(b.id))); const n = C.S.items.filter((x) => !x.parent_id && ABIERTOS.includes(x.group_id) && isWorksBoard(C.board(x.board_id)) && mine.has(String(C.S.items.find((p) => String(p.id) === String(x.data?.proyecto ?? ''))?.board_id))).length; return `<button data-obv="peticiones" aria-current="${cur('peticiones', sid)}">Peticiones a Obras${n ? `<span class="n">${n}</span>` : ''}</button>`; }
   return `<button data-obv="pagos" aria-current="${cur('pagos', sid)}">${esc(titulo(sid, 'pagos'))}</button><button data-obv="presupuesto" aria-current="${cur('presupuesto', sid)}">${esc(titulo(sid, 'presupuesto'))}</button>`;
 }
 
@@ -529,7 +531,9 @@ function facturasBlock(it) {
     <div class="acts"><button class="btn sm" data-fa="nueva">+ Añadir presupuesto o factura</button></div></div>`;
 }
 export function drawerBlock(b, it) {
+  if (!it.parent_id && pideObras(b) && C.space(b.space_id)) return peticionesBlock(it);
   if (it.parent_id || !isWorksBoard(b)) return '';
+  if (!C.space(b.space_id)) return petOrigen(it); // quien pidió desde Expansión: solo ve su petición
   let h = '';
   if (isMantBoard(b)) {
     const lim = +b.settings.limite_obra || 2000; const imp = num(it.data.presupuesto_total) || 0;
@@ -549,7 +553,8 @@ export function drawerBlock(b, it) {
   } else if (ABIERTOS.includes(it.group_id)) {
     h += `<div class="ob-ap"><h4>Aprobación</h4><div>${imp ? 'Con la oferta de <b>' + eur(imp) + '</b> ya se puede pedir la aprobación.' : 'Rellena «Presupuesto (oferta)» para poder pedir la aprobación.'}</div><div class="acts"><button class="btn sm primary" id="ob-pedir" ${imp ? '' : 'disabled'}>Pedir aprobación</button></div></div>`;
   }
-  return h + facturasBlock(it);
+  h += petOrigen(it);
+  return h + (C.space(b.space_id) ? facturasBlock(it) : '');
 }
 async function facForm(f, title) {
   const r = document.getElementById('modal-root');
@@ -588,6 +593,8 @@ function mailFinanciero(sid, it, f, motivo) {
 }
 export function bindDrawer(root, b, it, rerender) {
   bindDecide(root, rerender);
+  root.querySelector('#ob-pedir-obras')?.addEventListener('click', () => pedirAObras(it, rerender));
+  root.querySelectorAll('.ob-pet[data-open]').forEach((x) => x.onclick = () => C.openItem(+x.dataset.open));
   if (isWorksBoard(b) && it.data.aprobacion?.estado === 'pedida') { const y = anioObra(b, it); if (!C.S.obrasPres || !(y in C.S.obrasPres)) loadPres(y).then(rerender); }
   root.querySelector('#ob-pedir')?.addEventListener('click', async () => {
     const imp = num(it.data.presupuesto_total); if (!imp) return C.toast('Falta el importe de la oferta');
@@ -633,4 +640,64 @@ export async function checkMove(b, it, patch) {
     const data = { ...(patch.data || it.data) }; delete data.motivo_parada; return { ...patch, data };
   }
   return patch;
+}
+
+function petOrigen(it) {
+  if (!it.data.proyecto) return '';
+  const p = C.S.items.find((x) => String(x.id) === String(it.data.proyecto)); if (!p) return '';
+  return `<div class="ob-ap"><h4>Petición de Expansión${it.data.peticion ? ' · ' + esc(it.data.peticion) : ''}</h4><div>Proyecto <button type="button" class="btn sm" data-lkgo="${p.id}">${esc(p.name)} ↗</button>${(it.data.solicitante || []).length ? ' · pedido por ' + esc(it.data.solicitante.map(quien).join(', ')) : ''}${it.data.fecha_deseada ? ' · para el ' + esc(fd(it.data.fecha_deseada)) : ''}</div>${it.data.comentarios ? `<div class="sc">«${esc(it.data.comentarios)}»</div>` : ''}</div>`;
+}
+
+/* ---------- peticiones de Expansión a Obras (desde la ficha de un proyecto) ---------- */
+const PETIC = ['Plano', 'Estudio de obra', 'Presupuesto', 'Obra'];
+const pideObras = (b) => !!b?.settings?.pedir_obras;
+const peticionesDe = (it) => C.S.items.filter((x) => !x.parent_id && String(x.data?.proyecto ?? '') === String(it.id) && isWorksBoard(C.board(x.board_id)));
+export const espacioPide = (sid) => C?.S.boards.some((b) => b.space_id === sid && pideObras(b));
+function petRow(o) {
+  const b = C.board(o.board_id); const g = C.groupOf(b, o.group_id);
+  return `<div class="ob-pet" data-open="${o.id}"><span class="dot" style="background:${g?.color || '#c4c4c4'}"></span><div><b>${esc(o.data.peticion || b?.name || 'Obra')}</b> <span class="sc">${esc(g?.title || '')}${o.data.fecha_deseada ? ' · para el ' + esc(fd(o.data.fecha_deseada)) : ''}</span>
+    ${o.data.siguiente_paso ? `<div class="sc">Siguiente paso: ${esc(o.data.siguiente_paso)}</div>` : ''}</div><span class="sc">${esc(fd(o.updated_at || o.created_at))}</span></div>`;
+}
+function peticionesBlock(it) {
+  const ps = peticionesDe(it);
+  return `<div class="ob-ap"><h4>Peticiones a Obras</h4>${ps.map(petRow).join('') || '<div class="msg" style="margin:0">Todavía no has pedido nada a Obras para este proyecto.</div>'}
+    <div class="acts"><button class="btn sm primary" id="ob-pedir-obras">🛠 Pedir a Obras</button></div></div>`;
+}
+async function pedirForm(it) {
+  const r = document.getElementById('modal-root');
+  return new Promise((res) => {
+    r.innerHTML = `<div class="modal"><form class="box" style="width:min(460px,100%)"><h3>Pedir a Obras</h3><p class="msg" style="margin:0">${esc(it.name)}</p>
+      <label class="fl">Qué necesitas<select class="input" name="tipo">${PETIC.map((p) => `<option>${p}</option>`).join('')}</select></label>
+      <label class="fl">Para cuándo<input class="input" type="date" name="para"></label>
+      <label class="fl">Explica lo que hace falta<textarea class="input" name="nota" rows="4" placeholder="Por ejemplo: plano de distribución para OMC, 110 m², tres puestos de lavado…"></textarea></label>
+      <p class="msg" style="margin:0">Le llega a Obras como «Nueva». Verás aquí cómo va y podrás comentar; los planos y documentos los sube Obras en su ficha.</p>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="cx">Cancelar</button><button class="btn primary">Enviar a Obras</button></div></form></div>`;
+    r.querySelector('#cx').onclick = () => { r.innerHTML = ''; res(null); };
+    r.querySelector('form').onsubmit = (e) => { e.preventDefault(); const d = new FormData(e.target); r.innerHTML = ''; res({ tipo: d.get('tipo'), para: d.get('para') || null, nota: String(d.get('nota') || '').trim() }); };
+  });
+}
+async function pedirAObras(it, rerender) {
+  const v = await pedirForm(it); if (!v) return;
+  const { data, error } = await C.sb.rpc('pedir_a_obras', { p_item: it.id, p_tipo: v.tipo, p_para: v.para, p_nota: v.nota || null });
+  if (error) return C.err(error);
+  const i = C.S.items.findIndex((x) => x.id === data.id); if (i >= 0) C.S.items[i] = data; else C.S.items.push(data);
+  if (!C.board(data.board_id)) { const { data: bs } = await C.sb.from('boards').select('*'); if (bs) C.S.boards = bs.sort((a, z) => a.sort - z.sort); }
+  C.toast(data.created_at && Date.now() - new Date(data.created_at).getTime() < 60000 ? 'Pedido a Obras' : 'Ya había una petición abierta de ese tipo: te la enseño');
+  rerender();
+}
+export function renderPeticiones(el, sid, ctx) {
+  C = ctx || C; css();
+  const mine = new Set(C.S.boards.filter((b) => b.space_id === sid).map((b) => b.id));
+  const proyectos = C.S.items.filter((x) => mine.has(x.board_id) && !x.parent_id);
+  const byId = new Map(proyectos.map((p) => [String(p.id), p]));
+  const list = C.S.items.filter((x) => !x.parent_id && isWorksBoard(C.board(x.board_id)) && byId.has(String(x.data?.proyecto ?? '')))
+    .sort((a, z) => String(z.created_at || '').localeCompare(String(a.created_at || '')));
+  const abiertas = list.filter((o) => ABIERTOS.includes(o.group_id));
+  let h = `<div class="page">${C.headHtml('Peticiones a Obras', 'Lo que se ha pedido a Obras desde los proyectos: en qué está cada cosa. Se pide desde la ficha del proyecto, con «🛠 Pedir a Obras».')}
+    <div class="card" style="padding:0;overflow:auto"><table class="ob-t"><thead><tr><th>Proyecto</th><th>Qué se pidió</th><th>Estado en Obras</th><th>Siguiente paso</th><th>Para cuándo</th><th>Pedido por</th></tr></thead><tbody>
+    ${list.map((o) => { const p = byId.get(String(o.data.proyecto)); const b = C.board(o.board_id); const g = C.groupOf(b, o.group_id);
+      return `<tr data-open="${o.id}"><td><b>${esc(p?.name || '')}</b></td><td>${esc(o.data.peticion || '')}</td><td><span class="dot" style="background:${g?.color || '#c4c4c4'}"></span>${esc(g?.title || '')}</td><td>${esc(o.data.siguiente_paso || '')}</td><td class="dt">${esc(fd(o.data.fecha_deseada))}</td><td>${esc((o.data.solicitante || []).map(quien).join(', '))}</td></tr>`; }).join('') || '<tr><td colspan="6"><div class="empty">Todavía no hay peticiones.</div></td></tr>'}
+    </tbody></table></div><p class="msg">${abiertas.length} abiertas de ${list.length}.</p></div>`;
+  el.innerHTML = h;
+  el.querySelectorAll('[data-open]').forEach((r) => r.onclick = () => C.openItem(+r.dataset.open));
 }
