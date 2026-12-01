@@ -663,7 +663,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import * as RS from './resumen.js?v=2';
 import * as FS from './storage.js?v=1';
-import * as OB from './obras.js?v=4';
+import * as OB from './obras.js?v=5';
 
 const SUPABASE_URL = 'https://bijxbyoahhbvvegvwrlu.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6';
@@ -1248,6 +1248,7 @@ function sortItems(b, list, own) {
   const val = (it) => {
     const v = so.key === '__name' ? it.name : c.type === 'calc' ? OB.calcVal(c, it) : it.data[c.key];
     if (v == null || v === '' || (Array.isArray(v) && !v.length)) return null;
+    if (c.type === 'calc' && typeof v === 'string') return v.toLowerCase();
     if (c.type === 'number' || c.type === 'calc') { const n = Number(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; }
     if (c.type === 'status') { const i = (c.options || []).findIndex((o) => o.label === v); return i < 0 ? 999 : i; }
     if (c.type === 'people') return (Array.isArray(v) ? v : [v]).map((e) => (member(e)?.name || e)).join(', ').toLowerCase();
@@ -1735,7 +1736,7 @@ function tableHtml(b, its, cols) {
       for (const c of cols) {
         const v = c.type === 'calc' ? OB.calcVal(c, it) : it.data[c.key];
         if (c.type === 'status') h += `<td>${statusSelect(c, it)}</td>`;
-        else h += `<td class="${['number', 'calc'].includes(c.type) ? 'num' : 'txt'} ed" data-cell="${it.id}" data-k="${esc(c.key)}" title="${c.type === 'files' ? 'Pulsa para ver o añadir archivos' : c.type === 'salon' ? esc(OB.salonName(v)) : c.type === 'calc' ? 'Se calcula solo: ' + esc(c.title) : esc(Array.isArray(v) ? v.join(', ') : v ?? '') + ' · pulsa para editar'}">${cellHtml(c, v, it)}</td>`;
+        else h += `<td class="${c.type === 'number' || (c.type === 'calc' && c.calc !== 'aprob') ? 'num' : 'txt'} ed" data-cell="${it.id}" data-k="${esc(c.key)}" title="${c.type === 'files' ? 'Pulsa para ver o añadir archivos' : c.type === 'salon' ? esc(OB.salonName(v)) : c.type === 'calc' ? 'Se calcula solo: ' + esc(c.title) : esc(Array.isArray(v) ? v.join(', ') : v ?? '') + ' · pulsa para editar'}">${cellHtml(c, v, it)}</td>`;
       }
       h += `<td class="rm"><button data-rm="${it.id}" title="Más acciones (también con clic derecho en la fila)">⋯</button></td></tr>`;
       if (sopen) h += subRowsHtml(b, it, subs, cols.length + 2, g.color || '#579bfc');

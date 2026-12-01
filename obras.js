@@ -1,43 +1,67 @@
-/* Synqalia · Works (obras)
-   Resumen de obras (presupuesto, comprometido, pendiente de aprobación y de pago), presupuesto anual por salón propio,
-   pagos y cierre económico, aprobación de obras y paso de mantenimiento a obra.
-   Lo carga index.html y recibe el contexto C. Los datos van en PostgreSQL estándar (salones, obras_presupuestos,
-   obras_partidas) y la decisión de aprobar la toma la función obra_decidir (solo administrador, con auditoría). */
+/* Synqalia · Works
+   Tres tableros con la misma estructura (Obras, Mantenimiento y Clima): Nueva, Pendiente, En proceso, Estancado
+   y un grupo «Finalizado AAAA» por año, que se queda en el mismo tablero como histórico.
+   La aprobación va en la ficha (no es una fase) y la decide un administrador en el servidor (obra_decidir).
+   Cada ficha lleva sus presupuestos y facturas de proveedor: validar, enviar a financiero, pagada y reclamaciones.
+   Presupuesto anual por salón propio (salones, obras_presupuestos, obras_partidas) y foto del cierre de cada año. */
 
 let C;
 const DAY = 86400000;
 const PARTIDAS = [['reforma', 'Reforma / refresh'], ['clima', 'Clima'], ['imagen', 'Imagen / rótulo'], ['mantenimiento', 'Mantenimiento'], ['cierre', 'Cierres']];
-const COMPROMETIDO = ['aprobada', 'en_ejecucion', 'cierre_economico', 'cerrada'];
+const ABIERTOS = ['nueva', 'pendiente', 'en_proceso', 'estancado'];
 const SITU = { abierto: 'Abierto', cierra: 'Cierra', franquicia: 'Pasa a franquicia', fusiona: 'Se fusiona', apertura: 'Apertura' };
-const DECIS = { aprobada: 'Aprobada', otra_oferta: 'Pedir otra oferta', pospuesta: 'Pospuesta', rechazada: 'Rechazada' };
+const DECIS = { aprobada: 'Aprobada', otra_oferta: 'Pedir otra oferta', pospuesta: 'Pospuesta', rechazada: 'Rechazada (no se ejecuta)' };
+const APROB = { pedida: ['Pedida', '#a25ddc'], aprobada: ['Aprobada', '#00c875'], otra_oferta: ['Otra oferta', '#fdab3d'], pospuesta: ['Pospuesta', '#c4c4c4'], rechazada: ['Rechazada', '#df2f4a'] };
 const esc = (s) => C.esc(s);
 const num = (v) => { if (v == null || v === '') return null; const n = Number(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
 const EUR = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' });
 const eur = (n) => (n == null || n === '' || !Number.isFinite(+n) ? '—' : EUR.format(Math.round(+n)));
 const sum = (a, f) => a.reduce((s, x) => s + (f(x) || 0), 0);
 const isAdmin = () => C.S.me?.role === 'admin';
+const CY = () => new Date().getFullYear();
+const hoy = () => new Date().toISOString().slice(0, 10);
+const fd = (d) => (d ? C.fmtD(String(d).slice(0, 10)) : '');
+const quien = (e) => (e ? C.member(e)?.name || e : '');
+const uid = () => Math.random().toString(36).slice(2, 10);
 
-export const isObrasBoard = (b) => b?.settings?.tipo === 'obras';
+const TIPOS = ['obras', 'mantenimiento', 'clima'];
+export const isWorksBoard = (b) => TIPOS.includes(b?.settings?.tipo);
+export const isObrasBoard = isWorksBoard;
 export const isMantBoard = (b) => b?.settings?.tipo === 'mantenimiento';
-export const hasObras = (sid) => C?.S.boards.some((b) => b.space_id === sid && isObrasBoard(b));
-const obrasBoards = (sid) => C.S.boards.filter((b) => b.space_id === sid && isObrasBoard(b));
+export const hasObras = (sid) => C?.S.boards.some((b) => b.space_id === sid && isWorksBoard(b));
+const worksBoards = (sid) => C.S.boards.filter((b) => b.space_id === sid && isWorksBoard(b)).sort((a, z) => (a.sort ?? 0) - (z.sort ?? 0));
+const allWorks = () => C.S.boards.filter(isWorksBoard).flatMap((b) => C.topItems(b.id).map((it) => ({ b, it })));
+const finYear = (g) => { const m = /^fin_(\d{4})$/.exec(g || ''); return m ? +m[1] : null; };
+const isFin = (g) => finYear(g) != null;
+const defPresYear = () => (new Date().getMonth() >= 8 ? CY() + 1 : CY());
+function yearSel(id, y, base) {
+  const ys = [...new Set([...base, y])].sort();
+  return `<select class="input" id="${id}" style="width:auto" title="Año">${ys.map((x) => `<option ${x === y ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
+}
 
 /* ---------- datos ---------- */
 export async function loadSalones(ctx) {
   C = ctx || C;
   const { data, error } = await C.sb.from('salones').select('*').order('marca').order('nombre');
   if (!error) C.S.salones = data || [];
+  ensureYearGroups();
+}
+/* El 1 de enero aparece «Finalizado AAAA» en los tres tableros (lo crea el primero que entra con acceso). */
+function ensureYearGroups() {
+  const y = CY(); const id = 'fin_' + y;
+  for (const b of C.S.boards.filter(isWorksBoard)) {
+    if (!C.space(b.space_id) || b.groups.some((g) => g.id === id)) continue;
+    const groups = [...b.groups]; const at = groups.findIndex((g) => isFin(g.id));
+    groups.splice(at < 0 ? groups.length : at, 0, { id, title: 'Finalizado ' + y, color: '#00c875', closed: true });
+    C.saveBoard(b, { groups });
+  }
 }
 export const salon = (id) => (C.S.salones || []).find((s) => s.id === +id);
 export const salonName = (id) => salon(id)?.nombre || (id ? '(salón ' + id + ')' : '');
-/* Cada grupo de Works es un año (spaces.settings.anio): Works 26, Works 27… */
-export const spaceYear = (sid) => +(C.space(sid)?.settings?.anio || obrasBoards(sid)[0]?.settings?.anio || new Date().getFullYear());
-const allObras = () => C.S.boards.filter(isObrasBoard).flatMap((b) => C.topItems(b.id).map((it) => ({ b, it })));
-const nextSpace = (sid) => { const s = C.space(sid); const f = s?.settings?.familia; return f ? C.S.spaces.find((x) => x.id !== sid && x.settings?.familia === f && +x.settings?.anio === spaceYear(sid) + 1) : null; };
 
 async function loadPres(anio) {
   const S = C.S; S.obrasPres ||= {};
-  let { data: p } = await C.sb.from('obras_presupuestos').select('*').eq('anio', anio).limit(1).maybeSingle();
+  const { data: p } = await C.sb.from('obras_presupuestos').select('*').eq('anio', anio).limit(1).maybeSingle();
   S.obrasPres[anio] = p || null;
   S.obrasPart ||= {};
   if (p) { const { data } = await C.sb.from('obras_partidas').select('*').eq('presupuesto_id', p.id); S.obrasPart[anio] = data || []; }
@@ -47,25 +71,34 @@ async function loadPres(anio) {
 
 /* ---------- valores de una obra ---------- */
 export const esFranq = (it) => it.data?.quien_paga === 'Franquiciado' || (!it.data?.quien_paga && it.data?.origen === 'Franquiciado');
-const anioObra = (b, it) => +(it.data?.anio_presupuesto || (it.group_id === 'finalizada_2025' ? 2025 : b.settings?.anio) || 0);
+const anioObra = (b, it) => +(it.data?.anio_presupuesto || finYear(it.group_id) || CY());
 const coste = (it) => num(it.data.coste_real) ?? num(it.data.importe_aprobado) ?? num(it.data.presupuesto_total);
 const importePedido = (it) => num(it.data.aprobacion?.importe) ?? num(it.data.presupuesto_total);
+const comprometida = (it) => it.data.aprobacion?.estado === 'aprobada' || it.group_id === 'en_proceso' || isFin(it.group_id);
+const facturas = (it) => (Array.isArray(it.data?.facturas) ? it.data.facturas : []);
+const pagable = (f) => f.validada_at && !f.pagada_at;
+export const pendientePago = (it) => (facturas(it).length ? sum(facturas(it).filter(pagable), (f) => num(f.importe)) : num(it.data?.pendiente_de_pago) || 0);
+const ultimoEnvio = (f) => (f.enviada || []).slice(-1)[0]?.at || null;
+const dias = (d) => (d ? Math.floor((Date.now() - new Date(d).getTime()) / DAY) : null);
 export function calcVal(c, it) {
   if (c.calc === 'diff') { const a = num(it.data[c.a]), b = num(it.data[c.b]); return a == null || b == null ? null : a - b; }
+  if (c.calc === 'pendiente') { const n = pendientePago(it); return n || null; }
+  if (c.calc === 'aprob') return it.data.aprobacion?.estado ? APROB[it.data.aprobacion.estado]?.[0] || it.data.aprobacion.estado : null;
   return null;
 }
-const desde = (it) => it.data.fecha_fin || it.data.fecha_ejecucion || it.data.fecha_inicio || (it.updated_at || '').slice(0, 10);
-const dias = (d) => (d ? Math.floor((Date.now() - new Date(d).getTime()) / DAY) : null);
 
 /* ---------- celdas ---------- */
 export function cellHtml(c, v, it) {
   if (c.type === 'salon') return v ? `<span class="ob-sal">${esc(salonName(v))}</span>` : '';
   if (c.type === 'calc') {
+    if (c.calc === 'aprob') { const e = it?.data?.aprobacion?.estado; if (!e) return ''; const [l, col] = APROB[e] || [e, '#c4c4c4']; return `<span class="pill" style="background:${col}">${esc(l)}</span>`; }
     const n = it ? calcVal(c, it) : v; if (n == null) return '';
+    if (c.calc === 'pendiente') { const rec = facturas(it).some((f) => pagable(f) && (f.reclamaciones || []).length); return `<span class="ob-dv ${rec ? 'bad' : ''}" title="${rec ? 'Con reclamación del proveedor' : ''}">${esc(eur(n))}${rec ? ' ⚠' : ''}</span>`; }
     return `<span class="ob-dv ${n > 0 ? 'bad' : n < 0 ? 'ok' : ''}">${n > 0 ? '+' : ''}${esc(eur(n))}</span>`;
   }
   return null;
 }
+
 export function salonOptions(v) {
   const by = {};
   for (const s of C.S.salones || []) (by[s.marca] ||= []).push(s);
@@ -130,16 +163,26 @@ function css() {
   .ob-ap h4 { margin:0; font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
   .ob-ap .acts { display:flex; gap:6px; flex-wrap:wrap; } .ob-ap .eff { font-size:13px; display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; }
   .ob-ap.warn { border-color:var(--warn); } .ob-ap.ok { border-color:var(--ok); }
+  .ob-facs { background:var(--panel); } .ob-fac { border:1px solid var(--line); border-radius:10px; padding:9px 11px; display:grid; gap:6px; }
+  .ob-fac .top { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:10px; align-items:center; }
+  .ob-fac .imp { font-variant-numeric:tabular-nums; } .sc { color:var(--muted); font-size:11.5px; font-weight:500; }
+  .ob-fac .ev { list-style:none; margin:0; padding:0 0 0 2px; display:grid; gap:2px; font-size:12px; color:var(--muted); border-left:2px solid var(--line); padding-left:8px; }
+  .ob-fac .ev span { font-weight:700; margin-right:6px; color:var(--ink); }
+  .ob-fe { display:inline-block; border-radius:999px; padding:2px 9px; font-size:11.5px; font-weight:700; white-space:nowrap; background:var(--soft); border:1px solid var(--line); }
+  .ob-fe.sv { color:var(--warn); } .ob-fe.val { color:var(--accent); } .ob-fe.env { color:#a25ddc; } .ob-fe.ok { background:var(--ok); border-color:var(--ok); color:#fff; }
+  table.ob-t td.dt { white-space:nowrap; }
+  label.fl { display:grid; gap:4px; font-size:12.5px; color:var(--muted); font-weight:600; }
   @media (max-width:1100px) { .ob-lay { grid-template-columns:1fr; } .ob-side { position:static; } .ob-kpis { grid-template-columns:repeat(3,minmax(0,1fr)); } }
   @media (max-width:640px) { .ob-kpis { grid-template-columns:1fr 1fr; } .ob-steps { grid-template-columns:1fr 1fr; } .ob-dec .r { grid-template-columns:1fr; } .ob-dec .r .acts { grid-row:auto; grid-column:1; justify-content:flex-start; } }
   `;
   document.head.appendChild(s);
 }
 
+
 /* ---------- nombres de los módulos (se pueden cambiar pulsando el título) ---------- */
 export function titulo(sid, kind) {
   const t = C.space(sid)?.settings?.titulos?.[kind];
-  return t || (kind === 'pagos' ? 'Pagos' : kind === 'presupuesto' ? 'Presupuesto ' + spaceYear(sid) : kind);
+  return t || (kind === 'pagos' ? 'Facturas y pagos' : kind === 'presupuesto' ? 'Presupuesto' : kind);
 }
 
 /* ---------- navegación lateral ---------- */
@@ -159,137 +202,117 @@ function bindScope(el, again) { el.querySelectorAll('[data-sc]').forEach((x) => 
 export async function renderResumen(el, sid, ctx) {
   C = ctx || C; css();
   if (!C.S.salones) await loadSalones();
-  const y = spaceYear(sid);
+  const y = C.S.obYear || CY();
   if (!C.S.obrasPres || !(y in C.S.obrasPres)) await loadPres(y);
-  const cerrado = !!C.space(sid)?.settings?.cerrado;
-  if (cerrado && !(C.S.obCierre ||= {})[sid]) { const { data } = await C.sb.from('obras_cierres').select('*').eq('space_id', sid).order('cerrado_at', { ascending: false }).limit(1).maybeSingle(); C.S.obCierre[sid] = data || null; }
+  C.S.obFotos ||= {};
+  if (!(y in C.S.obFotos)) { const { data } = await C.sb.from('obras_cierres').select('*').eq('space_id', sid).eq('anio', y).limit(1).maybeSingle(); C.S.obFotos[y] = data || null; }
+  const foto = C.S.obFotos[y];
   const pres = C.S.obrasPres[y]; const parts = C.S.obrasPart[y] || [];
-  const s = C.space(sid);
-  const all = obrasBoards(sid).flatMap((b) => C.topItems(b.id).map((it) => ({ b, it })));
-  const yr = allObras().filter(({ b, it }) => anioObra(b, it) === y && inScope(it)); // las de este año, estén en el tablero que estén
+  const s = C.space(sid); const bs = worksBoards(sid);
+  const all = bs.flatMap((b) => C.topItems(b.id).map((it) => ({ b, it })));
+  const yr = all.filter(({ b, it }) => anioObra(b, it) === y && inScope(it));
   const sc = C.S.obScope || 'propios';
   const presTot = pres ? (pres.estado === 'aprobado' ? +pres.total_aprobado : sum(parts, (p) => +p.importe) * (1 + (+pres.reserva_pct || 0) / 100)) : null;
-  const comp = yr.filter(({ it }) => COMPROMETIDO.includes(it.group_id));
-  const compN = sum(comp, ({ it }) => coste(it));
-  const gastado = sum(comp.filter(({ it }) => it.group_id === 'cerrada' || it.group_id === 'cierre_economico'), ({ it }) => coste(it));
-  const pend = yr.filter(({ it }) => it.group_id === 'pdte_aprobacion');
-  const pendN = sum(pend, ({ it }) => importePedido(it));
-  const allScope = all.filter(({ it }) => inScope(it));
-  const pago = allScope.filter(({ it }) => (num(it.data.pendiente_de_pago) || 0) > 0);
-  const pagoN = sum(pago, ({ it }) => num(it.data.pendiente_de_pago));
+  const comp = yr.filter(({ it }) => comprometida(it)); const compN = sum(comp, ({ it }) => coste(it));
+  const fin = comp.filter(({ it }) => isFin(it.group_id)); const gastado = sum(fin, ({ it }) => coste(it));
+  const pend = all.filter(({ it }) => it.data.aprobacion?.estado === 'pedida' && inScope(it)); const pendN = sum(pend, ({ it }) => importePedido(it));
+  const pago = all.filter(({ it }) => pendientePago(it) > 0 && inScope(it)); const pagoN = sum(pago, ({ it }) => pendientePago(it));
   const dispo = presTot != null && sc !== 'franq' ? presTot - compN : null;
-  const nx = nextSpace(sid);
-  let h = `<div class="page">${C.headHtml(s?.name || 'Works', esc('Obras de ' + (sc === 'franq' ? 'franquiciados (fuera del presupuesto)' : sc === 'todas' ? 'salones propios y franquiciados' : 'salones propios') + ' · ' + y),
-    `<button class="btn sm" data-obgo="pagos">Pagos</button><button class="btn sm" data-obgo="presupuesto">Presupuesto ${y}</button>${isAdmin() && nx && !cerrado ? `<button class="btn sm" id="ob-cerrar">Cerrar el año ${y}</button>` : ''}`)}`;
-  if (cerrado) h += cierreCard(sid, y);
+  let h = `<div class="page">${C.headHtml(s?.name || 'Works', esc('Obras, mantenimiento y clima de ' + (sc === 'franq' ? 'franquiciados (fuera del presupuesto)' : sc === 'todas' ? 'salones propios y franquiciados' : 'salones propios') + ' · ' + y),
+    `${yearSel('ob-y', y, [CY() - 1, CY(), CY() + 1])}<button class="btn sm" data-obgo="pagos">${esc(titulo(sid, 'pagos'))}</button><button class="btn sm" data-obgo="presupuesto">${esc(titulo(sid, 'presupuesto'))}</button>${isAdmin() && !foto && y <= CY() ? `<button class="btn sm" id="ob-foto-save" title="Guarda cómo queda el año: totales y todas las fichas">Guardar cierre ${y}</button>` : ''}`)}`;
+  if (foto) h += cierreCard(foto, bs);
   h += `<div class="ob-tb">${scopeTabs()}</div>`;
   h += `<div class="ob-kpis">
     <div ${sc === 'franq' ? '' : 'data-obgo="presupuesto"'}><span>Presupuesto ${y}</span><b>${sc === 'franq' ? '—' : presTot == null ? '—' : eur(presTot)}</b><small>${sc === 'franq' ? 'las paga el franquiciado' : !pres ? 'sin presupuesto: créalo en «Presupuesto»' : pres.estado === 'aprobado' ? 'aprobado' : 'propuesto, sin aprobar'}</small></div>
-    <div data-obg="aprobada"><span>Comprometido</span><b>${eur(compN)}</b><small>${comp.length} obras aprobadas, en curso o cerradas</small></div>
-    <div data-obg="cerrada"><span>Gastado</span><b>${eur(gastado)}</b><small>obras terminadas</small></div>
-    <div data-obg="pdte_aprobacion" class="${pend.length ? 'warn' : ''}"><span>Pendiente de aprobación</span><b>${eur(pendN)}</b><small>${pend.length} obras</small></div>
-    <div data-obgo="pagos" class="${pagoN ? 'bad' : ''}"><span>Pendiente de pago</span><b>${eur(pagoN)}</b><small>${pago.length} obras</small></div>
+    <div><span>Comprometido</span><b>${eur(compN)}</b><small>${comp.length} aprobadas, en proceso o finalizadas</small></div>
+    <div><span>Finalizado ${y}</span><b>${eur(gastado)}</b><small>${fin.length} fichas</small></div>
+    <div class="${pend.length ? 'warn' : ''}"><span>Pendiente de aprobación</span><b>${eur(pendN)}</b><small>${pend.length} fichas</small></div>
+    <div data-obgo="pagos" class="${pagoN ? 'bad' : ''}"><span>Facturas sin pagar</span><b>${eur(pagoN)}</b><small>${pago.length} fichas</small></div>
   </div>`;
   if (presTot) {
     const mx = Math.max(presTot, compN + pendN, 1);
     h += `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><h3>Presupuesto ${y} frente a lo comprometido</h3><b style="color:${dispo < 0 ? 'var(--bad)' : 'var(--ok)'}">${dispo < 0 ? 'Superado en ' + eur(-dispo) : 'Disponible ' + eur(dispo)}</b></div>
       <div class="ob-bar"><i style="width:${(gastado / mx) * 100}%;background:#0f766e"></i><i style="width:${((compN - gastado) / mx) * 100}%;background:#5fe0cf"></i><i style="width:${(pendN / mx) * 100}%;background:repeating-linear-gradient(45deg,#f0b04a,#f0b04a 4px,#f7d18f 4px,#f7d18f 8px)"></i></div>
-      <div class="ob-leg"><span><i style="background:#0f766e"></i>Gastado ${eur(gastado)}</span><span><i style="background:#5fe0cf"></i>Aprobado y en curso ${eur(compN - gastado)}</span><span><i style="background:#f0b04a"></i>Si se aprueba lo pendiente ${eur(pendN)}</span><span>Presupuesto ${eur(presTot)}</span></div></div>`;
+      <div class="ob-leg"><span><i style="background:#0f766e"></i>Finalizado ${eur(gastado)}</span><span><i style="background:#5fe0cf"></i>Aprobado y en proceso ${eur(compN - gastado)}</span><span><i style="background:#f0b04a"></i>Si se aprueba lo pendiente ${eur(pendN)}</span><span>Presupuesto ${eur(presTot)}</span></div></div>`;
   }
-  // Te toca decidir
-  const dec = all.filter(({ it }) => it.group_id === 'pdte_aprobacion' || it.data.aprobacion?.estado === 'pedida').filter(({ it }) => inScope(it));
-  h += `<div class="grid2"><div class="card" style="align-content:start"><h3>${isAdmin() ? 'Te toca decidir' : 'Esperando aprobación'}</h3><p class="sub">${isAdmin() ? 'Obras pendientes de tu aprobación. Al aprobar se fija el importe y Olga lo ve en la ficha.' : 'Obras que esperan la aprobación de dirección.'}</p>
-    <div class="ob-dec">${dec.map(({ b, it }) => decRow(b, it)).join('') || '<div class="empty">Nada pendiente.</div>'}</div></div>`;
-  h += `<div class="card" style="align-content:start"><h3>Avisos</h3><div class="ob-al">${alertas(all, sid).map((a) => `<button class="${a.cls || ''}" data-al="${a.k}"><b>${a.n}</b><span>${esc(a.t)}</span></button>`).join('') || '<div class="empty">Sin avisos.</div>'}</div></div></div>`;
-  // Obras por fase
-  const ob = obrasBoards(sid)[0];
-  if (ob) {
-    const rows = ob.groups.map((g) => { const its = allScope.filter((x) => x.b.id === ob.id && x.it.group_id === g.id); return { g, n: its.length, eur: sum(its, ({ it }) => coste(it)) }; });
-    h += `<div class="card"><h3>Obras por fase</h3><table class="ob-t"><thead><tr><th>Fase</th><th class="n">Obras</th><th class="n">Importe</th></tr></thead><tbody>
-      ${rows.map((r) => `<tr data-g="${esc(r.g.id)}" data-b="${ob.id}"><td><span class="dot" style="background:${r.g.color}"></span>${esc(r.g.title)}</td><td class="n">${r.n}</td><td class="n">${r.eur ? eur(r.eur) : '—'}</td></tr>`).join('')}
-      <tr class="tot"><td>Total</td><td class="n">${sum(rows, (r) => r.n)}</td><td class="n">${eur(sum(rows, (r) => r.eur))}</td></tr></tbody></table></div>`;
-  }
-  h += `<div class="rs-sec" style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700">Detalle de los tableros</div><div id="ob-detail"></div></div>`;
+  h += `<div class="grid2"><div class="card" style="align-content:start"><h3>${isAdmin() ? 'Te toca decidir' : 'Esperando aprobación'}</h3><p class="sub">${isAdmin() ? 'Pendientes de tu aprobación. Al aprobar se fija el importe y Olga lo ve en la ficha.' : 'Fichas que esperan la aprobación de dirección.'}</p>
+    <div class="ob-dec">${pend.map(({ b, it }) => decRow(b, it)).join('') || '<div class="empty">Nada pendiente.</div>'}</div></div>`;
+  const al = alertas(all, sid);
+  h += `<div class="card" style="align-content:start"><h3>Avisos</h3><div class="ob-al">${al.map((a) => `<button class="${a.cls || ''}" data-al="${a.k}"><b>${a.n}</b><span>${esc(a.t)}</span></button>`).join('') || '<div class="empty">Sin avisos.</div>'}</div></div></div>`;
+  // tableros × grupos
+  const gs = [['nueva', 'Nueva'], ['pendiente', 'Pendiente'], ['en_proceso', 'En proceso'], ['estancado', 'Estancado'], ['fin_' + y, 'Finalizado ' + y]];
+  const cell = (b, g) => { const its = all.filter((x) => x.b.id === b.id && x.it.group_id === g && inScope(x.it)); const e = sum(its, ({ it }) => coste(it)); return `<td class="n" data-g="${esc(g)}" data-b="${b.id}" style="cursor:pointer">${its.length ? `<b>${its.length}</b>${e ? ` <span style="color:var(--muted)">· ${eur(e)}</span>` : ''}` : '<span style="color:var(--muted)">—</span>'}</td>`; };
+  h += `<div class="card"><h3>Dónde está cada cosa</h3><table class="ob-t"><thead><tr><th>Grupo</th>${bs.map((b) => `<th class="n">${esc(b.name)}</th>`).join('')}</tr></thead><tbody>
+    ${gs.map(([g, l]) => `<tr><td><span class="dot" style="background:${bs[0]?.groups.find((x) => x.id === g)?.color || '#00c875'}"></span>${esc(l)}</td>${bs.map((b) => cell(b, g)).join('')}</tr>`).join('')}</tbody></table></div></div>`;
   el.innerHTML = h;
-  C.renderHomeInto(el.querySelector('#ob-detail'), sid);
   bindScope(el, () => renderResumen(el, sid));
-  el.querySelector('#ob-cerrar')?.addEventListener('click', () => cerrarAnio(sid, nx, y, () => renderResumen(el, sid)));
-  el.querySelector('#ob-foto')?.addEventListener('click', () => fotoModal(C.S.obCierre[sid]));
+  el.querySelector('#ob-y').onchange = (e) => { C.S.obYear = +e.target.value; renderResumen(el, sid); };
   el.querySelectorAll('[data-obgo]').forEach((x) => x.onclick = () => goView(x.dataset.obgo, sid));
-  const openPhase = (bid, gid) => { const b = C.board(bid); C.S.filters[bid] = { ...(C.S.filters[bid] || {}), q: '', person: null, status: null, late: false, group: gid, closed: !!C.groupOf(b, gid)?.closed }; C.go({ kind: 'board', id: bid }); };
-  el.querySelectorAll('[data-obg]').forEach((x) => x.onclick = () => ob && openPhase(ob.id, x.dataset.obg));
-  el.querySelectorAll('tr[data-g]').forEach((r) => r.onclick = () => openPhase(+r.dataset.b, r.dataset.g));
+  el.querySelectorAll('td[data-g]').forEach((td) => td.onclick = () => { const b = C.board(+td.dataset.b); const g = td.dataset.g; C.S.filters[b.id] = { ...(C.S.filters[b.id] || {}), q: '', person: null, status: null, late: false, group: g, closed: !!C.groupOf(b, g)?.closed }; C.go({ kind: 'board', id: b.id }); });
   el.querySelectorAll('[data-open]').forEach((r) => { if (!r.onclick) r.onclick = () => C.openItem(+r.dataset.open); });
   bindDecide(el, () => renderResumen(el, sid));
-  el.querySelectorAll('[data-al]').forEach((x) => x.onclick = () => { const a = alertas(all, sid).find((z) => z.k === x.dataset.al); if (a) listModal(a.t, a.list); });
+  el.querySelectorAll('[data-al]').forEach((x) => x.onclick = () => { const a = al.find((z) => z.k === x.dataset.al); if (a) listModal(a.t, a.list); });
+  el.querySelector('#ob-foto-save')?.addEventListener('click', async () => {
+    if (!(await C.confirmBox(`Guardar el cierre de ${y}`, `Se guarda cómo queda ${y} hoy: totales, presupuesto y todas las fichas con sus importes. Las fichas no se mueven. Solo se puede guardar una vez por año.${y === CY() && new Date().getMonth() < 11 ? ' Todavía no es final de año.' : ''}`))) return;
+    const { data, error } = await C.sb.rpc('obras_foto_anio', { p_space: sid, p_anio: y });
+    if (error) return C.err(error); C.S.obFotos[y] = data; C.toast('Cierre de ' + y + ' guardado'); renderResumen(el, sid);
+  });
+  el.querySelector('#ob-foto')?.addEventListener('click', () => fotoModal(foto));
 }
 function decRow(b, it) {
-  const s = salon(it.data.salon); const imp = importePedido(it);
-  const who = it.data.aprobacion?.pedida_por; const when = it.data.aprobacion?.pedida_at;
+  const s = salon(it.data.salon); const imp = importePedido(it); const ap = it.data.aprobacion || {};
   return `<div class="r"><span class="t" data-open="${it.id}">${esc(it.name)}</span>
-    <span class="d">${eur(imp)}${s ? ' · ' + esc(s.nombre) : ''}${esFranq(it) ? ' · paga el franquiciado' : ''}${who ? ' · pedida por ' + esc(C.member(who)?.name || who) : ''}${when ? ' · ' + esc(C.fmtD(String(when).slice(0, 10))) : ''}</span>
+    <span class="d">${esc(b.name)} · ${eur(imp)}${s ? ' · ' + esc(s.nombre) : ''}${esFranq(it) ? ' · paga el franquiciado' : ''}${ap.pedida_por ? ' · pedida por ' + esc(quien(ap.pedida_por)) : ''}${ap.pedida_at ? ' · ' + esc(fd(ap.pedida_at)) : ''}</span>
     <span class="acts">${isAdmin() ? `<button class="btn sm primary" data-dec="aprobada" data-id="${it.id}">Aprobar</button><button class="btn sm" data-dec="otra_oferta" data-id="${it.id}">Otra oferta</button><button class="btn sm" data-dec="pospuesta" data-id="${it.id}">Posponer</button><button class="btn sm danger" data-dec="rechazada" data-id="${it.id}">Rechazar</button>` : '<span class="tag muted">Esperando</span>'}</span></div>`;
 }
 function alertas(all, sid) {
   const out = [];
   const add = (k, t, list, cls) => list.length && out.push({ k, t, n: list.length, list, cls });
-  const open = all.filter(({ b, it }) => !C.groupOf(b, it.group_id)?.closed);
-  add('rev', 'Obras por revisar (reparto desde Stand by)', open.filter(({ it }) => it.data.revision === 'Revisar (Olga)'), 'w');
-  add('par', 'Paradas sin motivo', open.filter(({ it }) => it.group_id === 'parada' && !it.data.motivo_parada), 'x');
+  const open = all.filter(({ it }) => ABIERTOS.includes(it.group_id));
+  add('rev', 'Por revisar (reparto desde Monday)', open.filter(({ it }) => it.data.revision === 'Revisar (Olga)'), 'w');
+  add('est', 'Estancadas sin motivo', open.filter(({ it }) => it.group_id === 'estancado' && !it.data.motivo_parada), 'x');
+  add('rec', 'Facturas reclamadas por el proveedor y sin pagar', all.filter(({ it }) => facturas(it).some((f) => pagable(f) && (f.reclamaciones || []).length)), 'x');
+  add('f60', 'Facturas enviadas a financiero hace más de 60 días y sin pagar', all.filter(({ it }) => facturas(it).some((f) => pagable(f) && (dias(ultimoEnvio(f)) || 0) > 60)), 'x');
+  add('fsv', 'Facturas sin validar', all.filter(({ it }) => facturas(it).some((f) => !f.validada_at)), 'w');
   add('dev', 'Coste real por encima de lo aprobado (más de un 10 %)', all.filter(({ it }) => { const a = num(it.data.importe_aprobado), r = num(it.data.coste_real); return a && r && r > a * 1.1; }), 'x');
-  add('p90', 'Pendientes de pago desde hace más de 90 días', all.filter(({ it }) => (num(it.data.pendiente_de_pago) || 0) > 0 && (dias(desde(it)) || 0) > 90), 'x');
-  add('sal', 'Obras de salón propio sin salón asignado', open.filter(({ it }) => !esFranq(it) && !it.data.salon), 'w');
-  add('cie', 'Obras en salones que cierran o pasan a franquicia', open.filter(({ it }) => { const s = salon(it.data.salon); return s && s.situacion !== 'abierto' && !/cierre|desalojo/i.test(it.name) && it.data.tipo !== 'Cierre'; }), 'w');
+  add('sal', 'De salón propio sin salón asignado', open.filter(({ it }) => !esFranq(it) && !it.data.salon), 'w');
+  add('cie', 'En salones que cierran o pasan a franquicia', open.filter(({ it }) => { const s = salon(it.data.salon); return s && s.situacion !== 'abierto' && !/cierre|desalojo/i.test(it.name) && it.data.tipo !== 'Cierre'; }), 'w');
   const mb = C.S.boards.find((b) => b.space_id === sid && isMantBoard(b));
-  if (mb) { const lim = +mb.settings.limite_obra || 2000; add('mnt', `Mantenimientos de más de ${eur(lim)} (deberían ser obra)`, C.topItems(mb.id).filter((it) => !C.groupOf(mb, it.group_id)?.closed && (num(it.data.presupuesto_total) || 0) > lim).map((it) => ({ b: mb, it })), 'w'); }
+  if (mb) { const lim = +mb.settings.limite_obra || 2000; add('mnt', `Mantenimientos de más de ${eur(lim)} (deberían ser obra)`, C.topItems(mb.id).filter((it) => ABIERTOS.includes(it.group_id) && (num(it.data.presupuesto_total) || 0) > lim).map((it) => ({ b: mb, it })), 'w'); }
   return out;
 }
 function listModal(title, list) {
   const r = document.getElementById('modal-root');
   r.innerHTML = `<div class="modal"><div class="box" style="width:min(620px,100%);max-height:85vh;overflow:auto"><h3>${esc(title)}</h3>
-    <div class="rows">${list.map(({ b, it }) => `<div class="r" data-open="${it.id}"><span class="t">${esc(it.name)}</span><span class="tag muted">${esc(C.groupOf(b, it.group_id)?.title || '')}</span><span class="d">${esc([salonName(it.data.salon), it.data.motivo_parada, it.data.pendiente_de_pago ? 'pendiente ' + eur(+it.data.pendiente_de_pago) : ''].filter(Boolean).join(' · '))}</span></div>`).join('')}</div>
+    <div class="rows">${list.map(({ b, it }) => `<div class="r" data-open="${it.id}"><span class="t">${esc(it.name)}</span><span class="tag muted">${esc(b.name + ' · ' + (C.groupOf(b, it.group_id)?.title || ''))}</span><span class="d">${esc([salonName(it.data.salon), it.data.motivo_parada, pendientePago(it) ? 'sin pagar ' + eur(pendientePago(it)) : ''].filter(Boolean).join(' · '))}</span></div>`).join('')}</div>
     <div style="display:flex;justify-content:flex-end"><button class="btn" id="cx">Cerrar</button></div></div></div>`;
   r.querySelector('#cx').onclick = () => { r.innerHTML = ''; };
   r.querySelector('.modal').onclick = (e) => { if (e.target.classList.contains('modal')) r.innerHTML = ''; };
   r.querySelectorAll('[data-open]').forEach((x) => x.onclick = () => { r.innerHTML = ''; C.openItem(+x.dataset.open); });
 }
 
-/* ---------- cierre de año ---------- */
-function cierreCard(sid, y) {
-  const c = C.S.obCierre?.[sid]; if (!c) return `<div class="card"><h3>Año ${y} cerrado</h3></div>`;
-  const r = c.resumen || {}; const pres = r.presupuesto;
-  const ob = obrasBoards(sid)[0]; const fases = r.fases || {};
-  const f = (g) => fases[(ob?.id) + ':' + g] || { n: 0, importe: 0 };
-  return `<div class="card" style="border-color:#0f766e"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><h3>Cierre a 31/12/${y}</h3><span class="sub">Cerrado ${esc(C.fmtD(String(c.cerrado_at).slice(0, 10)))}${c.cerrado_por ? ' por ' + esc(C.member(c.cerrado_por)?.name || c.cerrado_por) : ''} · ${r.movidas || 0} obras y mantenimientos abiertos pasaron a ${esc(C.space(c.destino)?.name || c.destino)}</span></div>
-    <div class="ob-kpis"><div><span>Presupuesto ${y}</span><b>${pres ? eur(pres.estado === 'aprobado' ? +pres.total_aprobado : r.partidas) : '—'}</b><small>${pres ? (pres.estado === 'aprobado' ? 'aprobado' : 'sin aprobar') : 'no se hizo'}</small></div>
-      <div><span>Cerradas</span><b>${eur(f('cerrada').importe)}</b><small>${f('cerrada').n} obras</small></div>
-      <div><span>En cierre económico</span><b>${eur(f('cierre_economico').importe)}</b><small>${f('cierre_economico').n} obras</small></div>
-      <div><span>En ejecución</span><b>${eur(f('en_ejecucion').importe)}</b><small>${f('en_ejecucion').n} obras</small></div>
-      <div><span>Pendiente de pago</span><b>${eur(r.pendiente_pago)}</b><small>a 31/12</small></div></div>
-    <div><button class="btn sm" id="ob-foto">Ver todas las obras como estaban</button></div></div>`;
+/* ---------- cierre de año: foto guardada ---------- */
+function cierreCard(c, bs) {
+  const r = c.resumen || {}; const pres = r.presupuesto; const fases = r.fases || {};
+  const tot = (g) => bs.reduce((a, b) => { const f = fases[b.id + ':' + g]; return { n: a.n + (f?.n || 0), importe: a.importe + (+f?.importe || 0) }; }, { n: 0, importe: 0 });
+  const fin = tot('fin_' + c.anio), pro = tot('en_proceso'), pen = tot('pendiente'), est = tot('estancado');
+  return `<div class="card" style="border-color:#0f766e"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><h3>Cierre de ${c.anio}</h3><span class="sub">Guardado ${esc(fd(c.cerrado_at))}${c.cerrado_por ? ' por ' + esc(quien(c.cerrado_por)) : ''}</span></div>
+    <div class="ob-kpis"><div><span>Presupuesto ${c.anio}</span><b>${pres ? eur(pres.estado === 'aprobado' ? +pres.total_aprobado : r.partidas) : '—'}</b><small>${pres ? (pres.estado === 'aprobado' ? 'aprobado' : 'sin aprobar') : 'no se hizo'}</small></div>
+      <div><span>Finalizado ${c.anio}</span><b>${eur(fin.importe)}</b><small>${fin.n} fichas</small></div>
+      <div><span>En proceso</span><b>${eur(pro.importe)}</b><small>${pro.n} fichas</small></div>
+      <div><span>Pendiente / estancado</span><b>${pen.n + est.n}</b><small>${eur(pen.importe + est.importe)}</small></div>
+      <div><span>Facturas sin pagar</span><b>${eur(r.pendiente_pago)}</b><small>al guardar el cierre</small></div></div>
+    <div><button class="btn sm" id="ob-foto">Ver todas las fichas como estaban</button></div></div>`;
 }
 function fotoModal(c) {
   if (!c) return;
-  const ob = C.S.boards.filter(isObrasBoard).concat(C.S.boards.filter(isMantBoard));
   const gt = (bid, g) => C.board(bid)?.groups.find((x) => x.id === g)?.title || g;
   const r = document.getElementById('modal-root');
-  r.innerHTML = `<div class="modal"><div class="box" style="width:min(900px,100%);max-height:88vh;overflow:auto"><h3>Obras a 31/12/${c.anio}</h3><p class="msg" style="margin:0">Foto guardada al cerrar el año: fase e importes de cada ficha en ese momento.</p>
-    <table class="ob-t"><thead><tr><th>Obra</th><th>Tablero</th><th>Fase</th><th>Salón</th><th class="n">Oferta</th><th class="n">Aprobado</th><th class="n">Coste real</th><th class="n">Pdte. pago</th></tr></thead><tbody>
+  r.innerHTML = `<div class="modal"><div class="box" style="width:min(940px,100%);max-height:88vh;overflow:auto"><h3>Fichas al cierre de ${c.anio}</h3><p class="msg" style="margin:0">Foto guardada el ${esc(fd(c.cerrado_at))}: grupo e importes de cada ficha en ese momento.</p>
+    <table class="ob-t"><thead><tr><th>Ficha</th><th>Tablero</th><th>Grupo</th><th>Salón</th><th class="n">Oferta</th><th class="n">Aprobado</th><th class="n">Coste real</th><th class="n">Sin pagar</th></tr></thead><tbody>
     ${(c.obras || []).map((o) => `<tr><td>${esc(o.nombre)}</td><td>${esc(C.board(o.board)?.name || '')}</td><td>${esc(gt(o.board, o.fase))}</td><td>${esc(salonName(o.salon))}</td><td class="n">${o.presupuesto ? eur(o.presupuesto) : ''}</td><td class="n">${o.aprobado ? eur(o.aprobado) : ''}</td><td class="n">${o.coste_real ? eur(o.coste_real) : ''}</td><td class="n">${o.pendiente_pago ? eur(o.pendiente_pago) : ''}</td></tr>`).join('')}</tbody></table>
     <div style="display:flex;justify-content:flex-end"><button class="btn" id="cx">Cerrar</button></div></div></div>`;
   r.querySelector('#cx').onclick = () => { r.innerHTML = ''; };
-}
-async function cerrarAnio(sid, nx, y, again) {
-  const abiertas = C.S.boards.filter((b) => b.space_id === sid && (isObrasBoard(b) || isMantBoard(b))).flatMap((b) => C.topItems(b.id).filter((it) => !C.groupOf(b, it.group_id)?.closed));
-  const hoy = new Date(); const antes = hoy < new Date(y, 11, 31);
-  if (!(await C.confirmBox(`Cerrar el año ${y}`, `${antes ? 'Todavía no es 31 de diciembre. ' : ''}Se guarda una foto de cómo queda ${C.space(sid)?.name} y las ${abiertas.length} obras y mantenimientos abiertos pasan a ${nx.name}, en la misma fase, con su historial. Las cerradas y descartadas se quedan aquí. «Pedir obra» desde Expansión creará las obras en ${nx.name}. No se puede deshacer desde la app.`))) return;
-  const { data, error } = await C.sb.rpc('obras_cerrar_anio', { p_origen: sid, p_destino: nx.id });
-  if (error) return C.err(error);
-  (C.S.obCierre ||= {})[sid] = data;
-  const sp = C.space(sid); sp.settings = { ...(sp.settings || {}), cerrado: true };
-  const { data: its } = await C.sb.from('items').select('*').in('board_id', C.S.boards.filter((b) => b.space_id === nx.id).map((b) => b.id));
-  for (const it of its || []) { const i = C.S.items.findIndex((x) => x.id === it.id); if (i >= 0) C.S.items[i] = it; else C.S.items.push(it); }
-  C.toast(`Año ${y} cerrado: ${data.resumen?.movidas || 0} fichas pasan a ${nx.name}`); again();
 }
 
 /* ---------- decidir (solo administrador, en el servidor) ---------- */
@@ -299,20 +322,19 @@ export async function decidir(id, decision) {
   const { data, error } = await C.sb.rpc('obra_decidir', { p_item: id, p_decision: decision, p_nota: nota });
   if (error) { C.err(error); return false; }
   const it = C.S.items.find((i) => i.id === id); if (it && data) Object.assign(it, data);
-  C.toast(decision === 'aprobada' ? 'Obra aprobada' : 'Hecho: ' + DECIS[decision].toLowerCase());
+  C.toast(decision === 'aprobada' ? 'Aprobada' : 'Hecho: ' + DECIS[decision].toLowerCase());
   return true;
 }
 function bindDecide(el, again) {
   el.querySelectorAll('[data-dec]').forEach((x) => x.onclick = async (e) => { e.stopPropagation(); x.disabled = true; if (await decidir(+x.dataset.id, x.dataset.dec)) again(); else x.disabled = false; });
 }
 
-/* ---------- vistas propias ---------- */
 export function goView(kind, sid) { C.S.view = { kind, id: sid }; location.hash = kind + '-' + sid; }
 
 export async function renderPresupuesto(el, sid, ctx) {
   C = ctx || C; css();
   if (!C.S.salones) await loadSalones();
-  const y = spaceYear(sid);
+  const y = C.S.presYear || defPresYear();
   if (!C.S.obrasPres || !(y in C.S.obrasPres)) await loadPres(y);
   let pres = C.S.obrasPres[y];
   const parts = C.S.obrasPart[y] || [];
@@ -322,8 +344,8 @@ export async function renderPresupuesto(el, sid, ctx) {
   const sal = (C.S.salones || []).filter((s) => s.propio && s.activo);
   const vis = sal.filter((s) => (!f.marca || s.marca === f.marca) && (!f.zona || (s.zona || 'Sin zona') === f.zona) && (!f.q || (s.nombre + ' ' + (s.ciudad || '')).toLowerCase().includes(f.q.toLowerCase())));
   // gasto de los últimos años por salón (obras de salón propio)
-  const gasto = {}; for (const b of C.S.boards.filter(isObrasBoard)) for (const it of C.topItems(b.id)) {
-    if (!it.data.salon || esFranq(it) || !COMPROMETIDO.concat('finalizada_2025').includes(it.group_id)) continue;
+  const gasto = {}; for (const { b, it } of allWorks()) {
+    if (!it.data.salon || esFranq(it) || !comprometida(it)) continue;
     const yy = anioObra(b, it); ((gasto[it.data.salon] ||= {})[yy] = (gasto[it.data.salon][yy] || 0) + (coste(it) || 0));
   }
   const compS = (s) => gasto[s.id]?.[y] || 0;
@@ -333,8 +355,8 @@ export async function renderPresupuesto(el, sid, ctx) {
   const avisos = sal.filter((s) => s.situacion !== 'abierto' && sum(PARTIDAS.filter(([k]) => k !== 'cierre'), ([k]) => +(val(s.id, k)?.importe || 0)) > 0);
   const st = pres?.estado || 'nuevo';
   const marcas = [...new Set(sal.map((s) => s.marca))].sort(); const zonas = [...new Set(sal.map((s) => s.zona || 'Sin zona'))].sort();
-  let h = `<div class="page">${C.headHtml(titulo(sid, 'presupuesto'), `Obras de salones propios · ${sal.length} salones activos (lista de Maxneo). Las obras de franquiciados no entran.`,
-    `${pres ? `<span class="ob-chip ${st}">${st === 'borrador' ? 'Borrador' : st === 'enviado' ? 'Enviado a dirección' : 'Aprobado'}</span>` : ''}
+  let h = `<div class="page">${C.headHtml(titulo(sid, 'presupuesto'), `Año ${y} · obras de salones propios · ${sal.length} salones activos (lista de Maxneo). Las obras de franquiciados no entran.`,
+    `${yearSel('pr-y', y, [CY() - 1, CY(), CY() + 1])}${pres ? `<span class="ob-chip ${st}">${st === 'borrador' ? 'Borrador' : st === 'enviado' ? 'Enviado a dirección' : 'Aprobado'}</span>` : ''}
      ${pres && edit ? '<button class="btn sm" id="pr-trae">Traer lo pendiente</button>' : ''}
      ${pres && st === 'borrador' ? '<button class="btn sm primary" id="pr-env">Enviar a dirección</button>' : ''}
      ${pres && st === 'enviado' && isAdmin() ? '<button class="btn sm primary" id="pr-apr">Aprobar y congelar</button>' : ''}
@@ -346,6 +368,7 @@ export async function renderPresupuesto(el, sid, ctx) {
       const { error } = await C.sb.from('obras_presupuestos').insert({ space_id: sid, anio: y }); if (error) return C.err(error);
       await loadPres(y); renderPresupuesto(el, sid);
     };
+    el.querySelector('#pr-y').onchange = (e) => { C.S.presYear = +e.target.value; renderPresupuesto(el, sid); };
     return;
   }
   h += `<div class="ob-tb"><input class="input" id="pr-q" type="search" placeholder="Buscar salón…" value="${esc(f.q)}" style="max-width:220px">
@@ -377,6 +400,7 @@ export async function renderPresupuesto(el, sid, ctx) {
   </div></div></div>`;
   el.innerHTML = h;
   const again = () => renderPresupuesto(el, sid);
+  el.querySelector('#pr-y').onchange = (e) => { C.S.presYear = +e.target.value; again(); };
   el.querySelector('#pr-q').oninput = (e) => { f.q = e.target.value; clearTimeout(C.S._prq); C.S._prq = setTimeout(() => { again(); const q = el.querySelector('#pr-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 250); };
   el.querySelector('#pr-m').onchange = (e) => { f.marca = e.target.value; again(); };
   el.querySelector('#pr-z').onchange = (e) => { f.zona = e.target.value; again(); };
@@ -429,12 +453,12 @@ async function savePartida(pres, salonId, partida, importe, extra = {}) {
 const partidaDe = (it) => ({ Clima: 'clima', 'Imagen / Rótulo': 'imagen', Cierre: 'cierre' }[it.data.tipo] || (/cierre|desalojo/i.test(it.name) ? 'cierre' : /clima|aire|temperatura/i.test(it.name) ? 'clima' : /r[oó]tulo|vinil|imagen/i.test(it.name) ? 'imagen' : 'reforma'));
 async function traerPendiente(sid, pres, again) {
   const ya = new Set((C.S.obrasPart[pres.anio] || []).map((p) => p.nota || '').join('\n').match(/#\d+/g) || []);
-  const cand = allObras()
-    .filter(({ b, it }) => !esFranq(it) && it.data.salon && ['nueva', 'presupuestando', 'pdte_aprobacion', 'aprobada', 'parada'].includes(it.group_id) && anioObra(b, it) < pres.anio && (num(it.data.presupuesto_total) || 0) > 0 && !ya.has('#' + it.id));
+  const cand = allWorks()
+    .filter(({ b, it }) => !esFranq(it) && it.data.salon && it.data.aprobacion?.estado !== 'aprobada' && ['nueva', 'pendiente', 'estancado'].includes(it.group_id) && anioObra(b, it) < pres.anio && (num(it.data.presupuesto_total) || 0) > 0 && !ya.has('#' + it.id));
   const r = document.getElementById('modal-root');
   r.innerHTML = `<div class="modal"><form class="box" style="width:min(640px,100%);max-height:85vh;overflow:auto"><h3>Traer lo pendiente al presupuesto ${pres.anio}</h3>
     <p class="sub" style="margin:0;color:var(--muted)">Obras de salón propio sin ejecutar, con importe. Se suman a la partida de su salón y la obra pasa a contar en ${pres.anio}.</p>
-    <div class="rows">${cand.map(({ b, it }) => `<label class="r" style="cursor:pointer"><input type="checkbox" name="i" value="${it.id}" ${['nueva', 'presupuestando', 'pdte_aprobacion'].includes(it.group_id) ? 'checked' : ''}><span class="t">${esc(it.name)}</span><span class="tag muted">${esc(C.groupOf(b, it.group_id)?.title || '')}</span><span class="d">${esc(salonName(it.data.salon))} · ${esc(PARTIDAS.find(([k]) => k === partidaDe(it))[1])} · ${eur(num(it.data.presupuesto_total))}</span></label>`).join('') || '<div class="empty">No hay obras pendientes con importe.</div>'}</div>
+    <div class="rows">${cand.map(({ b, it }) => `<label class="r" style="cursor:pointer"><input type="checkbox" name="i" value="${it.id}" ${['nueva', 'pendiente'].includes(it.group_id) ? 'checked' : ''}><span class="t">${esc(it.name)}</span><span class="tag muted">${esc(C.groupOf(b, it.group_id)?.title || '')}</span><span class="d">${esc(salonName(it.data.salon))} · ${esc(PARTIDAS.find(([k]) => k === partidaDe(it))[1])} · ${eur(num(it.data.presupuesto_total))}</span></label>`).join('') || '<div class="empty">No hay obras pendientes con importe.</div>'}</div>
     <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="cx">Cancelar</button>${cand.length ? '<button class="btn primary">Añadir al presupuesto</button>' : ''}</div></form></div>`;
   r.querySelector('#cx').onclick = () => { r.innerHTML = ''; };
   r.querySelector('form').onsubmit = async (e) => {
@@ -450,87 +474,162 @@ async function traerPendiente(sid, pres, again) {
   };
 }
 
-/* ---------- pagos y cierre económico ---------- */
+
+/* ---------- facturas y pagos: informe de retrasos y reclamaciones ---------- */
+const estadoFac = (f) => (f.pagada_at ? ['Pagada', 'ok'] : (f.enviada || []).length ? ['Enviada a financiero', 'env'] : f.validada_at ? ['Validada', 'val'] : ['Sin validar', 'sv']);
 export function renderPagos(el, sid, ctx) {
   C = ctx || C; css();
-  const all = obrasBoards(sid).concat(C.S.boards.filter((b) => b.space_id === sid && isMantBoard(b))).flatMap((b) => C.topItems(b.id).map((it) => ({ b, it })));
-  const list = all.filter(({ it }) => (num(it.data.pendiente_de_pago) || 0) > 0 && inScope(it)).sort((a, z) => (dias(desde(z.it)) || 0) - (dias(desde(a.it)) || 0));
-  const tot = sum(list, ({ it }) => num(it.data.pendiente_de_pago)); const v90 = list.filter(({ it }) => (dias(desde(it)) || 0) > 90);
-  let h = `<div class="page">${C.headHtml(titulo(sid, 'pagos'), 'Pagos y cierre económico: obras terminadas o en curso con importes pendientes de pagar al proveedor.', `<button class="btn sm" data-obgo="space">← Resumen</button>`)}
+  const tab = C.S.facTab || 'sinpagar';
+  const rows = worksBoards(sid).flatMap((b) => C.topItems(b.id).flatMap((it) => facturas(it).map((f) => ({ b, it, f })))).filter(({ it }) => inScope(it));
+  const vis = rows.filter(({ f }) => tab === 'todas' || (tab === 'sinpagar' ? pagable(f) : tab === 'sinvalidar' ? !f.validada_at : (f.reclamaciones || []).length))
+    .sort((a, z) => (dias(ultimoEnvio(z.f) || z.f.validada_at) || 0) - (dias(ultimoEnvio(a.f) || a.f.validada_at) || 0));
+  const sp = rows.filter(({ f }) => pagable(f)); const tot = sum(sp, ({ f }) => num(f.importe));
+  const v60 = sp.filter(({ f }) => (dias(ultimoEnvio(f)) || 0) > 60);
+  const recs = rows.flatMap(({ b, it, f }) => (f.reclamaciones || []).map((r) => ({ b, it, f, r })));
+  const rec90 = recs.filter(({ r }) => (dias(r.at) || 0) <= 90);
+  const porProv = {}; for (const { f } of recs) porProv[f.proveedor || '—'] = (porProv[f.proveedor || '—'] || 0) + 1;
+  const top = Object.entries(porProv).sort((a, z) => z[1] - a[1]).slice(0, 6);
+  let h = `<div class="page">${C.headHtml(titulo(sid, 'pagos'), 'Presupuestos y facturas de proveedor de todas las fichas: validadas por Obras, enviadas a financiero, pagadas y reclamaciones.', `<button class="btn sm" data-obgo="space">← Resumen</button>`)}
     <div class="ob-tb">${scopeTabs()}</div>
-    <div class="ob-kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="${tot ? 'bad' : ''}"><span>Pendiente de pago</span><b>${eur(tot)}</b><small>${list.length} obras</small></div><div class="${v90.length ? 'bad' : ''}"><span>Más de 90 días</span><b>${eur(sum(v90, ({ it }) => num(it.data.pendiente_de_pago)))}</b><small>${v90.length} obras</small></div><div><span>Mayor importe</span><b>${list.length ? eur(Math.max(...list.map(({ it }) => num(it.data.pendiente_de_pago)))) : '—'}</b><small>${list.length ? esc([...list].sort((a, z) => num(z.it.data.pendiente_de_pago) - num(a.it.data.pendiente_de_pago))[0].it.name) : ''}</small></div></div>
-    <div class="card" style="padding:0;overflow:auto"><table class="ob-t"><thead><tr><th>Obra</th><th>Salón</th><th>Quién paga</th><th>Proveedor</th><th>Fase</th><th class="n">Pendiente</th><th class="n">Días</th><th></th></tr></thead><tbody>
-    ${list.map(({ b, it }) => { const d = dias(desde(it)); return `<tr data-open="${it.id}"><td><b>${esc(it.name)}</b></td><td>${esc(salonName(it.data.salon))}</td><td>${esc(it.data.quien_paga || '')}</td><td>${esc(it.data.proveedor || '')}</td><td>${esc(C.groupOf(b, it.group_id)?.title || '')}</td><td class="n"><b>${eur(num(it.data.pendiente_de_pago))}</b></td><td class="n" style="${d > 90 ? 'color:var(--bad);font-weight:700' : ''}">${d ?? ''}</td><td class="n"><button class="btn sm" data-paid="${it.id}">Pagado</button></td></tr>`; }).join('') || '<tr><td colspan="8"><div class="empty">Nada pendiente de pago.</div></td></tr>'}
-    ${list.length ? `<tr class="tot"><td colspan="5">Total</td><td class="n">${eur(tot)}</td><td colspan="2"></td></tr>` : ''}</tbody></table></div>
-    <p class="msg">«Días» cuenta desde el fin previsto, la fecha de ejecución o la de inicio de la obra. Al marcar «Pagado» se pone a cero el pendiente y, si estaba en «Cierre económico», la obra pasa a «Cerrada».</p></div>`;
+    <div class="ob-kpis" style="grid-template-columns:repeat(4,minmax(0,1fr))"><div class="${tot ? 'bad' : ''}"><span>Validadas sin pagar</span><b>${eur(tot)}</b><small>${sp.length} facturas</small></div>
+      <div class="${v60.length ? 'bad' : ''}"><span>Enviadas hace más de 60 días</span><b>${eur(sum(v60, ({ f }) => num(f.importe)))}</b><small>${v60.length} facturas</small></div>
+      <div class="${rec90.length ? 'warn' : ''}"><span>Reclamaciones (90 días)</span><b>${rec90.length}</b><small>${recs.length} en total</small></div>
+      <div><span>Sin validar</span><b>${rows.filter(({ f }) => !f.validada_at).length}</b><small>pendientes del visto bueno de Obras</small></div></div>
+    <div class="ob-tabs" role="tablist" style="margin-top:2px">${[['sinpagar', 'Sin pagar'], ['reclamadas', 'Con reclamaciones'], ['sinvalidar', 'Sin validar'], ['todas', 'Todas']].map(([k, l]) => `<button data-ft="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>
+    <div class="ob-lay"><div class="card" style="padding:0;overflow:auto"><table class="ob-t"><thead><tr><th>Ficha</th><th>Proveedor</th><th class="n">Importe</th><th>Estado</th><th>Validada</th><th>Enviada</th><th class="n">Días</th><th>Reclamaciones</th></tr></thead><tbody>
+    ${vis.map(({ b, it, f }) => { const [el2, cls] = estadoFac(f); const env = ultimoEnvio(f); const d = dias(env); const rc = f.reclamaciones || [];
+      return `<tr data-open="${it.id}"><td><b>${esc(it.name)}</b><div class="sc">${esc(b.name)}${it.data.salon ? ' · ' + esc(salonName(it.data.salon)) : ''}</div></td><td>${esc(f.proveedor || '')}<div class="sc">${esc(f.concepto || '')}</div></td><td class="n"><b>${eur(num(f.importe))}</b></td><td><span class="ob-fe ${cls}">${el2}</span></td><td class="dt">${f.validada_at ? esc(fd(f.validada_at)) : ''}</td><td class="dt">${env ? esc(fd(env)) + ((f.enviada || []).length > 1 ? ` <span class="sc">(${f.enviada.length} envíos)</span>` : '') : ''}</td><td class="n" style="${!f.pagada_at && d > 60 ? 'color:var(--bad);font-weight:700' : ''}">${!f.pagada_at && d != null ? d : ''}</td><td>${rc.length ? `<b style="color:var(--bad)">${rc.length}</b> <span class="sc">última ${esc(fd(rc[rc.length - 1].at))}</span>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="8"><div class="empty">Nada en esta lista.</div></td></tr>'}
+    ${vis.length ? `<tr class="tot"><td colspan="2">Total</td><td class="n">${eur(sum(vis, ({ f }) => num(f.importe)))}</td><td colspan="5"></td></tr>` : ''}</tbody></table></div>
+    <div class="ob-side"><div class="card"><h3>Reclamaciones por proveedor</h3>${top.length ? top.map(([p, n]) => `<div style="display:flex;justify-content:space-between;font-size:13px"><span>${esc(p)}</span><b>${n}</b></div>`).join('') : '<p class="sub" style="margin:0">Ninguna.</p>'}</div>
+      <div class="card"><h3>Últimas reclamaciones</h3>${recs.sort((a, z) => String(z.r.at).localeCompare(String(a.r.at))).slice(0, 8).map(({ it, f, r }) => `<div style="font-size:12.5px;cursor:pointer" data-open="${it.id}"><b>${esc(fd(r.at))}</b> · ${esc(f.proveedor || '')} · ${esc(it.name)}${r.nota ? `<div class="sc">«${esc(r.nota)}»</div>` : ''}</div>`).join('') || '<p class="sub" style="margin:0">Ninguna.</p>'}</div>
+      <div class="card"><h3>Cómo funciona</h3><p class="sub" style="margin:0">Las facturas se apuntan en la ficha de cada obra, mantenimiento o clima: Obras las valida, las envía a financiero y apunta si el proveedor reclama. Nada va a pago sin la validación de Obras. Todo queda con fecha y persona.</p></div></div></div></div>`;
   el.innerHTML = h;
   bindScope(el, () => renderPagos(el, sid));
+  el.querySelectorAll('[data-ft]').forEach((x) => x.onclick = () => { C.S.facTab = x.dataset.ft; renderPagos(el, sid); });
   el.querySelector('[data-obgo="space"]').onclick = () => { C.S.view = { kind: 'space', id: sid }; location.hash = 'space-' + sid; };
-  el.querySelectorAll('tr[data-open]').forEach((r) => r.onclick = () => C.openItem(+r.dataset.open));
-  el.querySelectorAll('[data-paid]').forEach((x) => x.onclick = async (e) => {
-    e.stopPropagation(); const it = C.S.items.find((i) => i.id === +x.dataset.paid); if (!it) return;
-    if (!(await C.confirmBox('Marcar como pagada', `${it.name}: se pone a cero el pendiente de pago (${eur(num(it.data.pendiente_de_pago))}).`))) return;
-    const data = { ...it.data }; delete data.pendiente_de_pago;
-    await C.updateItem(it.id, it.group_id === 'cierre_economico' ? { data, group_id: 'cerrada' } : { data });
-    renderPagos(el, sid);
-  });
+  el.querySelectorAll('[data-open]').forEach((r) => r.onclick = () => C.openItem(+r.dataset.open));
 }
 
-/* ---------- ficha: aprobación, parada y mantenimiento ---------- */
+/* ---------- ficha: aprobación, facturas, estancado y mantenimiento ---------- */
+function eventos(f) {
+  const ev = [];
+  if (f.creada_at) ev.push([f.creada_at, `Añadida${f.creada_por ? ' por ' + quien(f.creada_por) : ''}`]);
+  if (f.validada_at) ev.push([f.validada_at, `Validada por ${quien(f.validada_por) || 'Obras'}`]);
+  (f.enviada || []).forEach((e, i) => ev.push([e.at, `${i ? 'Reenviada' : 'Enviada'} a financiero${e.por ? ' por ' + quien(e.por) : ''}${e.nota ? ' · «' + e.nota + '»' : ''}`]));
+  (f.reclamaciones || []).forEach((r) => ev.push([r.at, `Reclama ${r.quien || 'el proveedor'}${r.nota ? ': «' + r.nota + '»' : ''}${r.por ? ' (apuntado por ' + quien(r.por) + ')' : ''}`]));
+  if (f.pagada_at) ev.push([f.pagada_at, `Pagada${f.pagada_por ? ' (lo marca ' + quien(f.pagada_por) + ')' : ''}`]);
+  return ev.sort((a, z) => String(a[0]).localeCompare(String(z[0])));
+}
+function facturasBlock(it) {
+  const fs = facturas(it);
+  return `<div class="ob-ap ob-facs"><h4>Proveedores y facturas</h4>
+    ${fs.map((f) => { const [el2, cls] = estadoFac(f); return `<div class="ob-fac" data-fid="${esc(f.id)}"><div class="top"><div><b>${esc(f.proveedor || 'Proveedor')}</b> <span class="sc">${esc(f.tipo === 'presupuesto' ? 'Presupuesto' : 'Factura')}${f.concepto ? ' · ' + esc(f.concepto) : ''}</span></div><b class="imp">${eur(num(f.importe))}</b><span class="ob-fe ${cls}">${el2}</span></div>
+      <div class="acts">${!f.validada_at ? '<button class="btn sm primary" data-fa="validar">Validar</button>' : ''}${f.validada_at && !f.pagada_at ? `<button class="btn sm" data-fa="enviar">${(f.enviada || []).length ? 'Reenviar a financiero' : 'Enviar a financiero'}</button><button class="btn sm" data-fa="reclama">El proveedor reclama</button><button class="btn sm" data-fa="pagada">Pagada</button>` : ''}${!f.validada_at ? '<button class="btn sm" data-fa="editar">Editar</button><button class="btn sm danger" data-fa="borrar">Quitar</button>' : ''}</div>
+      <ul class="ev">${eventos(f).map(([d, t]) => `<li><span>${esc(fd(d))}</span>${esc(t)}</li>`).join('')}</ul></div>`; }).join('') || '<div class="msg" style="margin:0">Sin presupuestos ni facturas de proveedor todavía.</div>'}
+    <div class="acts"><button class="btn sm" data-fa="nueva">+ Añadir presupuesto o factura</button></div></div>`;
+}
 export function drawerBlock(b, it) {
-  if (it.parent_id) return '';
+  if (it.parent_id || !isWorksBoard(b)) return '';
+  let h = '';
   if (isMantBoard(b)) {
     const lim = +b.settings.limite_obra || 2000; const imp = num(it.data.presupuesto_total) || 0;
-    return imp > lim ? `<div class="ob-ap warn"><h4>Supera el límite de mantenimiento</h4><div>${eur(imp)} es más de ${eur(lim)}: debería tratarse como obra (con aprobación y presupuesto).</div><div class="acts"><button class="btn sm primary" id="ob-amobra">Pasar a Obras</button></div></div>` : '';
+    if (imp > lim) h += `<div class="ob-ap warn"><h4>Supera el límite de mantenimiento</h4><div>${eur(imp)} es más de ${eur(lim)}: debería tratarse como obra.</div><div class="acts"><button class="btn sm primary" id="ob-amobra">Pasar a Obras</button></div></div>`;
   }
-  if (!isObrasBoard(b)) return '';
+  if (it.group_id === 'estancado' && !it.data.motivo_parada) h += `<div class="ob-ap warn"><h4>Estancada sin motivo</h4><div>Escribe el motivo en «Motivo (estancado)» para que se sepa por qué está parada (por ejemplo, «No se ejecuta»).</div></div>`;
   const ap = it.data.aprobacion || {}; const imp = importePedido(it); const s = salon(it.data.salon);
-  let h = '';
-  if (it.group_id === 'parada' && !it.data.motivo_parada) h += `<div class="ob-ap warn"><h4>Parada sin motivo</h4><div>Escribe el motivo en «Motivo parada» para que se sepa por qué está parada.</div></div>`;
   if (ap.estado === 'pedida') {
     let eff = '';
     const y = anioObra(b, it); const pres = C.S.obrasPres?.[y];
-    if (!esFranq(it) && pres) { const comp = sum(C.S.boards.filter(isObrasBoard).flatMap((bb) => C.topItems(bb.id).filter((x) => !esFranq(x) && anioObra(bb, x) === y && COMPROMETIDO.includes(x.group_id))), coste); const tot = pres.estado === 'aprobado' ? +pres.total_aprobado : sum(C.S.obrasPart[y] || [], (p) => +p.importe); eff = `<div class="eff"><span>Presupuesto ${y}</span><b>${eur(tot)}</b><span>Comprometido</span><b>${eur(comp)}</b><span>Disponible tras aprobar</span><b style="color:${tot - comp - (imp || 0) < 0 ? 'var(--bad)' : 'var(--ok)'}">${eur(tot - comp - (imp || 0))}</b></div>`; }
-    h += `<div class="ob-ap warn"><h4>Pendiente de aprobación</h4><div><b>${eur(imp)}</b>${s ? ' · ' + esc(s.nombre) : ''}${esFranq(it) ? ' · la paga el franquiciado: adjunta su conformidad' : ''}${ap.pedida_por ? ' · pedida por ' + esc(C.member(ap.pedida_por)?.name || ap.pedida_por) : ''}</div>${eff}
+    if (!esFranq(it) && pres) { const comp = sum(allWorks().filter(({ b: bb, it: x }) => !esFranq(x) && anioObra(bb, x) === y && comprometida(x)), ({ it: x }) => coste(x)); const tot = pres.estado === 'aprobado' ? +pres.total_aprobado : sum(C.S.obrasPart[y] || [], (p) => +p.importe); eff = `<div class="eff"><span>Presupuesto ${y}</span><b>${eur(tot)}</b><span>Comprometido</span><b>${eur(comp)}</b><span>Disponible tras aprobar</span><b style="color:${tot - comp - (imp || 0) < 0 ? 'var(--bad)' : 'var(--ok)'}">${eur(tot - comp - (imp || 0))}</b></div>`; }
+    h += `<div class="ob-ap warn"><h4>Aprobación pedida</h4><div><b>${eur(imp)}</b>${s ? ' · ' + esc(s.nombre) : ''}${esFranq(it) ? ' · la paga el franquiciado: adjunta su conformidad' : ''}${ap.pedida_por ? ' · pedida por ' + esc(quien(ap.pedida_por)) : ''}</div>${eff}
       ${isAdmin() ? `<div class="acts"><button class="btn sm primary" data-dec="aprobada" data-id="${it.id}">Aprobar</button><button class="btn sm" data-dec="otra_oferta" data-id="${it.id}">Pedir otra oferta</button><button class="btn sm" data-dec="pospuesta" data-id="${it.id}">Posponer</button><button class="btn sm danger" data-dec="rechazada" data-id="${it.id}">Rechazar</button></div>` : '<div class="msg">Esperando la decisión de dirección.</div>'}</div>`;
-  } else if (ap.estado && ap.estado !== 'pedida') {
-    h += `<div class="ob-ap ${ap.estado === 'aprobada' ? 'ok' : ''}"><h4>${esc(DECIS[ap.estado] || ap.estado)}</h4><div>${ap.estado === 'aprobada' ? 'Importe aprobado <b>' + eur(num(it.data.importe_aprobado)) + '</b>' : ''}${ap.decidida_por ? ' · ' + esc(C.member(ap.decidida_por)?.name || ap.decidida_por) : ''}${ap.decidida_at ? ' · ' + esc(C.fmtD(String(ap.decidida_at).slice(0, 10))) : ''}${ap.nota ? ' · «' + esc(ap.nota) + '»' : ''}</div>
-      ${['otra_oferta', 'pospuesta'].includes(ap.estado) && ['nueva', 'presupuestando', 'parada'].includes(it.group_id) ? '<div class="acts"><button class="btn sm" id="ob-pedir">Volver a pedir aprobación</button></div>' : ''}</div>`;
-  } else if (['nueva', 'presupuestando'].includes(it.group_id)) {
+  } else if (ap.estado) {
+    h += `<div class="ob-ap ${ap.estado === 'aprobada' ? 'ok' : ''}"><h4>Aprobación: ${esc(DECIS[ap.estado] || ap.estado)}</h4><div>${ap.estado === 'aprobada' ? 'Importe aprobado <b>' + eur(num(it.data.importe_aprobado)) + '</b>' : ''}${ap.decidida_por ? ' · ' + esc(quien(ap.decidida_por)) : ''}${ap.decidida_at ? ' · ' + esc(fd(ap.decidida_at)) : ''}${ap.nota ? ' · «' + esc(ap.nota) + '»' : ''}</div>
+      ${ap.estado !== 'aprobada' && ABIERTOS.includes(it.group_id) ? '<div class="acts"><button class="btn sm" id="ob-pedir">Volver a pedir aprobación</button></div>' : ''}</div>`;
+  } else if (ABIERTOS.includes(it.group_id)) {
     h += `<div class="ob-ap"><h4>Aprobación</h4><div>${imp ? 'Con la oferta de <b>' + eur(imp) + '</b> ya se puede pedir la aprobación.' : 'Rellena «Presupuesto (oferta)» para poder pedir la aprobación.'}</div><div class="acts"><button class="btn sm primary" id="ob-pedir" ${imp ? '' : 'disabled'}>Pedir aprobación</button></div></div>`;
   }
-  return h;
+  return h + facturasBlock(it);
+}
+async function facForm(f, title) {
+  const r = document.getElementById('modal-root');
+  return new Promise((res) => {
+    r.innerHTML = `<div class="modal"><form class="box" style="width:min(460px,100%)"><h3>${esc(title)}</h3>
+      <label class="fl">Tipo<select class="input" name="tipo"><option value="factura" ${f.tipo !== 'presupuesto' ? 'selected' : ''}>Factura</option><option value="presupuesto" ${f.tipo === 'presupuesto' ? 'selected' : ''}>Presupuesto</option></select></label>
+      <label class="fl">Proveedor<input class="input" name="proveedor" required value="${esc(f.proveedor || '')}"></label>
+      <label class="fl">Concepto o nº de factura<input class="input" name="concepto" value="${esc(f.concepto || '')}"></label>
+      <label class="fl">Importe (€)<input class="input" name="importe" inputmode="decimal" required value="${f.importe ?? ''}"></label>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="cx">Cancelar</button><button class="btn primary">Guardar</button></div></form></div>`;
+    r.querySelector('#cx').onclick = () => { r.innerHTML = ''; res(null); };
+    r.querySelector('form').onsubmit = (e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const n = Number(String(d.importe).replace(/\./g, '').replace(',', '.')); if (!Number.isFinite(n)) return C.toast('Importe no válido'); r.innerHTML = ''; res({ ...f, tipo: d.tipo, proveedor: d.proveedor.trim(), concepto: d.concepto.trim(), importe: n }); };
+    r.querySelector('[name=proveedor]').focus();
+  });
+}
+async function reclamaForm(f) {
+  const r = document.getElementById('modal-root');
+  return new Promise((res) => {
+    r.innerHTML = `<div class="modal"><form class="box" style="width:min(460px,100%)"><h3>Reclamación de ${esc(f.proveedor || 'proveedor')}</h3>
+      <p class="msg" style="margin:0">${eur(num(f.importe))}${ultimoEnvio(f) ? ' · enviada a financiero el ' + esc(fd(ultimoEnvio(f))) : ' · aún no enviada a financiero'}</p>
+      <label class="fl">Quién reclama<input class="input" name="quien" value="${esc(f.proveedor || '')}"></label>
+      <label class="fl">Qué dice<textarea class="input" name="nota" rows="3" placeholder="Por ejemplo: llevan 90 días sin cobrar"></textarea></label>
+      <label style="display:flex;gap:8px;align-items:center;font-size:13.5px"><input type="checkbox" name="reenviar" checked> Reenviar la solicitud de pago a financiero</label>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="cx">Cancelar</button><button class="btn primary">Guardar</button></div></form></div>`;
+    r.querySelector('#cx').onclick = () => { r.innerHTML = ''; res(null); };
+    r.querySelector('form').onsubmit = (e) => { e.preventDefault(); const d = new FormData(e.target); r.innerHTML = ''; res({ quien: String(d.get('quien') || '').trim(), nota: String(d.get('nota') || '').trim(), reenviar: !!d.get('reenviar') }); };
+  });
+}
+function mailFinanciero(sid, it, f, motivo) {
+  const to = C.space(sid)?.settings?.email_financiero || '';
+  const s = salon(it.data.salon);
+  const body = `Hola,\n\n${motivo}\n\nObra: ${it.name}${s ? '\nSalón: ' + s.nombre : ''}\nProveedor: ${f.proveedor || ''}\n${f.tipo === 'presupuesto' ? 'Presupuesto' : 'Factura'}: ${f.concepto || ''}\nImporte: ${eur(num(f.importe))}\nValidada por Obras el ${fd(f.validada_at)}${(f.enviada || []).length ? '\nPrimer envío a financiero: ' + fd(f.enviada[0].at) : ''}${(f.reclamaciones || []).length ? '\nReclamaciones del proveedor: ' + f.reclamaciones.map((r) => fd(r.at)).join(', ') : ''}\n`;
+  const a = document.createElement('a');
+  a.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent((f.reclamaciones || []).length ? 'Reclamación de pago · ' + (f.proveedor || '') : 'Factura validada por Obras · ' + (f.proveedor || ''))}&body=${encodeURIComponent(body)}`;
+  a.click();
 }
 export function bindDrawer(root, b, it, rerender) {
   bindDecide(root, rerender);
-  if (isObrasBoard(b) && it.data.aprobacion?.estado === 'pedida') { const y = anioObra(b, it); if (!C.S.obrasPres || !(y in C.S.obrasPres)) loadPres(y).then(rerender); }
+  if (isWorksBoard(b) && it.data.aprobacion?.estado === 'pedida') { const y = anioObra(b, it); if (!C.S.obrasPres || !(y in C.S.obrasPres)) loadPres(y).then(rerender); }
   root.querySelector('#ob-pedir')?.addEventListener('click', async () => {
     const imp = num(it.data.presupuesto_total); if (!imp) return C.toast('Falta el importe de la oferta');
-    const data = { ...it.data, aprobacion: { estado: 'pedida', importe: imp, pedida_por: C.S.me.email.toLowerCase(), pedida_at: new Date().toISOString() } };
-    await C.updateItem(it.id, { data, group_id: 'pdte_aprobacion' });
+    await C.setField(it.id, 'aprobacion', { estado: 'pedida', importe: imp, pedida_por: C.S.me.email.toLowerCase(), pedida_at: new Date().toISOString() });
     C.toast('Aprobación pedida: le llega a Jaime en Mi trabajo'); rerender();
   });
   root.querySelector('#ob-amobra')?.addEventListener('click', async () => {
     const ob = +b.settings.obras_board; if (!C.board(ob)) return C.toast('No hay tablero de obras configurado');
-    if (!(await C.confirmBox('Pasar a Obras', `«${it.name}» se mueve al tablero de obras, en la fase «Nueva», con su historial y comentarios.`))) return;
-    const data = { ...it.data, quien_paga: it.data.quien_paga || (it.data.origen === 'Franquiciado' ? 'Franquiciado' : 'Provalliance') };
-    await C.updateItem(it.id, { board_id: ob, group_id: 'nueva', data });
+    if (!(await C.confirmBox('Pasar a Obras', `«${it.name}» se mueve al tablero de Obras, en el mismo grupo, con su historial y comentarios.`))) return;
+    await C.updateItem(it.id, { board_id: ob, data: { ...it.data, quien_paga: it.data.quien_paga || (it.data.origen === 'Franquiciado' ? 'Franquiciado' : 'Provalliance') } });
     for (const s of C.S.items.filter((x) => x.parent_id === it.id)) await C.updateItem(s.id, { board_id: ob }, { noHist: true });
     C.toast('Pasada a Obras'); rerender();
   });
+  const me = () => C.S.me.email.toLowerCase(); const now = () => new Date().toISOString();
+  const saveF = async (list, msg) => { await C.setField(it.id, 'facturas', list); if (msg) C.toast(msg); rerender(); };
+  root.querySelectorAll('.ob-facs [data-fa]').forEach((btn) => btn.onclick = async () => {
+    const a = btn.dataset.fa; const list = facturas(it).map((x) => ({ ...x }));
+    const fid = btn.closest('[data-fid]')?.dataset.fid; const f = list.find((x) => x.id === fid);
+    if (a === 'nueva') { const n = await facForm({ tipo: 'factura' }, 'Añadir presupuesto o factura'); if (n) await saveF([...list, { ...n, id: uid(), creada_at: now(), creada_por: me() }], 'Añadida'); return; }
+    if (!f) return;
+    if (a === 'editar') { const n = await facForm(f, 'Editar'); if (n) { Object.assign(f, n); await saveF(list); } return; }
+    if (a === 'borrar') { if (await C.confirmBox('Quitar', `¿Quitar ${f.proveedor || 'esta línea'} (${eur(num(f.importe))})?`)) await saveF(list.filter((x) => x.id !== fid), 'Quitada'); return; }
+    if (a === 'validar') { if (!(await C.confirmBox('Validar', `Obras da el visto bueno a ${f.proveedor || 'esta factura'} por ${eur(num(f.importe))}. Después se puede enviar a financiero.`))) return; Object.assign(f, { validada_at: now(), validada_por: me() }); await saveF(list, 'Validada'); return; }
+    if (a === 'enviar') { const re = (f.enviada || []).length; Object.assign(f, { enviada: [...(f.enviada || []), { at: now(), por: me(), nota: re ? 'Reenvío' : '' }] }); await saveF(list, re ? 'Reenviada a financiero' : 'Enviada a financiero'); mailFinanciero(b.space_id, it, f, re ? 'Os reenvío esta factura, validada por Obras, que sigue pendiente de pago.' : 'Os envío esta factura con el visto bueno de Obras para su pago.'); return; }
+    if (a === 'pagada') { const d = await C.ask('Pagada', 'Fecha del pago (AAAA-MM-DD)', hoy()); if (d == null) return; Object.assign(f, { pagada_at: /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : hoy(), pagada_por: me() }); await saveF(list, 'Marcada como pagada'); return; }
+    if (a === 'reclama') {
+      const r = await reclamaForm(f); if (!r) return;
+      f.reclamaciones = [...(f.reclamaciones || []), { at: now(), por: me(), quien: r.quien, nota: r.nota }];
+      if (r.reenviar) f.enviada = [...(f.enviada || []), { at: now(), por: me(), nota: 'Reenvío por reclamación del proveedor' }];
+      await saveF(list, 'Reclamación apuntada');
+      if (r.reenviar) mailFinanciero(b.space_id, it, f, `${r.quien || 'El proveedor'} nos reclama el pago${r.nota ? ': «' + r.nota + '»' : ''}. Os reenvío la factura, validada por Obras.`);
+    }
+  });
 }
-/* Mover a «Parada» pide el motivo; a «Aprobada» solo con la aprobación hecha. Devuelve el parche final o null. */
+/* Pasar a «Estancado» pide el motivo; al salir de «Estancado» se quita. Devuelve el parche final o null. */
 export async function checkMove(b, it, patch) {
-  if (!isObrasBoard(b) || !patch.group_id || patch.group_id === it.group_id) return patch;
-  if (patch.group_id === 'parada' && !it.data.motivo_parada) {
-    const m = await C.ask('¿Por qué se para?', 'Motivo de la parada', ''); if (!m) return null;
+  if (!isWorksBoard(b) || !patch.group_id || patch.group_id === it.group_id) return patch;
+  if (patch.group_id === 'estancado' && !it.data.motivo_parada) {
+    const m = await C.ask('¿Por qué se estanca?', 'Motivo (por ejemplo «No se ejecuta» o «Esperando respuesta»)', ''); if (!m) return null;
     return { ...patch, data: { ...(patch.data || it.data), motivo_parada: m } };
   }
-  if (patch.group_id === 'aprobada' && ['nueva', 'presupuestando', 'pdte_aprobacion'].includes(it.group_id) && it.data.aprobacion?.estado !== 'aprobada') {
-    if (isAdmin()) { if (await C.confirmBox('Aprobar la obra', `Pasar a «Aprobada» es aprobarla por ${eur(importePedido(it))}.`)) { await decidir(it.id, 'aprobada'); } return null; }
-    C.toast('Para pasar a «Aprobada» hay que pedir la aprobación (botón en la ficha)'); return null;
-  }
-  if (patch.group_id !== 'parada' && it.group_id === 'parada' && it.data.motivo_parada) {
+  if (it.group_id === 'estancado' && patch.group_id !== 'estancado' && it.data.motivo_parada) {
     const data = { ...(patch.data || it.data) }; delete data.motivo_parada; return { ...patch, data };
   }
   return patch;
