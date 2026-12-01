@@ -55,6 +55,7 @@
   }
   const hhmm = (ts) => new Date(ts).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
   const ICON = {
+    unread: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h11M4 6v12h16v-7M4 6l8 6 3-2.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19" cy="6" r="3" fill="currentColor"/></svg>',
     back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>',
     next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>',
     search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
@@ -88,7 +89,8 @@
   };
 
   /* ---------- Teams ---------- */
-  const teamsUnread = (id, d) => isTrue(d.noLeido) && st.visto.get(id)?.firma !== firma(d);
+  // «no leído» puede venir de Teams o marcarlo tú a mano (forzado), aunque en Teams ya esté leído
+  const teamsUnread = (id, d) => { const v = st.visto.get(id); return !!(v && v.forzado) || (isTrue(d.noLeido) && v?.firma !== firma(d)); };
   async function loadTeams() {
     const [{ data: rows }, { data: vis }] = await Promise.all([
       sb.from('personal_docs').select('id,data,updated_at').eq('owner', uid).eq('col', 'teams'),
@@ -102,6 +104,11 @@
     const d = st.teams.get(id); if (!d) return;
     if (on) {
       const v = { firma: firma(d), en: new Date().toISOString(), canal: 'teams' };
+      st.visto.set(id, v);
+      await sb.from('personal_docs').upsert({ owner: uid, col: 'teams_visto', id, data: v }, { onConflict: 'owner,col,id' });
+    } else if (!isTrue(d.noLeido)) {
+      // leído en Teams: queda «no leído» solo en Synqalia hasta que lo vuelvas a abrir
+      const v = { forzado: true, en: new Date().toISOString(), canal: 'teams' };
       st.visto.set(id, v);
       await sb.from('personal_docs').upsert({ owner: uid, col: 'teams_visto', id, data: v }, { onConflict: 'owner,col,id' });
     } else {
@@ -257,8 +264,11 @@
     if (!el) { document.documentElement.classList.remove('sqm-fit'); return; }
     document.documentElement.classList.add('sqm-fit');
     scrollTo(0, 0);
-    const top = el.getBoundingClientRect().top;
-    el.style.height = Math.max(420, window.innerHeight - top - 14) + 'px';
+    // En la tablet la página va con zoom (letra más grande): la altura se calcula en píxeles de pantalla y se pasa
+    // a los de la página; si no, el panel queda más alto que la pantalla y se cortan los últimos mensajes y la caja de respuesta.
+    const r = el.getBoundingClientRect();
+    const z = el.offsetHeight ? r.height / el.offsetHeight : (parseFloat(document.documentElement.style.zoom) || 1);
+    el.style.height = Math.max(300, (window.innerHeight - r.top) / (z > 0.2 ? z : 1) - 14) + 'px';
   }
   addEventListener('resize', () => { if (!view.hidden) fitSplit(); });
 
@@ -432,11 +442,10 @@
          <p class="sqm-info">${live ? 'Cargando el hilo completo…' : 'Por ahora Synqalia solo recibe el último mensaje de cada chat. El hilo completo y responder desde aquí llegan al conectar Microsoft 365.'}</p>`;
     host.innerHTML = `<div class="sqm-conv${live ? ' sqm-dropok' : ''}">
       <div class="sqm-drop" aria-hidden="true"><span>${ICON.clip}Suelta aquí para enviar a Teams</span></div>
-      ${convHead(d.nombre || 'Chat de Teams', d.tipo === 'reunion' ? 'Chat de reunión de Teams' : d.tipo === 'grupo' ? 'Grupo de Teams' : 'Chat de Teams', 'teams', `${live ? `<button type="button" class="sqm-ib" data-act="llamar-teams" aria-label="Videollamada de Teams" title="Videollamada de Teams" aria-haspopup="menu">${ICON.video}</button>` : ''}${url ? `<a class="sqm-ib" href="${esc(url)}" target="_blank" rel="noopener" aria-label="Abrir en Teams" title="Abrir en Teams">${ICON.ext}</a>` : ''}`)}
+      ${convHead(d.nombre || 'Chat de Teams', d.tipo === 'reunion' ? 'Chat de reunión de Teams' : d.tipo === 'grupo' ? 'Grupo de Teams' : 'Chat de Teams', 'teams', `<button type="button" class="sqm-ib" data-act="noleido" aria-label="Marcar como no leído" title="Marcar como no leído">${ICON.unread}</button>${live ? `<button type="button" class="sqm-ib" data-act="llamar-teams" aria-label="Videollamada de Teams" title="Videollamada de Teams" aria-haspopup="menu">${ICON.video}</button>` : ''}${url ? `<a class="sqm-ib" href="${esc(url)}" target="_blank" rel="noopener" aria-label="Abrir en Teams" title="Abrir en Teams">${ICON.ext}</a>` : ''}`)}
       ${d.accion ? `<div class="sqm-ask${isTrue(d.pide) ? ' pide' : ''}"><span class="sqm-pide">${isTrue(d.pide) ? 'Te pide algo' : 'Resumen'}</span><p>${esc(d.accion)}</p></div>` : ''}
       <div class="sqm-thread">${bubbles}</div>
       <div class="sqm-foot">
-        ${isTrue(d.noLeido) ? '<button type="button" class="sqm-link" data-act="noleido">Marcar como no leído</button>' : ''}
         ${live ? `${attTray(id)}<form class="sqm-compose" data-act="teams-send"><label class="sr" for="sqm-in">Respuesta</label>
           <button type="button" class="sqm-clip" data-act="adjuntar" aria-label="Adjuntar archivos" title="Adjuntar archivos (también puedes arrastrarlos aquí o pegarlos con Ctrl+V)">${ICON.clip}</button>
           <input type="file" class="sqm-file" multiple hidden>
