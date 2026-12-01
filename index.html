@@ -439,6 +439,8 @@
   table.grid tr.item:hover .nm .ren { opacity:1; } .nm .ren:hover { color:var(--accent); }
   .nm input.rename { flex:1; min-width:0; height:28px; border:1px solid var(--accent); border-radius:6px; padding:0 6px; font:inherit; }
   table.grid td.rm { padding:0; text-align:center; }
+  .sarr { color:var(--accent); font-weight:800; margin-left:2px; } .sarr.off { color:var(--muted); opacity:.5; font-weight:500; }
+  th .nsort { border:0; background:transparent; padding:0; font:inherit; color:inherit; text-transform:inherit; letter-spacing:inherit; cursor:pointer; } th .nsort:hover { color:var(--ink); } th .nsort:hover .sarr.off { opacity:1; }
   .nm .sx { flex:none; width:22px; height:22px; border:0; border-radius:6px; background:transparent; color:var(--muted); cursor:pointer; font-size:12px; padding:0; opacity:.45; }
   .nm .sx.has { opacity:1; color:var(--ink); } table.grid tr.item:hover .nm .sx { opacity:1; }
   .nm .sx:hover { background:var(--soft); color:var(--accent); }
@@ -971,6 +973,41 @@ function actDetail(a) {
 /* ---------------- board ---------------- */
 function boardFilter(b) { return S.filters[b.id] || (S.filters[b.id] = { q: '', group: null, status: null, closed: false, late: false, mode: b.kind === 'pipeline' || b.kind === 'leads' ? 'table' : 'table', person: null }); }
 function visibleCols(b) { return b.columns.filter((c) => !c.hidden); }
+/* orden por columna dentro de cada fase (se recuerda por tablero en este dispositivo) */
+function boardSort(b) {
+  S.sorts ||= (() => { try { return JSON.parse(localStorage.getItem('sq-sorts') || '{}'); } catch { return {}; } })();
+  const so = S.sorts[b.id]; if (!so) return null;
+  if (so.key !== '__name' && !b.columns.some((c) => c.key === so.key)) return null;
+  return so;
+}
+function setBoardSort(b, key, dir) {
+  boardSort(b); if (!key) delete S.sorts[b.id]; else S.sorts[b.id] = { key, dir };
+  try { localStorage.setItem('sq-sorts', JSON.stringify(S.sorts)); } catch {}
+  renderMain();
+}
+function sortItems(b, list) {
+  const so = boardSort(b); if (!so) return list;
+  const c = so.key === '__name' ? { key: '__name', type: 'text' } : b.columns.find((x) => x.key === so.key);
+  const val = (it) => {
+    const v = so.key === '__name' ? it.name : it.data[c.key];
+    if (v == null || v === '' || (Array.isArray(v) && !v.length)) return null;
+    if (c.type === 'number') { const n = Number(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; }
+    if (c.type === 'status') { const i = (c.options || []).findIndex((o) => o.label === v); return i < 0 ? 999 : i; }
+    if (c.type === 'people') return (Array.isArray(v) ? v : [v]).map((e) => (member(e)?.name || e)).join(', ').toLowerCase();
+    if (c.type === 'date') return String(v);
+    return String(Array.isArray(v) ? v.join(', ') : v).toLowerCase();
+  };
+  const coll = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+  const m = so.dir === 'desc' ? -1 : 1;
+  return [...list].sort((a, z) => {
+    const x = val(a), y = val(z);
+    if (x == null && y == null) return (a.position || 0) - (z.position || 0);
+    if (x == null) return 1; if (y == null) return -1;
+    const r = typeof x === 'number' && typeof y === 'number' ? x - y : coll.compare(String(x), String(y));
+    return r * m || (a.position || 0) - (z.position || 0);
+  });
+}
+const sortArrow = (b, key) => { const so = boardSort(b); return so && so.key === key ? `<span class="sarr" title="Ordenado ${so.dir === 'desc' ? 'de mayor a menor (Z→A)' : 'de menor a mayor (A→Z)'}">${so.dir === 'desc' ? '↓' : '↑'}</span>` : ''; };
 const DEFW = { status: 150, date: 115, number: 125, text: 190, long_text: 240, files: 100, people: 100, link: 160 };
 const colW = (c) => c.width || DEFW[c.type] || 170;
 function filteredItems(b) {
@@ -1046,6 +1083,7 @@ function renderBoard(el, b) {
   });
   el.querySelectorAll('select.stsel').forEach((s) => { s.onclick = (e) => e.stopPropagation(); s.onchange = () => statusChosen(b, s.dataset.k, +s.dataset.id, s.value, s); });
   el.querySelectorAll('td.ed').forEach((td) => td.onclick = (e) => { e.stopPropagation(); editCell(b, td); });
+  el.querySelector('.nsort')?.addEventListener('click', (e) => { e.stopPropagation(); const so = boardSort(b); if (!so || so.key !== '__name') setBoardSort(b, '__name', 'asc'); else if (so.dir === 'asc') setBoardSort(b, '__name', 'desc'); else setBoardSort(b, null); });
   el.querySelectorAll('[data-sx]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); const id = +x.dataset.sx; S.subOpen ||= {}; S.subOpen[id] = !S.subOpen[id]; if (S.subOpen[id] && !subsOf(id).length) S.subFocus = id; renderMain(); });
   el.querySelectorAll('tr.sitem').forEach((r) => r.onclick = (e) => { if (e.target.closest('select,a,button,input') || !e.target.closest('td.name')) return; openItem(+r.dataset.sub); });
   el.querySelectorAll('[data-sdel]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); deleteItem(+x.dataset.sdel); });
@@ -1293,6 +1331,10 @@ function columnMenu(b, key, th) {
   const c = b.columns.find((x) => x.key === key); const vis = visibleCols(b); const i = vis.findIndex((x) => x.key === key);
   const m = document.createElement('div'); m.className = 'colmenu';
   m.innerHTML = `<div class="cm-t">${esc(c.title)} <span>${esc(TYPES[c.type] || c.type)}</span></div>
+    <button data-a="sasc">${c.type === 'number' ? 'Ordenar de menor a mayor' : c.type === 'date' ? 'Ordenar: más antiguas primero' : c.type === 'status' ? 'Ordenar según etiquetas' : 'Ordenar A → Z'}</button>
+    <button data-a="sdesc">${c.type === 'number' ? 'Ordenar de mayor a menor' : c.type === 'date' ? 'Ordenar: más recientes primero' : c.type === 'status' ? 'Ordenar según etiquetas (al revés)' : 'Ordenar Z → A'}</button>
+    ${boardSort(b) ? '<button data-a="snone">Quitar orden</button>' : ''}
+    <div style="border-top:1px solid var(--line);margin:4px 0"></div>
     <button data-a="rename">Renombrar</button>
     ${c.type === 'status' ? '<button data-a="opts">Etiquetas: añadir, renombrar, colores</button>' : ''}
     <button data-a="left" ${i <= 0 ? 'disabled' : ''}>Mover a la izquierda</button>
@@ -1306,6 +1348,8 @@ function columnMenu(b, key, th) {
   setTimeout(() => document.addEventListener('mousedown', close));
   m.onclick = async (e) => {
     const a = e.target.dataset.a; if (!a) return; m.remove(); document.removeEventListener('mousedown', close);
+    if (a === 'sasc' || a === 'sdesc') return setBoardSort(b, key, a === 'sasc' ? 'asc' : 'desc');
+    if (a === 'snone') return setBoardSort(b, null);
     let cols = [...b.columns];
     if (a === 'rename') { const t = await ask('Renombrar columna', 'Nombre', c.title); if (!t) return; cols = cols.map((x) => x.key === key ? { ...x, title: t } : x); }
     else if (a === 'opts') return editOptions(b, key);
@@ -1346,9 +1390,9 @@ function tableHtml(b, its, cols) {
   const nw = b.settings?.name_width || 290;
   const tw = nw + cols.reduce((a, c) => a + colW(c), 0) + 56;
   let h = `<div class="hrow"><button data-hs="-1" title="Desplazar a la izquierda">◀</button><div class="hbar" id="hbar" title="Arrastra para moverte por las columnas"><div class="th"></div></div><button data-hs="1" title="Desplazar a la derecha">▶</button></div><div class="tablewrap" id="tw"><table class="grid" style="width:${tw}px"><colgroup><col data-c="__name" style="width:${nw}px">${cols.map((c) => `<col data-c="${esc(c.key)}" style="width:${colW(c)}px">`).join('')}<col style="width:56px"></colgroup>
-    <thead><tr><th class="name"><span class="thl">Nombre</span><span class="rz" data-rz="__name" title="Arrastra para cambiar el ancho"></span></th>${cols.map((c) => `<th class="colh" data-colh="${esc(c.key)}" title="${esc(c.title)} · pulsa para opciones de la columna"><span class="thl">${esc(c.title)}</span><span class="rz" data-rz="${esc(c.key)}" title="Arrastra para cambiar el ancho"></span></th>`).join('')}<th class="addcol"><button class="btn ghost sm" id="addcol" title="Añadir columna">+</button></th></tr></thead><tbody>`;
+    <thead><tr><th class="name"><span class="thl"><button class="nsort" title="Ordenar por nombre">Nombre ${sortArrow(b, '__name') || '<span class="sarr off">⇅</span>'}</button></span><span class="rz" data-rz="__name" title="Arrastra para cambiar el ancho"></span></th>${cols.map((c) => `<th class="colh" data-colh="${esc(c.key)}" title="${esc(c.title)} · pulsa para opciones de la columna"><span class="thl">${esc(c.title)} ${sortArrow(b, c.key)}</span><span class="rz" data-rz="${esc(c.key)}" title="Arrastra para cambiar el ancho"></span></th>`).join('')}<th class="addcol"><button class="btn ghost sm" id="addcol" title="Añadir columna">+</button></th></tr></thead><tbody>`;
   for (const g of groups) {
-    const gi = its.filter((i) => i.group_id === g.id);
+    const gi = sortItems(b, its.filter((i) => i.group_id === g.id));
     const col = S.collapsed[b.id + ':' + g.id];
     h += `<tr class="grp" style="--gc:${g.color || '#579bfc'}"><td colspan="${cols.length + 2}"><span class="gt" data-tg="${esc(g.id)}">${col ? '▸' : '▾'} ${esc(g.title)} <span class="n">${gi.length}</span></span></td></tr>`;
     if (col) continue;
@@ -1392,7 +1436,7 @@ function kanbanHtml(b, its) {
   const groups = b.groups.filter((g) => f.closed || !g.closed || f.group === g.id || its.some((i) => i.group_id === g.id));
   const cols = visibleCols(b); const st = statusCol(b.columns);
   return `<div class="kanban">${groups.map((g) => {
-    const gi = its.filter((i) => i.group_id === g.id);
+    const gi = sortItems(b, its.filter((i) => i.group_id === g.id));
     return `<div class="col" data-g="${esc(g.id)}"><h4><span><i style="background:${g.color || '#579bfc'}"></i>${esc(g.title)}</span><span class="n">${gi.length}</span></h4>
       ${gi.slice(0, 150).map((it) => {
         const subs = subsOf(it.id); const late = subs.some((s) => overdueOf(b, s, b.sub_columns)) || overdueOf(b, it, b.columns);
