@@ -556,6 +556,9 @@
   .nav .mylink { display:grid; text-decoration:none; color:#fff; font-weight:700; font-size:14px; padding:9px 10px; margin:4px 0 6px; border-radius:10px; border:1px solid rgba(95,224,207,.35); background:rgba(95,224,207,.08); }
   .nav .mylink span { font-size:11.5px; font-weight:500; color:rgba(255,255,255,.55); }
   .nav .mylink:hover { background:rgba(95,224,207,.16); }
+  .ttl-ok .band .head h2 { cursor:text; border-radius:6px; padding:0 4px; margin-left:-4px; }
+  .ttl-ok .band .head h2:hover { box-shadow:inset 0 0 0 1px rgba(255,255,255,.35); }
+  .band .head h2[contenteditable="true"] { box-shadow:inset 0 0 0 2px #5fe0cf; outline:0; }
 </style>
 <style id="sq-bar-css">
 /* (Se copia dentro de cada página con tools/barra.py; no se enlaza.)
@@ -660,7 +663,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import * as RS from './resumen.js?v=2';
 import * as FS from './storage.js?v=1';
-import * as OB from './obras.js?v=3';
+import * as OB from './obras.js?v=4';
 
 const SUPABASE_URL = 'https://bijxbyoahhbvvegvwrlu.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6';
@@ -999,9 +1002,44 @@ function renderMain() {
   else if (v.kind === 'presupuesto' || v.kind === 'pagos') { if (!space(v.id) || !OB.hasObras(v.id)) { go({ kind: 'home' }); return; } if (v.kind === 'pagos') OB.renderPagos(el, v.id, CTX()); else OB.renderPresupuesto(el, v.id, CTX()); }
   else renderHome(el);
   bindMenu(el);
+  tituloEditable(el, v);
   el.scrollTop = st; requestAnimationFrame(() => { if (S.lastVK === vk && Math.abs(el.scrollTop - st) > 2 && el.scrollHeight > st) el.scrollTop = st; });
   if (!el.dataset.posBound) { el.dataset.posBound = '1'; el.addEventListener('scroll', () => posGuarda(), { passive: true }); }
   posGuarda();
+}
+
+/* Pulsar el título de arriba permite cambiar el nombre: tablero (quien tiene acceso al grupo),
+   grupo de trabajo y módulos Pagos / Presupuesto (administrador). */
+function tituloEditable(el, v) {
+  const admin = S.me?.role === 'admin';
+  const saver = (v) => {
+    if (v.kind === 'board') { const b = board(v.id); if (b && space(b.space_id)) return (t) => saveBoard(b, { name: t }); }
+    else if (v.kind === 'space' && admin) return (t) => saveSpace(v.id, { name: t });
+    else if ((v.kind === 'pagos' || v.kind === 'presupuesto') && admin) return (t) => { const s = space(v.id); return saveSpace(v.id, { settings: { ...(s.settings || {}), titulos: { ...(s.settings?.titulos || {}), [v.kind]: t } } }); };
+    return null;
+  };
+  el.classList.toggle('ttl-ok', !!saver(v));
+  if (el.dataset.ttlBound) return; el.dataset.ttlBound = '1';
+  el.addEventListener('click', (e) => {
+    const h = e.target.closest('.band .head h2'); if (!h || h.isContentEditable) return;
+    const save = saver(S.view); if (!save) return;
+    const old = h.textContent; S.cellEdit = true;
+    h.contentEditable = 'true'; h.focus();
+    const r = document.createRange(); r.selectNodeContents(h); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    let cancel = false;
+    h.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); h.blur(); } else if (ev.key === 'Escape') { cancel = true; h.blur(); } };
+    h.onblur = async () => {
+      h.contentEditable = 'false'; S.cellEdit = false; h.onblur = null; h.onkeydown = null;
+      const t = h.textContent.replace(/\s+/g, ' ').trim();
+      if (cancel || !t || t === old) { h.textContent = old; return; }
+      await save(t); toast('Nombre cambiado'); renderMain();
+    };
+  });
+}
+async function saveSpace(id, patch) {
+  const s = space(id); const prev = { ...s }; Object.assign(s, patch);
+  const { error } = await sb.from('spaces').update(patch).eq('id', id);
+  if (error) { Object.assign(s, prev); err(error); }
 }
 
 /* ---------------- home / dashboards ---------------- */
