@@ -1257,7 +1257,7 @@ function renderBoard(el, b) {
     th.onclick = (e) => { if (e.target.classList.contains('rz') || S.colDragged) { S.colDragged = false; return; } columnMenu(b, th.dataset.colh, th); };
     th.onpointerdown = (e) => { if (e.button !== 0 || e.target.classList.contains('rz')) return; startColDrag(e, b, th, el); };
   });
-  el.querySelectorAll('.rz').forEach((rz) => rz.onmousedown = (e) => startResize(e, b, rz.dataset.rz, el));
+  el.querySelectorAll('.rz').forEach((rz) => { rz.onmousedown = (e) => startResize(e, b, rz.dataset.rz, el); rz.ondblclick = (e) => { e.preventDefault(); e.stopPropagation(); autoFitCol(b, rz.dataset.rz, el); }; rz.onclick = (e) => e.stopPropagation(); });
   // mantener la posición horizontal de la tabla entre repintados
   const tw = el.querySelector('#tw');
   if (tw) {
@@ -1424,6 +1424,24 @@ function startColDrag(e, b, th, root) {
   };
   addEventListener('pointermove', move); addEventListener('pointerup', up);
 }
+/* doble clic en el borde de la cabecera: ancho óptimo para que el título quepa en una línea */
+async function autoFitCol(b, key, root) {
+  const th = key === '__name' ? root.querySelector('th.name') : root.querySelector(`th.colh[data-colh="${CSS.escape(key)}"]`);
+  const lbl = th?.querySelector('.thl'); if (!th || !lbl) return;
+  const probe = lbl.cloneNode(true);
+  Object.assign(probe.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'nowrap', display: 'inline-block', webkitLineClamp: 'unset', width: 'auto', maxWidth: 'none', overflow: 'visible' });
+  th.appendChild(probe);
+  const cs = getComputedStyle(th);
+  let w = Math.ceil(probe.getBoundingClientRect().width + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 12);
+  probe.remove();
+  if (key === '__name') w += 40; // flecha de subtareas y margen del nombre
+  w = Math.max(70, Math.min(w, 600));
+  const colEl = root.querySelector(`col[data-c="${CSS.escape(key)}"]`); const table = root.querySelector('table.grid');
+  if (colEl && table) { const old = colEl.getBoundingClientRect().width; colEl.style.width = w + 'px'; table.style.width = (parseInt(table.style.width) + w - old) + 'px'; }
+  if (key === '__name') await saveBoard(b, { settings: { ...(b.settings || {}), name_width: w } });
+  else await saveBoard(b, { columns: b.columns.map((c) => c.key === key ? { ...c, width: w } : c) });
+  renderMain();
+}
 function startResize(e, b, key, root) {
   e.preventDefault(); e.stopPropagation();
   const colEl = root.querySelector(`col[data-c="${CSS.escape(key)}"]`); const table = root.querySelector('table.grid');
@@ -1433,6 +1451,8 @@ function startResize(e, b, key, root) {
   const up = async () => {
     document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); document.body.classList.remove('resizing');
     const w = parseInt(colEl.style.width);
+    if (Math.abs(w - startW) >= 1) { S.colDragged = true; setTimeout(() => { S.colDragged = false; }, 60); }
+    if (Math.abs(w - startW) < 1) return; // solo un clic (p. ej. el primero de un doble clic): no se guarda nada
     if (key === '__name') await saveBoard(b, { settings: { ...(b.settings || {}), name_width: w } });
     else await saveBoard(b, { columns: b.columns.map((c) => c.key === key ? { ...c, width: w } : c) });
   };
@@ -1567,7 +1587,7 @@ function tableHtml(b, its, cols) {
   const nw = b.settings?.name_width || 290;
   const tw = nw + cols.reduce((a, c) => a + colW(c), 0) + 56;
   let h = `<div class="hrow"><button data-hs="-1" title="Desplazar a la izquierda">◀</button><div class="hbar" id="hbar" title="Arrastra para moverte por las columnas"><div class="th"></div></div><button data-hs="1" title="Desplazar a la derecha">▶</button></div><div class="tablewrap" id="tw"><table class="grid" style="width:${tw}px"><colgroup><col data-c="__name" style="width:${nw}px">${cols.map((c) => `<col data-c="${esc(c.key)}" style="width:${colW(c)}px">`).join('')}<col style="width:56px"></colgroup>
-    <thead><tr><th class="name"><span class="thl"><button class="nsort" title="Ordenar por nombre">Nombre ${sortArrow(b, '__name') || '<span class="sarr off">⇅</span>'}</button></span><span class="rz" data-rz="__name" title="Arrastra para cambiar el ancho"></span></th>${cols.map((c) => `<th class="colh" data-colh="${esc(c.key)}" title="${esc(c.title)} · pulsa para opciones o arrástrala para moverla"><span class="thl">${esc(c.title)} ${sortArrow(b, c.key)}</span><span class="rz" data-rz="${esc(c.key)}" title="Arrastra para cambiar el ancho"></span></th>`).join('')}<th class="addcol"><button class="btn ghost sm" id="addcol" title="Añadir columna">+</button></th></tr></thead><tbody>`;
+    <thead><tr><th class="name"><span class="thl"><button class="nsort" title="Ordenar por nombre">Nombre ${sortArrow(b, '__name') || '<span class="sarr off">⇅</span>'}</button></span><span class="rz" data-rz="__name" title="Arrastra para cambiar el ancho · doble clic: ancho óptimo"></span></th>${cols.map((c) => `<th class="colh" data-colh="${esc(c.key)}" title="${esc(c.title)} · pulsa para opciones o arrástrala para moverla"><span class="thl">${esc(c.title)} ${sortArrow(b, c.key)}</span><span class="rz" data-rz="${esc(c.key)}" title="Arrastra para cambiar el ancho · doble clic: ancho óptimo"></span></th>`).join('')}<th class="addcol"><button class="btn ghost sm" id="addcol" title="Añadir columna">+</button></th></tr></thead><tbody>`;
   for (const g of groups) {
     const all = its.filter((i) => i.group_id === g.id);
     const gi = groupItems(b, all, g.id);
