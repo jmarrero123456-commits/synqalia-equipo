@@ -660,7 +660,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import * as RS from './resumen.js?v=2';
 import * as FS from './storage.js?v=1';
-import * as OB from './obras.js?v=1';
+import * as OB from './obras.js?v=2';
 
 const SUPABASE_URL = 'https://bijxbyoahhbvvegvwrlu.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6';
@@ -955,11 +955,12 @@ function renderSide() {
   }
   if (curG) {
     const bs = S.boards.filter((b) => b.space_id === curG.id);
-    h += `<button data-space="${esc(curG.id)}" aria-current="${cur('space', curG.id)}">Resumen</button>` + OB.sideButtons(curG.id, cur);
+    h += `<button data-space="${esc(curG.id)}" aria-current="${cur('space', curG.id)}">Resumen</button>`;
     for (const b of bs) {
       const open = topItems(b.id).filter((i) => !isClosed(b, i)).length;
       h += `<button data-board="${b.id}" aria-current="${cur('board', b.id)}"><span>${esc(b.name)}</span><span class="n">${open}</span></button>`;
     }
+    h += OB.sideButtons(curG.id, cur);
     h += `<button class="nb" data-newboard="${esc(curG.id)}">+ Nuevo tablero</button>`;
   }
   if (S.me.role === 'admin') h += `<div class="sec">Administración</div><button data-go="team" aria-current="${cur('team')}">Equipo y accesos</button>`;

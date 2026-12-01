@@ -137,7 +137,7 @@ function css() {
 export function sideButtons(sid, cur) {
   if (!hasObras(sid)) return '';
   const y = anioPres();
-  return `<button data-obv="presupuesto" aria-current="${cur('presupuesto', sid)}">Presupuesto ${y}</button><button data-obv="pagos" aria-current="${cur('pagos', sid)}">Pagos</button>`;
+  return `<button data-obv="pagos" aria-current="${cur('pagos', sid)}">Pagos</button><button data-obv="presupuesto" aria-current="${cur('presupuesto', sid)}">Presupuesto ${y}</button>`;
 }
 
 function scopeTabs() {
