@@ -439,6 +439,20 @@
   table.grid tr.item:hover .nm .ren { opacity:1; } .nm .ren:hover { color:var(--accent); }
   .nm input.rename { flex:1; min-width:0; height:28px; border:1px solid var(--accent); border-radius:6px; padding:0 6px; font:inherit; }
   table.grid td.rm { padding:0; text-align:center; }
+  .nm .sx { flex:none; width:22px; height:22px; border:0; border-radius:6px; background:transparent; color:var(--muted); cursor:pointer; font-size:12px; padding:0; opacity:.45; }
+  .nm .sx.has { opacity:1; color:var(--ink); } table.grid tr.item:hover .nm .sx { opacity:1; }
+  .nm .sx:hover { background:var(--soft); color:var(--accent); }
+  .nm button.cnt { cursor:pointer; background:var(--panel); } .nm button.cnt:hover { border-color:var(--accent); color:var(--accent); }
+  table.grid tr.item.sopen td { border-bottom-color:transparent; }
+  tr.subwrap > td { padding:0 0 10px; overflow:visible; border-bottom:1px solid var(--line); background:var(--panel); }
+  .subbox { position:sticky; left:0; width:var(--vw, 100%); max-width:100%; overflow-x:auto; padding:0 0 0 34px; box-sizing:border-box; }
+  .subbox table.grid.sub { border-left:3px solid color-mix(in srgb, var(--gc) 55%, transparent); border-radius:0 8px 8px 0; background:color-mix(in srgb, var(--soft) 60%, var(--panel)); font-size:13px; }
+  .subbox table.grid.sub th { position:static; padding:6px 10px; font-size:11px; background:transparent; }
+  .subbox table.grid.sub td { padding:5px 10px; background:transparent; }
+  .subbox table.grid.sub td.name { position:static; border-left:0; font-weight:500; min-width:0; }
+  .subbox table.grid.sub tr.sitem:hover td { background:var(--soft); }
+  table.grid.sub tr.sitem:hover .nm .ren { opacity:1; }
+  .subbox input.addinp { position:static; height:28px; font-size:13px; }
   table.grid td.rm button { border:0; background:transparent; color:var(--muted); cursor:pointer; width:100%; height:32px; font-size:16px; opacity:.35; }
   table.grid tr.item:hover td.rm button { opacity:1; } table.grid td.rm button:hover { color:var(--accent); }
   table.grid td:has(> select.stsel) { text-overflow:clip; }
@@ -1032,9 +1046,19 @@ function renderBoard(el, b) {
   });
   el.querySelectorAll('select.stsel').forEach((s) => { s.onclick = (e) => e.stopPropagation(); s.onchange = () => statusChosen(b, s.dataset.k, +s.dataset.id, s.value, s); });
   el.querySelectorAll('td.ed').forEach((td) => td.onclick = (e) => { e.stopPropagation(); editCell(b, td); });
+  el.querySelectorAll('[data-sx]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); const id = +x.dataset.sx; S.subOpen ||= {}; S.subOpen[id] = !S.subOpen[id]; if (S.subOpen[id] && !subsOf(id).length) S.subFocus = id; renderMain(); });
+  el.querySelectorAll('tr.sitem').forEach((r) => r.onclick = (e) => { if (e.target.closest('select,a,button,input') || !e.target.closest('td.name')) return; openItem(+r.dataset.sub); });
+  el.querySelectorAll('[data-sdel]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); deleteItem(+x.dataset.sdel); });
+  el.querySelectorAll('input.subadd').forEach((inp) => inp.onkeydown = async (e) => {
+    if (e.key === 'Escape') { inp.value = ''; inp.blur(); return; }
+    if (e.key !== 'Enter' || !inp.value.trim()) return;
+    e.preventDefault(); const name = inp.value.trim(); inp.value = ''; const pid = +inp.dataset.p; S.subFocus = pid;
+    await createSub(b, pid, name);
+  });
+  if (S.subFocus) { el.querySelector(`input.subadd[data-p="${S.subFocus}"]`)?.focus(); S.subFocus = null; }
   el.querySelectorAll('.nm .ren').forEach((x) => x.onclick = (e) => { e.stopPropagation(); renameInline(x.closest('.nm'), +x.dataset.ren); });
   el.querySelectorAll('td.rm button').forEach((x) => x.onclick = (e) => { e.stopPropagation(); const r = x.getBoundingClientRect(); rowMenu(b, +x.dataset.rm, r.right - 220, r.bottom + 4); });
-  el.querySelectorAll('input.addinp').forEach((inp) => inp.onkeydown = async (e) => {
+  el.querySelectorAll('input.addinp:not(.subadd)').forEach((inp) => inp.onkeydown = async (e) => {
     if (e.key === 'Escape') { inp.value = ''; inp.blur(); return; }
     if (e.key !== 'Enter' || !inp.value.trim()) return;
     e.preventDefault(); const name = inp.value.trim(); inp.value = ''; S.addFocus = b.id + ':' + inp.dataset.g;
@@ -1064,7 +1088,7 @@ function renderBoard(el, b) {
     const hb = el.querySelector('#hbar'), hrow = el.querySelector('.hrow');
     const th = hb?.firstElementChild;
     const paint = () => { if (!hb) return; const W = hb.clientWidth, ratio = tw.clientWidth / tw.scrollWidth; const tl = Math.max(40, W * ratio); const max = tw.scrollWidth - tw.clientWidth; th.style.width = tl + 'px'; th.style.left = (max > 0 ? (tw.scrollLeft / max) * (W - tl) : 0) + 'px'; };
-    const fit = () => { const top = tw.getBoundingClientRect().top; tw.style.maxHeight = Math.max(260, innerHeight - top - 14) + 'px'; if (hrow) hrow.hidden = tw.scrollWidth <= tw.clientWidth + 2; paint(); };
+    const fit = () => { tw.style.setProperty('--vw', tw.clientWidth + 'px'); const top = tw.getBoundingClientRect().top; tw.style.maxHeight = Math.max(260, innerHeight - top - 14) + 'px'; if (hrow) hrow.hidden = tw.scrollWidth <= tw.clientWidth + 2; paint(); };
     fit(); requestAnimationFrame(fit);
     window.onresize = fit;
     tw.scrollLeft = S.hscroll?.[b.id] || 0; paint();
@@ -1331,17 +1355,37 @@ function tableHtml(b, its, cols) {
     for (const it of gi) {
       const subs = subsOf(it.id); const late = subs.some((s) => overdueOf(b, s, b.sub_columns)) || overdueOf(b, it, b.columns);
       const sdone = subs.filter((s) => isDoneVal(b.sub_columns.find((c) => c.key === 'estado'), s.data.estado)).length;
-      h += `<tr class="item" data-open="${it.id}"><td class="name" style="--gc:${g.color || '#579bfc'}" title="Pulsa para abrir la ficha"><div class="nm"><span class="t">${esc(it.name)}</span>${subs.length ? `<span class="cnt" title="Subtareas hechas / total">${sdone}/${subs.length}</span>` : ''}${late ? '<span class="tag late" title="Tiene fechas vencidas">vencido</span>' : ''}<button class="ren" data-ren="${it.id}" title="Renombrar aquí">✎</button></div></td>`;
+      const sopen = !!S.subOpen?.[it.id];
+      h += `<tr class="item${sopen ? ' sopen' : ''}" data-open="${it.id}"><td class="name" style="--gc:${g.color || '#579bfc'}" title="Pulsa para abrir la ficha"><div class="nm"><button class="sx${subs.length ? ' has' : ''}" data-sx="${it.id}" aria-expanded="${sopen}" title="${subs.length ? (sopen ? 'Ocultar' : 'Ver') + ' subtareas' : 'Añadir subtareas'}">${sopen ? '▾' : '▸'}</button><span class="t">${esc(it.name)}</span>${subs.length ? `<button class="cnt" data-sx="${it.id}" title="Subtareas hechas / total · pulsa para ${sopen ? 'ocultarlas' : 'verlas'}">${sdone}/${subs.length}</button>` : ''}${late ? '<span class="tag late" title="Tiene fechas vencidas">vencido</span>' : ''}<button class="ren" data-ren="${it.id}" title="Renombrar aquí">✎</button></div></td>`;
       for (const c of cols) {
         const v = it.data[c.key];
         if (c.type === 'status') h += `<td>${statusSelect(c, it)}</td>`;
         else h += `<td class="${c.type === 'number' ? 'num' : 'txt'} ed" data-cell="${it.id}" data-k="${esc(c.key)}" title="${esc(Array.isArray(v) ? v.join(', ') : v ?? '')}${c.type === 'files' ? '' : ' · pulsa para editar'}">${cellHtml(c, v)}</td>`;
       }
       h += `<td class="rm"><button data-rm="${it.id}" title="Más acciones (también con clic derecho en la fila)">⋯</button></td></tr>`;
+      if (sopen) h += subRowsHtml(b, it, subs, cols.length + 2, g.color || '#579bfc');
     }
     h += `<tr class="add"><td colspan="${cols.length + 2}"><input class="addinp" data-g="${esc(g.id)}" placeholder="+ Añadir ficha en ${esc(g.title)} (escribe y pulsa Intro)"></td></tr>`;
   }
   return h + '</tbody></table></div>';
+}
+function subRowsHtml(b, it, subs, span, color) {
+  const sc = b.sub_columns || [];
+  const w = (c) => (c.type === 'status' ? 150 : c.type === 'date' ? 120 : c.type === 'people' ? 130 : c.type === 'number' ? 110 : 170);
+  const tw = 260 + sc.reduce((a, c) => a + w(c), 0) + 40;
+  let h = `<tr class="subwrap"><td colspan="${span}"><div class="subbox" style="--gc:${color}"><table class="grid sub" style="width:${tw}px"><colgroup><col style="width:260px">${sc.map((c) => `<col style="width:${w(c)}px">`).join('')}<col style="width:40px"></colgroup>
+    <thead><tr><th>Subtarea</th>${sc.map((c) => `<th title="${esc(c.title)}"><span class="thl">${esc(c.title)}</span></th>`).join('')}<th></th></tr></thead><tbody>`;
+  for (const s of subs) {
+    h += `<tr class="sitem" data-sub="${s.id}"><td class="name"><div class="nm"><span class="t">${esc(s.name)}</span>${overdueOf(b, s, sc) ? '<span class="tag late">vencida</span>' : ''}<button class="ren" data-ren="${s.id}" title="Renombrar aquí">✎</button></div></td>`;
+    for (const c of sc) {
+      const v = s.data[c.key];
+      if (c.type === 'status') h += `<td>${statusSelect(c, s)}</td>`;
+      else h += `<td class="${c.type === 'number' ? 'num' : 'txt'} ed" data-cell="${s.id}" data-k="${esc(c.key)}" title="${esc(Array.isArray(v) ? v.join(', ') : v ?? '')}">${cellHtml(c, v)}</td>`;
+    }
+    h += `<td class="rm"><button data-sdel="${s.id}" title="Eliminar subtarea">✕</button></td></tr>`;
+  }
+  h += `<tr class="add"><td colspan="${sc.length + 2}"><input class="addinp subadd" data-p="${it.id}" placeholder="+ Añadir subtarea (escribe y pulsa Intro)"></td></tr></tbody></table></div></td></tr>`;
+  return h;
 }
 function kanbanHtml(b, its) {
   const f = boardFilter(b);
@@ -1611,7 +1655,7 @@ const parseNum = (s) => { s = String(s ?? '').trim().replace(/[€\s]/g, ''); if
 function editCell(b, td) {
   if (td.classList.contains('editing')) return;
   const id = +td.dataset.cell, key = td.dataset.k; const it = S.items.find((i) => i.id === id); if (!it) return;
-  const c = b.columns.find((x) => x.key === key); if (!c) return;
+  const c = (it.parent_id ? b.sub_columns : b.columns).find((x) => x.key === key); if (!c) return;
   if (c.type === 'files' || c.type === 'long_text') { openItem(id); return; }
   if (c.type === 'link') { linkPicker(c, id); return; }
   const v = it.data[key];
@@ -1655,7 +1699,9 @@ function renameInline(nm, id) {
   inp.onblur = () => finish(true);
 }
 async function statusChosen(b, key, id, value, sel) {
-  if (value === '__new') { const lab = await newLabel(b, key); if (lab) await setField(id, key, lab); else renderMain(); return; }
+  const isSub = !!S.items.find((i) => i.id === id)?.parent_id;
+  if (value === '__new') { const lab = await newLabel(b, key, isSub); if (lab) await setField(id, key, lab); else renderMain(); return; }
+  if (value === '__edit' && isSub) { renderMain(); return openItem(id); }
   if (value === '__edit') { renderMain(); return editOptions(b, key); }
   setField(id, key, value || null);
 }
@@ -1671,6 +1717,14 @@ async function newLabel(b, key, sub = false) {
     toast(`Etiqueta «${label}» creada`);
   }
   return (c.options || []).find((o) => o.label.toLowerCase() === label.toLowerCase())?.label || label;
+}
+async function createSub(b, parentId, name) {
+  const pos = Math.max(0, ...subsOf(parentId).map((x) => x.position || 0)) + 1;
+  const { data, error } = await sb.from('items').insert({ board_id: b.id, group_id: null, parent_id: parentId, name, data: {}, position: pos }).select().single();
+  if (error) { err(error); return null; }
+  if (!S.items.find((i) => i.id === data.id)) S.items.push(data);
+  pushHist({ type: 'create', ids: [data.id], label: `alta de la subtarea «${name}»` });
+  renderMain(); if (S.open === parentId) renderDrawer(); return data;
 }
 async function createItem(b, groupId, name, extra = {}) {
   const sibs = topItems(b.id).filter((i) => i.group_id === groupId);
