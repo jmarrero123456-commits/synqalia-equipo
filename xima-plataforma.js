@@ -25,7 +25,7 @@
   (async function init() {
     try {
       const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
-      sb = createClient(SUPABASE_URL, SUPABASE_KEY); window.__sb = sb;
+      sb = createClient(SUPABASE_URL, SUPABASE_KEY, window.__sqSbOpts || {}); window.__sb = sb;
       const { data } = await sb.auth.getSession();
       if (!data.session) { location.replace('./?next=xima.html'); return; }
       sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') location.replace('./'); });
