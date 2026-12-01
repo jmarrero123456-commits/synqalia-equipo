@@ -393,23 +393,6 @@ td.neg{color:var(--bad)}
 .xs-brand{padding:6px 14px 12px;gap:0}
 .xs-brand .xima svg{height:22px;color:#fff}
 .xs-brand .xima+img.logo{height:10px;margin-top:8px;opacity:.8;filter:brightness(0) invert(1)}
-.xs-sec{color:rgba(255,255,255,.45);font-size:9.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;padding:12px 6px 4px}
-.xs-pick{position:relative;margin-bottom:4px}
-#xsPick{width:100%;display:flex;align-items:center;gap:6px;text-align:left;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#fff;border-radius:8px;padding:8px 9px;font:700 12.5px/1.25 inherit;cursor:pointer}
-#xsPick:hover{background:rgba(255,255,255,.09)}
-#xsPick>span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.xs-caret{color:var(--gold-2)}
-#xsDrop{position:fixed;left:0;top:0;width:300px;max-width:calc(100vw - 24px);z-index:40;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.25);padding:6px;display:flex;flex-direction:column;gap:2px}
-#xsDrop[hidden]{display:none}
-#xsFind{font:inherit;font-size:13.5px;border:1px solid var(--line);border-radius:7px;padding:7px 9px;margin-bottom:4px;background:var(--bg);color:var(--ink)}
-#xsList{max-height:300px;overflow:auto;display:flex;flex-direction:column;gap:1px}
-#xsDrop #xsList button,#xsDrop .xs-dact{display:block;width:100%;white-space:normal;text-align:left;border:0;background:transparent;border-radius:7px;padding:8px 9px;font:600 13px/1.3 inherit;color:var(--ink);cursor:pointer}
-#xsDrop #xsList button small{display:block;font-weight:500;color:var(--muted);font-size:11.5px}
-#xsDrop #xsList button:hover,#xsDrop .xs-dact:hover{background:var(--bg)}
-#xsDrop #xsList button.on{background:var(--accent-soft)}
-#xsDrop .xs-dact{color:var(--accent);font-weight:700}
-.xs-dsep{height:1px;background:var(--line);margin:4px 0}
-.xs-empty{font-size:12.5px;color:var(--muted);padding:6px 9px}
 .xs-dlg{position:fixed;inset:0;z-index:90;background:rgba(13,16,21,.45);display:flex;align-items:center;justify-content:center;padding:20px}
 .xs-dlg[hidden]{display:none}
 .xs-dlg .card{width:100%;max-width:440px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
@@ -432,13 +415,65 @@ body:not([data-xs-tab="viabilidad"]):not([data-xs-tab="analisis"]) .kpibar{displ
 body[data-xs-tab="proyectos"] header.top,body[data-xs-tab="proyectos"] .kpibar,body[data-xs-tab="config"] header.top,body[data-xs-tab="config"] .kpibar,body[data-xs-tab="adquisiciones"] header.top,body[data-xs-tab="adquisiciones"] .kpibar{display:none}
 body[data-xs-tab="proyectos"] main,body[data-xs-tab="config"] main,body[data-xs-tab="adquisiciones"] main{padding-top:20px}
 @media (max-width:699px){
-  .xs-brand,.xs-sec{display:none}
-  .xs-pick{margin:0;flex:none}
-  #xsPick{max-width:190px;padding:7px 9px}
-  #xsDrop{left:12px !important;right:12px;width:auto;top:calc(var(--sq-bar) + env(safe-area-inset-top, 0px) + 50px) !important}
+  .xs-brand{display:none}
   header.top .actions{margin-left:0}
 }
-@media print{.xs-side{display:none}.xs-app{margin-left:0}}
+/* v3/v4 · Mis proyectos, proyecto abierto y pestañas de abiertos */
+header.top{display:none}
+.xs-newbtn{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:1px dashed rgba(255,255,255,.25)!important;background:transparent;color:#fff!important;border-radius:8px!important;padding:7px 8px!important;font:700 12.5px/1.2 inherit;cursor:pointer;margin:4px 0 2px}
+.xs-newbtn:hover{background:rgba(255,255,255,.06)!important}
+.xs-plus{width:18px;height:18px;flex:none;border-radius:5px;background:var(--gold-2);color:#062b27;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800}
+.xs-card{margin:12px 0 8px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px}
+body:not(.xs-has) .xs-card,body:not(.xs-has) .xs-psec{display:none!important}
+.xs-cinfo{display:flex;align-items:center;gap:8px;min-width:0}
+.xs-clogo{width:34px;height:34px;flex:none;border-radius:7px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:3px;box-sizing:border-box}
+.xs-clogo img{max-width:100%;max-height:100%;height:auto!important}
+.xs-cname{display:flex;flex-direction:column;min-width:0}
+.xs-cname small{font-size:9.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.45)}
+.xs-cname b{font-size:12.5px;line-height:1.25;color:#fff;overflow-wrap:anywhere}
+.xs-cstate{font-size:11.5px;font-weight:700}
+.xs-cstate.dirty{color:#f0b04a}.xs-cstate.ok{color:#5fd39a}
+.xs-side nav.tabs .xs-csave{display:block;width:100%;text-align:center;border:0;background:var(--gold-2);color:#062b27;border-radius:8px;padding:9px;font-weight:800;font-size:13px}
+.xs-side nav.tabs .xs-csave:hover{background:#7ae9da;color:#062b27}
+.xs-cmore{display:flex;gap:4px}
+.xs-side nav.tabs .xs-cmore button{flex:1;justify-content:center;border:1px solid rgba(255,255,255,.18);background:transparent;color:#fff;border-radius:7px;padding:6px 4px;font-size:11.5px;font-weight:600}
+.xs-open{display:flex;align-items:flex-end;gap:4px;overflow-x:auto;background:var(--surface);border-bottom:1px solid var(--line);padding:8px clamp(14px,2.2vw,32px) 0;scrollbar-width:thin}
+.xs-open:empty{display:none}
+.xs-open>span{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px 10px 0;white-space:nowrap}
+.xs-otab{display:flex;align-items:center;gap:2px;padding:8px 8px 8px 12px;border:1px solid transparent;border-bottom:0;border-radius:9px 9px 0 0;margin-bottom:-1px;color:var(--muted);flex:none}
+.xs-otab.on{background:var(--bg);border-color:var(--line);color:var(--ink)}
+.xs-otab button{border:0;background:transparent;color:inherit;cursor:pointer;font:700 13px/1.2 inherit;display:flex;align-items:center;gap:7px;white-space:nowrap;padding:0}
+.xs-otab .x{font-size:16px;color:var(--muted);padding:0 2px 0 6px}
+.xs-otab .x:hover{color:var(--ink)}
+.xs-dot{width:7px;height:7px;border-radius:50%;background:#3fbf7f;flex:none}.xs-dot.dirty{background:#f0b04a}
+/* Mis proyectos */
+.xs-phead{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px}
+.xs-phead h1{font-size:24px;flex:1 1 200px;margin:0}.xs-phead h1 small{display:block;font-size:13px;font-weight:500;color:var(--muted);font-family:var(--f-body)}
+#xsQ{font:inherit;font-size:14px;flex:0 1 280px;border:1px solid var(--line);border-radius:9px;padding:9px 12px;background:var(--surface);color:var(--ink)}
+.xs-seg{display:flex;background:var(--line);border-radius:9px;padding:3px}
+.xs-seg button{border:0;border-radius:7px;padding:7px 12px;font-weight:700;font-size:13px;background:transparent;color:var(--muted);cursor:pointer}
+.xs-seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink)}
+.xs-board{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;align-items:start}
+.xs-col{background:var(--line);background:color-mix(in srgb,var(--line) 60%,var(--bg));border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.xs-colh{display:flex;align-items:center;gap:8px;padding:2px 4px;font-size:13px;font-weight:800}.xs-colh b{flex:1}.xs-colh span{color:var(--muted);font-size:12px}
+.xs-cdot{width:9px;height:9px;border-radius:50%;flex:none}
+.xs-pcard{text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px;cursor:pointer;display:flex;flex-direction:column;gap:6px;color:var(--ink);font:inherit}
+.xs-pcard:hover{border-color:var(--accent)}
+.xs-pcard .top{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:28px}
+.xs-pcard .top img{max-height:24px;width:auto}
+.xs-pcard .top small{font-size:11px;color:var(--muted)}
+.xs-pcard b{font-size:13.5px;line-height:1.25}
+.xs-pcard .c{font-size:12px;color:var(--muted)}
+.xs-pcard .k{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12.5px;border-top:1px solid var(--line);padding-top:6px}
+.xs-pcard.open{box-shadow:inset 3px 0 0 var(--gold-2)}
+.xs-cempty{font-size:12px;color:var(--muted);padding:4px}
+@media (max-width:699px){
+  .xs-card{margin:0;padding:0;border:0;background:none;flex-direction:row;flex:none}
+  .xs-cinfo,.xs-cstate,.xs-cmore{display:none!important}
+  .xs-side nav.tabs .xs-csave{padding:7px 12px;white-space:nowrap}
+  .xs-newbtn{width:auto;flex:none;margin:0}
+}
+@media print{.xs-side,.xs-open{display:none}.xs-app{margin-left:0}}
 /* Xima a todo el ancho de la pantalla (PC, tablet y móvil) */
 .wrap{max-width:none !important;padding-left:clamp(14px,2.2vw,32px);padding-right:clamp(14px,2.2vw,32px)}
 .docpage{max-width:960px}
@@ -458,21 +493,26 @@ body[data-xs-tab="proyectos"] main,body[data-xs-tab="config"] main,body[data-xs-
 <aside class="xs-side" aria-label="Xima">
     <div class="brandmark xs-brand"><span class="xima"><svg class="ximalogo" role="img" aria-label="Xima" viewBox="-6.0 15.0 339.8 95.0"><defs><mask id="xm"><rect x="-10" y="0" width="347.76" height="140" fill="#fff"/><rect x="-10" y="54.5" width="347.76" height="14" fill="#000"/></mask></defs><g mask="url(#xm)"><path d="M-0.22 100.0 27.830000000000002 61.06 0.99 23.0H25.52L40.92 45.22L56.1 23.0H79.64L52.8 60.18L81.4 100.0H56.32L40.37 76.13L24.64 100.0Z" fill="currentColor"/><path d="M94.77000000000001 100.0V23.0H116.55000000000001V100.0Z" fill="currentColor"/><path d="M138.06 100.0V23.0H155.99L183.05 67.44L209.45000000000002 23.0H227.38L227.60000000000002 100.0H207.58L207.36 59.19L187.56 92.41H177.88000000000002L158.19000000000003 60.29V100.0Z" fill="currentColor"/><path d="M239.76000000000002 100.0 273.75 23.0H295.2L329.3 100.0H306.64L300.59000000000003 85.03999999999999H268.03000000000003L261.98 100.0ZM294.21000000000004 68.98 284.31 44.339999999999996 274.41 68.98Z" fill="currentColor"/></g><rect x="0" y="58.5" width="104.9" height="6" fill="#F2665A"/></svg></span><img class="logo" id="provLogo" alt="Provalliance"></div>
   <nav class="tabs" role="tablist" id="tabs">
-    <button role="tab" data-tab="proyectos"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg></span><span class="tlab">Proyectos</span></button>
-    <div class="xs-sec">Proyecto abierto</div>
-    <div class="xs-pick"><button type="button" id="xsPick" aria-haspopup="true" aria-expanded="false"><span id="xsPickName">Nuevo proyecto</span><span class="xs-caret" aria-hidden="true">▾</span></button>
-      <div id="xsDrop" hidden><input id="xsFind" type="search" placeholder="Buscar proyecto…" aria-label="Buscar proyecto" autocomplete="off"><div id="xsList"></div><div class="xs-dsep"></div><button type="button" class="xs-dact" data-goto="proyectos">Ver todos los proyectos</button><button type="button" class="xs-dact" data-xsnew="1">+ Nuevo proyecto</button></div></div>
-    <button role="tab" data-tab="ubicacion"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg></span><span class="tlab">Localización</span></button>
-    <button role="tab" data-tab="inversion" data-sub="presupuesto"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"/><path d="M7 16V10M12 16V6M17 16v-4"/></svg></span><span class="tlab">Inversión</span></button>
-    <button role="tab" data-tab="viabilidad" data-sub="analisis"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/></svg></span><span class="tlab">Viabilidad</span></button>
-    <button role="tab" data-tab="informe"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4M10 12h5M10 15.5h5"/></svg></span><span class="tlab">Informe</span></button>
-    <button role="tab" data-tab="marca"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M14.6 9.2c-.6-.8-1.5-1.2-2.6-1.2-1.6 0-2.6.8-2.6 2s1.1 1.6 2.6 2 2.6.8 2.6 2-1 2-2.6 2c-1.1 0-2.1-.5-2.7-1.3M12 6.5v11"/></svg></span><span class="tlab">Rentabilidad (Provalliance)</span></button>
+    <button role="tab" data-tab="proyectos"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg></span><span class="tlab">Mis proyectos</span><span class="count" id="xsCount"></span></button>
+    <button type="button" class="xs-newbtn" data-xsnew="1"><span class="xs-plus" aria-hidden="true">+</span><span>Nuevo proyecto</span></button>
+    <div id="xsCard" class="xs-card">
+      <div class="xs-cinfo"><span id="xsCLogo" class="xs-clogo"></span><div class="xs-cname"><small>Proyecto abierto</small><b id="xsCName">Nuevo proyecto</b></div></div>
+      <span id="xsCState" class="xs-cstate"></span>
+      <button type="button" id="xsCSave" class="xs-csave">Guardar</button>
+      <div class="xs-cmore"><button type="button" id="xsCDup">Duplicar</button><button type="button" id="xsCClose">Cerrar</button></div>
+    </div>
+    <button role="tab" class="xs-psec" data-tab="ubicacion"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg></span><span class="tlab">Localización</span></button>
+    <button role="tab" class="xs-psec" data-tab="inversion" data-sub="presupuesto"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"/><path d="M7 16V10M12 16V6M17 16v-4"/></svg></span><span class="tlab">Inversión</span></button>
+    <button role="tab" class="xs-psec" data-tab="viabilidad" data-sub="analisis"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/></svg></span><span class="tlab">Viabilidad</span></button>
+    <button role="tab" class="xs-psec" data-tab="informe"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4M10 12h5M10 15.5h5"/></svg></span><span class="tlab">Informe</span></button>
+    <button role="tab" class="xs-psec" data-tab="marca"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M14.6 9.2c-.6-.8-1.5-1.2-2.6-1.2-1.6 0-2.6.8-2.6 2s1.1 1.6 2.6 2 2.6.8 2.6 2-1 2-2.6 2c-1.1 0-2.1-.5-2.7-1.3M12 6.5v11"/></svg></span><span class="tlab">Rentabilidad (Provalliance)</span></button>
     <span class="xs-sep" role="presentation"></span>
     <button role="tab" data-tab="adquisiciones"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></span><span class="tlab">Adquisiciones</span><span class="count">Pronto</span></button>
     <button role="tab" data-tab="config"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg></span><span class="tlab">Configuración</span></button>
   </nav>
 </aside>
 <div class="xs-app">
+<div id="xsOpen" class="xs-open" aria-label="Proyectos abiertos"></div>
 <header class="top">
   <div class="wrap projhead">
     <div id="pbrand" class="pbrandbox"></div>
@@ -1652,16 +1692,35 @@ async function importExcel(file){
 /* ============ proyectos ============ */
 const ESTADOS=[['estudio','En estudio'],['negociacion','En negociación'],['aprobado','Aprobado'],['firmado','Firmado'],['descartado','Descartado']];
 let pendingDel=null;
+function xsFiltered(){const q=xsQ.trim().toLowerCase();return PROJECTS.filter(p=>!q||(String(p.nombre||'')+' '+(BRANDS[p.marca]?.nombre||p.marca)+' '+(p.ciudad||'')+' '+(p.direccion||'')+' '+(p.centroNombre||'')).toLowerCase().includes(q))}
+const XS_ECOL={estudio:'#1d4e89',negociacion:'#b26a00',aprobado:'#6f4bd8',firmado:'#17803f',descartado:'#8a939f'};
 function renderProyectos(){
- const rows=[...PROJECTS].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).map(p=>{const k=p.kpis||{};const vc=k.veredicto==='VIABLE'?'good':k.veredicto==='NO VIABLE'?'bad':k.veredicto?'warn':'mute';
-  return`<tr><td><div class="row" style="flex-wrap:nowrap"><span class="plogo">${logo(p.marca,p.marca==='OMC'?30:p.marca==='TBC'?28:14)}</span><div><b>${esc(p.nombre)}</b><br><span class="note">${esc(BRANDS[p.marca]?.nombre||p.marca)} · ${esc(p.ciudad||'—')}${p.responsable?' · '+esc(p.responsable):''}</span></div></div></td>
-  <td><select data-estado="${esc(p.id)}" aria-label="Estado">${ESTADOS.map(([v,t])=>`<option value="${v}" ${p.estado===v?'selected':''}>${t}</option>`).join('')}</select></td>
-  <td class="n">${keur(k.neta)}</td><td class="n">${pct(k.tasa)}</td><td class="n">${pct(k.roi,0)}</td><td class="n">${k.payback?pbTxt(k.payback):'—'}</td>
-  <td><span class="chip ${vc}">${k.score??'—'} · ${k.veredicto?k.veredicto.toLowerCase():'sin evaluar'}</span></td>
-  <td><div class="row"><button class="btn small" data-open="${esc(p.id)}">Abrir</button><button class="btn small danger" data-pdel="${esc(p.id)}">${pendingDel===p.id?'¿Eliminar?':'Eliminar'}</button></div></td></tr>`}).join('');
- $('#main').innerHTML=`<div class="card"><h2><span>Proyectos <small>${store.db?'Compartidos con el equipo':'Guardados en este navegador'}</small></span><button class="btn primary" data-xsnew="1">+ Nuevo proyecto</button></h2>
- ${PROJECTS.length?`<div class="tbl plist"><table><thead><tr><th>Proyecto</th><th>Estado</th><th class="n">Inversión neta</th><th class="n">Tasa esfuerzo</th><th class="n">ROI</th><th class="n">Recuperación</th><th>Reglas</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
- :`<div class="empty">Todavía no hay proyectos guardados. Crea uno con «+ Nuevo proyecto».</div>`}</div>`;
+ $('#main').innerHTML=`<div class="xs-phead"><h1>Guardados<small>${store.db?'Compartidos con el equipo':'Guardados en este navegador'}</small></h1>
+  <input id="xsQ" type="search" placeholder="Buscar por marca, calle o centro" aria-label="Buscar proyectos" value="${esc(xsQ)}" autocomplete="off">
+  <div class="xs-seg" role="group" aria-label="Vista"><button type="button" data-xsview="board" aria-pressed="${xsView==='board'}">Por estado</button><button type="button" data-xsview="list" aria-pressed="${xsView==='list'}">Lista</button></div>
+  <button class="btn primary" data-xsnew="1">+ Nuevo proyecto</button></div><div id="xsPl"></div>`;
+ xsPlFill();
+}
+function xsPlFill(){
+ const el=$('#xsPl');if(!el)return;
+ if(!PROJECTS.length){el.innerHTML=`<div class="empty">Todavía no hay proyectos guardados. Crea uno con «+ Nuevo proyecto».</div>`;return}
+ const list=xsFiltered();
+ if(!list.length){el.innerHTML=`<div class="empty">Ningún proyecto coincide con «${esc(xsQ)}».</div>`;return}
+ if(xsView==='list'){
+ const rows=xsFiltered().sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).map(p=>{const k=p.kpis||{};const vc=k.veredicto==='VIABLE'?'good':k.veredicto==='NO VIABLE'?'bad':k.veredicto?'warn':'mute';
+   return`<tr><td><div class="row" style="flex-wrap:nowrap"><span class="plogo">${logo(p.marca,p.marca==='OMC'?30:p.marca==='TBC'?28:14)}</span><div><b>${esc(p.nombre)}</b><br><span class="note">${esc(BRANDS[p.marca]?.nombre||p.marca)} · ${esc(p.ciudad||'—')}${p.responsable?' · '+esc(p.responsable):''}</span></div></div></td>
+   <td><select data-estado="${esc(p.id)}" aria-label="Estado">${ESTADOS.map(([v,t])=>`<option value="${v}" ${p.estado===v?'selected':''}>${t}</option>`).join('')}</select></td>
+   <td class="n">${keur(k.neta)}</td><td class="n">${pct(k.tasa)}</td><td class="n">${pct(k.roi,0)}</td><td class="n">${k.payback?pbTxt(k.payback):'—'}</td>
+   <td><span class="chip ${vc}">${k.score??'—'} · ${k.veredicto?k.veredicto.toLowerCase():'sin evaluar'}</span></td>
+   <td><div class="row"><button class="btn small" data-open="${esc(p.id)}">Abrir</button><button class="btn small danger" data-pdel="${esc(p.id)}">${pendingDel===p.id?'¿Eliminar?':'Eliminar'}</button></div></td></tr>`}).join('');
+   el.innerHTML=`<div class="card"><div class="tbl plist"><table><thead><tr><th>Proyecto</th><th>Estado</th><th class="n">Inversión neta</th><th class="n">Tasa esfuerzo</th><th class="n">ROI</th><th class="n">Recuperación</th><th>Reglas</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;return}
+ const openIds=OPENS.map(o=>o.p.id);
+ el.innerHTML=`<div class="xs-board">${ESTADOS.map(([v,t])=>{const ps=list.filter(p=>(p.estado||'estudio')===v).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+  return`<div class="xs-col"><div class="xs-colh"><span class="xs-cdot" style="background:${XS_ECOL[v]||'#8a939f'}"></span><b>${t}</b><span>${ps.length}</span></div>
+  ${ps.length?ps.map(p=>{const k=p.kpis||{};const vc=k.veredicto==='VIABLE'?'good':k.veredicto==='NO VIABLE'?'bad':k.veredicto?'warn':'mute';
+   return`<button type="button" class="xs-pcard ${openIds.includes(p.id)?'open':''}" data-open="${esc(p.id)}"><span class="top">${logo(p.marca,p.marca==='OMC'?26:p.marca==='TBC'?24:12)}<small>${p.tipo==='propio'?'Salón propio':'Franquiciado'}</small></span>
+   <b>${esc(p.nombre||'Sin nombre')}</b><span class="c">${esc(p.ciudad||'—')}${p.responsable?' · '+esc(p.responsable):''}</span>
+   <span class="k"><span class="note">Inversión neta</span><b>${keur(k.neta)}</b></span><span class="chip ${vc}" style="align-self:flex-start">${k.score??'—'} · ${k.veredicto?k.veredicto.toLowerCase():'sin evaluar'}</span></button>`}).join(''):`<span class="xs-cempty">Sin proyectos</span>`}</div>`}).join('')}</div>`;
 }
 
 /* ============ configuración ============ */
@@ -1734,7 +1793,7 @@ async function saveProject(){
   else{const i=PROJECTS.findIndex(x=>x.id===P.id);if(i>=0)PROJECTS[i]=doc;else PROJECTS.push(doc);lsSet('sa.projects',PROJECTS)}
   dirty=false;toast('Proyecto guardado');
  }catch(e){P.saved=false;toast(e?.code==='invalid_argument'?'No tienes permiso para guardar en este espacio.':e?.code==='quota_exceeded'?'Espacio lleno: elimina proyectos antiguos.':'No se pudo guardar. Inténtalo de nuevo.')}
- renderKPIs();if(tab==='proyectos')renderProyectos();
+ renderKPIs();if(tab==='proyectos')renderProyectos();xsSync();
 }
 async function saveConfigDoc(path,data,msg){
  try{if(store.db)await store.db.doc(path).set(data);else lsSet('sa.'+path,data);toast(msg)}
@@ -1748,7 +1807,7 @@ async function initCaps(){
  if(!db){loadLocal();return}
  store.db=db;
  try{const u=await claude.use('user');if(u){const ce=await u.canEdit?.();if(ce===false)store.canEdit=false}}catch{}
- db.collection('projects').onSnapshot(s=>{PROJECTS=s.docs.map(d=>d.data());if(pendingOpen){const pr=PROJECTS.find(x=>x.id===pendingOpen);if(pr){pendingOpen=null;P=migrate(clone(pr));P.ia=P.ia||{informe:'',qa:[]};dirty=false;show('ubicacion');history.replaceState(null,'','#proyecto-'+P.id)}}if(tab==='proyectos')renderProyectos()},()=>{});
+ db.collection('projects').onSnapshot(s=>{PROJECTS=s.docs.map(d=>d.data());if(pendingOpen){const pr=PROJECTS.find(x=>x.id===pendingOpen);if(pr){pendingOpen=null;xsOpenProject(pr.id);history.replaceState(null,'','#proyecto-'+P.id)}}if(tab==='proyectos')renderProyectos();xsSync()},()=>{});
  db.doc('config/brands').onSnapshot(s=>{if(s.exists&&!cfgDirty){const d=s.data();if(d.brands&&Object.keys(d.brands).length){BRANDS=normBrands(clone(d.brands));if(!BRANDS[cfgBrand])cfgBrand=Object.keys(BRANDS)[0];if(tab==='config')renderConfig()}}},()=>{});
  db.doc('config/obra').onSnapshot(s=>{if(s.exists&&!cfgDirty){const d=s.data();if(Array.isArray(d.niveles)&&d.niveles.length){OBRA=clone(d.niveles);refreshAll()}}},()=>{});
  db.doc('config/agent').onSnapshot(s=>{if(s.exists&&!cfgDirty){const d=s.data();if(d.params)AGENT={params:{...DEFAULT_AGENT.params,...d.params},criterios:d.criterios||[]};renderKPIs();if(tab==='config')renderConfig();else if(tab==='analisis')updateAnalisis()}},()=>{});
@@ -1774,33 +1833,65 @@ function refresh(){renderKPIs();if(tab==='inversion')updateInversion();else if(t
 function applyBrand(m){const b=BRANDS[m];if(!b)return;P.marca=m;P.inversion.lines=clone(b.lines).map(l=>({...l,id:uid()}));P.fr={...frFrom(b.defaults),salonesPrevios:P.fr?.salonesPrevios||0,dtoModo:P.fr?.dtoModo||'auto',dtoManual:P.fr?.dtoManual||0};Object.assign(P.viab,{costeFTE:b.defaults.costeFTE||P.viab.costeFTE,prod1:b.defaults.prod1,prod2:b.defaults.prod2,prod3:b.defaults.prod3,prodMax:b.defaults.prodMax,comisionPct:b.defaults.comisionPct,comisionUmbral:b.defaults.comisionUmbral,cargasPct:b.defaults.cargasPct,personalPct:b.defaults.personalPct,cogsPct:b.defaults.cogsPct,opexPct:b.defaults.opexPct});markDirty()}
 
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b)show(b.dataset.tab)});
-/* ============ v2 · Xima por proyectos: selector de proyecto y «Nuevo proyecto» ============ */
-function xsName(p){return(p&&p.nombre)||'Nuevo proyecto · sin guardar'}
-function xsSync(){const n=$('#xsPickName');if(n)n.textContent=P&&P.saved?xsName(P):(P&&P.nombre?P.nombre+' · sin guardar':'Nuevo proyecto · sin guardar')}
-function xsList(){
- const q=($('#xsFind')?.value||'').trim().toLowerCase();
- const ps=[...PROJECTS].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).filter(p=>!q||(String(p.nombre||'')+' '+(BRANDS[p.marca]?.nombre||p.marca)+' '+(p.ciudad||'')).toLowerCase().includes(q));
- $('#xsList').innerHTML=ps.length?ps.map(p=>`<button type="button" data-open="${esc(p.id)}" class="${p.id===P.id?'on':''}">${esc(p.nombre||'Sin nombre')}<small>${esc(BRANDS[p.marca]?.nombre||p.marca)}${p.ciudad?' · '+esc(p.ciudad):''}</small></button>`).join(''):`<div class="xs-empty">${PROJECTS.length?'Ningún proyecto coincide.':'Todavía no hay proyectos guardados.'}</div>`;
+/* ============ Xima · Mis proyectos, proyectos abiertos y tarjeta del proyecto ============ */
+const XS_SECS=['ubicacion','inversion','presupuesto','viabilidad','analisis','informe','marca'];
+let OPENS=[];let xsQ='';let xsView=(()=>{try{return localStorage.getItem('xs-view')||'board'}catch(e){return'board'}})();
+function xsName(p){if(!p)return'Nuevo proyecto';if(!p.saved&&!String(p.direccion||p.centroNombre||'').trim())return'Nuevo · '+(BRANDS[p.marca]?.nombre||p.marca);return p.nombre||'Nuevo proyecto'}
+function xsDirty(o){return o.p===P?dirty:o.dirty}
+function xsCur(){return OPENS.find(o=>o.p===P)}
+function xsStash(){const o=xsCur();if(o){o.dirty=dirty;if(XS_SECS.includes(tab))o.tab=tab}}
+function xsSetHas(on){document.body.classList.toggle('xs-has',!!on)}
+function xsActivate(o,t){xsStash();P=o.p;dirty=o.dirty;xsSetHas(true);show(t||o.tab||'ubicacion');window.scrollTo({top:0})}
+function xsOpenProject(id){
+ const ex=OPENS.find(o=>o.p.id===id);if(ex)return xsActivate(ex);
+ const pr=PROJECTS.find(x=>x.id===id);if(!pr)return;
+ const p=migrate(clone(pr));p.ia=p.ia||{informe:'',qa:[]};if(!p.inversion.obraModo)p.inversion.obraModo='detalle';
+ const o={p,dirty:false,tab:'ubicacion'};OPENS.push(o);xsActivate(o,'ubicacion');
 }
-function xsDrop(on){const d=$('#xsDrop');if(!d)return;d.hidden=!on;$('#xsPick').setAttribute('aria-expanded',on);if(on){const r=$('#xsPick').getBoundingClientRect();d.style.left=Math.max(8,r.left)+'px';d.style.top=(r.bottom+4)+'px';$('#xsFind').value='';xsList();if(innerWidth>=700)$('#xsFind').focus()}}
+function xsClose(o){
+ if((xsDirty(o)||!o.p.saved)&&!confirm('«'+xsName(o.p)+'» tiene cambios sin guardar. ¿Cerrarlo igualmente?'))return;
+ const i=OPENS.indexOf(o);if(i<0)return;OPENS.splice(i,1);
+ if(o.p===P){const nx=OPENS[i]||OPENS[i-1];if(nx)xsActivate(nx);else{xsSetHas(false);show('proyectos')}}
+ xsSync();
+}
+function xsTabs(){
+ const el=$('#xsOpen');if(!el)return;
+ el.innerHTML=OPENS.length?'<span>Abiertos</span>'+OPENS.map((o,i)=>`<div class="xs-otab ${o.p===P&&document.body.classList.contains('xs-has')&&XS_SECS.includes(tab)?'on':''}"><button type="button" data-xso="${i}"><span class="xs-dot ${xsDirty(o)||!o.p.saved?'dirty':''}"></span>${esc(xsName(o.p))}</button><button type="button" class="x" data-xsc="${i}" aria-label="Cerrar ${esc(xsName(o.p))}">×</button></div>`).join(''):'';
+}
+function xsSync(){
+ const c=$('#xsCount');if(c)c.textContent=PROJECTS.length||'';
+ if(document.body.classList.contains('xs-has')){
+  $('#xsCName').textContent=xsName(P);
+  $('#xsCLogo').innerHTML=logo(P.marca,P.marca==='OMC'?26:P.marca==='TBC'?24:12);
+  const st=$('#xsCState');if(dirty){st.textContent='● Cambios sin guardar';st.className='xs-cstate dirty'}else if(P.saved){st.textContent='✓ Guardado';st.className='xs-cstate ok'}else{st.textContent='● Sin guardar';st.className='xs-cstate dirty'}
+ }
+ xsTabs();
+}
 function xsNewOpen(){
- xsDrop(false);
  $('#xsNewB').innerHTML=brandOpts().map(([k,n])=>`<option value="${k}" ${k===P.marca?'selected':''}>${esc(n)}</option>`).join('');
  $('#xsNewU').innerHTML=UBIC.map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join('');
  $('#xsNew').hidden=false;$('#xsNewB').focus();
 }
 function xsNewClose(){$('#xsNew').hidden=true}
-$('#xsPick').addEventListener('click',e=>{e.stopPropagation();xsDrop($('#xsDrop').hidden)});
-$('#xsFind').addEventListener('input',xsList);
-addEventListener('resize',()=>xsDrop(false));document.querySelector('.xs-side').addEventListener('scroll',()=>xsDrop(false),true);
 document.addEventListener('click',e=>{
- if(e.target.closest('[data-xsnew]')){e.preventDefault();xsNewOpen();return}
- if(!e.target.closest('.xs-pick'))xsDrop(false);else if(e.target.closest('#xsList [data-open],.xs-dact'))xsDrop(false);
+ const t=e.target;
+ if(t.closest('[data-xsnew]')){e.preventDefault();xsNewOpen();return}
+ const op=t.closest('[data-open]');if(op){e.stopPropagation();e.preventDefault();xsOpenProject(op.dataset.open);return}
+ const ot=t.closest('[data-xso]');if(ot){const o=OPENS[+ot.dataset.xso];if(o)xsActivate(o);return}
+ const oc=t.closest('[data-xsc]');if(oc){const o=OPENS[+oc.dataset.xsc];if(o)xsClose(o);return}
+ const vw=t.closest('[data-xsview]');if(vw){xsView=vw.dataset.xsview;try{localStorage.setItem('xs-view',xsView)}catch(_){}renderProyectos();return}
 },true);
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){xsDrop(false);if(!$('#xsNew').hidden)xsNewClose()}});
+document.addEventListener('input',e=>{if(e.target.id==='xsQ'){xsQ=e.target.value;xsPlFill()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#xsNew').hidden)xsNewClose()});
 $('#xsNewX').onclick=xsNewClose;
 $('#xsNew').addEventListener('click',e=>{if(e.target.id==='xsNew')xsNewClose()});
-$('#xsNewOk').onclick=()=>{const m=$('#xsNewB').value,u=$('#xsNewU').value;P=newProject(m);dirty=true;xsNewClose();P.tipo=$('#xsNewT2').value||'franquicia';if(u&&u!=='calle')setUbic(u);show('ubicacion');xsSync();window.scrollTo({top:0});toast('Proyecto nuevo de '+(BRANDS[m]?.nombre||m)+' con su plantilla')};
+$('#xsNewOk').onclick=()=>{const m=$('#xsNewB').value,u=$('#xsNewU').value;xsNewClose();xsStash();
+ const p=newProject(m);p.tipo=$('#xsNewT2').value||'franquicia';P=p;dirty=true;if(u&&u!=='calle')setUbic(u);
+ const o={p,dirty:true,tab:'ubicacion'};OPENS.push(o);xsActivate(o,'ubicacion');toast('Proyecto nuevo de '+(BRANDS[m]?.nombre||m)+' con su plantilla')};
+$('#xsCSave').onclick=async()=>{await saveProject();xsSync()};
+{const _sh=show;show=function(t){const r=_sh.apply(this,arguments);const o=xsCur();if(o&&XS_SECS.includes(t))o.tab=t;try{xsTabs()}catch(e){}return r}}
+$('#xsCDup').onclick=()=>{xsStash();$('#bDup').click();OPENS.push({p:P,dirty:true,tab:XS_SECS.includes(tab)?tab:'ubicacion'});xsSync()};
+$('#xsCClose').onclick=()=>{const o=xsCur();if(o)xsClose(o);else{xsSetHas(false);show('proyectos')}};
 {const _rk=renderKPIs;renderKPIs=function(){const r=_rk.apply(this,arguments);try{xsSync()}catch(e){}return r}}
 
 document.addEventListener('input',e=>{
@@ -1864,7 +1955,7 @@ document.addEventListener('click',e=>{
  if(t.dataset.pdel){const id=t.dataset.pdel;if(pendingDel!==id){pendingDel=id;renderProyectos();return}pendingDel=null;
   if(store.db)store.db.doc('projects/'+id).delete().then(()=>toast('Proyecto eliminado'),()=>toast('No se pudo eliminar.'));
   else{PROJECTS=PROJECTS.filter(x=>x.id!==id);lsSet('sa.projects',PROJECTS);renderProyectos()}
-  if(P.id===id){P.saved=false}return}
+  if(P.id===id){P.saved=false}OPENS.forEach(o=>{if(o.p.id===id)o.p.saved=false});xsSync();return}
  if(t.id==='cAdd'){BRANDS[cfgBrand].lines.push(L('obra','Nueva partida','fijo',1,0));cfgDirty=true;renderConfig();return}
  if(t.dataset.cdel!=null){BRANDS[cfgBrand].lines.splice(+t.dataset.cdel,1);cfgDirty=true;renderConfig();return}
  if(t.id==='cReset'){BRANDS[cfgBrand]=clone(DEFAULT_BRANDS[cfgBrand]||BRANDS[cfgBrand]);cfgDirty=true;renderConfig();toast('Valores de ejemplo restaurados. Guarda para aplicarlos.');return}
@@ -1882,6 +1973,7 @@ $('#provLogo').src=LOGOS.PROV;
 const start=(location.hash||'').slice(1);
 var pendingOpen=start.startsWith('proyecto-')?start.slice(9):null;
 show(['informe','adquisiciones','inversion','presupuesto','ubicacion','viabilidad','analisis','marca','proyectos','config'].includes(start)?start:(pendingOpen?'ubicacion':'proyectos'));
+if(XS_SECS.includes(tab)&&!OPENS.length){OPENS.push({p:P,dirty:dirty,tab});xsSetHas(true);show(tab)}xsSync();
 initCaps();
 </script>
 </body>
