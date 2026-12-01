@@ -445,19 +445,22 @@
   table.grid tr.item:hover .nm .ren { opacity:1; } .nm .ren:hover { color:var(--accent); }
   .nm input.rename { flex:1; min-width:0; height:28px; border:1px solid var(--accent); border-radius:6px; padding:0 6px; font:inherit; }
   table.grid td.rm { padding:0; text-align:center; }
-  .gbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; position:sticky; left:10px; width:max-content; max-width:calc(var(--vw, 100%) - 20px); }
-  .gbar .gt { position:static; }
-  .gtool { border:1px solid var(--line); background:var(--panel); color:var(--muted); border-radius:999px; padding:2px 10px; font-size:12px; font-weight:600; cursor:pointer; opacity:.75; }
-  tr.grp:hover .gtool { opacity:1; } .gtool:hover { color:var(--accent); border-color:var(--accent); }
-  .gtool.on { opacity:1; color:var(--accent); border-color:var(--accent); background:color-mix(in srgb, var(--accent) 8%, var(--panel)); }
-  .gchip { display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:600; color:var(--ink); background:var(--soft); border-radius:999px; padding:2px 4px 2px 10px; }
-  .gchip button { border:0; background:transparent; color:var(--muted); cursor:pointer; font-size:11px; padding:0 4px; } .gchip button:hover { color:var(--bad); }
-  .gmenu { width:260px; gap:6px; } .gmenu .gm-l { display:grid; gap:4px; font-size:12px; color:var(--muted); font-weight:600; padding:0 6px; }
-  .gmenu .gm-l .input { height:36px; font-size:13.5px; padding:0 8px; line-height:normal; }
-  .gmenu .gm-b { display:flex; gap:6px; padding:4px 6px; } .gmenu .gm-b button { flex:1; border:1px solid var(--line); text-align:center; }
-  .gmenu .gm-b button.on { background:var(--accent); color:#fff; border-color:var(--accent); } .gmenu .gm-b button.on:hover { color:#fff; background:var(--accent); }
-  .gm-chip { display:flex; align-items:center; justify-content:space-between; gap:6px; background:var(--soft); border-radius:8px; padding:2px 2px 2px 10px; margin:0 6px; font-size:12.5px; font-weight:600; }
-  .gm-chip button { padding:4px 8px !important; }
+  tr.grp td.gname { position:sticky; left:0; z-index:1; }
+  tr.grp td.gc { padding:14px 4px 6px; vertical-align:bottom; }
+  .gcol { display:flex; align-items:center; gap:2px; flex-wrap:wrap; }
+  .gcol button { border:1px solid transparent; background:transparent; color:var(--muted); border-radius:6px; padding:1px 5px; font-size:12px; font-weight:600; cursor:pointer; opacity:.35; line-height:1.4; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+  tr.grp:hover .gcol button, .gcol button.on { opacity:1; }
+  .gcol button:hover { color:var(--accent); border-color:color-mix(in srgb, var(--accent) 45%, transparent); }
+  .gcol button.on { color:var(--accent); border-color:color-mix(in srgb, var(--accent) 45%, transparent); background:color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+  @media (hover:none) { .gcol button { opacity:.8; } }
+  .gchip { display:inline-flex; align-items:center; gap:2px; font-size:11.5px; font-weight:600; color:var(--ink); background:var(--soft); border-radius:999px; padding:1px 2px 1px 8px; max-width:100%; }
+  .gchip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .gchip button { opacity:1 !important; border:0 !important; background:transparent !important; color:var(--muted); font-size:10px; padding:0 4px; }
+  .gchip button:hover { color:var(--bad) !important; }
+  .gmenu { width:240px; } .gmenu .sep { border-top:1px solid var(--line); margin:4px 0; }
+  .gmenu .sw { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:8px; vertical-align:-1px; }
+  .gmenu button.on { color:var(--accent); } .gmenu button.on::after { content:' ✓'; }
+  .gmenu .gin { display:flex; gap:4px; padding:4px 6px; } .gmenu .gin input { flex:1; min-width:0; height:32px; border:1px solid var(--line); border-radius:8px; padding:0 8px; font:inherit; font-size:13px; }
   .sarr { color:var(--accent); font-weight:800; margin-left:2px; } .sarr.off { color:var(--muted); opacity:.5; font-weight:500; }
   th .nsort { border:0; background:transparent; padding:0; font:inherit; color:inherit; text-transform:inherit; letter-spacing:inherit; cursor:pointer; } th .nsort:hover { color:var(--ink); } th .nsort:hover .sarr.off { opacity:1; }
   .nm .sx { flex:none; width:22px; height:22px; border:0; border-radius:6px; background:transparent; color:var(--muted); cursor:pointer; font-size:12px; padding:0; opacity:.45; }
@@ -1046,7 +1049,9 @@ const colOf = (b, key) => key === '__name' ? { key: '__name', type: 'text', titl
 function grpMatch(b, it, fl) {
   const c = colOf(b, fl.key); if (!c) return true;
   const v = fl.key === '__name' ? it.name : it.data[fl.key];
-  if (fl.value === '__empty') return v == null || v === '' || (Array.isArray(v) && !v.length);
+  const empty = v == null || v === '' || (Array.isArray(v) && !v.length);
+  if (fl.value === '__empty') return empty;
+  if (fl.value === '__has') return !empty;
   if (c.type === 'status') return v === fl.value;
   if (c.type === 'people') return (Array.isArray(v) ? v : [v]).filter(Boolean).some((e) => e.toLowerCase() === fl.value.toLowerCase());
   return String(Array.isArray(v) ? v.join(' ') : v ?? '').toLowerCase().includes(String(fl.value).toLowerCase());
@@ -1057,57 +1062,41 @@ function groupItems(b, list, gid) {
   return sortItems(b, list, pr.sort);
 }
 function fltLabel(b, fl) {
-  const c = colOf(b, fl.key); const v = fl.value === '__empty' ? '(vacío)' : c?.type === 'people' ? (member(fl.value)?.name || fl.value) : fl.value;
-  return `${c?.title || fl.key}: ${v}`;
+  const c = colOf(b, fl.key);
+  return fl.value === '__empty' ? 'Vacíos' : fl.value === '__has' ? 'Con valor' : c?.type === 'people' ? (member(fl.value)?.name || fl.value) : c?.type === 'status' ? fl.value : `«${fl.value}»`;
 }
-function grpMenu(b, gid, kind, x, y) {
+function cycleGrpSort(b, gid, key) {
+  const so = grpPref(b, gid).sort;
+  setGrpPref(b, gid, { sort: !so || so.key !== key ? { key, dir: 'asc' } : so.dir === 'asc' ? { key, dir: 'desc' } : null });
+}
+function grpColMenu(b, gid, key, x, y) {
   document.querySelector('.colmenu')?.remove();
-  const g = groupOf(b, gid); const pr = grpPref(b, gid);
-  const cols = [{ key: '__name', type: 'text', title: 'Nombre' }, ...b.columns.filter((c) => c.type !== 'files' && c.type !== 'long_text')];
+  const g = groupOf(b, gid); const c = colOf(b, key); const pr = grpPref(b, gid);
+  const so = pr.sort?.key === key ? pr.sort.dir : null; const fl = (pr.filters || []).find((f) => f.key === key);
+  const up = c.type === 'number' ? 'De menor a mayor' : c.type === 'date' ? 'Más antiguas primero' : c.type === 'status' ? 'Por etiqueta (orden del desplegable)' : 'A → Z';
+  const dn = c.type === 'number' ? 'De mayor a menor' : c.type === 'date' ? 'Más recientes primero' : c.type === 'status' ? 'Por etiqueta (al revés)' : 'Z → A';
+  let filt = '';
+  if (c.type === 'status') filt = (c.options || []).map((o) => `<button data-f="${esc(o.label)}" class="${fl?.value === o.label ? 'on' : ''}"><span class="sw" style="background:${esc(o.color || '#9aa3b5')}"></span>${esc(o.label)}</button>`).join('');
+  else if (c.type === 'people') filt = S.members.map((mm) => `<button data-f="${esc(mm.email)}" class="${fl?.value === mm.email ? 'on' : ''}">${esc(mm.name)}</button>`).join('');
+  else filt = `<button data-f="__has" class="${fl?.value === '__has' ? 'on' : ''}">Con valor</button><div class="gin"><input id="gq" placeholder="Contiene…" value="${fl && !fl.value.startsWith('__') ? esc(fl.value) : ''}"></div>`;
   const m = document.createElement('div'); m.className = 'colmenu gmenu';
-  if (kind === 'sort') {
-    m.innerHTML = `<div class="cm-t">Ordenar «${esc(g.title)}» <span>Solo esta fase</span></div>
-      <label class="gm-l">Por<select class="input" id="gk">${cols.map((c) => `<option value="${esc(c.key)}" ${pr.sort?.key === c.key ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}</select></label>
-      <div class="gm-b"><button data-d="asc" class="${pr.sort?.dir === 'asc' ? 'on' : ''}">↑ Ascendente</button><button data-d="desc" class="${pr.sort?.dir === 'desc' ? 'on' : ''}">↓ Descendente</button></div>
-      ${pr.sort ? '<button data-a="clear">Quitar orden</button>' : ''}`;
-  } else {
-    const draw = (key) => {
-      const c = colOf(b, key);
-      let val;
-      if (c.type === 'status') val = `<select class="input" id="gv">${(c.options || []).map((o) => `<option>${esc(o.label)}</option>`).join('')}<option value="__empty">(vacío)</option></select>`;
-      else if (c.type === 'people') val = `<select class="input" id="gv">${S.members.map((mm) => `<option value="${esc(mm.email)}">${esc(mm.name)}</option>`).join('')}<option value="__empty">(vacío)</option></select>`;
-      else val = `<input class="input" id="gv" placeholder="${c.type === 'date' ? 'p. ej. 2026-12' : 'Contiene…'}">`;
-      m.innerHTML = `<div class="cm-t">Filtrar «${esc(g.title)}» <span>Solo esta fase</span></div>
-        ${(pr.filters || []).map((fl, i) => `<div class="gm-chip"><span>${esc(fltLabel(b, fl))}</span><button data-x="${i}" title="Quitar">✕</button></div>`).join('')}
-        <label class="gm-l">Columna<select class="input" id="gk">${cols.map((cc) => `<option value="${esc(cc.key)}" ${cc.key === key ? 'selected' : ''}>${esc(cc.title)}</option>`).join('')}</select></label>
-        <label class="gm-l">Valor${val}</label>
-        <div class="gm-b"><button data-a="add" class="on">Aplicar filtro</button>${pr.filters?.length ? '<button data-a="clear">Quitar todos</button>' : ''}</div>`;
-      m.querySelector('#gk').onchange = (e) => { draw(e.target.value); };
-      m.querySelector('#gv').onkeydown = (e) => { if (e.key === 'Enter') m.querySelector('[data-a="add"]').click(); };
-      setTimeout(() => m.querySelector('#gv')?.focus());
-    };
-    draw((pr.filters?.at(-1)?.key) || (b.columns.find((c) => c.type === 'status')?.key) || '__name');
-  }
+  m.innerHTML = `<div class="cm-t">${esc(c.title)} <span>Solo «${esc(g.title)}»</span></div>
+    <button data-s="asc" class="${so === 'asc' ? 'on' : ''}">↑ ${up}</button><button data-s="desc" class="${so === 'desc' ? 'on' : ''}">↓ ${dn}</button>${so ? '<button data-s="none">Quitar orden</button>' : ''}
+    <div class="sep"></div><div class="cm-t" style="border:0;margin:0;padding:2px 10px"><span>Mostrar solo</span></div>
+    <div style="display:grid;max-height:40vh;overflow:auto">${filt}<button data-f="__empty" class="${fl?.value === '__empty' ? 'on' : ''}">Vacíos</button></div>
+    ${fl ? '<button data-f="__none" class="danger">Quitar filtro</button>' : ''}`;
+  m.style.maxHeight = '80vh'; m.style.overflow = 'auto';
   document.body.appendChild(m);
-  m.style.left = Math.max(8, Math.min(x, innerWidth - 270)) + 'px'; m.style.top = Math.max(8, Math.min(y, innerHeight - m.offsetHeight - 8)) + 'px';
+  m.style.left = Math.max(8, Math.min(x, innerWidth - 250)) + 'px'; m.style.top = Math.max(8, Math.min(y, innerHeight - m.offsetHeight - 8)) + 'px';
   const close = (e) => { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('mousedown', close); } };
   setTimeout(() => document.addEventListener('mousedown', close));
   const done = () => { m.remove(); document.removeEventListener('mousedown', close); };
+  const setF = (value) => { const rest = (pr.filters || []).filter((f) => f.key !== key); done(); setGrpPref(b, gid, { filters: value ? [...rest, { key, value }] : rest }); };
+  const q = m.querySelector('#gq'); if (q) q.onkeydown = (e) => { if (e.key === 'Enter') setF(q.value.trim() || null); };
   m.onclick = (e) => {
     const t = e.target.closest('button'); if (!t) return;
-    if (kind === 'sort') {
-      if (t.dataset.d) { done(); setGrpPref(b, gid, { sort: { key: m.querySelector('#gk').value, dir: t.dataset.d } }); }
-      else if (t.dataset.a === 'clear') { done(); setGrpPref(b, gid, { sort: null }); }
-    } else {
-      const fs = [...(pr.filters || [])];
-      if (t.dataset.x != null) { fs.splice(+t.dataset.x, 1); done(); setGrpPref(b, gid, { filters: fs }); }
-      else if (t.dataset.a === 'clear') { done(); setGrpPref(b, gid, { filters: [] }); }
-      else if (t.dataset.a === 'add') {
-        const key = m.querySelector('#gk').value, value = m.querySelector('#gv').value.trim();
-        if (!value) return m.querySelector('#gv').focus();
-        done(); setGrpPref(b, gid, { filters: [...fs.filter((f) => f.key !== key), { key, value }] });
-      }
-    }
+    if (t.dataset.s) { done(); setGrpPref(b, gid, { sort: t.dataset.s === 'none' ? null : { key, dir: t.dataset.s } }); }
+    else if (t.dataset.f) setF(t.dataset.f === '__none' || (fl && fl.value === t.dataset.f) ? null : t.dataset.f);
   };
 }
 function sortItems(b, list, own) {
@@ -1209,8 +1198,9 @@ function renderBoard(el, b) {
   el.querySelectorAll('select.stsel').forEach((s) => { s.onclick = (e) => e.stopPropagation(); s.onchange = () => statusChosen(b, s.dataset.k, +s.dataset.id, s.value, s); });
   el.querySelectorAll('td.ed').forEach((td) => td.onclick = (e) => { e.stopPropagation(); editCell(b, td); });
   el.querySelector('.nsort')?.addEventListener('click', (e) => { e.stopPropagation(); const so = boardSort(b); if (!so || so.key !== '__name') setBoardSort(b, '__name', 'asc'); else if (so.dir === 'asc') setBoardSort(b, '__name', 'desc'); else setBoardSort(b, null); });
-  el.querySelectorAll('[data-gsort],[data-gfilt]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); const r = x.getBoundingClientRect(); grpMenu(b, x.dataset.gsort || x.dataset.gfilt, x.dataset.gsort ? 'sort' : 'filt', r.left, r.bottom + 4); });
-  el.querySelectorAll('[data-gx]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); const [gid, i] = x.dataset.gx.split('|'); const fs = [...(grpPref(b, gid).filters || [])]; fs.splice(+i, 1); setGrpPref(b, gid, { filters: fs }); });
+  el.querySelectorAll('[data-gs]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); const [gid, key] = x.dataset.gs.split('|'); cycleGrpSort(b, gid, key); });
+  el.querySelectorAll('[data-gm]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); const [gid, key] = x.dataset.gm.split('|'); const r = x.getBoundingClientRect(); grpColMenu(b, gid, key, r.left, r.bottom + 4); });
+  el.querySelectorAll('[data-gfx]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); const [gid, key] = x.dataset.gfx.split('|'); setGrpPref(b, gid, { filters: (grpPref(b, gid).filters || []).filter((f) => f.key !== key) }); });
   el.querySelectorAll('[data-sx]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); const id = +x.dataset.sx; S.subOpen ||= {}; S.subOpen[id] = !S.subOpen[id]; if (S.subOpen[id] && !subsOf(id).length) S.subFocus = id; renderMain(); });
   el.querySelectorAll('tr.sitem').forEach((r) => r.onclick = (e) => { if (e.target.closest('select,a,button,input') || !e.target.closest('td.name')) return; openItem(+r.dataset.sub); });
   el.querySelectorAll('[data-sdel]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); deleteItem(+x.dataset.sdel); });
@@ -1526,10 +1516,11 @@ function tableHtml(b, its, cols) {
     const col = S.collapsed[b.id + ':' + g.id];
     const pr = grpPref(b, g.id);
     const sc = pr.sort ? colOf(b, pr.sort.key) : null;
-    h += `<tr class="grp" style="--gc:${g.color || '#579bfc'}"><td colspan="${cols.length + 2}"><div class="gbar"><span class="gt" data-tg="${esc(g.id)}">${col ? '▸' : '▾'} ${esc(g.title)} <span class="n">${gi.length !== all.length ? `${gi.length} de ${all.length}` : gi.length}</span></span>
-      <button class="gtool${pr.sort ? ' on' : ''}" data-gsort="${esc(g.id)}" title="Ordenar solo esta fase">⇅ ${sc ? `${esc(sc.title)} ${pr.sort.dir === 'desc' ? '↓' : '↑'}` : 'Ordenar'}</button>
-      <button class="gtool${pr.filters?.length ? ' on' : ''}" data-gfilt="${esc(g.id)}" title="Filtrar solo esta fase">⚲ Filtrar${pr.filters?.length ? ` (${pr.filters.length})` : ''}</button>
-      ${(pr.filters || []).map((fl, i) => `<span class="gchip">${esc(fltLabel(b, fl))}<button data-gx="${esc(g.id)}|${i}" title="Quitar filtro">✕</button></span>`).join('')}</div></td></tr>`;
+    const gctl = (key, label) => {
+      const so = pr.sort?.key === key ? pr.sort.dir : null; const fl = (pr.filters || []).find((x) => x.key === key);
+      return `<div class="gcol"><button class="${so ? 'on' : ''}" data-gs="${esc(g.id)}|${esc(key)}" title="Ordenar «${esc(g.title)}» por ${esc(label)} (clic: ↑ / ↓ / sin orden)">${so ? `${esc(label)} ${so === 'desc' ? '↓' : '↑'}` : '⇅'}</button><button class="${fl ? 'on' : ''}" data-gm="${esc(g.id)}|${esc(key)}" title="Ordenar y filtrar esta columna en «${esc(g.title)}»">⋯</button>${fl ? `<span class="gchip"><span>${esc(fltLabel(b, fl))}</span><button data-gfx="${esc(g.id)}|${esc(key)}" title="Quitar filtro">✕</button></span>` : ''}</div>`;
+    };
+    h += `<tr class="grp" style="--gc:${g.color || '#579bfc'}"><td class="gname"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="gt" data-tg="${esc(g.id)}">${col ? '▸' : '▾'} ${esc(g.title)} <span class="n">${gi.length !== all.length ? `${gi.length} de ${all.length}` : gi.length}</span></span>${gctl('__name', 'Nombre')}</div></td>${cols.map((c) => `<td class="gc">${c.type === 'files' || c.type === 'long_text' ? '' : gctl(c.key, c.title)}</td>`).join('')}<td></td></tr>`;
     if (col) continue;
     for (const it of gi) {
       const subs = subsOf(it.id); const late = subs.some((s) => overdueOf(b, s, b.sub_columns)) || overdueOf(b, it, b.columns);
