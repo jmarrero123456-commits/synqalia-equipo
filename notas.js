@@ -134,8 +134,8 @@
   function booksForPrompt() { return booksSorted().map((b) => `- id "${b.id}": ${b.nombre} (secciones: ${(b.secciones || []).join(', ')})`).join('\n'); }
   async function organize(raw, opts = {}) {
     const today = new Date().toISOString().slice(0, 10);
-    const prompt = 'Eres el asistente personal de Jaime Marrero (director de salones de Provalliance España; también NEUPAREDIS, MSH, MIG y sus proyectos de software Synqalia, Zottelo, etc.). Hoy es ' + today + '.\n' +
-      'Jaime ha capturado esta nota (dictada, pegada o tecleada; puede tener errores de dictado, muletillas y estar desordenada). Ordénala SIN inventar nada y sin perder ninguna idea: corrige errores evidentes de dictado, quita repeticiones y muletillas, agrupa por temas y redacta en español claro, en primera persona como si la escribiera él.\n' +
+    const prompt = 'Eres el asistente personal de ' + (window.SQYO && !window.SQYO.esJaime ? window.SQYO.quien : 'Jaime Marrero (director de salones de Provalliance España; también NEUPAREDIS, MSH, MIG y sus proyectos de software Synqalia, Zottelo, etc.)') + '. Hoy es ' + today + '.\n' +
+      (window.SQYO ? window.SQYO.corto : 'Jaime') + ' ha capturado esta nota (dictada, pegada o tecleada; puede tener errores de dictado, muletillas y estar desordenada). Ordénala SIN inventar nada y sin perder ninguna idea: corrige errores evidentes de dictado, quita repeticiones y muletillas, agrupa por temas y redacta en español claro, en primera persona como si la escribiera él.\n' +
       'Formato del cuerpo (texto plano): títulos de bloque con "## ", viñetas con "- ", cosas por hacer con "[ ] ". Párrafos cortos. Si es un pensamiento o reflexión, respeta su tono y no lo conviertas en lista si no hace falta.\n' +
       (opts.keepBook ? '' : 'Elige la libreta y sección más adecuadas de estas (usa el id exacto; si ninguna encaja usa la primera):\n' + booksForPrompt() + '\n') +
       'Devuelve SOLO JSON: {"titulo": máx. 70 caracteres, "cuerpo": "...", ' + (opts.keepBook ? '' : '"libreta": "id", "seccion": "nombre de sección existente", ') + '"etiquetas": [hasta 4 palabras clave cortas en minúscula], "acciones": [frases cortas de cosas que hacer, si las hay]}\n\nNOTA:\n' + raw;
@@ -331,7 +331,7 @@
           ink.trazos.forEach((s) => drawStroke(x, s, sc));
           images.push(await new Promise((r) => c2.toBlob(r, 'image/jpeg', 0.85)));
         }
-        const out = await aiJson('Transcribe fielmente el texto manuscrito de estas páginas de la libreta de Jaime (español). Respeta el orden y los saltos de línea; usa "- " si escribió viñetas y "## " para lo que sea claramente un título. Si hay dibujos o esquemas, descríbelos entre corchetes en una línea, p. ej. [esquema: …]. No añadas nada que no esté escrito. Devuelve SOLO JSON {"texto": "...", "titulo": título breve (máx. 60 caracteres) que resuma la página}', images);
+        const out = await aiJson('Transcribe fielmente el texto manuscrito de estas páginas de la libreta de ' + (window.SQYO ? window.SQYO.corto : 'Jaime') + ' (español). Respeta el orden y los saltos de línea; usa "- " si escribió viñetas y "## " para lo que sea claramente un título. Si hay dibujos o esquemas, descríbelos entre corchetes en una línea, p. ej. [esquema: …]. No añadas nada que no esté escrito. Devuelve SOLO JSON {"texto": "...", "titulo": título breve (máx. 60 caracteres) que resuma la página}', images);
         n.textoMano = String(out.texto || '').trim(); if (!n.titulo && out.titulo) n.titulo = out.titulo;
         commit(); msg.textContent = 'Listo: el texto aparece debajo del dibujo en la nota'; setTimeout(() => msg.remove(), 2600);
       } catch (e) { msg.textContent = 'No se pudo transcribir: ' + e.message; setTimeout(() => msg.remove(), 3500); }

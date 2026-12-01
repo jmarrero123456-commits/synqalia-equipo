@@ -32,6 +32,17 @@
   fit(); addEventListener('orientationchange', function () { setTimeout(fit, 150); }); addEventListener('resize', function () { clearTimeout(fit._t); fit._t = setTimeout(fit, 200); });
   if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', function () { setTimeout(fit, 150); });
 })();</script>
+<script>/* Permisos por módulo y «Ver como»: se aplican antes de pintar (ver sq-vercomo.js) */
+(function () { try {
+  var h = document.documentElement, vc = JSON.parse(localStorage.getItem('sq-vercomo') || 'null'), m = vc ? vc.mods : JSON.parse(localStorage.getItem('sq-mods') || 'null');
+  if (vc) h.classList.add('sq-vercomo');
+  var own = JSON.parse(localStorage.getItem('sq-mods') || 'null'); if (own && own.admin) h.classList.add('sq-admin');
+  if (!m || m.admin) return;
+  var mi = m.mi || [];
+  ['correo', 'mensajes', 'reuniones', 'tareas', 'catchups', 'grabaciones', 'notas', 'lista', 'asistente'].forEach(function (k) { if (mi.indexOf(k) < 0) h.classList.add('sq-no-' + k); });
+  if (mi.indexOf('asistente') < 0) h.classList.add('sq-no-ia');
+  if (!m.xima) { h.classList.add('sq-no-xima'); h.classList.remove('sq-xima-on'); } else h.classList.add('sq-xima-on');
+} catch (e) {} })();</script>
 <script>/* Correo: llevar un correo arriba de la lista. En PC/tablet (lista y lectura lado a lado) solo se mueve la lista, nunca la página: así la barra de arriba no tapa los filtros. */
 function mailRowTop(r) { const L = document.getElementById('mail-list'), sp = document.getElementById('mail-split');
   if (L && sp && sp.classList.contains('on') && getComputedStyle(L).overflowY !== 'visible') { L.scrollTop += r.getBoundingClientRect().top - L.getBoundingClientRect().top; return; }
@@ -1453,8 +1464,47 @@ body:has(.login) .sq-bar { display: none; }
   .sq-switch-bar a { padding: 6px 10px; font-size: 12.5px; }
 }
 @media print { .sq-bar { display: none; } body.sq-has-bar { padding-top: 0; } }
+
+/* ---------- Permisos por módulo: lo que la persona no tiene, no se ve (el servidor lo vuelve a comprobar) ---------- */
+html.sq-no-correo [data-view="correo"], html.sq-no-correo [data-go="correo"],
+html.sq-no-mensajes [data-view="mensajes"], html.sq-no-mensajes [data-go="mensajes"],
+html.sq-no-reuniones [data-view="reuniones"], html.sq-no-reuniones [data-go="reuniones"],
+html.sq-no-tareas [data-view="tareas"], html.sq-no-tareas [data-go="tareas"],
+html.sq-no-catchups [data-view="catchups"], html.sq-no-catchups [data-go="catchups"],
+html.sq-no-grabaciones [data-view="grabaciones"], html.sq-no-grabaciones [data-go="grabaciones"],
+html.sq-no-notas [data-view="notas"], html.sq-no-notas [data-go="notas"],
+html.sq-no-lista [data-view="lista"], html.sq-no-lista [data-go="lista"],
+html.sq-no-asistente [data-view="asistente"], html.sq-no-asistente [data-go="asistente"],
+html.sq-no-ia [data-view="ia"], html.sq-no-ia [data-go="ia"],
+html.sq-no-reuniones #in-next, html.sq-no-reuniones .in-card[aria-label="Tu agenda de hoy"],
+html.sq-no-correo #in-teams-slot, html.sq-no-correo .ms-trigger, html.sq-no-correo #in-lines,
+html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
+
+/* ---------- «Ver como» (solo administradores) ---------- */
+.sq-vc { position: relative; margin-left: auto; flex: none; }
+.sq-vc + .sq-switch-bar { margin-left: 0; }
+.sq-vc-b { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px; border-radius: 9px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); color: rgba(255,255,255,.78);
+  font: 700 12.5px/1 "Manrope", system-ui, sans-serif; white-space: nowrap; }
+.sq-vc-b:hover { color: #fff; background: rgba(255,255,255,.09); }
+.sq-vc-b svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.sq-vc-b i { font-style: normal; opacity: .7; font-size: 11px; }
+.sq-vc.on .sq-vc-b { background: #f5b84a; border-color: #f5b84a; color: #2a1a00; }
+.sq-vc.on .sq-vc-b i { opacity: 1; font-size: 13px; padding: 2px 4px; margin-right: -4px; border-radius: 5px; }
+.sq-vc.on .sq-vc-b i:hover { background: rgba(0,0,0,.12); }
+.sq-vc-m { position: absolute; right: 0; top: calc(100% + 8px); z-index: 70; width: 300px; max-height: 70vh; overflow: auto;
+  background: #fff; color: #161b26; border-radius: 12px; box-shadow: 0 14px 40px rgba(10,14,24,.28); padding: 6px; letter-spacing: 0; }
+.sq-vc-h { font: 700 11px/1 "Manrope", system-ui, sans-serif; text-transform: uppercase; letter-spacing: .06em; color: #7a8294; padding: 10px 10px 6px; }
+.sq-vc-m button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: 8px; cursor: pointer; font: 600 14px/1.25 "Manrope", system-ui, sans-serif; color: inherit; }
+.sq-vc-m button:hover { background: #f1f4f8; }
+.sq-vc-m button[aria-current="true"] { background: #e3f8f5; }
+.sq-vc-m button b { display: block; font-weight: 700; }
+.sq-vc-m button small { display: block; font-size: 12px; color: #6b7385; font-weight: 500; margin-top: 2px; }
+.sq-vc-n { margin: 6px 4px 4px; padding: 8px 8px 4px; border-top: 1px solid #eef0f4; font: 500 12px/1.4 "Manrope", system-ui, sans-serif; color: #6b7385; }
+@media (max-width: 699px) { .sq-vc-b span { display: none; } .sq-vc-b { padding: 0 9px; } .sq-vc.on .sq-vc-b span { display: inline; max-width: 90px; overflow: hidden; text-overflow: ellipsis; } }
+@media print { .sq-vc { display: none; } }
 </style>
-<link rel="stylesheet" href="synqalia.css?v=20261130z">
+<link rel="stylesheet" href="synqalia.css?v=20261201a">
 <link rel="stylesheet" href="compartir.css?v=20261128a">
 <link rel="stylesheet" href="mensajes.css?v=20261130e">
 <link rel="stylesheet" href="llamada.css?v=20261130a">
@@ -1728,6 +1778,15 @@ body:has(.login) .sq-bar { display: none; }
     window.__sqOffline = false; document.body.classList.remove('sq-offline');
     uid = data.session.user.id;
     window.__sqUser = data.session.user;
+    // Perfil de quien entra (nombre, puesto, empresas) para las tareas y la IA; si cambió, se guarda y se recarga una vez
+    sb.from('members').select('name,role,perfil').ilike('email', data.session.user.email || '').maybeSingle().then(({data: m}) => {
+      if (!m) return;
+      const pf = m.perfil || {};
+      const y = (m.role === 'admin' && !m.perfil) ? null : {esJaime: false, nombre: m.name, corto: String(m.name || '').split(' ')[0],
+        quien: m.name + (pf.cargo ? ' (' + pf.cargo + ')' : ''), empresas: Array.isArray(pf.empresas) && pf.empresas.length ? pf.empresas : ['Provalliance', 'Personal']};
+      const antes = localStorage.getItem('sq-yo'), ahora = y ? JSON.stringify(y) : null;
+      if (antes !== ahora) { try { if (ahora) localStorage.setItem('sq-yo', ahora); else localStorage.removeItem('sq-yo'); } catch (e) { return; } location.reload(); }
+    }, () => {});
     (() => { const b = document.getElementById('sq-collapse'); if (!b) return; const set = (c) => { document.body.classList.toggle('sq-mini', c); b.textContent = c ? '»' : '«'; b.title = b.ariaLabel = c ? 'Desplegar el menú' : 'Recoger el menú'; try { localStorage.setItem('sq-mini', c ? '1' : ''); } catch (e) {} };
       let c0 = window.innerWidth < 1100; try { const v = localStorage.getItem('sq-mini'); if (v !== null) c0 = v === '1'; } catch (e) {} set(c0); b.onclick = () => set(!document.body.classList.contains('sq-mini')); })();
     (() => { const me = document.getElementById('sq-me'); if (!me) return; const e = data.session.user.email || ''; const n = (data.session.user.user_metadata && (data.session.user.user_metadata.full_name || data.session.user.user_metadata.name)) || e.split('@')[0];
@@ -1985,6 +2044,7 @@ body:has(.login) .sq-bar { display: none; }
     view = String(view || '').split('?')[0];
     if (view === 'captura') view = 'catchups';
     if (!VIEWS.includes(view)) view = 'hoy';
+    if (view !== 'hoy' && window.SQV && !window.SQV.puede(view)) view = 'hoy'; // módulo sin permiso (sq-vercomo.js)
     const prevView = state.view;
     state.view = view;
     // Tareas se abre siempre en «Hoy de mí» (25/11), salvo al volver de un correo (se queda como estaba)
@@ -2037,6 +2097,8 @@ body:has(.login) .sq-bar { display: none; }
     requestAnimationFrame(go);
   }
   $$('.tabs button[data-view]').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
+  // Si cambian los permisos (o «Ver como»), y la vista abierta ya no está permitida, vuelve a Hoy
+  window.addEventListener('sq-mods', () => { if (state.view && state.view !== 'hoy' && window.SQV && !window.SQV.puede(state.view)) show('hoy'); });
   // menú «Más»: cada opción lleva el icono de su sección
   $$('#sq-more [data-go]').forEach((b) => { const ti = document.querySelector('#tab-' + b.dataset.go + ' .ti'); if (ti && !b.querySelector('.ti')) { const c = ti.cloneNode(true); b.prepend(c); } });
   { const mb = $('#tab-mas'), sh = $('#sq-more');
@@ -2052,8 +2114,17 @@ body:has(.login) .sq-bar { display: none; }
   // ---------- helpers ----------
   const sortTasks = (a, b) => (PRIO[a.prioridad] ?? 1) - (PRIO[b.prioridad] ?? 1) || String(a.vence || '9999').localeCompare(String(b.vence || '9999')) || String(b.creada || '').localeCompare(String(a.creada || ''));
   const openTasks = () => state.tasks.filter((t) => t.estado !== 'hecha');
-  const isMe = (n) => /\bjaime\b/i.test(String(n || '')) && /marrero/i.test(String(n || '')) || /^\s*(yo|jaime)\s*$/i.test(String(n || ''));
-  const ME_GROUP = 'Yo (Jaime)';
+  // Quién usa Mi trabajo (12/2026): nombre, puesto y empresas de la persona que ha entrado. Se guarda en el dispositivo
+  // (localStorage 'sq-yo') para tenerlo desde el arranque; init() lo comprueba con members y recarga si cambió.
+  const YO_JAIME = {esJaime: true, nombre: 'Jaime Marrero Santana', corto: 'Jaime', quien: 'Jaime Marrero (director de salones de Provalliance España; también NEUPAREDIS, la empresa familiar de transporte MSH y el holding MIG)', empresas: ['Provalliance', 'NEUPAREDIS', 'MSH', 'MIG', 'Personal']};
+  const YO = (() => { let y = null; try { y = JSON.parse(localStorage.getItem('sq-yo') || 'null'); } catch (e) {} return y && y.nombre ? y : YO_JAIME; })();
+  YO.empTxt = YO.empresas.slice(0, -1).map((e) => '"' + e + '"').join(',') + ' o "' + YO.empresas[YO.empresas.length - 1] + '"';
+  window.SQYO = YO;
+  const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const YO_N1 = new RegExp('(?<!\\p{L})' + reEsc(YO.corto) + '(?!\\p{L})', 'iu'), YO_AP = YO.nombre.split(' ')[1] ? new RegExp(reEsc(YO.nombre.split(' ')[1]), 'iu') : null;
+  const YO_SOLO = new RegExp('^\\s*(yo|' + reEsc(YO.corto) + ')\\s*$', 'iu');
+  const isMe = (n) => { const s = String(n || ''); return YO_N1.test(s) && (!YO_AP || YO_AP.test(s)) || YO_SOLO.test(s); };
+  const ME_GROUP = 'Yo (' + YO.corto + ')';
   const otherPerson = (t) => (t.persona && !isMe(t.persona) ? t.persona : null);
   const waitWho = (t) => (t.esperaA && !isMe(t.esperaA) ? t.esperaA : otherPerson(t));
   const verWho = (t) => (t.verCon && !isMe(t.verCon) ? t.verCon : otherPerson(t));
@@ -2082,7 +2153,7 @@ body:has(.login) .sq-bar { display: none; }
     const set = new Map();
     state.mails.forEach((m) => String(m.de || '').split(';').forEach((x) => { const n = x.trim(); if (n && !isMe(n) && !/@|Factorial|Perk|Air Europa|Marcas|Luminosos|Msat|aduanas/i.test(n)) set.set(n.toLowerCase(), n); }));
     state.tasks.forEach((t) => { if (t.persona && !isMe(t.persona)) set.set(t.persona.toLowerCase(), t.persona); });
-    return ['Jaime Marrero Santana', ...[...set.values()].sort((a, b) => a.localeCompare(b))];
+    return [YO.nombre, ...[...set.values()].sort((a, b) => a.localeCompare(b))];
   }
   const newId = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   async function addTask(t) {
@@ -2566,7 +2637,7 @@ body:has(.login) .sq-bar { display: none; }
     box.addEventListener('submit', async (e) => {
       e.preventDefault();
       const titulo = d.titulo.trim(); if (!titulo) { st.textContent = 'La tarea necesita un título.'; ti.focus(); return; }
-      const upd = {espera: d.espera, titulo, detalle: d.detalle.trim(), persona: d.persona.trim() ? (isMe(d.persona) ? 'Jaime Marrero Santana' : d.persona.trim()) : null, empresa: d.empresa, prioridad: d.prioridad, vence: d.vence || null, editada: new Date().toISOString()};
+      const upd = {espera: d.espera, titulo, detalle: d.detalle.trim(), persona: d.persona.trim() ? (isMe(d.persona) ? YO.nombre : d.persona.trim()) : null, empresa: d.empresa, prioridad: d.prioridad, vence: d.vence || null, editada: new Date().toISOString()};
       { const vn = String(d.verCon || '').trim(); const who = vn && !isMe(vn) ? vn : null;
         if (d.espera === 'vercon') upd.verCon = who;
         if (d.espera === 'tercero') upd.esperaA = who; }
@@ -2840,7 +2911,7 @@ body:has(.login) .sq-bar { display: none; }
     if (sample) {
       st.textContent = 'Organizando la tarea…';
       try {
-        const out = await sample.json('Eres el asistente de Jaime Marrero (director de salones de Provalliance España; también NEUPAREDIS, la empresa familiar de transporte MSH y el holding MIG). Hoy es ' + todayISO + ' (' + fmtLong.format(now) + '). Convierte esta nota en UNA tarea. Devuelve SOLO JSON {"titulo": verbo en infinitivo + objeto, sin la persona ni la fecha si ya van en sus campos, máx. 90 caracteres, primera letra en mayúscula; "persona": nombre de la otra persona con la que es la tarea o a la que afecta (nunca Jaime, que es el usuario), o null; "empresa": "Provalliance","NEUPAREDIS","MSH","MIG" o "Personal" (Personal si es algo de su vida privada); "prioridad": "Mega" solo si dice «mega» (o «prioridad mega», «mega importante», «mega urgente»), "Alta" si dice urgente/hoy/ya, "Baja" si dice cuando pueda, si no "Media"; "vence": "YYYY-MM-DD" si la nota da o implica fecha, si no null; "asignar": true si la nota pide asignar o encargar la tarea a esa persona para que la haga ella (dice «asigna», «asignar», «asígnale», «asignada a», «encárgale», «que se encargue»…), si no false}. Si la tarea se asigna, el título es lo que tiene que hacer esa persona (ej.: «asigna a Izaskun cerrar el salón el viernes por la mañana» → titulo «Cerrar el salón el viernes por la mañana», persona Izaskun, asignar true). Si la persona coincide con alguien de esta lista, usa exactamente ese nombre: ' + people.slice(0, 120).join(', ') + '.\n\nNOTA: ' + raw, {funcion: 'tareas'});
+        const out = await sample.json('Eres el asistente de ' + YO.quien + '. Hoy es ' + todayISO + ' (' + fmtLong.format(now) + '). Convierte esta nota en UNA tarea. Devuelve SOLO JSON {"titulo": verbo en infinitivo + objeto, sin la persona ni la fecha si ya van en sus campos, máx. 90 caracteres, primera letra en mayúscula; "persona": nombre de la otra persona con la que es la tarea o a la que afecta (nunca ' + YO.corto + ', que es el usuario), o null; "empresa": ' + YO.empTxt + ' (Personal si es algo de su vida privada); "prioridad": "Mega" solo si dice «mega» (o «prioridad mega», «mega importante», «mega urgente»), "Alta" si dice urgente/hoy/ya, "Baja" si dice cuando pueda, si no "Media"; "vence": "YYYY-MM-DD" si la nota da o implica fecha, si no null; "asignar": true si la nota pide asignar o encargar la tarea a esa persona para que la haga ella (dice «asigna», «asignar», «asígnale», «asignada a», «encárgale», «que se encargue»…), si no false}. Si la tarea se asigna, el título es lo que tiene que hacer esa persona (ej.: «asigna a Izaskun cerrar el salón el viernes por la mañana» → titulo «Cerrar el salón el viernes por la mañana», persona Izaskun, asignar true). Si la persona coincide con alguien de esta lista, usa exactamente ese nombre: ' + people.slice(0, 120).join(', ') + '.\n\nNOTA: ' + raw, {funcion: 'tareas'});
         if (out && out.titulo) p = out;
       } catch (err) { /* se guarda tal cual */ }
     } else {
@@ -6841,13 +6912,13 @@ body:has(.login) .sq-bar { display: none; }
   setInterval(refresh, 120000);
 })();
 </script>
-<script src="notas.js?v=20261125a" defer></script>
+<script src="notas.js?v=20261201a" defer></script>
 <script src="lista.js?v=20261119f" defer></script>
 <script src="graph-live.js?v=20261125a" defer></script>
 <script src="aviso-reunion.js?v=20261130a" defer></script>
 <script src="nueva-reunion.js?v=20261127a" defer></script>
 <script src="plaud.js?v=20261127a" defer></script>
-<script src="mensajes.js?v=20261130e" defer></script>
+<script src="mensajes.js?v=20261201a" defer></script>
 <script src="llamada.js?v=20261130a" defer></script>
 <script src="correo.js?v=20261124a" defer></script>
 <script src="buzon.js?v=20261127ia1" defer></script>
@@ -6879,5 +6950,6 @@ body:has(.login) .sq-bar { display: none; }
   build(); // ya, antes de pintar (las hojas de estilo ya están cargadas): la franja no cambia después de abrir
 })();</script>
 <script src="xima-nav.js?v=20261130b" defer></script>
+<script src="sq-vercomo.js?v=20261201a" defer></script>
 </body>
 </html>
