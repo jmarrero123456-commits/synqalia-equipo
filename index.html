@@ -464,6 +464,9 @@
   th.colh { cursor:grab; touch-action:pan-y; } th.colh.dragging { opacity:.35; }
   body.coldragging, body.coldragging * { cursor:grabbing !important; user-select:none !important; }
   .colghost { position:fixed; z-index:90; pointer-events:none; background:var(--panel); border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:5px 10px; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; box-shadow:0 8px 24px rgba(13,27,51,.2); }
+  table.sub th.scolh { cursor:pointer; } table.sub th.scolh:hover { color:var(--accent); }
+  .scadd, .scols { border:1px dashed var(--line); background:var(--panel); color:var(--muted); border-radius:6px; width:26px; height:24px; font:inherit; font-weight:700; cursor:pointer; padding:0; }
+  .scols { width:22px; height:20px; font-size:11px; margin-left:4px; vertical-align:1px; } .scadd:hover, .scols:hover { color:var(--accent); border-color:var(--accent); }
   .rowdrop { position:fixed; z-index:89; height:3px; background:var(--accent); border-radius:2px; pointer-events:none; }
   tr.item.dragging td { opacity:.45; }
   #tw td.name { touch-action:pan-y; }
@@ -664,7 +667,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import * as RS from './resumen.js?v=3';
+import * as RS from './resumen.js?v=4';
 import * as FS from './storage.js?v=1';
 import * as OB from './obras.js?v=6';
 
@@ -1353,6 +1356,9 @@ function renderBoard(el, b) {
   el.querySelectorAll('[data-gm]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); const [gid, key] = x.dataset.gm.split('|'); const r = x.getBoundingClientRect(); grpColMenu(b, gid, key, r.left, r.bottom + 4); });
   el.querySelectorAll('[data-gfx]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); const [gid, key] = x.dataset.gfx.split('|'); setGrpPref(b, gid, { filters: (grpPref(b, gid).filters || []).filter((f) => f.key !== key) }); });
   el.querySelectorAll('[data-sx]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); const id = +x.dataset.sx; S.subOpen ||= {}; S.subOpen[id] = !S.subOpen[id]; if (S.subOpen[id] && !subsOf(id).length) S.subFocus = id; renderMain(); });
+  el.querySelectorAll('[data-scadd]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); addColumn(b, true); });
+  el.querySelectorAll('[data-scols]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); subColumnsPanel(b); });
+  el.querySelectorAll('th.scolh').forEach((th) => th.onclick = (e) => { e.stopPropagation(); subColumnMenu(b, th.dataset.scolh, th); });
   el.querySelectorAll('tr.sitem').forEach((r) => r.onclick = (e) => { if (e.target.closest('select,a,button,input') || !e.target.closest('td.name')) return; openItem(+r.dataset.sub); });
   el.querySelectorAll('[data-sdel]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); deleteItem(+x.dataset.sdel); });
   el.querySelectorAll('input.subadd').forEach((inp) => inp.onkeydown = async (e) => {
@@ -1662,23 +1668,25 @@ function formModal(title, inner, okText = 'Guardar') {
     f.querySelector('[name=type]')?.addEventListener('change', (e) => { f.querySelector('#optbox').classList.toggle('hidden', e.target.value !== 'status'); f.querySelector('#lkbox')?.classList.toggle('hidden', e.target.value !== 'link'); });
   });
 }
-async function addColumn(b) {
-  const v = await formModal('Añadir columna', `
+async function addColumn(b, sub = false) {
+  const v = await formModal(sub ? 'Añadir columna a las subtareas' : 'Añadir columna', `
     <label class="field"><span>Nombre de la columna</span><input name="title" required></label>
     <label class="field"><span>Tipo</span><select name="type">${Object.entries(TYPES).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
     <label class="field hidden" id="optbox"><span>Opciones (una por línea)</span><textarea name="options" placeholder="Pendiente\nEn curso\nHecho"></textarea></label>
     <label class="field hidden" id="lkbox"><span>Enlaza con el tablero</span><select name="lkboard">${S.boards.filter((x) => x.space_id === b.space_id && x.id !== b.id).map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>`, 'Añadir');
   if (!v || !v.title.trim()) return;
-  const col = { key: slugKey(b, v.title.trim()), title: v.title.trim(), type: v.type };
+  const col = { key: slugKey(sub ? { ...b, columns: b.sub_columns || [] } : b, v.title.trim()), title: v.title.trim(), type: v.type };
   if (v.type === 'status') col.options = (v.options || '').split('\n').map((x) => x.trim()).filter(Boolean).map((label, i) => ({ label, color: PALETTE[i % PALETTE.length] }));
   if (v.type === 'link') { if (!v.lkboard) return toast('No hay otro tablero en este grupo de trabajo'); col.link = { board: +v.lkboard }; }
+  if (sub) { await saveBoard(b, { sub_columns: [...(b.sub_columns || []), col] }); toast('Columna añadida a las subtareas'); renderMain(); renderDrawer(); return; }
   await saveBoard(b, { columns: [...b.columns, col] });
   toast('Columna añadida'); renderMain();
   const tw = document.getElementById('tw'); if (tw) tw.scrollLeft = tw.scrollWidth;
 }
-async function editOptions(b, key) {
-  const c = b.columns.find((x) => x.key === key); if (!c) return;
-  const its = topItems(b.id);
+async function editOptions(b, key, sub = false) {
+  const ck = sub ? 'sub_columns' : 'columns';
+  const c = (b[ck] || []).find((x) => x.key === key); if (!c) return;
+  const its = sub ? S.items.filter((i) => i.board_id === b.id && i.parent_id) : topItems(b.id);
   const used = (l) => its.filter((i) => i.data[key] === l).length;
   let rows = (c.options || []).map((o) => ({ orig: o.label, label: o.label, color: o.color || PALETTE[0] }));
   const r = document.getElementById('modal-root');
@@ -1702,11 +1710,55 @@ async function editOptions(b, key) {
     const removed = (c.options || []).filter((o) => !clean.some((x) => x.orig === o.label)).map((o) => o.label).filter((l) => used(l));
     if (removed.length && !(await confirmBox('Quitar etiquetas en uso', `${removed.map((l) => `«${l}» (${used(l)})`).join(', ')}: esas fichas conservarán el valor, pero ya no saldrá en el desplegable.`))) return draw();
     r.innerHTML = '';
-    await saveBoard(b, { columns: b.columns.map((x) => x.key === key ? { ...x, options: clean.map((o) => ({ label: o.label, color: o.color })) } : x) });
+    await saveBoard(b, { [ck]: b[ck].map((x) => x.key === key ? { ...x, options: clean.map((o) => ({ label: o.label, color: o.color })) } : x) });
     const ren = clean.filter((o) => o.orig && o.orig !== o.label);
     let n = 0;
     for (const o of ren) { const list = its.filter((i) => i.data[key] === o.orig); for (let k = 0; k < list.length; k += 8) { await Promise.all(list.slice(k, k + 8).map((i) => setField(i.id, key, o.label, { noHist: true }))); } n += list.length; }
     toast(n ? `Etiquetas guardadas · ${n} fichas actualizadas` : 'Etiquetas guardadas'); renderMain();
+  };
+  draw();
+}
+/* Menú de una columna de subtareas: renombrar, etiquetas, mover, ocultar y eliminar. */
+function subColumnMenu(b, key, th) {
+  document.querySelector('.colmenu')?.remove();
+  const all = b.sub_columns || []; const c = all.find((x) => x.key === key); if (!c) return;
+  const vis = all.filter((x) => !x.hidden); const i = vis.findIndex((x) => x.key === key);
+  const m = document.createElement('div'); m.className = 'colmenu';
+  m.innerHTML = `<div class="cm-t">${esc(c.title)} <span>Subtareas · ${esc(TYPES[c.type] || c.type)}</span></div>
+    <button data-a="rename">Renombrar</button>
+    ${c.type === 'status' ? '<button data-a="opts">Etiquetas: añadir, renombrar, colores</button>' : ''}
+    <button data-a="left" ${i <= 0 ? 'disabled' : ''}>Mover a la izquierda</button>
+    <button data-a="right" ${i >= vis.length - 1 ? 'disabled' : ''}>Mover a la derecha</button>
+    <button data-a="hide">Ocultar columna</button>
+    <button data-a="del" class="danger">Eliminar columna</button>`;
+  document.body.appendChild(m);
+  const r = th.getBoundingClientRect(); m.style.left = Math.min(r.left, innerWidth - 230) + 'px'; { const mh = m.offsetHeight; let top = r.bottom + 4; if (top + mh > innerHeight - 8) top = Math.max(8, r.top - mh - 4); m.style.top = top + 'px'; }
+  const close = (e) => { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('mousedown', close); } };
+  setTimeout(() => document.addEventListener('mousedown', close));
+  m.onclick = async (e) => {
+    const a = e.target.dataset.a; if (!a) return; m.remove(); document.removeEventListener('mousedown', close);
+    let cols = [...all];
+    if (a === 'opts') return editOptions(b, key, true);
+    if (a === 'rename') { const t = await ask('Renombrar columna', 'Nombre', c.title); if (!t) return; cols = cols.map((x) => x.key === key ? { ...x, title: t } : x); }
+    else if (a === 'hide') cols = cols.map((x) => x.key === key ? { ...x, hidden: true } : x);
+    else if (a === 'left' || a === 'right') { const other = vis[a === 'left' ? i - 1 : i + 1]; const ia = cols.findIndex((x) => x.key === key), ib = cols.findIndex((x) => x.key === other.key); [cols[ia], cols[ib]] = [cols[ib], cols[ia]]; }
+    else if (a === 'del') { if (!(await confirmBox(`¿Eliminar la columna «${c.title}» de las subtareas?`, 'Desaparece de todas las subtareas de este tablero. Si solo quieres quitarla de la vista, usa «Ocultar columna».'))) return; cols = cols.filter((x) => x.key !== key); }
+    await saveBoard(b, { sub_columns: cols }); renderMain(); if (S.open) renderDrawer();
+  };
+}
+/* Columnas de subtareas: ver u ocultar y añadir. */
+function subColumnsPanel(b) {
+  const r = document.getElementById('modal-root');
+  const draw = () => {
+    const sc = b.sub_columns || [];
+    r.innerHTML = `<div class="modal"><div class="box" style="width:min(480px,100%)"><h3>Columnas de las subtareas · ${esc(b.name)}</h3>
+      <p class="sub" style="margin:0;color:var(--muted);font-size:13px">Las mismas en todas las subtareas del tablero. Marca las que quieres ver en la tabla; todas siguen en la ficha.</p>
+      <div class="colsel">${sc.map((c) => `<label><input type="checkbox" data-k="${esc(c.key)}" ${c.hidden ? '' : 'checked'}> <span>${esc(c.title)}</span><em>${esc(TYPES[c.type] || c.type)}</em></label>`).join('') || '<p class="msg">Todavía no hay columnas.</p>'}</div>
+      <div style="display:flex;gap:8px;justify-content:space-between"><button class="btn" id="nc">+ Añadir columna</button><button class="btn primary" id="ok">Hecho</button></div></div></div>`;
+    r.querySelectorAll('[data-k]').forEach((cb) => cb.onchange = async () => { await saveBoard(b, { sub_columns: b.sub_columns.map((c) => c.key === cb.dataset.k ? { ...c, hidden: !cb.checked } : c) }); renderMain(); });
+    r.querySelector('#ok').onclick = () => { r.innerHTML = ''; };
+    r.querySelector('#nc').onclick = () => { r.innerHTML = ''; addColumn(b, true); };
+    r.querySelector('.modal').onclick = (e) => { if (e.target.classList.contains('modal')) r.innerHTML = ''; };
   };
   draw();
 }
@@ -1727,7 +1779,7 @@ function columnMenu(b, key, th) {
     <button data-a="hide">Ocultar columna</button>
     <button data-a="del" class="danger">Eliminar columna</button>`;
   document.body.appendChild(m);
-  const r = th.getBoundingClientRect(); m.style.left = Math.min(r.left, innerWidth - 230) + 'px'; m.style.top = (r.bottom + 4) + 'px';
+  const r = th.getBoundingClientRect(); m.style.left = Math.min(r.left, innerWidth - 230) + 'px'; { const mh = m.offsetHeight; let top = r.bottom + 4; if (top + mh > innerHeight - 8) top = Math.max(8, r.top - mh - 4); m.style.top = top + 'px'; }
   const close = (e) => { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('mousedown', close); } };
   setTimeout(() => document.addEventListener('mousedown', close));
   m.onclick = async (e) => {
@@ -1805,11 +1857,11 @@ function tableHtml(b, its, cols) {
   return h + '</tbody></table></div>';
 }
 function subRowsHtml(b, it, subs, span, color) {
-  const sc = b.sub_columns || [];
+  const sc = (b.sub_columns || []).filter((c) => !c.hidden); const canEd = !!space(b.space_id);
   const w = (c) => (c.type === 'status' ? 150 : c.type === 'date' ? 120 : c.type === 'people' ? 130 : c.type === 'number' ? 110 : 170);
-  const tw = 260 + sc.reduce((a, c) => a + w(c), 0) + 40;
-  let h = `<tr class="subwrap"><td colspan="${span}"><div class="subbox" style="--gc:${color}"><table class="grid sub" style="width:${tw}px"><colgroup><col style="width:260px">${sc.map((c) => `<col style="width:${w(c)}px">`).join('')}<col style="width:40px"></colgroup>
-    <thead><tr><th>Subtarea</th>${sc.map((c) => `<th title="${esc(c.title)}"><span class="thl">${esc(c.title)}</span></th>`).join('')}<th></th></tr></thead><tbody>`;
+  const tw = 260 + sc.reduce((a, c) => a + w(c), 0) + 40 + (canEd ? 44 : 0);
+  let h = `<tr class="subwrap"><td colspan="${span}"><div class="subbox" style="--gc:${color}"><table class="grid sub" style="width:${tw}px"><colgroup><col style="width:260px">${sc.map((c) => `<col style="width:${w(c)}px">`).join('')}<col style="width:40px">${canEd ? '<col style="width:44px">' : ''}</colgroup>
+    <thead><tr><th>Subtarea${canEd ? ` <button class="scols" data-scols="${b.id}" title="Columnas de las subtareas: ver, ocultar y añadir">⚙</button>` : ''}</th>${sc.map((c) => `<th title="${esc(c.title)}${canEd ? ' · pulsa para renombrar, mover u ocultar' : ''}" ${canEd ? `data-scolh="${esc(c.key)}" data-sb="${b.id}" class="scolh"` : ''}><span class="thl">${esc(c.title)}</span></th>`).join('')}<th></th>${canEd ? `<th><button class="scadd" data-scadd="${b.id}" title="Añadir columna a las subtareas">+</button></th>` : ''}</tr></thead><tbody>`;
   for (const s of subs) {
     h += `<tr class="sitem" data-sub="${s.id}"><td class="name"><div class="nm"><span class="t">${esc(s.name)}</span>${overdueOf(b, s, sc) ? '<span class="tag late">vencida</span>' : ''}<button class="ren" data-ren="${s.id}" title="Renombrar aquí">✎</button></div></td>`;
     for (const c of sc) {
@@ -1817,9 +1869,9 @@ function subRowsHtml(b, it, subs, span, color) {
       if (c.type === 'status') h += `<td>${statusSelect(c, s)}</td>`;
       else h += `<td class="${c.type === 'number' ? 'num' : 'txt'} ed" data-cell="${s.id}" data-k="${esc(c.key)}" title="${esc(Array.isArray(v) ? v.join(', ') : v ?? '')}">${cellHtml(c, v)}</td>`;
     }
-    h += `<td class="rm"><button data-sdel="${s.id}" title="Eliminar subtarea">✕</button></td></tr>`;
+    h += `<td class="rm"><button data-sdel="${s.id}" title="Eliminar subtarea">✕</button></td>${canEd ? '<td></td>' : ''}</tr>`;
   }
-  h += `<tr class="add"><td colspan="${sc.length + 2}"><input class="addinp subadd" data-p="${it.id}" placeholder="+ Añadir subtarea (escribe y pulsa Intro)"></td></tr></tbody></table></div></td></tr>`;
+  h += `<tr class="add"><td colspan="${sc.length + 2 + (canEd ? 1 : 0)}"><input class="addinp subadd" data-p="${it.id}" placeholder="+ Añadir subtarea (escribe y pulsa Intro)"></td></tr></tbody></table></div></td></tr>`;
   return h;
 }
 function kanbanHtml(b, its) {
@@ -2020,7 +2072,7 @@ function renderDrawer() {
           <div class="sh"><input data-sname="${s.id}" value="${esc(s.name)}">${overdueOf(b, s, b.sub_columns) ? '<span class="tag late">vencida</span>' : ''}<button class="btn ghost sm danger" data-sdel="${s.id}">✕</button></div>
           <div class="fields">${b.sub_columns.map((c) => fieldInput(c, s, 's')).join('')}</div></div>`).join('') || '<div class="empty">Sin subtareas.</div>'}
           <div><button class="btn" id="addsub">+ Añadir subtarea</button></div>
-          ${!b.sub_columns.length ? '<p class="msg">Este tablero no tenía columnas en las subtareas; puedes usarlas como checklist.</p>' : ''}</div>` : ''}
+          ${!b.sub_columns.length ? '<p class="msg">Este tablero no tenía columnas en las subtareas; puedes usarlas como checklist.</p>' : ''}${space(b.space_id) ? `<div><button class="btn sm" data-scols="${b.id}">⚙ Columnas de las subtareas</button></div>` : ''}</div>` : ''}
       ${tab === 'com' ? `<form id="cf" class="field"><textarea name="body" placeholder="Escribe una actualización para el equipo…" required></textarea><div style="display:flex;justify-content:flex-end;margin-top:6px"><button class="btn primary">Publicar</button></div></form>
           <div>${coms ? [...coms].reverse().map((c) => `<div class="comment">${avatar(c.author_email || '?')}<div><div class="cm"><b>${esc(member(c.author_email)?.name || c.author_email || 'Monday')}</b> · ${ago(c.created_at)}</div><div class="cb">${esc(c.body)}</div></div></div>`).join('') || '<div class="empty">Sin comentarios todavía.</div>' : '<div class="empty">Cargando…</div>'}</div>` : ''}
       ${tab === 'hist' ? `<div class="rows feed" id="hist"><div class="empty">Cargando…</div></div>` : ''}
@@ -2041,6 +2093,7 @@ function renderDrawer() {
   if (!space(b.space_id)) { root.querySelectorAll('.drawer input, .drawer select, .drawer textarea, .drawer [data-lkpick]').forEach((x) => { x.disabled = true; }); root.querySelectorAll(`.drawer .tabs [data-tab="subs"], .drawer .tabs [data-tab="hist"]${OB.isWorksBoard(b) ? '' : ', .drawer .tabs [data-tab="com"]'}`).forEach((x) => { x.hidden = true; }); root.querySelectorAll('.drawer .ob-ap button:not([data-lkgo]), .drawer .ob-facs button').forEach((x) => { x.disabled = true; }); }
   root.querySelector('#grp').onchange = (e) => updateItem(it.id, { group_id: e.target.value });
   OB.bindDrawer(root, b, it, () => { renderMain(); renderDrawer(); });
+  root.querySelectorAll('[data-scols]').forEach((x) => x.onclick = () => subColumnsPanel(b));
   const ttl = root.querySelector('#ttl'); ttl.onchange = () => ttl.value.trim() && updateItem(it.id, { name: ttl.value.trim() });
   root.querySelectorAll('.tabs [data-tab]').forEach((t) => t.onclick = () => { S.drawerTab = t.dataset.tab; renderDrawer(); });
   root.querySelectorAll('[data-lkpick]').forEach((bt) => bt.onclick = () => { const c = b.columns.find((x) => x.key === bt.dataset.lkk); if (c) linkPicker(c, +bt.dataset.lkpick); });

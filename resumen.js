@@ -51,7 +51,7 @@ function goalItems(g) {
       if (g.filter?.key && g.filter.value && (it.data?.[g.filter.key] || '') !== g.filter.value) continue;
       const st = stageOf(b, it.group_id);
       const d = dc ? it.data?.[dc.key] : null;
-      if (st.type === 'won' && d && g.year && String(d).slice(0, 4) !== String(g.year)) continue; // firmado en otro año
+      if ((st.type === 'won' || st.type === 'open') && d && g.year && String(d).slice(0, 4) !== String(g.year)) continue; // firmado o previsto para otro año
       out.push({ it, b, st, v: g.metric === 'count' ? 1 : num(it.data?.[g.value_key]) });
     }
   }
