@@ -670,6 +670,31 @@ function snapLee(email) {
 function snapGuarda(email) {
   try { localStorage.setItem(SNAP_KEY, JSON.stringify({ email, t: Date.now(), members: S.members, spaces: S.spaces, boards: S.boards, spaceMembers: S.spaceMembers, items: S.items })); } catch { /* sin espacio: se carga normal */ }
 }
+/* recordar dónde estaba (vista, filtros, fases plegadas, subtareas abiertas, desplazamientos, ficha abierta) */
+const POS_KEY = 'sq-eq-pos';
+const viewKey = (v = S.view) => v.kind === 'board' ? 'board-' + v.id : v.kind === 'space' ? 'space-' + v.id : v.kind;
+let posT;
+function posGuarda(now) {
+  if (!S.me) return;
+  clearTimeout(posT);
+  const run = () => {
+    const main = document.getElementById('main');
+    if (main && S.lastVK) (S.scrolls ||= {})[S.lastVK] = main.scrollTop;
+    try { localStorage.setItem(POS_KEY, JSON.stringify({ email: S.me.email.toLowerCase(), t: Date.now(), view: viewKey(), filters: S.filters, collapsed: S.collapsed, subOpen: S.subOpen || {}, hscroll: S.hscroll || {}, tscroll: S.tscroll || {}, scrolls: S.scrolls || {}, open: S.open, fOpen: !!S.fOpen })); } catch {}
+  };
+  if (now) run(); else posT = setTimeout(run, 400);
+}
+function posRestaura(email) {
+  if (S.posDone) return; S.posDone = true;
+  let p; try { p = JSON.parse(localStorage.getItem(POS_KEY) || 'null'); } catch {}
+  if (!p || p.email !== email) return;
+  Object.assign(S, { filters: p.filters || {}, collapsed: p.collapsed || {}, subOpen: p.subOpen || {}, hscroll: p.hscroll || {}, tscroll: p.tscroll || {}, scrolls: p.scrolls || {}, fOpen: !!p.fOpen });
+  const qs = new URLSearchParams(location.search);
+  if (!location.hash.slice(1) && !qs.get('item') && !qs.get('next') && p.view && p.view !== 'home') history.replaceState(null, '', location.pathname + location.search + '#' + p.view);
+  if (p.open && !qs.get('item')) S.reopen = p.open;
+}
+addEventListener('pagehide', () => posGuarda(true));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') posGuarda(true); });
 function snapBorra() { try { localStorage.removeItem(SNAP_KEY); } catch {} }
 async function loadAll() {
   const email = S.user.email.toLowerCase();
@@ -678,7 +703,7 @@ async function loadAll() {
   if (snap) {
     S.members = snap.members; S.spaces = snap.spaces; S.boards = snap.boards; S.spaceMembers = snap.spaceMembers; S.items = snap.items;
     S.me = S.members.find((m) => m.email.toLowerCase() === email);
-    if (S.me) { try { route(); pintado = true; } catch (e) { console.error(e); } }
+    if (S.me) { posRestaura(email); try { route(); pintado = true; } catch (e) { console.error(e); } }
   }
   if (!pintado) $app.innerHTML = '<div class="loading">Cargando los grupos de trabajo…</div>';
   try {
@@ -696,7 +721,9 @@ async function loadAll() {
     if (!S.me) { snapBorra(); await sb.auth.signOut({ scope: 'local' }); S.user = null; return renderLogin('ms', `La cuenta ${email} no está dada de alta en Synqalia. Pide a Jaime que te añada al equipo.`, 'err'); }
     await RS.loadGoals(CTX());
     subscribe();
+    posRestaura(email);
     if (pintado) scheduleRender(); else route();
+    if (S.reopen) { const id = S.reopen; S.reopen = null; if (S.items.some((i) => i.id === id) && S.view.kind === 'board') setTimeout(() => openItem(id), 50); }
     snapGuarda(email);
   } catch (e) {
     console.error(e);
@@ -839,14 +866,18 @@ function bindMenu(root) { const m = root.querySelector('#menu'); if (m) { m.titl
 function renderMain() {
   renderSide();
   const el = document.getElementById('main'); if (!el) return;
-  const st = el.scrollTop;
-  const v = S.view;
+  const v = S.view; const vk = viewKey(v);
+  if (S.lastVK && S.lastVK !== vk) (S.scrolls ||= {})[S.lastVK] = el.scrollTop;
+  const st = S.lastVK === vk ? el.scrollTop : (S.scrolls?.[vk] || 0);
+  S.lastVK = vk;
   if (v.kind === 'board') renderBoard(el, board(v.id));
   else if (v.kind === 'team') renderTeam(el);
   else if (v.kind === 'space') { if (space(v.id)) RS.renderResumen(el, v.id, CTX()); else { go({ kind: 'home' }); return; } }
   else renderHome(el);
   bindMenu(el);
-  el.scrollTop = st;
+  el.scrollTop = st; requestAnimationFrame(() => { if (S.lastVK === vk && Math.abs(el.scrollTop - st) > 2 && el.scrollHeight > st) el.scrollTop = st; });
+  if (!el.dataset.posBound) { el.dataset.posBound = '1'; el.addEventListener('scroll', () => posGuarda(), { passive: true }); }
+  posGuarda();
 }
 
 /* ---------------- home / dashboards ---------------- */
@@ -1129,8 +1160,10 @@ function renderBoard(el, b) {
     const fit = () => { tw.style.setProperty('--vw', tw.clientWidth + 'px'); const top = tw.getBoundingClientRect().top; tw.style.maxHeight = Math.max(260, innerHeight - top - 14) + 'px'; if (hrow) hrow.hidden = tw.scrollWidth <= tw.clientWidth + 2; paint(); };
     fit(); requestAnimationFrame(fit);
     window.onresize = fit;
-    tw.scrollLeft = S.hscroll?.[b.id] || 0; paint();
-    tw.onscroll = () => { (S.hscroll ||= {})[b.id] = tw.scrollLeft; paint(); };
+    const ty = S.tscroll?.[b.id] || 0;
+    tw.scrollLeft = S.hscroll?.[b.id] || 0; tw.scrollTop = ty; paint();
+    requestAnimationFrame(() => { if (ty && Math.abs(tw.scrollTop - ty) > 2) tw.scrollTop = ty; paint(); });
+    tw.onscroll = () => { (S.hscroll ||= {})[b.id] = tw.scrollLeft; (S.tscroll ||= {})[b.id] = tw.scrollTop; paint(); posGuarda(); };
     if (hb) {
       const toScroll = (px) => { const W = hb.clientWidth, tl = th.offsetWidth; tw.scrollLeft = (Math.max(0, Math.min(px, W - tl)) / Math.max(1, W - tl)) * (tw.scrollWidth - tw.clientWidth); };
       hb.onpointerdown = (e) => {
@@ -1554,13 +1587,13 @@ function backlinksHtml(it) {
 async function openItem(id) {
   const it = S.items.find((i) => i.id === id); if (!it) return;
   if (it.parent_id) id = it.parent_id;
-  S.open = id; S.drawerTab = 'datos'; renderDrawer();
+  S.open = id; S.drawerTab = 'datos'; renderDrawer(); posGuarda();
   if (!S.comments[id]) {
     const { data } = await sb.from('comments').select('*').eq('item_id', id).order('created_at');
     S.comments[id] = data || []; if (S.open === id) renderDrawer();
   }
 }
-function closeDrawer() { S.open = null; document.getElementById('drawer-root').innerHTML = ''; }
+function closeDrawer() { S.open = null; document.getElementById('drawer-root').innerHTML = ''; posGuarda(); }
 function fieldInput(c, it, prefix = '') {
   const v = it.data[c.key]; const id = `${prefix}${it.id}-${c.key}`;
   const attrs = `data-id="${it.id}" data-k="${esc(c.key)}" data-t="${c.type}" id="${id}"`;
