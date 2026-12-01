@@ -464,6 +464,9 @@
   th.colh { cursor:grab; touch-action:pan-y; } th.colh.dragging { opacity:.35; }
   body.coldragging, body.coldragging * { cursor:grabbing !important; user-select:none !important; }
   .colghost { position:fixed; z-index:90; pointer-events:none; background:var(--panel); border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:5px 10px; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; box-shadow:0 8px 24px rgba(13,27,51,.2); }
+  .rowdrop { position:fixed; z-index:89; height:3px; background:var(--accent); border-radius:2px; pointer-events:none; }
+  tr.item.dragging td { opacity:.45; }
+  #tw td.name { touch-action:pan-y; }
   .coldrop { position:fixed; z-index:89; width:3px; background:var(--accent); border-radius:2px; pointer-events:none; }
   th.colh:hover { color:var(--ink); background:color-mix(in srgb, var(--accent) 7%, var(--panel)); }
   th .rz { position:absolute; top:0; right:-3px; width:8px; height:100%; cursor:col-resize; z-index:3; }
@@ -1339,7 +1342,8 @@ function renderBoard(el, b) {
   el.querySelector('#new').onclick = () => newItem(b, f.group || b.groups.find((g) => !g.closed)?.id || b.groups[0]?.id);
   el.querySelectorAll('.kc[data-open]').forEach((r) => r.onclick = (e) => { if (e.target.closest('select,a,button')) return; openItem(+r.dataset.open); });
   el.querySelectorAll('tr.item[data-open]').forEach((r) => {
-    r.onclick = (e) => { if (e.target.closest('select,a,button,input') || !e.target.closest('td.name')) return; openItem(+r.dataset.open); };
+    r.onclick = (e) => { if (S.rowDragged || e.target.closest('select,a,button,input') || !e.target.closest('td.name')) return; openItem(+r.dataset.open); };
+    const nm = r.querySelector('td.name'); if (nm && space(b.space_id)) nm.onpointerdown = (e) => { if (e.button !== 0 || e.target.closest('select,a,button,input')) return; startRowDrag(e, b, r, el); };
     r.oncontextmenu = (e) => { e.preventDefault(); rowMenu(b, +r.dataset.open, e.clientX, e.clientY); };
   });
   el.querySelectorAll('select.stsel').forEach((s) => { s.onclick = (e) => e.stopPropagation(); s.onchange = () => statusChosen(b, s.dataset.k, +s.dataset.id, s.value, s); });
@@ -1517,6 +1521,60 @@ async function saveBoard(b, patch) {
   if (error) err(error);
 }
 /* arrastrar la cabecera de una columna para cambiar su orden (Nombre siempre primero) */
+/* Arrastrar una ficha (desde su nombre) a otro grupo o a otra posición del tablero. */
+function startRowDrag(e, b, tr, root) {
+  const id = +tr.dataset.open, x0 = e.clientX, y0 = e.clientY;
+  let ghost = null, line = null, drop = null;
+  const tw = root.querySelector('#tw');
+  const move = (ev) => {
+    if (!ghost) {
+      if (Math.abs(ev.clientX - x0) < 6 && Math.abs(ev.clientY - y0) < 6) return;
+      ghost = document.createElement('div'); ghost.className = 'colghost'; ghost.textContent = S.items.find((i) => i.id === id)?.name || ''; document.body.appendChild(ghost);
+      line = document.createElement('div'); line.className = 'rowdrop'; document.body.appendChild(line);
+      tr.classList.add('dragging'); document.body.classList.add('coldragging');
+    }
+    ev.preventDefault();
+    ghost.style.left = ev.clientX + 12 + 'px'; ghost.style.top = ev.clientY + 10 + 'px';
+    const r = tw.getBoundingClientRect();
+    if (ev.clientY > r.bottom - 40) tw.scrollTop += 16; else if (ev.clientY < r.top + 60) tw.scrollTop -= 16;
+    let el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('#tw tr'); if (el?.closest('tr.subwrap')) el = el.closest('tr.subwrap');
+    drop = null; line.style.display = 'none';
+    if (!el) return;
+    const er = el.getBoundingClientRect();
+    if (el.matches('tr.item[data-open]') || el.matches('tr.subwrap')) {
+      let row = el; while (row && !row.matches('tr.item')) row = row.previousElementSibling;
+      if (!row) return; const rr = row.getBoundingClientRect(); const after = el !== row || ev.clientY > rr.top + rr.height / 2;
+      drop = { g: row.dataset.g, ref: +row.dataset.open, after }; const y = after ? (el !== row ? er.bottom : rr.bottom) : rr.top;
+      line.style.display = 'block'; line.style.left = r.left + 'px'; line.style.width = Math.min(r.width, tw.scrollWidth) + 'px'; line.style.top = (y - 1) + 'px';
+    } else if (el.matches('tr.grp')) {
+      drop = { g: el.dataset.g, ref: null, after: false }; line.style.display = 'block'; line.style.left = r.left + 'px'; line.style.width = r.width + 'px'; line.style.top = (er.bottom - 1) + 'px';
+    } else if (el.matches('tr.add')) {
+      const g = el.querySelector('[data-g]')?.dataset.g; if (!g) return; drop = { g, ref: null, after: true, end: true };
+      line.style.display = 'block'; line.style.left = r.left + 'px'; line.style.width = r.width + 'px'; line.style.top = (er.top - 1) + 'px';
+    }
+  };
+  const up = async () => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up);
+    if (!ghost) return;
+    ghost.remove(); line.remove(); tr.classList.remove('dragging'); document.body.classList.remove('coldragging');
+    S.rowDragged = true; setTimeout(() => { S.rowDragged = false; }, 60);
+    if (!drop) return;
+    const it = S.items.find((i) => i.id === id); if (!it) return;
+    const inG = topItems(b.id).filter((i) => i.group_id === drop.g && i.id !== id).sort((a, z) => (a.position ?? 0) - (z.position ?? 0));
+    let pos;
+    if (drop.end || (!drop.ref && !inG.length)) pos = (inG.at(-1)?.position ?? 0) + 1;
+    else if (!drop.ref) pos = (inG[0]?.position ?? 0) - 1;
+    else {
+      const k = inG.findIndex((i) => i.id === drop.ref); const a = inG[drop.after ? k : k - 1], z = inG[drop.after ? k + 1 : k];
+      pos = a && z ? ((a.position ?? 0) + (z.position ?? 0)) / 2 : a ? (a.position ?? 0) + 1 : z ? (z.position ?? 0) - 1 : 0;
+    }
+    const g = b.groups.find((x) => x.id === drop.g);
+    if (drop.g === it.group_id && pos === it.position) return;
+    await updateItem(id, drop.g === it.group_id ? { position: pos } : { group_id: drop.g, position: pos });
+    if (drop.g !== it.group_id && S.items.find((i) => i.id === id)?.group_id === drop.g) toast(`Movida a «${g?.title || drop.g}»`);
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', up);
+}
 function startColDrag(e, b, th, root) {
   const key = th.dataset.colh, x0 = e.clientX, y0 = e.clientY;
   let ghost = null, line = null, target = null, after = false;
@@ -1727,13 +1785,13 @@ function tableHtml(b, its, cols) {
       const so = pr.sort?.key === key ? pr.sort.dir : null; const fl = (pr.filters || []).find((x) => x.key === key);
       return `<div class="gcol"><button class="${so ? 'on' : ''}" data-gs="${esc(g.id)}|${esc(key)}" title="Ordenar «${esc(g.title)}» por ${esc(label)} (clic: ↑ / ↓ / sin orden)">${so ? `${esc(label)} ${so === 'desc' ? '↓' : '↑'}` : '⇅'}</button><button class="${fl ? 'on' : ''}" data-gm="${esc(g.id)}|${esc(key)}" title="Ordenar y filtrar esta columna en «${esc(g.title)}»">⋯</button>${fl ? `<span class="gchip"><span>${esc(fltLabel(b, fl))}</span><button data-gfx="${esc(g.id)}|${esc(key)}" title="Quitar filtro">✕</button></span>` : ''}</div>`;
     };
-    h += `<tr class="grp" style="--gc:${g.color || '#579bfc'}"><td class="gname"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="gt" data-tg="${esc(g.id)}">${col ? '▸' : '▾'} ${esc(g.title)} <span class="n">${gi.length !== all.length ? `${gi.length} de ${all.length}` : gi.length}</span></span>${gctl('__name', 'Nombre')}</div></td>${cols.map((c) => `<td class="gc">${c.type === 'files' || c.type === 'long_text' ? '' : gctl(c.key, c.title)}</td>`).join('')}<td></td></tr>`;
+    h += `<tr class="grp" data-g="${esc(g.id)}" style="--gc:${g.color || '#579bfc'}"><td class="gname"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="gt" data-tg="${esc(g.id)}">${col ? '▸' : '▾'} ${esc(g.title)} <span class="n">${gi.length !== all.length ? `${gi.length} de ${all.length}` : gi.length}</span></span>${gctl('__name', 'Nombre')}</div></td>${cols.map((c) => `<td class="gc">${c.type === 'files' || c.type === 'long_text' ? '' : gctl(c.key, c.title)}</td>`).join('')}<td></td></tr>`;
     if (col) continue;
     for (const it of gi) {
       const subs = subsOf(it.id); const late = subs.some((s) => overdueOf(b, s, b.sub_columns)) || overdueOf(b, it, b.columns);
       const sdone = subs.filter((s) => isDoneVal(b.sub_columns.find((c) => c.key === 'estado'), s.data.estado)).length;
       const sopen = !!S.subOpen?.[it.id];
-      h += `<tr class="item${sopen ? ' sopen' : ''}" data-open="${it.id}"><td class="name" style="--gc:${g.color || '#579bfc'}" title="Pulsa para abrir la ficha"><div class="nm"><button class="sx${subs.length ? ' has' : ''}" data-sx="${it.id}" aria-expanded="${sopen}" title="${subs.length ? (sopen ? 'Ocultar' : 'Ver') + ' subtareas' : 'Añadir subtareas'}">${sopen ? '▾' : '▸'}</button><span class="t">${esc(it.name)}</span>${subs.length ? `<button class="cnt" data-sx="${it.id}" title="Subtareas hechas / total · pulsa para ${sopen ? 'ocultarlas' : 'verlas'}">${sdone}/${subs.length}</button>` : ''}${late ? '<span class="tag late" title="Tiene fechas vencidas">vencido</span>' : ''}<button class="ren" data-ren="${it.id}" title="Renombrar aquí">✎</button></div></td>`;
+      h += `<tr class="item${sopen ? ' sopen' : ''}" data-open="${it.id}" data-g="${esc(g.id)}"><td class="name" style="--gc:${g.color || '#579bfc'}" title="Pulsa para abrir la ficha"><div class="nm"><button class="sx${subs.length ? ' has' : ''}" data-sx="${it.id}" aria-expanded="${sopen}" title="${subs.length ? (sopen ? 'Ocultar' : 'Ver') + ' subtareas' : 'Añadir subtareas'}">${sopen ? '▾' : '▸'}</button><span class="t">${esc(it.name)}</span>${subs.length ? `<button class="cnt" data-sx="${it.id}" title="Subtareas hechas / total · pulsa para ${sopen ? 'ocultarlas' : 'verlas'}">${sdone}/${subs.length}</button>` : ''}${late ? '<span class="tag late" title="Tiene fechas vencidas">vencido</span>' : ''}<button class="ren" data-ren="${it.id}" title="Renombrar aquí">✎</button></div></td>`;
       for (const c of cols) {
         const v = c.type === 'calc' ? OB.calcVal(c, it) : it.data[c.key];
         if (c.type === 'status') h += `<td>${statusSelect(c, it)}</td>`;
