@@ -36,6 +36,21 @@
 (function () { try {
   var h = document.documentElement, vc = JSON.parse(localStorage.getItem('sq-vercomo') || 'null'), m = vc ? vc.mods : JSON.parse(localStorage.getItem('sq-mods') || 'null');
   if (vc) h.classList.add('sq-vercomo');
+
+  // «Ver como» (solo lectura): todas las llamadas a la base de datos van con la identidad de esa persona
+  // (cabecera x-sq-ver-como; el servidor comprueba que eres administrador) y no se puede escribir nada.
+  if (vc && vc.email) {
+    var f0 = window.fetch.bind(window);
+    var soloLectura = function (input, init) {
+      var u = String(input && input.url || input), met = String(init && init.method || input && input.method || 'GET').toUpperCase();
+      if (/\/functions\/v1\//.test(u) || (/\/storage\/v1\//.test(u) && met !== 'GET') || (/\/rest\/v1\//.test(u) && met !== 'GET' && met !== 'HEAD' && !/\/rest\/v1\/rpc\//.test(u)))
+        return Promise.resolve(new Response(JSON.stringify({ message: 'Ver como: solo lectura', code: '42501' }), { status: 403, headers: { 'Content-Type': 'application/json' } }));
+      return f0(input, init);
+    };
+    window.__sqVc = vc;
+    window.__sqVcUser = function (u) { return Object.assign({}, u, { id: vc.uid || '00000000-0000-0000-0000-000000000000', email: vc.email, user_metadata: { full_name: vc.name, name: vc.name }, identities: [] }); };
+    window.__sqSbOpts = { global: { headers: { 'x-sq-ver-como': vc.email }, fetch: soloLectura } };
+  }
   var own = JSON.parse(localStorage.getItem('sq-mods') || 'null'); if (own && own.admin) h.classList.add('sq-admin');
   if (!m || m.admin) return;
   var mi = m.mi || [];
@@ -648,7 +663,8 @@ import * as FS from './storage.js?v=1';
 
 const SUPABASE_URL = 'https://bijxbyoahhbvvegvwrlu.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6';
-const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY, window.__sqSbOpts || {});
+if (window.__sqVc && window.__sqVcUser) { const g0 = sb.auth.getSession.bind(sb.auth); sb.auth.getSession = async () => { const r = await g0(); if (r && r.data && r.data.session) r.data.session = { ...r.data.session, user: window.__sqVcUser(r.data.session.user) }; return r; }; }
 
 const S = {
   user: null, me: null, members: [], spaces: [], boards: [], items: [], comments: {},
@@ -679,6 +695,7 @@ async function homeIsMi() {
 async function boot() {
   const { data } = await sb.auth.getSession();
   S.user = data.session?.user || null;
+  if (S.user && window.__sqVc) S.user = { ...S.user, email: window.__sqVc.email }; // «Ver como» (solo lectura)
   if (S.user && /[?&]code=/.test(location.search)) history.replaceState(null, '', location.pathname + (nextUrl() ? '?next=' + nextUrl() : wantEquipo() ? '?z=equipo' : ''));
   if (!S.user) return renderLogin();
   if (nextUrl()) return location.replace(nextUrl());
@@ -2285,6 +2302,6 @@ async function newSpace() {
 boot();
 </script>
 <script src="xima-nav.js?v=20261130b" defer></script>
-<script src="sq-vercomo.js?v=20261201a" defer></script>
+<script src="sq-vercomo.js?v=20261201b" defer></script>
 </body>
 </html>

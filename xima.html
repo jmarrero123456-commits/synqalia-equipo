@@ -36,6 +36,21 @@
 (function () { try {
   var h = document.documentElement, vc = JSON.parse(localStorage.getItem('sq-vercomo') || 'null'), m = vc ? vc.mods : JSON.parse(localStorage.getItem('sq-mods') || 'null');
   if (vc) h.classList.add('sq-vercomo');
+
+  // «Ver como» (solo lectura): todas las llamadas a la base de datos van con la identidad de esa persona
+  // (cabecera x-sq-ver-como; el servidor comprueba que eres administrador) y no se puede escribir nada.
+  if (vc && vc.email) {
+    var f0 = window.fetch.bind(window);
+    var soloLectura = function (input, init) {
+      var u = String(input && input.url || input), met = String(init && init.method || input && input.method || 'GET').toUpperCase();
+      if (/\/functions\/v1\//.test(u) || (/\/storage\/v1\//.test(u) && met !== 'GET') || (/\/rest\/v1\//.test(u) && met !== 'GET' && met !== 'HEAD' && !/\/rest\/v1\/rpc\//.test(u)))
+        return Promise.resolve(new Response(JSON.stringify({ message: 'Ver como: solo lectura', code: '42501' }), { status: 403, headers: { 'Content-Type': 'application/json' } }));
+      return f0(input, init);
+    };
+    window.__sqVc = vc;
+    window.__sqVcUser = function (u) { return Object.assign({}, u, { id: vc.uid || '00000000-0000-0000-0000-000000000000', email: vc.email, user_metadata: { full_name: vc.name, name: vc.name }, identities: [] }); };
+    window.__sqSbOpts = { global: { headers: { 'x-sq-ver-como': vc.email }, fetch: soloLectura } };
+  }
   var own = JSON.parse(localStorage.getItem('sq-mods') || 'null'); if (own && own.admin) h.classList.add('sq-admin');
   if (!m || m.admin) return;
   var mi = m.mi || [];
@@ -600,9 +615,9 @@ body.xs-dragging{cursor:grabbing;user-select:none}
 </div></div>
 <div id="toast" role="status"></div>
 
-<script src="xima-plataforma.js?v=20261130a"></script>
+<script src="xima-plataforma.js?v=20261201a"></script>
 <script src="xima-nav.js?v=20261130b" defer></script>
-<script src="sq-vercomo.js?v=20261201a" defer></script>
+<script src="sq-vercomo.js?v=20261201b" defer></script>
 <script>
 /* ============ utilidades ============ */
 const $=s=>document.querySelector(s);
