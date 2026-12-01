@@ -422,6 +422,17 @@
   /* el título de la columna nunca invade la de al lado: se parte en dos líneas y, si no cabe, termina en «…» */
   table.grid th .thl { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; hyphens:auto; padding-right:4px; }
   th.colh { cursor:pointer; user-select:none; }
+  .fchip { display:inline-flex; align-items:center; gap:4px; border:1px solid var(--line); background:var(--soft); border-radius:999px; padding:1px 9px; font-size:12px; font-weight:700; color:var(--ink); }
+  td.ed:hover .fchip { border-color:var(--accent); color:var(--accent); }
+  .colmenu.fpop { width:320px; gap:2px; }
+  .fpop .fr { display:flex; min-width:0; align-items:center; gap:4px; border-radius:8px; } .fpop .fr:hover { background:var(--soft); }
+  .fpop .fr a, .fpop .fr > span { flex:1; min-width:0; display:flex; gap:8px; align-items:center; padding:7px 10px; color:var(--ink); text-decoration:none; font-size:13px; font-weight:600; }
+  .fpop .fr a span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .fpop .fr a:hover { color:var(--accent); }
+  .fpop .fr button { flex:none; width:28px !important; padding:6px 0 !important; text-align:center !important; color:var(--muted); } .fpop .fr button:hover { color:var(--bad) !important; }
+  .fpop .fe { padding:8px 10px; color:var(--muted); font-size:13px; } .fpop .fw { padding:6px 10px; font-size:11.5px; color:var(--warn); }
+  .fpop .fadd { display:flex; gap:6px; padding:6px 4px 2px; border-top:1px solid var(--line); margin-top:4px; }
+  .fpop .fadd input { flex:1; min-width:0; height:32px; border:1px solid var(--line); border-radius:8px; padding:0 8px; font:inherit; font-size:13px; }
+  .fpop .fadd button { flex:none; border:1px solid var(--accent) !important; color:var(--accent); text-align:center !important; padding:0 10px !important; }
   th.colh { cursor:grab; touch-action:pan-y; } th.colh.dragging { opacity:.35; }
   body.coldragging, body.coldragging * { cursor:grabbing !important; user-select:none !important; }
   .colghost { position:fixed; z-index:90; pointer-events:none; background:var(--panel); border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:5px 10px; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; box-shadow:0 8px 24px rgba(13,27,51,.2); }
@@ -1148,7 +1159,7 @@ function cellHtml(c, v) {
     case 'date': return `<span class="${v < today() ? '' : ''}">${fmtD(v)}</span>`;
     case 'number': return /presupuesto|pendiente|canon|deuda/.test(c.key) ? fmtE(v) : fmtN(v);
     case 'people': return `<span class="avs">${(v || []).map(avatar).join('')}</span>`;
-    case 'files': return c.key === 'carpeta' ? '📁 Carpeta' : `${v.length} 📎`;
+    case 'files': return c.key === 'carpeta' ? `<span class="fchip" title="${esc(fileName(v[0] || ''))}">📁 Carpeta</span>` : `<span class="fchip" title="${esc(v.map(fileName).join('\n'))}">📎 ${v.length}</span>`;
     case 'link': { const t = S.items.find((i) => i.id === +v); return t ? `<span class="lk">${esc(t.name)}</span>` : '<span class="lk off">(borrado)</span>'; }
     default: return esc(v);
   }
@@ -1574,7 +1585,7 @@ function tableHtml(b, its, cols) {
       for (const c of cols) {
         const v = it.data[c.key];
         if (c.type === 'status') h += `<td>${statusSelect(c, it)}</td>`;
-        else h += `<td class="${c.type === 'number' ? 'num' : 'txt'} ed" data-cell="${it.id}" data-k="${esc(c.key)}" title="${esc(Array.isArray(v) ? v.join(', ') : v ?? '')}${c.type === 'files' ? '' : ' · pulsa para editar'}">${cellHtml(c, v)}</td>`;
+        else h += `<td class="${c.type === 'number' ? 'num' : 'txt'} ed" data-cell="${it.id}" data-k="${esc(c.key)}" title="${c.type === 'files' ? 'Pulsa para ver o añadir archivos' : esc(Array.isArray(v) ? v.join(', ') : v ?? '') + ' · pulsa para editar'}">${cellHtml(c, v)}</td>`;
       }
       h += `<td class="rm"><button data-rm="${it.id}" title="Más acciones (también con clic derecho en la fila)">⋯</button></td></tr>`;
       if (sopen) h += subRowsHtml(b, it, subs, cols.length + 2, g.color || '#579bfc');
@@ -1866,11 +1877,37 @@ async function addMember() {
 
 /* ---------------- tabla: edición en la celda, etiquetas, menú de fila, deshacer ---------------- */
 const parseNum = (s) => { s = String(s ?? '').trim().replace(/[€\s]/g, ''); if (!s) return null; if (/,/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); const n = Number(s); return Number.isFinite(n) ? n : NaN; };
+const fileName = (u) => { try { const x = new URL(u); if (/sharepoint\.com/.test(x.host)) { const t = { b: 'PDF', x: 'Excel', w: 'Word', p: 'PowerPoint', f: 'Carpeta', i: 'Imagen' }[(x.pathname.match(/^\/:(\w):/) || [])[1]]; return `SharePoint · ${t || 'archivo'}`; } return decodeURIComponent(x.pathname.split('/').filter(Boolean).pop() || x.host); } catch { return String(u); } };
+const fileIcon = (u) => { const n = fileName(u).toLowerCase(); return /carpeta/.test(n) ? '📁' : /pdf/.test(n) ? '📕' : /xls|excel/.test(n) ? '📗' : /doc|word/.test(n) ? '📘' : /ppt|powerpoint/.test(n) ? '📙' : /jpe?g|png|imagen|webp/.test(n) ? '🖼️' : '📄'; };
+function filesPop(b, c, id, td) {
+  document.querySelector('.colmenu')?.remove();
+  const it = S.items.find((i) => i.id === id); if (!it) return;
+  const list = [...(it.data[c.key] || [])];
+  const m = document.createElement('div'); m.className = 'colmenu fpop';
+  const draw = () => {
+    m.innerHTML = `<div class="cm-t">${esc(c.title)} <span>${esc(it.name)}</span></div>
+      ${list.map((u, i) => `<div class="fr">${/^https?:/.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener" title="${esc(u)}">${fileIcon(u)} <span>${esc(fileName(u))}</span></a>` : `<span>📄 ${esc(u)}</span>`}<button data-del="${i}" title="Quitar">✕</button></div>`).join('') || '<div class="fe">Sin archivos todavía.</div>'}
+      ${list.some((u) => /monday\.com\/protected_static/.test(u)) ? '<div class="fw">Los archivos guardados en Monday solo se abren con sesión de Monday iniciada.</div>' : ''}
+      <div class="fadd"><input placeholder="Pega un enlace (SharePoint, Drive…)" id="fu"><button id="fa">Añadir</button></div>`;
+    const inp = m.querySelector('#fu');
+    const add = async () => { const u = inp.value.trim(); if (!u) return inp.focus(); if (!/^https?:\/\//.test(u)) { toast('Pega un enlace que empiece por https://'); return; } list.push(u); await setField(id, c.key, [...list]); draw(); m.querySelector('#fu').focus(); };
+    m.querySelector('#fa').onclick = add; inp.onkeydown = (e) => { if (e.key === 'Enter') add(); if (e.key === 'Escape') done(); };
+    m.querySelectorAll('[data-del]').forEach((x) => x.onclick = async () => { list.splice(+x.dataset.del, 1); await setField(id, c.key, [...list]); draw(); });
+  };
+  draw();
+  document.body.appendChild(m);
+  const r = td.getBoundingClientRect(); m.style.left = Math.max(8, Math.min(r.left, innerWidth - 330)) + 'px'; m.style.top = Math.max(8, Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8)) + 'px';
+  const close = (e) => { if (!m.contains(e.target)) done(); };
+  const done = () => { m.remove(); document.removeEventListener('mousedown', close); renderMain(); };
+  setTimeout(() => document.addEventListener('mousedown', close));
+  if (!list.length) setTimeout(() => m.querySelector('#fu')?.focus());
+}
 function editCell(b, td) {
   if (td.classList.contains('editing')) return;
   const id = +td.dataset.cell, key = td.dataset.k; const it = S.items.find((i) => i.id === id); if (!it) return;
   const c = (it.parent_id ? b.sub_columns : b.columns).find((x) => x.key === key); if (!c) return;
-  if (c.type === 'files' || c.type === 'long_text') { openItem(id); return; }
+  if (c.type === 'files') { filesPop(b, c, id, td); return; }
+  if (c.type === 'long_text') { openItem(id); return; }
   if (c.type === 'link') { linkPicker(c, id); return; }
   const v = it.data[key];
   td.classList.add('editing'); S.cellEdit = true;
