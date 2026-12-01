@@ -1850,7 +1850,7 @@ async function updateItem(id, patch, opts = {}) {
   if (error) { Object.assign(it, prev); scheduleRender(); return err(error); }
   Object.assign(it, data);
 }
-/* Tableros agrupados por una columna (settings.grupo_por, p. ej. Proyectos por «Tipo de operación»):
+/* Tableros agrupados por una columna (settings.grupo_por: Proyectos por «Tipo de operación», Operaciones por «Fase»):
    cambiar el valor mueve la ficha a su grupo y moverla a un grupo pone el valor. Los grupos sin «opcion»
    (Sin clasificar, Otros temas, Descartados) no cambian el valor, y lo descartado no se mueve solo. */
 function syncGrupo(b, it, patch) {
@@ -1861,9 +1861,14 @@ function syncGrupo(b, it, patch) {
     if (g?.opcion) return { ...patch, data: { ...(patch.data || it.data), [key]: g.opcion } };
     return patch;
   }
-  if (patch.data && (patch.data[key] ?? null) !== (it.data[key] ?? null) && !gOf(it.group_id)?.closed) {
+  const cur = gOf(it.group_id);
+  if (patch.data && (patch.data[key] ?? null) !== (it.data[key] ?? null) && !(cur?.closed && !cur?.opcion)) {
     const g = b.groups.find((x) => x.opcion && x.opcion === patch.data[key]) || (!patch.data[key] ? null : b.groups.find((x) => /sin clasificar/i.test(x.title)));
-    if (g && g.id !== it.group_id) return { ...patch, group_id: g.id };
+    if (g && g.id !== it.group_id) {
+      // sube arriba del todo del grupo nuevo
+      const top = Math.min(0, ...topItems(b.id).filter((x) => x.group_id === g.id).map((x) => x.position ?? 0));
+      return { ...patch, group_id: g.id, position: top - 1 };
+    }
   }
   return patch;
 }
