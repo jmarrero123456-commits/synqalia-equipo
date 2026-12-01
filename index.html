@@ -675,6 +675,8 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import * as RS from './resumen.js?v=4';
 import * as FS from './storage.js?v=1';
 import * as OB from './obras.js?v=6';
+import * as UP from './actualizaciones.js?v=1';
+{ const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
 
 const SUPABASE_URL = 'https://bijxbyoahhbvvegvwrlu.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6';
@@ -856,12 +858,13 @@ async function loadAll() {
     if (!S.me) { snapBorra(); await sb.auth.signOut({ scope: 'local' }); S.user = null; return renderLogin('ms', `La cuenta ${email} no está dada de alta en Synqalia. Pide a Jaime que te añada al equipo.`, 'err'); }
     snapGuarda(email); // copia sin filtrar (antes de «Ver como»)
     aplicaVerComo();
-    await Promise.all([RS.loadGoals(CTX()), OB.loadSalones(CTX())]);
+    UP.init(CTX());
+    await Promise.all([RS.loadGoals(CTX()), OB.loadSalones(CTX()), UP.loadBubbles(CTX())]);
     subscribe();
     posRestaura(email);
-    { const qi = +new URLSearchParams(location.search).get('item'); if (qi) { S.reopen = qi; history.replaceState(null, '', location.pathname + '?z=equipo' + location.hash); } }
+    { const qs2 = new URLSearchParams(location.search); const qi = +qs2.get('item'); if (qi) { S.reopen = qi; S.reopenCom = qs2.get('com') === '1'; history.replaceState(null, '', location.pathname + '?z=equipo' + location.hash); } }
     if (pintado) scheduleRender(); else route();
-    if (S.reopen) { const id = S.reopen; S.reopen = null; if (S.items.some((i) => i.id === id) && S.view.kind === 'board') setTimeout(() => openItem(id), 50); }
+    if (S.reopen) { const id = S.reopen; S.reopen = null; if (S.items.some((i) => i.id === id) && S.view.kind === 'board') { const com = S.reopenCom; S.reopenCom = false; setTimeout(() => openItem(id, com ? { tab: 'com' } : {}), 50); } }
   } catch (e) {
     console.error(e);
     if (pintado) { toast('Sin conexión: se muestran los datos guardados en este dispositivo'); return; }
@@ -901,7 +904,7 @@ function subscribe() {
   }).on('postgres_changes', { event: '*', schema: 'public', table: 'goals' }, () => {
     RS.loadGoals(CTX()).then(scheduleRender);
   }).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'comments' }, (p) => {
-    const c = S.comments[p.new.item_id]; if (c && !c.find((x) => x.id === p.new.id)) { c.push(p.new); if (S.open === p.new.item_id) renderDrawer(); }
+    if (UP.onComment(p.new)) { scheduleRender(); }
   }).subscribe();
 }
 let rT; function scheduleRender() { clearTimeout(rT); rT = setTimeout(() => { if (S.cellEdit) { S.renderPending = true; return; } if (!document.activeElement || !document.activeElement.closest('.drawer, .modal')) { renderMain(); if (S.open) renderDrawer(); } else renderMain(); }, 250); }
@@ -1348,6 +1351,7 @@ function renderBoard(el, b) {
   el.querySelector('#clr')?.addEventListener('click', (e) => { e.preventDefault(); Object.assign(f, { q: '', group: null, status: null, late: false, person: null }); renderMain(); });
   el.querySelectorAll('.seg [data-mode]').forEach((x) => x.onclick = () => { f.mode = x.dataset.mode; renderMain(); });
   el.querySelector('#new').onclick = () => newItem(b, f.group || b.groups.find((g) => !g.closed)?.id || b.groups[0]?.id);
+  el.querySelectorAll('[data-bub]').forEach((x) => { x.onpointerdown = (e) => e.stopPropagation(); x.onclick = (e) => { e.stopPropagation(); openItem(+x.dataset.bub, { tab: 'com' }); }; });
   el.querySelectorAll('.kc[data-open]').forEach((r) => r.onclick = (e) => { if (e.target.closest('select,a,button')) return; openItem(+r.dataset.open); });
   el.querySelectorAll('tr.item[data-open]').forEach((r) => {
     r.onclick = (e) => { if (S.rowDragged || e.target.closest('select,a,button,input') || !e.target.closest('td.name')) return; openItem(+r.dataset.open); };
@@ -1848,7 +1852,7 @@ function tableHtml(b, its, cols) {
       const subs = subsOf(it.id); const late = subs.some((s) => overdueOf(b, s, b.sub_columns)) || overdueOf(b, it, b.columns);
       const sdone = subs.filter((s) => isDoneVal(b.sub_columns.find((c) => c.key === 'estado'), s.data.estado)).length;
       const sopen = !!S.subOpen?.[it.id];
-      h += `<tr class="item${sopen ? ' sopen' : ''}" data-open="${it.id}" data-g="${esc(g.id)}"><td class="name" style="--gc:${g.color || '#579bfc'}" title="Pulsa para abrir la ficha"><div class="nm"><button class="sx${subs.length ? ' has' : ''}" data-sx="${it.id}" aria-expanded="${sopen}" title="${subs.length ? (sopen ? 'Ocultar' : 'Ver') + ' subtareas' : 'Añadir subtareas'}">${sopen ? '▾' : '▸'}</button><span class="t">${esc(it.name)}</span>${subs.length ? `<button class="cnt" data-sx="${it.id}" title="Subtareas hechas / total · pulsa para ${sopen ? 'ocultarlas' : 'verlas'}">${sdone}/${subs.length}</button>` : ''}${late ? '<span class="tag late" title="Tiene fechas vencidas">vencido</span>' : ''}<button class="ren" data-ren="${it.id}" title="Renombrar aquí">✎</button></div></td>`;
+      h += `<tr class="item${sopen ? ' sopen' : ''}" data-open="${it.id}" data-g="${esc(g.id)}"><td class="name" style="--gc:${g.color || '#579bfc'}" title="Pulsa para abrir la ficha"><div class="nm"><button class="sx${subs.length ? ' has' : ''}" data-sx="${it.id}" aria-expanded="${sopen}" title="${subs.length ? (sopen ? 'Ocultar' : 'Ver') + ' subtareas' : 'Añadir subtareas'}">${sopen ? '▾' : '▸'}</button><span class="t">${esc(it.name)}</span>${subs.length ? `<button class="cnt" data-sx="${it.id}" title="Subtareas hechas / total · pulsa para ${sopen ? 'ocultarlas' : 'verlas'}">${sdone}/${subs.length}</button>` : ''}${late ? '<span class="tag late" title="Tiene fechas vencidas">vencido</span>' : ''}<button class="ren" data-ren="${it.id}" title="Renombrar aquí">✎</button>${UP.bubble(it.id)}</div></td>`;
       for (const c of cols) {
         const v = c.type === 'calc' ? OB.calcVal(c, it) : it.data[c.key];
         if (c.type === 'status') h += `<td>${statusSelect(c, it)}</td>`;
@@ -1868,7 +1872,7 @@ function subRowsHtml(b, it, subs, span, color) {
   let h = `<tr class="subwrap"><td colspan="${span}"><div class="subbox" style="--gc:${color}"><table class="grid sub" style="width:${tw}px"><colgroup><col style="width:260px">${sc.map((c) => `<col style="width:${w(c)}px">`).join('')}<col style="width:40px">${canEd ? '<col style="width:44px">' : ''}</colgroup>
     <thead><tr><th>Subtarea${canEd ? ` <button class="scols" data-scols="${b.id}" title="Columnas de las subtareas: ver, ocultar y añadir">⚙</button>` : ''}</th>${sc.map((c) => `<th title="${esc(c.title)}${canEd ? ' · pulsa para renombrar, mover u ocultar' : ''}" ${canEd ? `data-scolh="${esc(c.key)}" data-sb="${b.id}" class="scolh"` : ''}><span class="thl">${esc(c.title)}</span></th>`).join('')}<th></th>${canEd ? `<th><button class="scadd" data-scadd="${b.id}" title="Añadir columna a las subtareas">+</button></th>` : ''}</tr></thead><tbody>`;
   for (const s of subs) {
-    h += `<tr class="sitem" data-sub="${s.id}"><td class="name"><div class="nm"><span class="t">${esc(s.name)}</span>${overdueOf(b, s, sc) ? '<span class="tag late">vencida</span>' : ''}<button class="ren" data-ren="${s.id}" title="Renombrar aquí">✎</button></div></td>`;
+    h += `<tr class="sitem" data-sub="${s.id}"><td class="name"><div class="nm"><span class="t">${esc(s.name)}</span>${overdueOf(b, s, sc) ? '<span class="tag late">vencida</span>' : ''}<button class="ren" data-ren="${s.id}" title="Renombrar aquí">✎</button>${UP.bubble(s.id)}</div></td>`;
     for (const c of sc) {
       const v = s.data[c.key];
       if (c.type === 'status') h += `<td>${statusSelect(c, s)}</td>`;
@@ -2025,14 +2029,12 @@ function backlinksHtml(it) {
 }
 
 /* ---------------- drawer ---------------- */
-async function openItem(id) {
-  const it = S.items.find((i) => i.id === id); if (!it) return;
-  if (it.parent_id) id = it.parent_id;
-  S.open = id; S.drawerTab = 'datos'; renderDrawer(); posGuarda();
-  if (!S.comments[id]) {
-    const { data } = await sb.from('comments').select('*').eq('item_id', id).order('created_at');
-    S.comments[id] = data || []; if (S.open === id) renderDrawer();
-  }
+async function openItem(id, opts = {}) {
+  const it0 = S.items.find((i) => i.id === id); if (!it0) return;
+  const target = id; if (it0.parent_id) id = it0.parent_id;
+  S.open = id; S.drawerTab = opts.tab || 'datos'; UP.setTarget(opts.tab === 'com' ? target : id); renderDrawer(); posGuarda();
+  await UP.loadFor(S.items.find((i) => i.id === id));
+  if (S.open === id) renderDrawer();
 }
 function closeDrawer() { S.open = null; document.getElementById('drawer-root').innerHTML = ''; posGuarda(); }
 function fieldInput(c, it, prefix = '') {
@@ -2057,7 +2059,7 @@ function fieldInput(c, it, prefix = '') {
 function renderDrawer() {
   const root = document.getElementById('drawer-root'); if (!root) return;
   const it = S.items.find((i) => i.id === S.open); if (!it) { root.innerHTML = ''; return; }
-  const b = board(it.board_id); const subs = subsOf(it.id); const coms = S.comments[it.id];
+  const b = board(it.board_id); const subs = subsOf(it.id);
   const focusId = document.activeElement?.id; const scroll = root.querySelector('.db')?.scrollTop;
   const sst = b.sub_columns.find((c) => c.key === 'estado');
   const tab = S.drawerTab;
@@ -2069,7 +2071,7 @@ function renderDrawer() {
       <div class="tabs">
         <button data-tab="datos" aria-selected="${tab === 'datos'}">Datos</button>
         <button data-tab="subs" aria-selected="${tab === 'subs'}">Subtareas (${subs.length})</button>
-        <button data-tab="com" aria-selected="${tab === 'com'}">Comentarios (${coms ? coms.length : '…'})</button>
+        <button data-tab="com" aria-selected="${tab === 'com'}">Actualizaciones (${UP.count(it)})</button>
         <button data-tab="hist" aria-selected="${tab === 'hist'}">Historial</button>
       </div>
     </div>
@@ -2080,8 +2082,7 @@ function renderDrawer() {
           <div class="fields">${b.sub_columns.map((c) => fieldInput(c, s, 's')).join('')}</div></div>`).join('') || '<div class="empty">Sin subtareas.</div>'}
           <div><button class="btn" id="addsub">+ Añadir subtarea</button></div>
           ${!b.sub_columns.length ? '<p class="msg">Este tablero no tenía columnas en las subtareas; puedes usarlas como checklist.</p>' : ''}${space(b.space_id) ? `<div><button class="btn sm" data-scols="${b.id}">⚙ Columnas de las subtareas</button></div>` : ''}</div>` : ''}
-      ${tab === 'com' ? `<form id="cf" class="field"><textarea name="body" placeholder="Escribe una actualización para el equipo…" required></textarea><div style="display:flex;justify-content:flex-end;margin-top:6px"><button class="btn primary">Publicar</button></div></form>
-          <div>${coms ? [...coms].reverse().map((c) => `<div class="comment">${avatar(c.author_email || '?')}<div><div class="cm"><b>${esc(member(c.author_email)?.name || c.author_email || 'Monday')}</b> · ${ago(c.created_at)}</div><div class="cb">${esc(c.body)}</div></div></div>`).join('') || '<div class="empty">Sin comentarios todavía.</div>' : '<div class="empty">Cargando…</div>'}</div>` : ''}
+      ${tab === 'com' ? UP.tabHtml(it, b, true) : ''}
       ${tab === 'hist' ? `<div class="rows feed" id="hist"><div class="empty">Cargando…</div></div>` : ''}
     </div></aside>`;
   root.querySelector('#scrim').onclick = closeDrawer;
@@ -2103,6 +2104,7 @@ function renderDrawer() {
   root.querySelectorAll('[data-scols]').forEach((x) => x.onclick = () => subColumnsPanel(b));
   const ttl = root.querySelector('#ttl'); ttl.onchange = () => ttl.value.trim() && updateItem(it.id, { name: ttl.value.trim() });
   root.querySelectorAll('.tabs [data-tab]').forEach((t) => t.onclick = () => { S.drawerTab = t.dataset.tab; renderDrawer(); });
+  if (tab === 'com') UP.bindTab(root, it, b);
   root.querySelectorAll('[data-lkpick]').forEach((bt) => bt.onclick = () => { const c = b.columns.find((x) => x.key === bt.dataset.lkk); if (c) linkPicker(c, +bt.dataset.lkpick); });
   root.querySelectorAll('[data-lkgo]').forEach((bt) => bt.onclick = () => openItem(+bt.dataset.lkgo));
   root.querySelectorAll('[data-k]').forEach((inp) => inp.onchange = () => {
