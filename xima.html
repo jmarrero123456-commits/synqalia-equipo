@@ -422,6 +422,13 @@ header.top .pfield input{font-size:19px}
 header.top .projhead>.row{flex:0 0 auto}
 header.top .actions{margin-left:auto}
 #bNew{display:none}
+.xs-brand img.logo{display:none}
+main#main{padding-top:16px}
+body:not([data-xs-tab="viabilidad"]):not([data-xs-tab="analisis"]) .kpibar{display:none}
+.invgrp dt.g{font-weight:700;color:var(--ink);margin-top:6px}.invgrp dd.g{font-weight:700;margin-top:6px}
+.invgrp dt.s{padding-left:12px;color:var(--muted)}.invgrp dd.s{color:var(--muted)}
+.capgrp{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:16px 0 4px;padding-top:10px;border-top:1px solid var(--line)}
+.capgrp:first-child{margin-top:0;padding-top:0;border-top:0}
 body[data-xs-tab="proyectos"] header.top,body[data-xs-tab="proyectos"] .kpibar,body[data-xs-tab="config"] header.top,body[data-xs-tab="config"] .kpibar,body[data-xs-tab="adquisiciones"] header.top,body[data-xs-tab="adquisiciones"] .kpibar{display:none}
 body[data-xs-tab="proyectos"] main,body[data-xs-tab="config"] main,body[data-xs-tab="adquisiciones"] main{padding-top:20px}
 @media (max-width:699px){
@@ -455,11 +462,10 @@ body[data-xs-tab="proyectos"] main,body[data-xs-tab="config"] main,body[data-xs-
     <div class="xs-sec">Proyecto abierto</div>
     <div class="xs-pick"><button type="button" id="xsPick" aria-haspopup="true" aria-expanded="false"><span id="xsPickName">Nuevo proyecto</span><span class="xs-caret" aria-hidden="true">▾</span></button>
       <div id="xsDrop" hidden><input id="xsFind" type="search" placeholder="Buscar proyecto…" aria-label="Buscar proyecto" autocomplete="off"><div id="xsList"></div><div class="xs-dsep"></div><button type="button" class="xs-dact" data-goto="proyectos">Ver todos los proyectos</button><button type="button" class="xs-dact" data-xsnew="1">+ Nuevo proyecto</button></div></div>
-    <button role="tab" data-tab="inversion"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"/><path d="M7 16V10M12 16V6M17 16v-4"/></svg></span><span class="tlab">Inversión</span></button>
-    <button role="tab" data-tab="presupuesto"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span><span class="tlab">Presupuesto total de proyecto</span></button>
-    <button role="tab" data-tab="ubicacion"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg></span><span class="tlab">Ubicación</span></button>
-    <button role="tab" data-tab="viabilidad"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/></svg></span><span class="tlab">Viabilidad</span></button>
-    <button role="tab" data-tab="analisis"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.8 4.7 4.7 1.8-4.7 1.8L12 16.5l-1.8-4.7L5.5 10l4.7-1.8z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></span><span class="tlab">Análisis IA</span></button>
+    <button role="tab" data-tab="ubicacion"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg></span><span class="tlab">Localización</span></button>
+    <button role="tab" data-tab="inversion" data-sub="presupuesto"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"/><path d="M7 16V10M12 16V6M17 16v-4"/></svg></span><span class="tlab">Inversión</span></button>
+    <button role="tab" data-tab="viabilidad" data-sub="analisis"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/></svg></span><span class="tlab">Viabilidad</span></button>
+    <button role="tab" data-tab="informe"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4M10 12h5M10 15.5h5"/></svg></span><span class="tlab">Informe</span></button>
     <button role="tab" data-tab="marca"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M14.6 9.2c-.6-.8-1.5-1.2-2.6-1.2-1.6 0-2.6.8-2.6 2s1.1 1.6 2.6 2 2.6.8 2.6 2-1 2-2.6 2c-1.1 0-2.1-.5-2.7-1.3M12 6.5v11"/></svg></span><span class="tlab">Rentabilidad (Provalliance)</span></button>
     <span class="xs-sep" role="presentation"></span>
     <button role="tab" data-tab="adquisiciones"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></span><span class="tlab">Adquisiciones</span><span class="count">Pronto</span></button>
@@ -491,6 +497,7 @@ body[data-xs-tab="proyectos"] main,body[data-xs-tab="config"] main,body[data-xs-
   <div class="fields" style="grid-template-columns:1fr">
     <label class="fld" for="xsNewB"><span>Marca</span><select id="xsNewB"></select></label>
     <label class="fld" for="xsNewU"><span>Ubicación</span><select id="xsNewU"></select></label>
+    <label class="fld" for="xsNewT2"><span>Proyecto para</span><select id="xsNewT2"><option value="franquicia">Franquiciado</option><option value="propio">Salón propio</option></select></label>
   </div>
   <p class="note">Se carga la plantilla de la marca desde Configuración (partidas, mobiliario, pedido de introducción y parámetros). Después puedes cambiar lo que quieras dentro del proyecto.</p>
   <div class="row" style="justify-content:flex-end"><button class="btn" type="button" id="xsNewX">Cancelar</button><button class="btn primary" type="button" id="xsNewOk">Crear con la plantilla</button></div>
@@ -618,7 +625,7 @@ function acPick(i){const m=acItems[i];if(!m)return;P.ciudad=m.d+' ('+m.p+')';con
 function locName(){const c=P.ctx.ubicacion==='calle'?P.direccion:P.centroNombre;return String(c||'').trim()}
 function autoName(){const b=BRANDS[P.marca]?.nombre||P.marca;P.nombre=(b+' '+locName()).trim()}
 function needResp(){if(String(P.responsable||'').trim())return true;
- toast('Indica quién elabora el informe: campo «Elaborado por» en Inversión');if(tab!=='inversion')show('inversion');
+ toast('Indica quién elabora el informe: campo «Elaborado por» en Localización');if(tab!=='ubicacion')show('ubicacion');
  setTimeout(()=>{const f=$('#f_responsable');if(f){f.closest('.fld').classList.add('missing');f.scrollIntoView({block:'center'});f.focus()}},60);return false}
 
 /* ============ proyecto ============ */
@@ -652,12 +659,12 @@ function migrate(p){
  if(p.viab&&p.viab.prod1===undefined&&p.viab.productividad){const iv=1+N(p.viab.ivaPct||21)/100;p.viab.prod3=Math.round(N(p.viab.productividad)/iv);p.viab.prod1=Math.round(p.viab.prod3*N(p.viab.rampa1||75)/100);p.viab.prod2=Math.round(p.viab.prod3*N(p.viab.rampa2||90)/100);p.viab.prodMax=Math.max(p.viab.prod3,7000);p.viab.comisionPct=0}
  if(p.viab&&p.viab.ftesAuto===undefined){p.viab.ftesAuto=false;p.viab.personalModo='pct'}
  if(!p.fr){p.fr={...base.fr,royaltyTipo:'fijo',royaltyFijo:0};const i=(p.inversion?.lines||[]).findIndex(l=>/^canon de entrada/i.test(l.concepto||''));if(i>=0){p.fr.canonTarifa=N(p.inversion.lines[i].precio);p.inversion.lines.splice(i,1)}}
- p.viab={...base.viab,...p.viab};p.ctx={...base.ctx,...p.ctx};p.fr={...base.fr,...p.fr};return p
+ p.viab={...base.viab,...p.viab};p.ctx={...base.ctx,...p.ctx};p.fr={...base.fr,...p.fr};if(!p.tipo)p.tipo='franquicia';return p
 }
 function newProject(marca='OMC'){
  const b=BRANDS[marca]||Object.values(BRANDS)[0];const d=b.defaults;
  return{
-  id:uid(),nombre:'',marca,ciudad:'',responsable:'',estado:'estudio',saved:false,createdAt:Date.now(),
+  id:uid(),tipo:'franquicia',nombre:'',marca,ciudad:'',responsable:'',estado:'estudio',saved:false,createdAt:Date.now(),
   local:{m2:d.m2,tocadores:d.tocadores,lavacabezas:d.lavacabezas,estadoLocal:'reforma'},
   inversion:{lines:clone(b.lines).map(l=>({...l,id:uid()})),contingenciaPct:5,obraModo:'m2',obraNivel:'n2',obraPrecioM2:0},
   viab:{alquiler:2000,comunidad:0,ibiAnual:0,fianzaMeses:2,ipc:2,carenciaMeses:2,bonif1:0,bonif2:0,bonif3:0,autonomo:false,autonomoTipo:'nuevo',autonomoFTE:1,cuota1:89,cuota2:300,cuota3:300,autonomoRetrib:0,aportacionPropiedad:0,subvencion:0,
@@ -682,7 +689,7 @@ function compute(p,opt={}){
  p.inversion.lines.forEach(l=>{if(m2mode&&(l.cap==='obra'||l.cap==='inst'))return;const t=qtyOf(l,loc)*N(l.precio);caps[l.cap]=(caps[l.cap]||0)+t;sub+=t;if(CONT_CAPS.includes(l.cap))contBase+=t});
  const obraM2=obraPrecio(p);
  if(m2mode){const t=N(loc.m2)*obraM2;caps.obra=t;sub+=t;contBase+=t}
- const fr=p.fr||{};
+ const fr=p.tipo==='propio'?{...(p.fr||{}),canonTarifa:0,royaltyTipo:'fijo',royaltyFijo:0,royaltyPct:0}:(p.fr||{});
  const salPrev=N(fr.salonesPrevios);
  const dtoAuto=salPrev>N(A.salonesGrande)?N(A.dtoGrande):salPrev>=1?N(A.dtoMulti):0;
  const canonDto=fr.dtoModo==='manual'?N(fr.dtoManual):dtoAuto;
@@ -779,12 +786,14 @@ function compute(p,opt={}){
   rentFull,ocupFull,tasa,ocup,maxTasa,ventasMinTasa,ftesNecTasa,alquilerMax,breakEvenMes,breakEvenMesIVA:breakEvenMes*iva,turnoH,altH,jornadaSem,fteCobAlt,altHp:cobAlt.hpSem,optUlt,horasSemana,horasPersona,horasAnio,horasEfFTE,personasMin,dias,fteCobertura,fteExacto,fteRec,ftes,masaMes,autoFTE,salFTE,canonNeto,canonDto,dtoAuto,prodMin50,manual,personalPctReal,cierreMax,prodReal,
   roi,irr,invMaxPayback,invToc:N(loc.tocadores)?bruta/N(loc.tocadores):NaN,invM2:N(loc.m2)?bruta/N(loc.m2):NaN,iva}
 }
-function brandIncome(p,k){const fr=p.fr||{};
+function brandIncome(p,k){if(p.tipo==='propio')return k.Y.map(()=>({canon:0,roy:0,color:0,hair:0,pctc:0,total:0}));const fr=p.fr||{};
  return k.Y.map((o,i)=>{const sc=k.ventas?o.ventas/k.ventas:0;
   const color=fr.coopModo==='pct'?0:k.ftes*N(fr.coopColor)*sc,hair=fr.coopModo==='pct'?0:k.ftes*N(fr.coopHair)*sc,pctc=fr.coopModo==='pct'?o.ventas*N(fr.coopPct)/100:0;
   const canon=i===0?k.canonNeto:0;return{canon,roy:o.roy,color,hair,pctc,total:canon+o.roy+color+hair+pctc}})}
 function obraLevel(p){return OBRA.find(o=>o.id===p.inversion.obraNivel)||OBRA[1]||OBRA[0]}
 function obraPrecio(p){return N(p.inversion.obraPrecioM2)>0?N(p.inversion.obraPrecioM2):N(obraLevel(p)?.precio)}
+const INVGRP=[['Obra civil',['obra','inst']],['Inmovilizado',['mob','img','equ','tec']],['Puesta en marcha',['prod','mat','hon','fra']]];
+function invGroups(k){return INVGRP.map(([n,cs])=>({n,total:cs.reduce((s,c)=>s+(k.caps[c]||0),0),rows:cs.filter(c=>k.caps[c]).map(c=>[capLabel(c),k.caps[c]])}))}
 const capLabel=(c,p=P)=>c==='obra'&&p.inversion.obraModo==='m2'?'Obra civil e instalaciones':CAPNAME[c];
 function IRR(f){const npv=r=>f.reduce((s,x,i)=>s+x/Math.pow(1+r,i),0);let lo=-0.99,hi=5;if(npv(lo)*npv(hi)>0)return NaN;for(let i=0;i<200;i++){const mid=(lo+hi)/2;if(npv(lo)*npv(mid)<=0)hi=mid;else lo=mid}return(lo+hi)/2*100}
 const pbTxt=m=>m==null?'> 10 años':m<24?m+' meses':dec(m/12,1)+' años';
@@ -902,9 +911,10 @@ const brandOpts=()=>Object.entries(BRANDS).map(([k,b])=>[k,b.nombre]);
 function renderInversion(){
  const loc=P.local;
  const m2mode=P.inversion.obraModo==='m2';
- const caps=CAPS.filter(([cap])=>!(m2mode&&(cap==='obra'||cap==='inst'))).map(([cap,name])=>{
+ const caps=CAPS.filter(([cap])=>!(m2mode&&(cap==='obra'||cap==='inst'))).map(([cap,name],ix,arr)=>{
+  const gi=INVGRP.findIndex(g=>g[1].includes(cap)),prev=ix?INVGRP.findIndex(g=>g[1].includes(arr[ix-1][0])):-1;const gh=gi!==prev?`<div class="capgrp">${INVGRP[gi][0]}</div>`:'';
   const ls=P.inversion.lines.map((l,i)=>({l,i})).filter(x=>x.l.cap===cap);
-  return`<div class="cap"><div class="caphead"><h3>${name}</h3><b id="cap_${cap}"></b></div>${cap==='fra'?canonBlock():''}
+  return gh+`<div class="cap"><div class="caphead"><h3>${name}</h3><b id="cap_${cap}"></b></div>${cap==='fra'?canonBlock():''}
    ${ls.length?`<div class="line hdr"><div>Partida</div><div>Cantidad</div><div>Precio</div><div>Total</div><div></div></div>`:''}
    ${ls.map(({l,i})=>`<div class="line">
      <div class="c"><input class="txt" style="padding:4px 7px" data-line="${i}" data-f="concepto" value="${esc(l.concepto)}" aria-label="Partida"><small id="lq_${i}"></small></div>
@@ -916,21 +926,6 @@ function renderInversion(){
    <div class="addline"><button class="btn small" data-add="${cap}">+ Añadir partida</button></div></div>`}).join('');
  $('#main').innerHTML=`<div class="grid2 wideL">
  <div class="stack">
-  <div class="card"><h2>Local y marca</h2>
-  <div class="brandpick" role="group" aria-label="Marca">${Object.keys(BRANDS).map(k=>`<button class="bp" data-brand="${k}" aria-pressed="${P.marca===k}" title="${esc(BRANDS[k].nombre)}">${logo(k,k==='OMC'?40:k==='TBC'?38:k==='JLD'?18:26)}</button>`).join('')}</div>
-  <div class="ubicseg"><span>Ubicación</span><div class="seg" role="group" aria-label="Ubicación">${[['calle','Calle'],['cc','Centro comercial'],['galeria','Galería comercial']].map(([k,n])=>`<button data-ubic="${k}" aria-pressed="${P.ctx.ubicacion===k}">${n}</button>`).join('')}</div></div>
-  <div class="fields">
-   <label class="fld" for="f_ciudad"><span>Ciudad</span><div class="ac"><input class="txt" id="f_ciudad" data-k="ciudad" value="${esc(P.ciudad)}" placeholder="Empieza a escribir…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="acl"><div class="acl" id="acl" role="listbox" hidden></div></div></label>
-   ${P.ctx.ubicacion==='calle'?F('Calle y número','direccion',{type:'text'}):F({cc:'Nombre del centro comercial',galeria:'Nombre de la galería comercial',parque:'Nombre del parque comercial'}[P.ctx.ubicacion]||'Nombre del centro','centroNombre',{type:'text'})+F('Dirección (opcional)','direccion',{type:'text'})}
-   ${F('Superficie','local.m2',{unit:'m²'})}
-   ${F('Tocadores','local.tocadores',{unit:'ud'})}
-   ${F('Lavacabezas','local.lavacabezas',{unit:'ud'})}
-   ${F('Estado del local','local.estadoLocal',{options:[['bruto','En bruto'],['reforma','A reformar'],['traspaso','Traspaso / reconversión']]})}
-   ${F('Contingencia','inversion.contingenciaPct',{unit:'%',hint:'Sobre obra, instalaciones, mobiliario e imagen'})}
-   ${F('Elaborado por (obligatorio)','responsable',{type:'text'})}
-  </div>
-  <div class="row" style="margin-top:12px"><button class="btn small" id="bTpl">Recargar plantilla de ${esc(BRANDS[P.marca]?.nombre||'')}</button><span class="note">Las cantidades por m², tocador y lavacabezas se recalculan solas al cambiar el local.</span></div>
-  </div>
   <div class="card"><h2>Obra civil e instalaciones <span class="seg" role="group" aria-label="Modo de cálculo de obra"><button data-obramodo="m2" aria-pressed="${m2mode}">Por m² (orientativo)</button><button data-obramodo="detalle" aria-pressed="${!m2mode}">Detallado por partidas</button></span></h2>
    ${m2mode?`<p class="note" style="margin:0">Elige el nivel de obra que más se parece al local. Incluye albañilería, suelos, techos, pintura, electricidad, iluminación, fontanería y climatización.</p>
    <div class="lvls" role="group" aria-label="Nivel de obra">${OBRA.map(o=>`<button class="lv" data-nivel="${o.id}" aria-pressed="${P.inversion.obraNivel===o.id&&!(N(P.inversion.obraPrecioM2)>0)}"><b>${esc(o.nombre)}</b><small>${esc(o.desc)}</small><span class="p">${eur(o.precio)}/m²</span></button>`).join('')}</div>
@@ -938,13 +933,13 @@ function renderInversion(){
    <div class="lvsum" style="margin-top:12px"><span id="obraTxt"></span><b id="obraTot"></b></div>`
    :`<p class="note" style="margin:0">Partidas de obra e instalaciones según tarifa de proveedor. Edítalas abajo en «Obra civil» e «Instalaciones».</p>`}
   </div>
-  <div class="card"><h2>Presupuesto de puesta en marcha <small>sin IVA</small></h2>${caps}</div>
+  <div class="card"><h2>Partidas del proyecto <small>sin IVA</small></h2><div class="fields" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr));margin-bottom:6px">${F('Contingencia','inversion.contingenciaPct',{unit:'%',hint:'Sobre obra, instalaciones, mobiliario e imagen'})}</div>${caps}</div>
  </div>
  <div class="stack sticky"><div class="card" id="invOut"></div></div>
  </div>`;
  updateInversion();
 }
-function canonBlock(){return`<div class="fields" style="margin:4px 0 10px">
+function canonBlock(){if(P.tipo==='propio')return`<p class="note box" style="margin:4px 0 10px">Salón propio: sin canon de entrada.</p>`;return`<div class="fields" style="margin:4px 0 10px">
   ${F('Canon de entrada (tarifa)','fr.canonTarifa',{unit:'€'})}
   ${F('Salones que ya tiene el franquiciado','fr.salonesPrevios',{unit:'salones',hint:'1 a '+AGENT.params.salonesGrande+': '+AGENT.params.dtoMulti+' % · más de '+AGENT.params.salonesGrande+': '+AGENT.params.dtoGrande+' %'})}
   ${F('Descuento','fr.dtoModo',{options:[['auto','Según nº de salones'],['manual','Acuerdo especial']]})}
@@ -959,9 +954,9 @@ function updateInversion(){
  if($('#canonTot')){$('#canonTxt').textContent='Canon neto'+(k.canonDto?' · descuento '+pct(k.canonDto,0):'');$('#canonTot').textContent=eur(k.canonNeto)}
  if(P.inversion.obraModo==='m2'&&$('#obraTot')){const lv=obraLevel(P),own=N(P.inversion.obraPrecioM2)>0;$('#obraTxt').textContent=(own?'Precio propio':lv.nombre)+': '+dec(N(P.local.m2),0)+' m² × '+eur(obraPrecio(P))+'/m²';$('#obraTot').textContent=eur(k.caps.obra||0);
   document.querySelectorAll('.lv').forEach(b=>b.setAttribute('aria-pressed',!own&&b.dataset.nivel===P.inversion.obraNivel))}
- const rows=CAPS.filter(([c])=>k.caps[c]).map(([c])=>`<dt>${capLabel(c)}</dt><dd>${eur(k.caps[c])}</dd>`).join('');
+ const rows=invGroups(k).map(g=>`<dt class="g">${g.n}</dt><dd class="g">${eur(g.total)}</dd>${g.rows.map(([n,v])=>`<dt class="s">${esc(n)}</dt><dd class="s">${eur(v)}</dd>`).join('')}`).join('');
  $('#invOut').innerHTML=`<h2>Inversión del proyecto</h2>
- <dl class="kv">${rows}<dt>Contingencia (${pct(N(P.inversion.contingenciaPct),0)})</dt><dd>${eur(k.cont)}</dd>
+ <dl class="kv invgrp">${rows}<dt>Contingencia (${pct(N(P.inversion.contingenciaPct),0)})</dt><dd>${eur(k.cont)}</dd>
  <dt class="big">Inversión bruta</dt><dd class="big">${eur(k.bruta)}</dd>
  <dt>− Aportación propiedad y ayudas</dt><dd>${eur(k.ayudas?-k.ayudas:0)}</dd>
  <dt class="big">Inversión neta</dt><dd class="big">${eur(k.neta)}</dd>
@@ -972,7 +967,7 @@ function updateInversion(){
   <div class="tile"><span>Por m²</span><b>${eur(k.invM2)}</b></div>
  </div>
  <p class="note">Ayudas, carencias y fianza se ajustan en la pestaña Viabilidad. Importes de ejemplo: sustituye las tarifas reales de cada marca en Configuración.</p>
- <div class="row"><button class="btn" id="bDoc">Ver presupuesto</button><button class="btn primary" data-goto="viabilidad">Continuar a viabilidad →</button></div>`;
+ <div class="row"><button class="btn" id="bDoc">Ver presupuesto total</button><button class="btn primary" data-goto="viabilidad">Continuar a viabilidad →</button></div>`;
 }
 
 /* ============ pestaña 2: viabilidad ============ */
@@ -1120,7 +1115,7 @@ function updateViabilidad(){
   ${k.autoFTE&&v.personalModo==='fte'?`<tr class="sub"><td>de ello, autónomo (cuota${N(v.autonomoRetrib)?' y sueldo':''})</td>${Y.map(o=>`<td class="n">${eur(-o.auto)}</td>`).join('')}</tr>`:''}
   ${row('COGS ('+pct(N(v.cogsPct),0)+')',o=>-o.cogs)}
   ${row('OPEX ('+pct(N(v.opexPct),0)+')',o=>-o.opex)}
-  ${row('Royalty ('+(P.fr.royaltyTipo==='pct'?pct(N(P.fr.royaltyPct),1):eur(N(P.fr.royaltyFijo))+'/mes')+')',o=>-o.roy)}
+  ${row(P.tipo==='propio'?'Royalty (salón propio: 0)':'Royalty ('+(P.fr.royaltyTipo==='pct'?pct(N(P.fr.royaltyPct),1):eur(N(P.fr.royaltyFijo))+'/mes')+')',o=>-o.roy)}
   ${row('Alquiler, comunidad e IBI <small class="note">(tasa de esfuerzo)</small>',o=>-(o.alq+o.comu+o.ibi))}
   ${row('EBITDA',o=>o.ebitda,'tot')}
   ${row('Amortización',o=>-o.amort)}
@@ -1130,7 +1125,7 @@ function updateViabilidad(){
   </tbody></table></div></div>
  <div class="card"><h2>Plan de viabilidad: tres escenarios <small>año 3</small></h2><div class="tbl"><table>
   <thead><tr><th>Escenario</th><th class="n">Ventas</th><th class="n">EBITDA</th><th class="n">ROI</th><th class="n">Recuperación</th></tr></thead><tbody>${sens}</tbody></table></div>
-  <div class="row" style="margin-top:12px"><button class="btn primary" data-goto="analisis">Continuar al análisis →</button></div></div>`;
+  <div class="row" style="margin-top:12px"><button class="btn" data-goto="analisis">Análisis IA</button><button class="btn primary" data-goto="informe">Continuar al informe →</button></div></div>`;
 }
 
 /* ============ ubicación y tránsito ============ */
@@ -1159,12 +1154,74 @@ function locCalc(p,k){
  return{L,rLV,rS,rD,pasoLV,semana,pasoDia,servDia,capt,parts,score,filled:!!L.tipoCalle,medido:rLV!=null,diasSem}
 }
 let CNT={on:false,start:0,n:0,franja:'manana',timer:null};
+function renderInforme(){
+ const k=compute(P),b=BRANDS[P.marca],Y=k.Y.slice(0,3),G=invGroups(k);
+ const fecha=new Date().toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'});
+ const yr=(lab,f,cls='')=>`<tr class="${cls}"><td style="white-space:normal">${lab}</td>${Y.map(o=>`<td class="n">${eur(f(o))}</td>`).join('')}</tr>`;
+ $('#main').innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:14px"><span class="note">Resumen para el cliente: inversión y viabilidad del proyecto. No incluye la rentabilidad de Provalliance.</span>
+  <div class="row"><button class="btn" id="bPdf">Presupuesto en PDF</button><button class="btn primary" id="bRep">Informe completo en PDF</button></div></div>
+ <div id="pdfMsg" class="note" style="margin-bottom:10px"></div>
+ <div class="docpage">
+  <div class="dl">${logo('PROV',26)}${logo(P.marca,brandH(P.marca,26))}</div>
+  <h2>Resumen de inversión y viabilidad</h2>
+  <div class="meta">
+   <div>Proyecto<b>${esc(P.nombre||'—')}</b></div><div>Marca<b>${esc(b?.nombre||P.marca)}</b></div>
+   <div>Ciudad<b>${esc(P.ciudad||'—')}</b></div><div>Fecha<b>${fecha}</b></div>
+   <div>Local<b>${dec(N(P.local.m2),0)} m² · ${dec(N(P.local.tocadores),0)} tocadores · ${dec(N(P.local.lavacabezas),0)} lavacabezas</b></div>
+   <div>Elaborado por<b>${esc(P.responsable||'—')}</b></div>
+  </div>
+  <h3 style="margin:6px 0 8px">1. Inversión <small class="note">sin IVA</small></h3>
+  <table><tbody>
+   ${G.map(g=>`<tr><td style="white-space:normal">${g.n}</td><td class="n">${eur(g.total)}</td></tr>`).join('')}
+   <tr><td>Contingencia (${pct(N(P.inversion.contingenciaPct),0)})</td><td class="n">${eur(k.cont)}</td></tr>
+   <tr class="tot"><td><b>Inversión total</b></td><td class="n"><b>${eur(k.bruta)}</b></td></tr>
+   ${k.ayudas?`<tr><td>− Aportación de la propiedad y ayudas</td><td class="n">${eur(-k.ayudas)}</td></tr><tr class="tot"><td><b>Inversión neta</b></td><td class="n"><b>${eur(k.neta)}</b></td></tr>`:''}
+   <tr><td>+ Fianza (${dec(N(P.viab.fianzaMeses),0)} meses)</td><td class="n">${eur(k.fianza)}</td></tr>
+   <tr class="tot"><td><b>Desembolso inicial</b></td><td class="n"><b>${eur(k.desembolso)}</b></td></tr>
+   ${k.prestamo>0?`<tr><td>Financiación (${pct(N(P.viab.financiacionPct),0)})</td><td class="n">${eur(k.prestamo)}</td></tr><tr><td>Fondos propios necesarios</td><td class="n">${eur(k.propio)}</td></tr>`:''}
+  </tbody></table>
+  <h3 style="margin:22px 0 8px">2. Viabilidad <small class="note">sin IVA</small></h3>
+  <div class="tbl"><table><thead><tr><th></th><th class="n">Año 1</th><th class="n">Año 2</th><th class="n">Año 3</th></tr></thead><tbody>
+   ${yr('Ventas',o=>o.ventas)}
+   ${yr('Personal',o=>-o.pers)}
+   ${yr('Producto (COGS)',o=>-o.cogs)}
+   ${yr('Gastos de explotación',o=>-o.opex)}
+   ${P.tipo==='propio'?'':yr('Royalty',o=>-o.roy)}
+   ${yr('Alquiler, comunidad e IBI',o=>-(o.alq+o.comu+o.ibi))}
+   ${yr('<b>EBITDA</b>',o=>o.ebitda,'tot')}
+   ${yr('Resultado antes de impuestos',o=>o.bai)}
+  </tbody></table></div>
+  <div class="meta" style="margin-top:16px">
+   <div>EBITDA año 3<b>${eur(k.est.ebitda)} · ${pct(k.est.ebitdaPct)}</b></div>
+   <div>Rentabilidad anual (ROI)<b>${pct(k.roi,0)}</b></div>
+   <div>Recuperación de la inversión<b>${pbTxt(k.payback)}</b></div>
+   <div>Punto de equilibrio<b>${eur(k.breakEvenMes)}/mes</b></div>
+  </div>
+  <p class="foot">Estimación orientativa elaborada por Provalliance España con los datos del proyecto. Importes sin IVA. Las partidas de obra por m² son estimaciones a confirmar con presupuesto de proveedor.</p>
+ </div>`;
+ if(!dlFn)$('#pdfMsg').textContent='Preparando la descarga…';
+}
 function renderAdquisiciones(){
  $('#main').innerHTML=`<div class="card"><h2>Adquisiciones <small>Próximamente</small></h2><p class="note">Esta sección está en preparación. Los estudios siguen como hasta ahora en Inversión, Presupuesto total de proyecto, Ubicación, Viabilidad y Análisis IA.</p></div>`;
 }
 function renderUbicacion(){
  if(!P.loc)P.loc=locDef(P.marca);const L=P.loc;
  $('#main').innerHTML=`<div class="grid2"><div class="stack">
+  <div class="card"><h2>Local y marca</h2>
+  <div class="ubicseg" style="margin-bottom:12px"><span>Proyecto para</span><div class="seg" role="group" aria-label="Proyecto para">${[['franquicia','Franquiciado'],['propio','Salón propio']].map(([k,n])=>`<button data-tipo="${k}" aria-pressed="${(P.tipo||'franquicia')===k}">${n}</button>`).join('')}</div></div>
+  <div class="brandpick" role="group" aria-label="Marca">${Object.keys(BRANDS).map(k=>`<button class="bp" data-brand="${k}" aria-pressed="${P.marca===k}" title="${esc(BRANDS[k].nombre)}">${logo(k,k==='OMC'?40:k==='TBC'?38:k==='JLD'?18:26)}</button>`).join('')}</div>
+  <div class="ubicseg"><span>Ubicación</span><div class="seg" role="group" aria-label="Ubicación">${[['calle','Calle'],['cc','Centro comercial'],['galeria','Galería comercial']].map(([k,n])=>`<button data-ubic="${k}" aria-pressed="${P.ctx.ubicacion===k}">${n}</button>`).join('')}</div></div>
+  <div class="fields">
+   <label class="fld" for="f_ciudad"><span>Ciudad</span><div class="ac"><input class="txt" id="f_ciudad" data-k="ciudad" value="${esc(P.ciudad)}" placeholder="Empieza a escribir…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="acl"><div class="acl" id="acl" role="listbox" hidden></div></div></label>
+   ${P.ctx.ubicacion==='calle'?F('Calle y número','direccion',{type:'text'}):F({cc:'Nombre del centro comercial',galeria:'Nombre de la galería comercial',parque:'Nombre del parque comercial'}[P.ctx.ubicacion]||'Nombre del centro','centroNombre',{type:'text'})+F('Dirección (opcional)','direccion',{type:'text'})}
+   ${F('Superficie','local.m2',{unit:'m²'})}
+   ${F('Tocadores','local.tocadores',{unit:'ud'})}
+   ${F('Lavacabezas','local.lavacabezas',{unit:'ud'})}
+   ${F('Estado del local','local.estadoLocal',{options:[['bruto','En bruto'],['reforma','A reformar'],['traspaso','Traspaso / reconversión']]})}
+   ${F('Elaborado por (obligatorio)','responsable',{type:'text'})}
+  </div>
+  <div class="row" style="margin-top:12px"><button class="btn small" id="bTpl">Recargar plantilla de ${esc(BRANDS[P.marca]?.nombre||'')}</button><span class="note">Las cantidades por m², tocador y lavacabezas se recalculan solas al cambiar el local.</span><button class="btn primary small" data-goto="inversion" style="margin-left:auto">Continuar a inversión →</button></div>
+  </div>
   <div class="card"><h2>Ficha del local y la calle</h2><div class="fields">
    ${F('Tipo de calle','loc.tipoCalle',{options:CALLES})}
    ${F('Visibilidad de la fachada','loc.visibilidad',{options:[['alta','Alta'],['media','Media'],['baja','Baja']]})}
@@ -1219,7 +1276,7 @@ function tickCnt(){clearInterval(CNT.timer);CNT.timer=setInterval(()=>{const t=$
 /* ============ rentabilidad para la marca (interno) ============ */
 function renderMarca(){
  const fr=P.fr;
- $('#main').innerHTML=`<p class="note box" style="margin-bottom:16px">Pestaña interna: lo que ingresa la marca con este franquiciado. No aparece en el presupuesto ni en el informe del inversor.</p>
+ $('#main').innerHTML=`${P.tipo==='propio'?'<p class="note box" style="margin-bottom:16px"><b>Salón propio:</b> Provalliance no cobra canon, royalties ni cooperación, así que la rentabilidad de la marca es 0 €. Para verla, marca el proyecto como «Franquiciado» en Localización.</p>':''}<p class="note box" style="margin-bottom:16px">Pestaña interna: lo que ingresa la marca con este franquiciado. No aparece en el presupuesto ni en el informe del inversor.</p>
  <div class="grid2"><div class="stack">
   <div class="card"><h2>Canon y royalty</h2><div class="fields">
    ${F('Canon de entrada (tarifa)','fr.canonTarifa',{unit:'€'})}
@@ -1668,7 +1725,7 @@ function renderConfig(){
 const store={db:null,canEdit:true};
 function kpiSummary(){const k=compute(P),ev=evaluate(P,k);return{neta:k.neta,tasa:k.tasa,roi:k.roi,payback:k.payback,ebitda:k.est.ebitda,score:ev.score,veredicto:ev.veredicto}}
 async function saveProject(){
- if(!locName()){toast(P.ctx.ubicacion==='calle'?'Indica la calle del local: el nombre del proyecto se forma con la marca y la calle':'Indica el nombre del centro o galería comercial');if(tab!=='inversion')show('inversion');setTimeout(()=>{const f=$('#f_direccion')&&P.ctx.ubicacion==='calle'?$('#f_direccion'):$('#f_centroNombre');if(f){f.closest('.fld').classList.add('missing');f.focus()}},60);return}
+ if(!locName()){toast(P.ctx.ubicacion==='calle'?'Indica la calle del local: el nombre del proyecto se forma con la marca y la calle':'Indica el nombre del centro o galería comercial');if(tab!=='ubicacion')show('ubicacion');setTimeout(()=>{const f=$('#f_direccion')&&P.ctx.ubicacion==='calle'?$('#f_direccion'):$('#f_centroNombre');if(f){f.closest('.fld').classList.add('missing');f.focus()}},60);return}
  if(!needResp())return;
  P.saved=true;P.updatedAt=Date.now();P.kpis=kpiSummary();
  const doc=clone(P);
@@ -1691,7 +1748,7 @@ async function initCaps(){
  if(!db){loadLocal();return}
  store.db=db;
  try{const u=await claude.use('user');if(u){const ce=await u.canEdit?.();if(ce===false)store.canEdit=false}}catch{}
- db.collection('projects').onSnapshot(s=>{PROJECTS=s.docs.map(d=>d.data());if(pendingOpen){const pr=PROJECTS.find(x=>x.id===pendingOpen);if(pr){pendingOpen=null;P=migrate(clone(pr));P.ia=P.ia||{informe:'',qa:[]};dirty=false;show('inversion');history.replaceState(null,'','#proyecto-'+P.id)}}if(tab==='proyectos')renderProyectos()},()=>{});
+ db.collection('projects').onSnapshot(s=>{PROJECTS=s.docs.map(d=>d.data());if(pendingOpen){const pr=PROJECTS.find(x=>x.id===pendingOpen);if(pr){pendingOpen=null;P=migrate(clone(pr));P.ia=P.ia||{informe:'',qa:[]};dirty=false;show('ubicacion');history.replaceState(null,'','#proyecto-'+P.id)}}if(tab==='proyectos')renderProyectos()},()=>{});
  db.doc('config/brands').onSnapshot(s=>{if(s.exists&&!cfgDirty){const d=s.data();if(d.brands&&Object.keys(d.brands).length){BRANDS=normBrands(clone(d.brands));if(!BRANDS[cfgBrand])cfgBrand=Object.keys(BRANDS)[0];if(tab==='config')renderConfig()}}},()=>{});
  db.doc('config/obra').onSnapshot(s=>{if(s.exists&&!cfgDirty){const d=s.data();if(Array.isArray(d.niveles)&&d.niveles.length){OBRA=clone(d.niveles);refreshAll()}}},()=>{});
  db.doc('config/agent').onSnapshot(s=>{if(s.exists&&!cfgDirty){const d=s.data();if(d.params)AGENT={params:{...DEFAULT_AGENT.params,...d.params},criterios:d.criterios||[]};renderKPIs();if(tab==='config')renderConfig();else if(tab==='analisis')updateAnalisis()}},()=>{});
@@ -1706,8 +1763,8 @@ function loadLocal(){
 
 /* ============ navegación y eventos ============ */
 function show(t){
- tab=t;document.body.dataset.xsTab=t;document.querySelectorAll('#tabs button').forEach(b=>{const on=b.dataset.tab===t;b.setAttribute('aria-selected',on);if(on&&innerWidth<700)try{b.scrollIntoView({inline:'nearest',block:'nearest'})}catch(e){}});
- ({adquisiciones:renderAdquisiciones,inversion:renderInversion,presupuesto:renderDoc,viabilidad:renderViabilidad,analisis:renderAnalisis,proyectos:renderProyectos,marca:renderMarca,ubicacion:renderUbicacion,config:renderConfig})[t]();
+ tab=t;document.body.dataset.xsTab=t;document.querySelectorAll('#tabs button').forEach(b=>{const on=b.dataset.tab===t||(b.dataset.sub||'').split(' ').includes(t);b.setAttribute('aria-selected',on);if(on&&innerWidth<700)try{b.scrollIntoView({inline:'nearest',block:'nearest'})}catch(e){}});
+ ({informe:renderInforme,adquisiciones:renderAdquisiciones,inversion:renderInversion,presupuesto:renderDoc,viabilidad:renderViabilidad,analisis:renderAnalisis,proyectos:renderProyectos,marca:renderMarca,ubicacion:renderUbicacion,config:renderConfig})[t]();
  renderKPIs();
  if(location.hash!=='#'+t)history.replaceState(null,'','#'+t);
 }
@@ -1743,7 +1800,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){xsDrop(false);if(!$('#xsNew').hidden)xsNewClose()}});
 $('#xsNewX').onclick=xsNewClose;
 $('#xsNew').addEventListener('click',e=>{if(e.target.id==='xsNew')xsNewClose()});
-$('#xsNewOk').onclick=()=>{const m=$('#xsNewB').value,u=$('#xsNewU').value;P=newProject(m);dirty=true;xsNewClose();if(u&&u!=='calle')setUbic(u);show('inversion');xsSync();window.scrollTo({top:0});toast('Proyecto nuevo de '+(BRANDS[m]?.nombre||m)+' con su plantilla')};
+$('#xsNewOk').onclick=()=>{const m=$('#xsNewB').value,u=$('#xsNewU').value;P=newProject(m);dirty=true;xsNewClose();P.tipo=$('#xsNewT2').value||'franquicia';if(u&&u!=='calle')setUbic(u);show('ubicacion');xsSync();window.scrollTo({top:0});toast('Proyecto nuevo de '+(BRANDS[m]?.nombre||m)+' con su plantilla')};
 {const _rk=renderKPIs;renderKPIs=function(){const r=_rk.apply(this,arguments);try{xsSync()}catch(e){}return r}}
 
 document.addEventListener('input',e=>{
@@ -1762,7 +1819,7 @@ document.addEventListener('change',e=>{
  const t=e.target;
  if(t.dataset.k==='viab.autonomoTipo'&&CUOTAS[t.value]){const c=CUOTAS[t.value];Object.assign(P.viab,{autonomoTipo:t.value,cuota1:c[0],cuota2:c[1],cuota3:c[2]});markDirty();renderViabilidad();renderKPIs();return}
  if(t.dataset.k==='viab.rentaModo'){const m=N(P.local.m2)||1,v=P.viab;if(t.value==='m2'&&!N(v.alquilerM2)){v.alquilerM2=Math.round(N(v.alquiler)/m*100)/100;v.comunidadM2=Math.round(N(v.comunidad)/m*100)/100;v.ibiM2=Math.round(N(v.ibiAnual)/12/m*100)/100}if(tab==='viabilidad')renderViabilidad();renderKPIs();return}
- if(t.dataset.k==='fr.dtoModo'){if(tab==='inversion')renderInversion();if(tab==='marca')renderMarca();return}
+ if(t.dataset.k==='fr.dtoModo'){if(tab==='inversion'||tab==='ubicacion')show(tab);if(tab==='marca')renderMarca();return}
  if(t.dataset.k==='fr.royaltyTipo'||t.dataset.k==='fr.coopModo'){if(tab==='viabilidad')renderViabilidad();if(tab==='marca')renderMarca();return}
  if(t.dataset.k==='viab.autonomo'||t.dataset.k==='viab.ftesAuto'||t.dataset.k==='ctx.sab'||t.dataset.k==='ctx.dom'){if(tab==='viabilidad')renderViabilidad();return}
  if(t.dataset.k==='ctx.ubicacion'&&HORARIOS[t.value]){setUbic(t.value);if(tab==='viabilidad')renderViabilidad();return}
@@ -1783,7 +1840,8 @@ document.addEventListener('click',e=>{
  if(t.dataset.goto){show(t.dataset.goto);window.scrollTo({top:0});return}
  if(t.dataset.add){P.inversion.lines.push(L(t.dataset.add,'Nueva partida','fijo',1,0));markDirty();renderInversion();renderKPIs();return}
  if(t.dataset.del!=null){P.inversion.lines.splice(+t.dataset.del,1);markDirty();renderInversion();renderKPIs();return}
- if(t.dataset.ubic){setUbic(t.dataset.ubic);if(tab==='inversion')renderInversion();return}
+ if(t.dataset.ubic){setUbic(t.dataset.ubic);show(tab);return}
+ if(t.dataset.tipo){P.tipo=t.dataset.tipo;markDirty();show(tab);toast(P.tipo==='propio'?'Salón propio: sin canon, royalties ni cooperación':'Proyecto para franquiciado');return}
  if(t.id==='cntStart'){if(!CNT.on){CNT={...CNT,on:true,start:Date.now(),n:0,franja:$('#cntFranja').value};renderUbicacion()}else{const min=(Date.now()-CNT.start)/60000;CNT.on=false;clearInterval(CNT.timer);if(min>=1){P.loc.mediciones.push({franja:CNT.franja,t:CNT.start,min:Math.round(min*10)/10,n:CNT.n});markDirty();toast('Medición guardada')}else toast('Medición demasiado corta: mínimo 1 minuto');CNT.n=0;renderUbicacion();renderKPIs()}return}
  if(t.id==='cntPlus'){CNT.n++;$('#cntN').textContent=CNT.n;try{navigator.vibrate&&navigator.vibrate(15)}catch{}return}
  if(t.id==='cntMinus'){CNT.n=Math.max(0,CNT.n-1);$('#cntN').textContent=CNT.n;return}
@@ -1791,18 +1849,18 @@ document.addEventListener('click',e=>{
  if(t.dataset.meddel!=null){P.loc.mediciones.splice(+t.dataset.meddel,1);markDirty();updateUbicacion();renderKPIs();return}
  if(t.id==='bPrint'){downloadReport();return}
  if(t.id==='bRep'){downloadReport();return}
- if(t.dataset.brand){if(t.dataset.brand!==P.marca){applyBrand(t.dataset.brand);renderInversion();renderKPIs();toast('Plantilla de '+BRANDS[t.dataset.brand].nombre+' aplicada')}return}
+ if(t.dataset.brand){if(t.dataset.brand!==P.marca){applyBrand(t.dataset.brand);show(tab);toast('Plantilla de '+BRANDS[t.dataset.brand].nombre+' aplicada')}return}
  if(t.dataset.obramodo){P.inversion.obraModo=t.dataset.obramodo;markDirty();renderInversion();renderKPIs();return}
  if(t.dataset.nivel){P.inversion.obraNivel=t.dataset.nivel;P.inversion.obraPrecioM2=0;const f=$('#f_inversion_obraPrecioM2');if(f)f.value=0;markDirty();refresh();return}
  if(t.id==='bDoc'){show('presupuesto');window.scrollTo({top:0});return}
  if(t.id==='bPdf'){downloadPdf();return}
  if(t.id==='oSave'){saveConfigDoc('config/obra',{niveles:clone(OBRA),updatedAt:Date.now()},'Niveles de obra guardados').then(()=>{cfgDirty=false});return}
  if(t.id==='oReset'){OBRA=clone(DEFAULT_OBRA);cfgDirty=true;renderConfig();toast('Niveles de ejemplo restaurados. Guarda para aplicarlos.');return}
- if(t.id==='bTpl'){applyBrand(P.marca);renderInversion();renderKPIs();toast('Plantilla recargada');return}
+ if(t.id==='bTpl'){applyBrand(P.marca);show(tab);toast('Plantilla recargada');return}
  if(t.id==='bAI'){runAI();return}
  if(t.id==='bAsk'){askAI();return}
  if(t.id==='bCopy'){navigator.clipboard?.writeText(P.ia.informe).then(()=>toast('Informe copiado'),()=>toast('No se pudo copiar'));return}
- if(t.dataset.open){const p=PROJECTS.find(x=>x.id===t.dataset.open);if(p){P=migrate(clone(p));P.ia=P.ia||{informe:'',qa:[]};if(!P.inversion.obraModo)P.inversion.obraModo='detalle';dirty=false;show('inversion')}return}
+ if(t.dataset.open){const p=PROJECTS.find(x=>x.id===t.dataset.open);if(p){P=migrate(clone(p));P.ia=P.ia||{informe:'',qa:[]};if(!P.inversion.obraModo)P.inversion.obraModo='detalle';dirty=false;show('ubicacion')}return}
  if(t.dataset.pdel){const id=t.dataset.pdel;if(pendingDel!==id){pendingDel=id;renderProyectos();return}pendingDel=null;
   if(store.db)store.db.doc('projects/'+id).delete().then(()=>toast('Proyecto eliminado'),()=>toast('No se pudo eliminar.'));
   else{PROJECTS=PROJECTS.filter(x=>x.id!==id);lsSet('sa.projects',PROJECTS);renderProyectos()}
@@ -1815,7 +1873,7 @@ document.addEventListener('click',e=>{
  if(t.dataset.crdel!=null){AGENT.criterios.splice(+t.dataset.crdel,1);cfgDirty=true;renderConfig();return}
  if(t.id==='aSave'){saveConfigDoc('config/agent',{params:clone(AGENT.params),criterios:clone(AGENT.criterios),updatedAt:Date.now()},'Reglas guardadas').then(()=>{cfgDirty=false});return}
 });
-$('#bNew').onclick=()=>{P=newProject(P.marca);dirty=true;show('inversion');toast('Proyecto nuevo de '+BRANDS[P.marca].nombre)};
+$('#bNew').onclick=()=>{P=newProject(P.marca);dirty=true;show('ubicacion');toast('Proyecto nuevo de '+BRANDS[P.marca].nombre)};
 $('#bDup').onclick=()=>{P=clone(P);P.id=uid();P.saved=false;P.ia={informe:'',fecha:null,qa:[]};dirty=true;renderKPIs();show(tab==='proyectos'||tab==='config'?'inversion':tab);toast('Copia creada. Guárdala para conservarla.')};
 $('#bSave').onclick=saveProject;
 
@@ -1823,7 +1881,7 @@ $('#provLogo').src=LOGOS.PROV;
 {const sp=$('#spProv');if(sp)sp.src=LOGOS.PROV;setTimeout(()=>{const el=$('#splash');if(el)el.remove()},2400)}
 const start=(location.hash||'').slice(1);
 var pendingOpen=start.startsWith('proyecto-')?start.slice(9):null;
-show(['adquisiciones','inversion','presupuesto','ubicacion','viabilidad','analisis','marca','proyectos','config'].includes(start)?start:(pendingOpen?'inversion':'proyectos'));
+show(['informe','adquisiciones','inversion','presupuesto','ubicacion','viabilidad','analisis','marca','proyectos','config'].includes(start)?start:(pendingOpen?'ubicacion':'proyectos'));
 initCaps();
 </script>
 </body>
