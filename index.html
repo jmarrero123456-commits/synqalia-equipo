@@ -445,6 +445,19 @@
   table.grid tr.item:hover .nm .ren { opacity:1; } .nm .ren:hover { color:var(--accent); }
   .nm input.rename { flex:1; min-width:0; height:28px; border:1px solid var(--accent); border-radius:6px; padding:0 6px; font:inherit; }
   table.grid td.rm { padding:0; text-align:center; }
+  .gbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; position:sticky; left:10px; width:max-content; max-width:calc(var(--vw, 100%) - 20px); }
+  .gbar .gt { position:static; }
+  .gtool { border:1px solid var(--line); background:var(--panel); color:var(--muted); border-radius:999px; padding:2px 10px; font-size:12px; font-weight:600; cursor:pointer; opacity:.75; }
+  tr.grp:hover .gtool { opacity:1; } .gtool:hover { color:var(--accent); border-color:var(--accent); }
+  .gtool.on { opacity:1; color:var(--accent); border-color:var(--accent); background:color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+  .gchip { display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:600; color:var(--ink); background:var(--soft); border-radius:999px; padding:2px 4px 2px 10px; }
+  .gchip button { border:0; background:transparent; color:var(--muted); cursor:pointer; font-size:11px; padding:0 4px; } .gchip button:hover { color:var(--bad); }
+  .gmenu { width:260px; gap:6px; } .gmenu .gm-l { display:grid; gap:4px; font-size:12px; color:var(--muted); font-weight:600; padding:0 6px; }
+  .gmenu .gm-l .input { height:36px; font-size:13.5px; padding:0 8px; line-height:normal; }
+  .gmenu .gm-b { display:flex; gap:6px; padding:4px 6px; } .gmenu .gm-b button { flex:1; border:1px solid var(--line); text-align:center; }
+  .gmenu .gm-b button.on { background:var(--accent); color:#fff; border-color:var(--accent); } .gmenu .gm-b button.on:hover { color:#fff; background:var(--accent); }
+  .gm-chip { display:flex; align-items:center; justify-content:space-between; gap:6px; background:var(--soft); border-radius:8px; padding:2px 2px 2px 10px; margin:0 6px; font-size:12.5px; font-weight:600; }
+  .gm-chip button { padding:4px 8px !important; }
   .sarr { color:var(--accent); font-weight:800; margin-left:2px; } .sarr.off { color:var(--muted); opacity:.5; font-weight:500; }
   th .nsort { border:0; background:transparent; padding:0; font:inherit; color:inherit; text-transform:inherit; letter-spacing:inherit; cursor:pointer; } th .nsort:hover { color:var(--ink); } th .nsort:hover .sarr.off { opacity:1; }
   .nm .sx { flex:none; width:22px; height:22px; border:0; border-radius:6px; background:transparent; color:var(--muted); cursor:pointer; font-size:12px; padding:0; opacity:.45; }
@@ -1019,8 +1032,86 @@ function setBoardSort(b, key, dir) {
   try { localStorage.setItem('sq-sorts', JSON.stringify(S.sorts)); } catch {}
   renderMain();
 }
-function sortItems(b, list) {
-  const so = boardSort(b); if (!so) return list;
+/* orden y filtros propios de cada fase (se recuerdan por tablero y fase en este dispositivo) */
+function grpPrefs() { return S.gprefs ||= (() => { try { return JSON.parse(localStorage.getItem('sq-gprefs') || '{}'); } catch { return {}; } })(); }
+function grpPref(b, gid) { return grpPrefs()[b.id + ':' + gid] || {}; }
+function setGrpPref(b, gid, patch) {
+  const P = grpPrefs(); const k = b.id + ':' + gid; const v = { ...(P[k] || {}), ...patch };
+  if (!v.sort) delete v.sort; if (!v.filters?.length) delete v.filters;
+  if (Object.keys(v).length) P[k] = v; else delete P[k];
+  try { localStorage.setItem('sq-gprefs', JSON.stringify(P)); } catch {}
+  renderMain();
+}
+const colOf = (b, key) => key === '__name' ? { key: '__name', type: 'text', title: 'Nombre' } : b.columns.find((x) => x.key === key);
+function grpMatch(b, it, fl) {
+  const c = colOf(b, fl.key); if (!c) return true;
+  const v = fl.key === '__name' ? it.name : it.data[fl.key];
+  if (fl.value === '__empty') return v == null || v === '' || (Array.isArray(v) && !v.length);
+  if (c.type === 'status') return v === fl.value;
+  if (c.type === 'people') return (Array.isArray(v) ? v : [v]).filter(Boolean).some((e) => e.toLowerCase() === fl.value.toLowerCase());
+  return String(Array.isArray(v) ? v.join(' ') : v ?? '').toLowerCase().includes(String(fl.value).toLowerCase());
+}
+function groupItems(b, list, gid) {
+  const pr = grpPref(b, gid);
+  if (pr.filters?.length) list = list.filter((it) => pr.filters.every((fl) => grpMatch(b, it, fl)));
+  return sortItems(b, list, pr.sort);
+}
+function fltLabel(b, fl) {
+  const c = colOf(b, fl.key); const v = fl.value === '__empty' ? '(vacío)' : c?.type === 'people' ? (member(fl.value)?.name || fl.value) : fl.value;
+  return `${c?.title || fl.key}: ${v}`;
+}
+function grpMenu(b, gid, kind, x, y) {
+  document.querySelector('.colmenu')?.remove();
+  const g = groupOf(b, gid); const pr = grpPref(b, gid);
+  const cols = [{ key: '__name', type: 'text', title: 'Nombre' }, ...b.columns.filter((c) => c.type !== 'files' && c.type !== 'long_text')];
+  const m = document.createElement('div'); m.className = 'colmenu gmenu';
+  if (kind === 'sort') {
+    m.innerHTML = `<div class="cm-t">Ordenar «${esc(g.title)}» <span>Solo esta fase</span></div>
+      <label class="gm-l">Por<select class="input" id="gk">${cols.map((c) => `<option value="${esc(c.key)}" ${pr.sort?.key === c.key ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}</select></label>
+      <div class="gm-b"><button data-d="asc" class="${pr.sort?.dir === 'asc' ? 'on' : ''}">↑ Ascendente</button><button data-d="desc" class="${pr.sort?.dir === 'desc' ? 'on' : ''}">↓ Descendente</button></div>
+      ${pr.sort ? '<button data-a="clear">Quitar orden</button>' : ''}`;
+  } else {
+    const draw = (key) => {
+      const c = colOf(b, key);
+      let val;
+      if (c.type === 'status') val = `<select class="input" id="gv">${(c.options || []).map((o) => `<option>${esc(o.label)}</option>`).join('')}<option value="__empty">(vacío)</option></select>`;
+      else if (c.type === 'people') val = `<select class="input" id="gv">${S.members.map((mm) => `<option value="${esc(mm.email)}">${esc(mm.name)}</option>`).join('')}<option value="__empty">(vacío)</option></select>`;
+      else val = `<input class="input" id="gv" placeholder="${c.type === 'date' ? 'p. ej. 2026-12' : 'Contiene…'}">`;
+      m.innerHTML = `<div class="cm-t">Filtrar «${esc(g.title)}» <span>Solo esta fase</span></div>
+        ${(pr.filters || []).map((fl, i) => `<div class="gm-chip"><span>${esc(fltLabel(b, fl))}</span><button data-x="${i}" title="Quitar">✕</button></div>`).join('')}
+        <label class="gm-l">Columna<select class="input" id="gk">${cols.map((cc) => `<option value="${esc(cc.key)}" ${cc.key === key ? 'selected' : ''}>${esc(cc.title)}</option>`).join('')}</select></label>
+        <label class="gm-l">Valor${val}</label>
+        <div class="gm-b"><button data-a="add" class="on">Aplicar filtro</button>${pr.filters?.length ? '<button data-a="clear">Quitar todos</button>' : ''}</div>`;
+      m.querySelector('#gk').onchange = (e) => { draw(e.target.value); };
+      m.querySelector('#gv').onkeydown = (e) => { if (e.key === 'Enter') m.querySelector('[data-a="add"]').click(); };
+      setTimeout(() => m.querySelector('#gv')?.focus());
+    };
+    draw((pr.filters?.at(-1)?.key) || (b.columns.find((c) => c.type === 'status')?.key) || '__name');
+  }
+  document.body.appendChild(m);
+  m.style.left = Math.max(8, Math.min(x, innerWidth - 270)) + 'px'; m.style.top = Math.max(8, Math.min(y, innerHeight - m.offsetHeight - 8)) + 'px';
+  const close = (e) => { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('mousedown', close); } };
+  setTimeout(() => document.addEventListener('mousedown', close));
+  const done = () => { m.remove(); document.removeEventListener('mousedown', close); };
+  m.onclick = (e) => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (kind === 'sort') {
+      if (t.dataset.d) { done(); setGrpPref(b, gid, { sort: { key: m.querySelector('#gk').value, dir: t.dataset.d } }); }
+      else if (t.dataset.a === 'clear') { done(); setGrpPref(b, gid, { sort: null }); }
+    } else {
+      const fs = [...(pr.filters || [])];
+      if (t.dataset.x != null) { fs.splice(+t.dataset.x, 1); done(); setGrpPref(b, gid, { filters: fs }); }
+      else if (t.dataset.a === 'clear') { done(); setGrpPref(b, gid, { filters: [] }); }
+      else if (t.dataset.a === 'add') {
+        const key = m.querySelector('#gk').value, value = m.querySelector('#gv').value.trim();
+        if (!value) return m.querySelector('#gv').focus();
+        done(); setGrpPref(b, gid, { filters: [...fs.filter((f) => f.key !== key), { key, value }] });
+      }
+    }
+  };
+}
+function sortItems(b, list, own) {
+  const so = own || boardSort(b); if (!so) return list;
   const c = so.key === '__name' ? { key: '__name', type: 'text' } : b.columns.find((x) => x.key === so.key);
   const val = (it) => {
     const v = so.key === '__name' ? it.name : it.data[c.key];
@@ -1118,6 +1209,8 @@ function renderBoard(el, b) {
   el.querySelectorAll('select.stsel').forEach((s) => { s.onclick = (e) => e.stopPropagation(); s.onchange = () => statusChosen(b, s.dataset.k, +s.dataset.id, s.value, s); });
   el.querySelectorAll('td.ed').forEach((td) => td.onclick = (e) => { e.stopPropagation(); editCell(b, td); });
   el.querySelector('.nsort')?.addEventListener('click', (e) => { e.stopPropagation(); const so = boardSort(b); if (!so || so.key !== '__name') setBoardSort(b, '__name', 'asc'); else if (so.dir === 'asc') setBoardSort(b, '__name', 'desc'); else setBoardSort(b, null); });
+  el.querySelectorAll('[data-gsort],[data-gfilt]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); const r = x.getBoundingClientRect(); grpMenu(b, x.dataset.gsort || x.dataset.gfilt, x.dataset.gsort ? 'sort' : 'filt', r.left, r.bottom + 4); });
+  el.querySelectorAll('[data-gx]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); const [gid, i] = x.dataset.gx.split('|'); const fs = [...(grpPref(b, gid).filters || [])]; fs.splice(+i, 1); setGrpPref(b, gid, { filters: fs }); });
   el.querySelectorAll('[data-sx]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); const id = +x.dataset.sx; S.subOpen ||= {}; S.subOpen[id] = !S.subOpen[id]; if (S.subOpen[id] && !subsOf(id).length) S.subFocus = id; renderMain(); });
   el.querySelectorAll('tr.sitem').forEach((r) => r.onclick = (e) => { if (e.target.closest('select,a,button,input') || !e.target.closest('td.name')) return; openItem(+r.dataset.sub); });
   el.querySelectorAll('[data-sdel]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); deleteItem(+x.dataset.sdel); });
@@ -1428,9 +1521,15 @@ function tableHtml(b, its, cols) {
   let h = `<div class="hrow"><button data-hs="-1" title="Desplazar a la izquierda">◀</button><div class="hbar" id="hbar" title="Arrastra para moverte por las columnas"><div class="th"></div></div><button data-hs="1" title="Desplazar a la derecha">▶</button></div><div class="tablewrap" id="tw"><table class="grid" style="width:${tw}px"><colgroup><col data-c="__name" style="width:${nw}px">${cols.map((c) => `<col data-c="${esc(c.key)}" style="width:${colW(c)}px">`).join('')}<col style="width:56px"></colgroup>
     <thead><tr><th class="name"><span class="thl"><button class="nsort" title="Ordenar por nombre">Nombre ${sortArrow(b, '__name') || '<span class="sarr off">⇅</span>'}</button></span><span class="rz" data-rz="__name" title="Arrastra para cambiar el ancho"></span></th>${cols.map((c) => `<th class="colh" data-colh="${esc(c.key)}" title="${esc(c.title)} · pulsa para opciones de la columna"><span class="thl">${esc(c.title)} ${sortArrow(b, c.key)}</span><span class="rz" data-rz="${esc(c.key)}" title="Arrastra para cambiar el ancho"></span></th>`).join('')}<th class="addcol"><button class="btn ghost sm" id="addcol" title="Añadir columna">+</button></th></tr></thead><tbody>`;
   for (const g of groups) {
-    const gi = sortItems(b, its.filter((i) => i.group_id === g.id));
+    const all = its.filter((i) => i.group_id === g.id);
+    const gi = groupItems(b, all, g.id);
     const col = S.collapsed[b.id + ':' + g.id];
-    h += `<tr class="grp" style="--gc:${g.color || '#579bfc'}"><td colspan="${cols.length + 2}"><span class="gt" data-tg="${esc(g.id)}">${col ? '▸' : '▾'} ${esc(g.title)} <span class="n">${gi.length}</span></span></td></tr>`;
+    const pr = grpPref(b, g.id);
+    const sc = pr.sort ? colOf(b, pr.sort.key) : null;
+    h += `<tr class="grp" style="--gc:${g.color || '#579bfc'}"><td colspan="${cols.length + 2}"><div class="gbar"><span class="gt" data-tg="${esc(g.id)}">${col ? '▸' : '▾'} ${esc(g.title)} <span class="n">${gi.length !== all.length ? `${gi.length} de ${all.length}` : gi.length}</span></span>
+      <button class="gtool${pr.sort ? ' on' : ''}" data-gsort="${esc(g.id)}" title="Ordenar solo esta fase">⇅ ${sc ? `${esc(sc.title)} ${pr.sort.dir === 'desc' ? '↓' : '↑'}` : 'Ordenar'}</button>
+      <button class="gtool${pr.filters?.length ? ' on' : ''}" data-gfilt="${esc(g.id)}" title="Filtrar solo esta fase">⚲ Filtrar${pr.filters?.length ? ` (${pr.filters.length})` : ''}</button>
+      ${(pr.filters || []).map((fl, i) => `<span class="gchip">${esc(fltLabel(b, fl))}<button data-gx="${esc(g.id)}|${i}" title="Quitar filtro">✕</button></span>`).join('')}</div></td></tr>`;
     if (col) continue;
     for (const it of gi) {
       const subs = subsOf(it.id); const late = subs.some((s) => overdueOf(b, s, b.sub_columns)) || overdueOf(b, it, b.columns);
@@ -1472,7 +1571,7 @@ function kanbanHtml(b, its) {
   const groups = b.groups.filter((g) => f.closed || !g.closed || f.group === g.id || its.some((i) => i.group_id === g.id));
   const cols = visibleCols(b); const st = statusCol(b.columns);
   return `<div class="kanban">${groups.map((g) => {
-    const gi = sortItems(b, its.filter((i) => i.group_id === g.id));
+    const gi = groupItems(b, its.filter((i) => i.group_id === g.id), g.id);
     return `<div class="col" data-g="${esc(g.id)}"><h4><span><i style="background:${g.color || '#579bfc'}"></i>${esc(g.title)}</span><span class="n">${gi.length}</span></h4>
       ${gi.slice(0, 150).map((it) => {
         const subs = subsOf(it.id); const late = subs.some((s) => overdueOf(b, s, b.sub_columns)) || overdueOf(b, it, b.columns);
