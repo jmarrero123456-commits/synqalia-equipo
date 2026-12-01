@@ -95,6 +95,12 @@
   .nav button { text-align:left; border:0; background:transparent; padding:7px 10px; border-radius:8px; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px; color:var(--ink); }
   .nav button:hover { background:var(--soft); }
   .nav button[aria-current="true"] { background:var(--accent-soft); color:var(--accent); font-weight:600; }
+  .gsel { display:flex; gap:6px; margin:6px 0 8px; }
+  .gsel select { flex:1; min-width:0; height:36px; border-radius:9px; border:1px solid rgba(255,255,255,.22); background:rgba(255,255,255,.08); color:#fff; font:inherit; font-weight:700; font-size:14px; padding:0 10px; cursor:pointer; }
+  .gsel select:hover, .gsel select:focus { border-color:#5fe0cf; outline:0; } .gsel select option { color:#111; background:#fff; font-weight:500; }
+  .gsel button { flex:none; width:36px; height:36px; border-radius:9px; border:1px dashed rgba(255,255,255,.3); background:transparent; color:#fff; font-size:20px; line-height:1; cursor:pointer; padding:0; justify-content:center; }
+  .gsel button:hover { border-color:#5fe0cf; color:#5fe0cf; background:rgba(95,224,207,.08); }
+  .gsel-e { flex:1; color:rgba(255,255,255,.6); font-size:13px; align-self:center; }
   .nav button.ng { margin-top:12px; border:1px dashed rgba(255,255,255,.22); justify-content:center; color:var(--muted); }
   .nav button.ng:hover { color:var(--accent); border-color:var(--accent); }
   .nav .n { font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
@@ -439,6 +445,22 @@
   table.grid tr.item:hover .nm .ren { opacity:1; } .nm .ren:hover { color:var(--accent); }
   .nm input.rename { flex:1; min-width:0; height:28px; border:1px solid var(--accent); border-radius:6px; padding:0 6px; font:inherit; }
   table.grid td.rm { padding:0; text-align:center; }
+  .sarr { color:var(--accent); font-weight:800; margin-left:2px; } .sarr.off { color:var(--muted); opacity:.5; font-weight:500; }
+  th .nsort { border:0; background:transparent; padding:0; font:inherit; color:inherit; text-transform:inherit; letter-spacing:inherit; cursor:pointer; } th .nsort:hover { color:var(--ink); } th .nsort:hover .sarr.off { opacity:1; }
+  .nm .sx { flex:none; width:22px; height:22px; border:0; border-radius:6px; background:transparent; color:var(--muted); cursor:pointer; font-size:12px; padding:0; opacity:.45; }
+  .nm .sx.has { opacity:1; color:var(--ink); } table.grid tr.item:hover .nm .sx { opacity:1; }
+  .nm .sx:hover { background:var(--soft); color:var(--accent); }
+  .nm button.cnt { cursor:pointer; background:var(--panel); } .nm button.cnt:hover { border-color:var(--accent); color:var(--accent); }
+  table.grid tr.item.sopen td { border-bottom-color:transparent; }
+  tr.subwrap > td { padding:0 0 10px; overflow:visible; border-bottom:1px solid var(--line); background:var(--panel); }
+  .subbox { position:sticky; left:0; width:var(--vw, 100%); max-width:100%; overflow-x:auto; padding:0 0 0 34px; box-sizing:border-box; }
+  .subbox table.grid.sub { border-left:3px solid color-mix(in srgb, var(--gc) 55%, transparent); border-radius:0 8px 8px 0; background:color-mix(in srgb, var(--soft) 60%, var(--panel)); font-size:13px; }
+  .subbox table.grid.sub th { position:static; padding:6px 10px; font-size:11px; background:transparent; }
+  .subbox table.grid.sub td { padding:5px 10px; background:transparent; }
+  .subbox table.grid.sub td.name { position:static; border-left:0; font-weight:500; min-width:0; }
+  .subbox table.grid.sub tr.sitem:hover td { background:var(--soft); }
+  table.grid.sub tr.sitem:hover .nm .ren { opacity:1; }
+  .subbox input.addinp { position:static; height:28px; font-size:13px; }
   table.grid td.rm button { border:0; background:transparent; color:var(--muted); cursor:pointer; width:100%; height:32px; font-size:16px; opacity:.35; }
   table.grid tr.item:hover td.rm button { opacity:1; } table.grid td.rm button:hover { color:var(--accent); }
   table.grid td:has(> select.stsel) { text-overflow:clip; }
@@ -654,6 +676,31 @@ function snapLee(email) {
 function snapGuarda(email) {
   try { localStorage.setItem(SNAP_KEY, JSON.stringify({ email, t: Date.now(), members: S.members, spaces: S.spaces, boards: S.boards, spaceMembers: S.spaceMembers, items: S.items })); } catch { /* sin espacio: se carga normal */ }
 }
+/* recordar dónde estaba (vista, filtros, fases plegadas, subtareas abiertas, desplazamientos, ficha abierta) */
+const POS_KEY = 'sq-eq-pos';
+const viewKey = (v = S.view) => v.kind === 'board' ? 'board-' + v.id : v.kind === 'space' ? 'space-' + v.id : v.kind;
+let posT;
+function posGuarda(now) {
+  if (!S.me) return;
+  clearTimeout(posT);
+  const run = () => {
+    const main = document.getElementById('main');
+    if (main && S.lastVK) (S.scrolls ||= {})[S.lastVK] = main.scrollTop;
+    try { localStorage.setItem(POS_KEY, JSON.stringify({ email: S.me.email.toLowerCase(), t: Date.now(), view: viewKey(), filters: S.filters, collapsed: S.collapsed, subOpen: S.subOpen || {}, hscroll: S.hscroll || {}, tscroll: S.tscroll || {}, scrolls: S.scrolls || {}, open: S.open, fOpen: !!S.fOpen })); } catch {}
+  };
+  if (now) run(); else posT = setTimeout(run, 400);
+}
+function posRestaura(email) {
+  if (S.posDone) return; S.posDone = true;
+  let p; try { p = JSON.parse(localStorage.getItem(POS_KEY) || 'null'); } catch {}
+  if (!p || p.email !== email) return;
+  Object.assign(S, { filters: p.filters || {}, collapsed: p.collapsed || {}, subOpen: p.subOpen || {}, hscroll: p.hscroll || {}, tscroll: p.tscroll || {}, scrolls: p.scrolls || {}, fOpen: !!p.fOpen });
+  const qs = new URLSearchParams(location.search);
+  if (!location.hash.slice(1) && !qs.get('item') && !qs.get('next') && p.view && p.view !== 'home') history.replaceState(null, '', location.pathname + location.search + '#' + p.view);
+  if (p.open && !qs.get('item')) S.reopen = p.open;
+}
+addEventListener('pagehide', () => posGuarda(true));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') posGuarda(true); });
 function snapBorra() { try { localStorage.removeItem(SNAP_KEY); } catch {} }
 async function loadAll() {
   const email = S.user.email.toLowerCase();
@@ -662,7 +709,7 @@ async function loadAll() {
   if (snap) {
     S.members = snap.members; S.spaces = snap.spaces; S.boards = snap.boards; S.spaceMembers = snap.spaceMembers; S.items = snap.items;
     S.me = S.members.find((m) => m.email.toLowerCase() === email);
-    if (S.me) { try { route(); pintado = true; } catch (e) { console.error(e); } }
+    if (S.me) { posRestaura(email); try { route(); pintado = true; } catch (e) { console.error(e); } }
   }
   if (!pintado) $app.innerHTML = '<div class="loading">Cargando los grupos de trabajo…</div>';
   try {
@@ -680,7 +727,9 @@ async function loadAll() {
     if (!S.me) { snapBorra(); await sb.auth.signOut({ scope: 'local' }); S.user = null; return renderLogin('ms', `La cuenta ${email} no está dada de alta en Synqalia. Pide a Jaime que te añada al equipo.`, 'err'); }
     await RS.loadGoals(CTX());
     subscribe();
+    posRestaura(email);
     if (pintado) scheduleRender(); else route();
+    if (S.reopen) { const id = S.reopen; S.reopen = null; if (S.items.some((i) => i.id === id) && S.view.kind === 'board') setTimeout(() => openItem(id), 50); }
     snapGuarda(email);
   } catch (e) {
     console.error(e);
@@ -777,23 +826,25 @@ function renderSide() {
   const cur = (k, id) => v.kind === k && (id == null || v.id === id);
   let h = `<div class="brand">${logo(36)}<div class="wordmark"><h1>Synq<span class="alia">alia</span></h1><div class="tagline">Una sola inteligencia</div></div><button class="side-x" id="sidex" title="Contraer el panel">«</button></div><nav class="nav">
     <div class="sq-switch" role="navigation" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></div>
-    <button data-go="home" aria-current="${cur('home')}">${S.me.role === 'admin' ? 'Todos los grupos' : 'Inicio'}</button>`;
-  // Grupos de trabajo plegables (se recuerda en el navegador; el grupo que estás viendo se abre solo)
-  let shut = []; try { shut = JSON.parse(localStorage.getItem('sq-grp-shut') || '[]'); } catch {}
-  for (const s of S.spaces) {
-    const here = (v.kind === 'space' && v.id === s.id) || (v.kind === 'board' && board(v.id)?.space_id === s.id);
-    const closed = shut.includes(s.id) && !here;
-    const bs = S.boards.filter((b) => b.space_id === s.id);
-    h += `<button class="sec grp-t" data-grp="${esc(s.id)}" aria-expanded="${!closed}"><span>${closed ? '▸' : '▾'} ${esc(s.name)}</span>${closed ? `<span class="n">${bs.length}</span>` : ''}</button>`;
-    if (closed) continue;
-    h += `<button data-space="${esc(s.id)}" aria-current="${cur('space', s.id)}">Resumen</button>`;
+    <button data-go="home" aria-current="${cur('home')}">Grupos de trabajo</button>`;
+  // selector de grupo de trabajo: el que estás viendo, o el último elegido
+  const here = v.kind === 'space' ? v.id : v.kind === 'board' ? board(v.id)?.space_id : null;
+  let last = null; try { last = localStorage.getItem('sq-cur-grp'); } catch {}
+  const curG = S.spaces.find((x) => x.id === here) || S.spaces.find((x) => x.id === last) || S.spaces[0];
+  if (here) { try { localStorage.setItem('sq-cur-grp', here); } catch {} }
+  if (S.spaces.length || S.me.role === 'admin') {
+    h += `<div class="gsel">${S.spaces.length ? `<select id="gsel" aria-label="Grupo de trabajo">${S.spaces.map((x) => `<option value="${esc(x.id)}" ${x.id === curG?.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : '<span class="gsel-e">Sin grupos de trabajo</span>'}${S.me.role === 'admin' ? '<button id="newspace" title="Nuevo grupo de trabajo" aria-label="Nuevo grupo de trabajo">+</button>' : ''}</div>`;
+  }
+  if (curG) {
+    const bs = S.boards.filter((b) => b.space_id === curG.id);
+    h += `<button data-space="${esc(curG.id)}" aria-current="${cur('space', curG.id)}">Resumen</button>`;
     for (const b of bs) {
       const open = topItems(b.id).filter((i) => !isClosed(b, i)).length;
       h += `<button data-board="${b.id}" aria-current="${cur('board', b.id)}"><span>${esc(b.name)}</span><span class="n">${open}</span></button>`;
     }
-    h += `<button class="nb" data-newboard="${esc(s.id)}">+ Nuevo tablero</button>`;
+    h += `<button class="nb" data-newboard="${esc(curG.id)}">+ Nuevo tablero</button>`;
   }
-  if (S.me.role === 'admin') h += `<button class="nb ng" id="newspace">+ Nuevo grupo de trabajo</button><div class="sec">Administración</div><button data-go="team" aria-current="${cur('team')}">Equipo y accesos</button>`;
+  if (S.me.role === 'admin') h += `<div class="sec">Administración</div><button data-go="team" aria-current="${cur('team')}">Equipo y accesos</button>`;
   h += `</nav><div class="me">${avatar(S.me.email)}<div class="who"><b>${esc(S.me.name)}</b><span>${esc(S.me.email)}</span></div><button class="btn ghost sm" id="logout" title="Salir">Salir</button></div>`;
   el.innerHTML = h;
   el.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => go({ kind: b.dataset.go }));
@@ -802,12 +853,7 @@ function renderSide() {
   el.querySelector('#logout').onclick = () => sb.auth.signOut();
   el.querySelector('#sidex').onclick = () => toggleSide();
   el.querySelectorAll('[data-newboard]').forEach((b) => b.onclick = () => newBoard(b.dataset.newboard));
-  el.querySelectorAll('[data-grp]').forEach((b) => b.onclick = () => {
-    let sh = []; try { sh = JSON.parse(localStorage.getItem('sq-grp-shut') || '[]'); } catch {}
-    const id = b.dataset.grp; sh = b.getAttribute('aria-expanded') === 'true' ? [...new Set([...sh, id])] : sh.filter((x) => x !== id);
-    try { localStorage.setItem('sq-grp-shut', JSON.stringify(sh)); } catch {}
-    if (b.getAttribute('aria-expanded') === 'true' && ((S.view.kind === 'space' && S.view.id === id) || (S.view.kind === 'board' && board(S.view.id)?.space_id === id))) go({ kind: 'home' }); else renderSide();
-  });
+  const gs = el.querySelector('#gsel'); if (gs) gs.onchange = () => { try { localStorage.setItem('sq-cur-grp', gs.value); } catch {} S.view = { kind: 'space', id: gs.value }; location.hash = 'space-' + gs.value; };
   const ns = el.querySelector('#newspace'); if (ns) ns.onclick = newSpace;
 }
 function headHtml(title, sub, right = '') {
@@ -823,14 +869,18 @@ function bindMenu(root) { const m = root.querySelector('#menu'); if (m) { m.titl
 function renderMain() {
   renderSide();
   const el = document.getElementById('main'); if (!el) return;
-  const st = el.scrollTop;
-  const v = S.view;
+  const v = S.view; const vk = viewKey(v);
+  if (S.lastVK && S.lastVK !== vk) (S.scrolls ||= {})[S.lastVK] = el.scrollTop;
+  const st = S.lastVK === vk ? el.scrollTop : (S.scrolls?.[vk] || 0);
+  S.lastVK = vk;
   if (v.kind === 'board') renderBoard(el, board(v.id));
   else if (v.kind === 'team') renderTeam(el);
   else if (v.kind === 'space') { if (space(v.id)) RS.renderResumen(el, v.id, CTX()); else { go({ kind: 'home' }); return; } }
   else renderHome(el);
   bindMenu(el);
-  el.scrollTop = st;
+  el.scrollTop = st; requestAnimationFrame(() => { if (S.lastVK === vk && Math.abs(el.scrollTop - st) > 2 && el.scrollHeight > st) el.scrollTop = st; });
+  if (!el.dataset.posBound) { el.dataset.posBound = '1'; el.addEventListener('scroll', () => posGuarda(), { passive: true }); }
+  posGuarda();
 }
 
 /* ---------------- home / dashboards ---------------- */
@@ -957,6 +1007,41 @@ function actDetail(a) {
 /* ---------------- board ---------------- */
 function boardFilter(b) { return S.filters[b.id] || (S.filters[b.id] = { q: '', group: null, status: null, closed: false, late: false, mode: b.kind === 'pipeline' || b.kind === 'leads' ? 'table' : 'table', person: null }); }
 function visibleCols(b) { return b.columns.filter((c) => !c.hidden); }
+/* orden por columna dentro de cada fase (se recuerda por tablero en este dispositivo) */
+function boardSort(b) {
+  S.sorts ||= (() => { try { return JSON.parse(localStorage.getItem('sq-sorts') || '{}'); } catch { return {}; } })();
+  const so = S.sorts[b.id]; if (!so) return null;
+  if (so.key !== '__name' && !b.columns.some((c) => c.key === so.key)) return null;
+  return so;
+}
+function setBoardSort(b, key, dir) {
+  boardSort(b); if (!key) delete S.sorts[b.id]; else S.sorts[b.id] = { key, dir };
+  try { localStorage.setItem('sq-sorts', JSON.stringify(S.sorts)); } catch {}
+  renderMain();
+}
+function sortItems(b, list) {
+  const so = boardSort(b); if (!so) return list;
+  const c = so.key === '__name' ? { key: '__name', type: 'text' } : b.columns.find((x) => x.key === so.key);
+  const val = (it) => {
+    const v = so.key === '__name' ? it.name : it.data[c.key];
+    if (v == null || v === '' || (Array.isArray(v) && !v.length)) return null;
+    if (c.type === 'number') { const n = Number(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; }
+    if (c.type === 'status') { const i = (c.options || []).findIndex((o) => o.label === v); return i < 0 ? 999 : i; }
+    if (c.type === 'people') return (Array.isArray(v) ? v : [v]).map((e) => (member(e)?.name || e)).join(', ').toLowerCase();
+    if (c.type === 'date') return String(v);
+    return String(Array.isArray(v) ? v.join(', ') : v).toLowerCase();
+  };
+  const coll = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+  const m = so.dir === 'desc' ? -1 : 1;
+  return [...list].sort((a, z) => {
+    const x = val(a), y = val(z);
+    if (x == null && y == null) return (a.position || 0) - (z.position || 0);
+    if (x == null) return 1; if (y == null) return -1;
+    const r = typeof x === 'number' && typeof y === 'number' ? x - y : coll.compare(String(x), String(y));
+    return r * m || (a.position || 0) - (z.position || 0);
+  });
+}
+const sortArrow = (b, key) => { const so = boardSort(b); return so && so.key === key ? `<span class="sarr" title="Ordenado ${so.dir === 'desc' ? 'de mayor a menor (Z→A)' : 'de menor a mayor (A→Z)'}">${so.dir === 'desc' ? '↓' : '↑'}</span>` : ''; };
 const DEFW = { status: 150, date: 115, number: 125, text: 190, long_text: 240, files: 100, people: 100, link: 160 };
 const colW = (c) => c.width || DEFW[c.type] || 170;
 function filteredItems(b) {
@@ -1032,9 +1117,20 @@ function renderBoard(el, b) {
   });
   el.querySelectorAll('select.stsel').forEach((s) => { s.onclick = (e) => e.stopPropagation(); s.onchange = () => statusChosen(b, s.dataset.k, +s.dataset.id, s.value, s); });
   el.querySelectorAll('td.ed').forEach((td) => td.onclick = (e) => { e.stopPropagation(); editCell(b, td); });
+  el.querySelector('.nsort')?.addEventListener('click', (e) => { e.stopPropagation(); const so = boardSort(b); if (!so || so.key !== '__name') setBoardSort(b, '__name', 'asc'); else if (so.dir === 'asc') setBoardSort(b, '__name', 'desc'); else setBoardSort(b, null); });
+  el.querySelectorAll('[data-sx]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); const id = +x.dataset.sx; S.subOpen ||= {}; S.subOpen[id] = !S.subOpen[id]; if (S.subOpen[id] && !subsOf(id).length) S.subFocus = id; renderMain(); });
+  el.querySelectorAll('tr.sitem').forEach((r) => r.onclick = (e) => { if (e.target.closest('select,a,button,input') || !e.target.closest('td.name')) return; openItem(+r.dataset.sub); });
+  el.querySelectorAll('[data-sdel]').forEach((x) => x.onclick = (e) => { e.stopPropagation(); deleteItem(+x.dataset.sdel); });
+  el.querySelectorAll('input.subadd').forEach((inp) => inp.onkeydown = async (e) => {
+    if (e.key === 'Escape') { inp.value = ''; inp.blur(); return; }
+    if (e.key !== 'Enter' || !inp.value.trim()) return;
+    e.preventDefault(); const name = inp.value.trim(); inp.value = ''; const pid = +inp.dataset.p; S.subFocus = pid;
+    await createSub(b, pid, name);
+  });
+  if (S.subFocus) { el.querySelector(`input.subadd[data-p="${S.subFocus}"]`)?.focus(); S.subFocus = null; }
   el.querySelectorAll('.nm .ren').forEach((x) => x.onclick = (e) => { e.stopPropagation(); renameInline(x.closest('.nm'), +x.dataset.ren); });
   el.querySelectorAll('td.rm button').forEach((x) => x.onclick = (e) => { e.stopPropagation(); const r = x.getBoundingClientRect(); rowMenu(b, +x.dataset.rm, r.right - 220, r.bottom + 4); });
-  el.querySelectorAll('input.addinp').forEach((inp) => inp.onkeydown = async (e) => {
+  el.querySelectorAll('input.addinp:not(.subadd)').forEach((inp) => inp.onkeydown = async (e) => {
     if (e.key === 'Escape') { inp.value = ''; inp.blur(); return; }
     if (e.key !== 'Enter' || !inp.value.trim()) return;
     e.preventDefault(); const name = inp.value.trim(); inp.value = ''; S.addFocus = b.id + ':' + inp.dataset.g;
@@ -1064,11 +1160,13 @@ function renderBoard(el, b) {
     const hb = el.querySelector('#hbar'), hrow = el.querySelector('.hrow');
     const th = hb?.firstElementChild;
     const paint = () => { if (!hb) return; const W = hb.clientWidth, ratio = tw.clientWidth / tw.scrollWidth; const tl = Math.max(40, W * ratio); const max = tw.scrollWidth - tw.clientWidth; th.style.width = tl + 'px'; th.style.left = (max > 0 ? (tw.scrollLeft / max) * (W - tl) : 0) + 'px'; };
-    const fit = () => { const top = tw.getBoundingClientRect().top; tw.style.maxHeight = Math.max(260, innerHeight - top - 14) + 'px'; if (hrow) hrow.hidden = tw.scrollWidth <= tw.clientWidth + 2; paint(); };
+    const fit = () => { tw.style.setProperty('--vw', tw.clientWidth + 'px'); const top = tw.getBoundingClientRect().top; tw.style.maxHeight = Math.max(260, innerHeight - top - 14) + 'px'; if (hrow) hrow.hidden = tw.scrollWidth <= tw.clientWidth + 2; paint(); };
     fit(); requestAnimationFrame(fit);
     window.onresize = fit;
-    tw.scrollLeft = S.hscroll?.[b.id] || 0; paint();
-    tw.onscroll = () => { (S.hscroll ||= {})[b.id] = tw.scrollLeft; paint(); };
+    const ty = S.tscroll?.[b.id] || 0;
+    tw.scrollLeft = S.hscroll?.[b.id] || 0; tw.scrollTop = ty; paint();
+    requestAnimationFrame(() => { if (ty && Math.abs(tw.scrollTop - ty) > 2) tw.scrollTop = ty; paint(); });
+    tw.onscroll = () => { (S.hscroll ||= {})[b.id] = tw.scrollLeft; (S.tscroll ||= {})[b.id] = tw.scrollTop; paint(); posGuarda(); };
     if (hb) {
       const toScroll = (px) => { const W = hb.clientWidth, tl = th.offsetWidth; tw.scrollLeft = (Math.max(0, Math.min(px, W - tl)) / Math.max(1, W - tl)) * (tw.scrollWidth - tw.clientWidth); };
       hb.onpointerdown = (e) => {
@@ -1269,6 +1367,10 @@ function columnMenu(b, key, th) {
   const c = b.columns.find((x) => x.key === key); const vis = visibleCols(b); const i = vis.findIndex((x) => x.key === key);
   const m = document.createElement('div'); m.className = 'colmenu';
   m.innerHTML = `<div class="cm-t">${esc(c.title)} <span>${esc(TYPES[c.type] || c.type)}</span></div>
+    <button data-a="sasc">${c.type === 'number' ? 'Ordenar de menor a mayor' : c.type === 'date' ? 'Ordenar: más antiguas primero' : c.type === 'status' ? 'Ordenar según etiquetas' : 'Ordenar A → Z'}</button>
+    <button data-a="sdesc">${c.type === 'number' ? 'Ordenar de mayor a menor' : c.type === 'date' ? 'Ordenar: más recientes primero' : c.type === 'status' ? 'Ordenar según etiquetas (al revés)' : 'Ordenar Z → A'}</button>
+    ${boardSort(b) ? '<button data-a="snone">Quitar orden</button>' : ''}
+    <div style="border-top:1px solid var(--line);margin:4px 0"></div>
     <button data-a="rename">Renombrar</button>
     ${c.type === 'status' ? '<button data-a="opts">Etiquetas: añadir, renombrar, colores</button>' : ''}
     <button data-a="left" ${i <= 0 ? 'disabled' : ''}>Mover a la izquierda</button>
@@ -1282,6 +1384,8 @@ function columnMenu(b, key, th) {
   setTimeout(() => document.addEventListener('mousedown', close));
   m.onclick = async (e) => {
     const a = e.target.dataset.a; if (!a) return; m.remove(); document.removeEventListener('mousedown', close);
+    if (a === 'sasc' || a === 'sdesc') return setBoardSort(b, key, a === 'sasc' ? 'asc' : 'desc');
+    if (a === 'snone') return setBoardSort(b, null);
     let cols = [...b.columns];
     if (a === 'rename') { const t = await ask('Renombrar columna', 'Nombre', c.title); if (!t) return; cols = cols.map((x) => x.key === key ? { ...x, title: t } : x); }
     else if (a === 'opts') return editOptions(b, key);
@@ -1322,33 +1426,53 @@ function tableHtml(b, its, cols) {
   const nw = b.settings?.name_width || 290;
   const tw = nw + cols.reduce((a, c) => a + colW(c), 0) + 56;
   let h = `<div class="hrow"><button data-hs="-1" title="Desplazar a la izquierda">◀</button><div class="hbar" id="hbar" title="Arrastra para moverte por las columnas"><div class="th"></div></div><button data-hs="1" title="Desplazar a la derecha">▶</button></div><div class="tablewrap" id="tw"><table class="grid" style="width:${tw}px"><colgroup><col data-c="__name" style="width:${nw}px">${cols.map((c) => `<col data-c="${esc(c.key)}" style="width:${colW(c)}px">`).join('')}<col style="width:56px"></colgroup>
-    <thead><tr><th class="name"><span class="thl">Nombre</span><span class="rz" data-rz="__name" title="Arrastra para cambiar el ancho"></span></th>${cols.map((c) => `<th class="colh" data-colh="${esc(c.key)}" title="${esc(c.title)} · pulsa para opciones de la columna"><span class="thl">${esc(c.title)}</span><span class="rz" data-rz="${esc(c.key)}" title="Arrastra para cambiar el ancho"></span></th>`).join('')}<th class="addcol"><button class="btn ghost sm" id="addcol" title="Añadir columna">+</button></th></tr></thead><tbody>`;
+    <thead><tr><th class="name"><span class="thl"><button class="nsort" title="Ordenar por nombre">Nombre ${sortArrow(b, '__name') || '<span class="sarr off">⇅</span>'}</button></span><span class="rz" data-rz="__name" title="Arrastra para cambiar el ancho"></span></th>${cols.map((c) => `<th class="colh" data-colh="${esc(c.key)}" title="${esc(c.title)} · pulsa para opciones de la columna"><span class="thl">${esc(c.title)} ${sortArrow(b, c.key)}</span><span class="rz" data-rz="${esc(c.key)}" title="Arrastra para cambiar el ancho"></span></th>`).join('')}<th class="addcol"><button class="btn ghost sm" id="addcol" title="Añadir columna">+</button></th></tr></thead><tbody>`;
   for (const g of groups) {
-    const gi = its.filter((i) => i.group_id === g.id);
+    const gi = sortItems(b, its.filter((i) => i.group_id === g.id));
     const col = S.collapsed[b.id + ':' + g.id];
     h += `<tr class="grp" style="--gc:${g.color || '#579bfc'}"><td colspan="${cols.length + 2}"><span class="gt" data-tg="${esc(g.id)}">${col ? '▸' : '▾'} ${esc(g.title)} <span class="n">${gi.length}</span></span></td></tr>`;
     if (col) continue;
     for (const it of gi) {
       const subs = subsOf(it.id); const late = subs.some((s) => overdueOf(b, s, b.sub_columns)) || overdueOf(b, it, b.columns);
       const sdone = subs.filter((s) => isDoneVal(b.sub_columns.find((c) => c.key === 'estado'), s.data.estado)).length;
-      h += `<tr class="item" data-open="${it.id}"><td class="name" style="--gc:${g.color || '#579bfc'}" title="Pulsa para abrir la ficha"><div class="nm"><span class="t">${esc(it.name)}</span>${subs.length ? `<span class="cnt" title="Subtareas hechas / total">${sdone}/${subs.length}</span>` : ''}${late ? '<span class="tag late" title="Tiene fechas vencidas">vencido</span>' : ''}<button class="ren" data-ren="${it.id}" title="Renombrar aquí">✎</button></div></td>`;
+      const sopen = !!S.subOpen?.[it.id];
+      h += `<tr class="item${sopen ? ' sopen' : ''}" data-open="${it.id}"><td class="name" style="--gc:${g.color || '#579bfc'}" title="Pulsa para abrir la ficha"><div class="nm"><button class="sx${subs.length ? ' has' : ''}" data-sx="${it.id}" aria-expanded="${sopen}" title="${subs.length ? (sopen ? 'Ocultar' : 'Ver') + ' subtareas' : 'Añadir subtareas'}">${sopen ? '▾' : '▸'}</button><span class="t">${esc(it.name)}</span>${subs.length ? `<button class="cnt" data-sx="${it.id}" title="Subtareas hechas / total · pulsa para ${sopen ? 'ocultarlas' : 'verlas'}">${sdone}/${subs.length}</button>` : ''}${late ? '<span class="tag late" title="Tiene fechas vencidas">vencido</span>' : ''}<button class="ren" data-ren="${it.id}" title="Renombrar aquí">✎</button></div></td>`;
       for (const c of cols) {
         const v = it.data[c.key];
         if (c.type === 'status') h += `<td>${statusSelect(c, it)}</td>`;
         else h += `<td class="${c.type === 'number' ? 'num' : 'txt'} ed" data-cell="${it.id}" data-k="${esc(c.key)}" title="${esc(Array.isArray(v) ? v.join(', ') : v ?? '')}${c.type === 'files' ? '' : ' · pulsa para editar'}">${cellHtml(c, v)}</td>`;
       }
       h += `<td class="rm"><button data-rm="${it.id}" title="Más acciones (también con clic derecho en la fila)">⋯</button></td></tr>`;
+      if (sopen) h += subRowsHtml(b, it, subs, cols.length + 2, g.color || '#579bfc');
     }
     h += `<tr class="add"><td colspan="${cols.length + 2}"><input class="addinp" data-g="${esc(g.id)}" placeholder="+ Añadir ficha en ${esc(g.title)} (escribe y pulsa Intro)"></td></tr>`;
   }
   return h + '</tbody></table></div>';
+}
+function subRowsHtml(b, it, subs, span, color) {
+  const sc = b.sub_columns || [];
+  const w = (c) => (c.type === 'status' ? 150 : c.type === 'date' ? 120 : c.type === 'people' ? 130 : c.type === 'number' ? 110 : 170);
+  const tw = 260 + sc.reduce((a, c) => a + w(c), 0) + 40;
+  let h = `<tr class="subwrap"><td colspan="${span}"><div class="subbox" style="--gc:${color}"><table class="grid sub" style="width:${tw}px"><colgroup><col style="width:260px">${sc.map((c) => `<col style="width:${w(c)}px">`).join('')}<col style="width:40px"></colgroup>
+    <thead><tr><th>Subtarea</th>${sc.map((c) => `<th title="${esc(c.title)}"><span class="thl">${esc(c.title)}</span></th>`).join('')}<th></th></tr></thead><tbody>`;
+  for (const s of subs) {
+    h += `<tr class="sitem" data-sub="${s.id}"><td class="name"><div class="nm"><span class="t">${esc(s.name)}</span>${overdueOf(b, s, sc) ? '<span class="tag late">vencida</span>' : ''}<button class="ren" data-ren="${s.id}" title="Renombrar aquí">✎</button></div></td>`;
+    for (const c of sc) {
+      const v = s.data[c.key];
+      if (c.type === 'status') h += `<td>${statusSelect(c, s)}</td>`;
+      else h += `<td class="${c.type === 'number' ? 'num' : 'txt'} ed" data-cell="${s.id}" data-k="${esc(c.key)}" title="${esc(Array.isArray(v) ? v.join(', ') : v ?? '')}">${cellHtml(c, v)}</td>`;
+    }
+    h += `<td class="rm"><button data-sdel="${s.id}" title="Eliminar subtarea">✕</button></td></tr>`;
+  }
+  h += `<tr class="add"><td colspan="${sc.length + 2}"><input class="addinp subadd" data-p="${it.id}" placeholder="+ Añadir subtarea (escribe y pulsa Intro)"></td></tr></tbody></table></div></td></tr>`;
+  return h;
 }
 function kanbanHtml(b, its) {
   const f = boardFilter(b);
   const groups = b.groups.filter((g) => f.closed || !g.closed || f.group === g.id || its.some((i) => i.group_id === g.id));
   const cols = visibleCols(b); const st = statusCol(b.columns);
   return `<div class="kanban">${groups.map((g) => {
-    const gi = its.filter((i) => i.group_id === g.id);
+    const gi = sortItems(b, its.filter((i) => i.group_id === g.id));
     return `<div class="col" data-g="${esc(g.id)}"><h4><span><i style="background:${g.color || '#579bfc'}"></i>${esc(g.title)}</span><span class="n">${gi.length}</span></h4>
       ${gi.slice(0, 150).map((it) => {
         const subs = subsOf(it.id); const late = subs.some((s) => overdueOf(b, s, b.sub_columns)) || overdueOf(b, it, b.columns);
@@ -1466,13 +1590,13 @@ function backlinksHtml(it) {
 async function openItem(id) {
   const it = S.items.find((i) => i.id === id); if (!it) return;
   if (it.parent_id) id = it.parent_id;
-  S.open = id; S.drawerTab = 'datos'; renderDrawer();
+  S.open = id; S.drawerTab = 'datos'; renderDrawer(); posGuarda();
   if (!S.comments[id]) {
     const { data } = await sb.from('comments').select('*').eq('item_id', id).order('created_at');
     S.comments[id] = data || []; if (S.open === id) renderDrawer();
   }
 }
-function closeDrawer() { S.open = null; document.getElementById('drawer-root').innerHTML = ''; }
+function closeDrawer() { S.open = null; document.getElementById('drawer-root').innerHTML = ''; posGuarda(); }
 function fieldInput(c, it, prefix = '') {
   const v = it.data[c.key]; const id = `${prefix}${it.id}-${c.key}`;
   const attrs = `data-id="${it.id}" data-k="${esc(c.key)}" data-t="${c.type}" id="${id}"`;
@@ -1611,7 +1735,7 @@ const parseNum = (s) => { s = String(s ?? '').trim().replace(/[€\s]/g, ''); if
 function editCell(b, td) {
   if (td.classList.contains('editing')) return;
   const id = +td.dataset.cell, key = td.dataset.k; const it = S.items.find((i) => i.id === id); if (!it) return;
-  const c = b.columns.find((x) => x.key === key); if (!c) return;
+  const c = (it.parent_id ? b.sub_columns : b.columns).find((x) => x.key === key); if (!c) return;
   if (c.type === 'files' || c.type === 'long_text') { openItem(id); return; }
   if (c.type === 'link') { linkPicker(c, id); return; }
   const v = it.data[key];
@@ -1655,7 +1779,9 @@ function renameInline(nm, id) {
   inp.onblur = () => finish(true);
 }
 async function statusChosen(b, key, id, value, sel) {
-  if (value === '__new') { const lab = await newLabel(b, key); if (lab) await setField(id, key, lab); else renderMain(); return; }
+  const isSub = !!S.items.find((i) => i.id === id)?.parent_id;
+  if (value === '__new') { const lab = await newLabel(b, key, isSub); if (lab) await setField(id, key, lab); else renderMain(); return; }
+  if (value === '__edit' && isSub) { renderMain(); return openItem(id); }
   if (value === '__edit') { renderMain(); return editOptions(b, key); }
   setField(id, key, value || null);
 }
@@ -1671,6 +1797,14 @@ async function newLabel(b, key, sub = false) {
     toast(`Etiqueta «${label}» creada`);
   }
   return (c.options || []).find((o) => o.label.toLowerCase() === label.toLowerCase())?.label || label;
+}
+async function createSub(b, parentId, name) {
+  const pos = Math.max(0, ...subsOf(parentId).map((x) => x.position || 0)) + 1;
+  const { data, error } = await sb.from('items').insert({ board_id: b.id, group_id: null, parent_id: parentId, name, data: {}, position: pos }).select().single();
+  if (error) { err(error); return null; }
+  if (!S.items.find((i) => i.id === data.id)) S.items.push(data);
+  pushHist({ type: 'create', ids: [data.id], label: `alta de la subtarea «${name}»` });
+  renderMain(); if (S.open === parentId) renderDrawer(); return data;
 }
 async function createItem(b, groupId, name, extra = {}) {
   const sibs = topItems(b.id).filter((i) => i.group_id === groupId);
