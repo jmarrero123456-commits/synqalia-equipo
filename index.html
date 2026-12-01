@@ -32,6 +32,17 @@
   fit(); addEventListener('orientationchange', function () { setTimeout(fit, 150); }); addEventListener('resize', function () { clearTimeout(fit._t); fit._t = setTimeout(fit, 200); });
   if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', function () { setTimeout(fit, 150); });
 })();</script>
+<script>/* Permisos por módulo y «Ver como»: se aplican antes de pintar (ver sq-vercomo.js) */
+(function () { try {
+  var h = document.documentElement, vc = JSON.parse(localStorage.getItem('sq-vercomo') || 'null'), m = vc ? vc.mods : JSON.parse(localStorage.getItem('sq-mods') || 'null');
+  if (vc) h.classList.add('sq-vercomo');
+  var own = JSON.parse(localStorage.getItem('sq-mods') || 'null'); if (own && own.admin) h.classList.add('sq-admin');
+  if (!m || m.admin) return;
+  var mi = m.mi || [];
+  ['correo', 'mensajes', 'reuniones', 'tareas', 'catchups', 'grabaciones', 'notas', 'lista', 'asistente'].forEach(function (k) { if (mi.indexOf(k) < 0) h.classList.add('sq-no-' + k); });
+  if (mi.indexOf('asistente') < 0) h.classList.add('sq-no-ia');
+  if (!m.xima) { h.classList.add('sq-no-xima'); h.classList.remove('sq-xima-on'); } else h.classList.add('sq-xima-on');
+} catch (e) {} })();</script>
 <title>Synqalia · Equipo</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2215%22 fill=%22%23121821%22/%3E%3Cg transform=%22translate%287 7%29%22%3E%3Ccircle cx=%2221%22 cy=%2220%22 r=%229.5%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%226%22/%3E%3Cpath d=%22M30.5 20v16%22 stroke=%22%23fff%22 stroke-width=%226%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2230.5%22 cy=%2244%22 r=%223.6%22 fill=%22%235fe0cf%22/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -579,8 +590,47 @@ body:has(.login) .sq-bar { display: none; }
   .sq-switch-bar a { padding: 6px 10px; font-size: 12.5px; }
 }
 @media print { .sq-bar { display: none; } body.sq-has-bar { padding-top: 0; } }
+
+/* ---------- Permisos por módulo: lo que la persona no tiene, no se ve (el servidor lo vuelve a comprobar) ---------- */
+html.sq-no-correo [data-view="correo"], html.sq-no-correo [data-go="correo"],
+html.sq-no-mensajes [data-view="mensajes"], html.sq-no-mensajes [data-go="mensajes"],
+html.sq-no-reuniones [data-view="reuniones"], html.sq-no-reuniones [data-go="reuniones"],
+html.sq-no-tareas [data-view="tareas"], html.sq-no-tareas [data-go="tareas"],
+html.sq-no-catchups [data-view="catchups"], html.sq-no-catchups [data-go="catchups"],
+html.sq-no-grabaciones [data-view="grabaciones"], html.sq-no-grabaciones [data-go="grabaciones"],
+html.sq-no-notas [data-view="notas"], html.sq-no-notas [data-go="notas"],
+html.sq-no-lista [data-view="lista"], html.sq-no-lista [data-go="lista"],
+html.sq-no-asistente [data-view="asistente"], html.sq-no-asistente [data-go="asistente"],
+html.sq-no-ia [data-view="ia"], html.sq-no-ia [data-go="ia"],
+html.sq-no-reuniones #in-next, html.sq-no-reuniones .in-card[aria-label="Tu agenda de hoy"],
+html.sq-no-correo #in-teams-slot, html.sq-no-correo .ms-trigger, html.sq-no-correo #in-lines,
+html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
+
+/* ---------- «Ver como» (solo administradores) ---------- */
+.sq-vc { position: relative; margin-left: auto; flex: none; }
+.sq-vc + .sq-switch-bar { margin-left: 0; }
+.sq-vc-b { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px; border-radius: 9px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); color: rgba(255,255,255,.78);
+  font: 700 12.5px/1 "Manrope", system-ui, sans-serif; white-space: nowrap; }
+.sq-vc-b:hover { color: #fff; background: rgba(255,255,255,.09); }
+.sq-vc-b svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.sq-vc-b i { font-style: normal; opacity: .7; font-size: 11px; }
+.sq-vc.on .sq-vc-b { background: #f5b84a; border-color: #f5b84a; color: #2a1a00; }
+.sq-vc.on .sq-vc-b i { opacity: 1; font-size: 13px; padding: 2px 4px; margin-right: -4px; border-radius: 5px; }
+.sq-vc.on .sq-vc-b i:hover { background: rgba(0,0,0,.12); }
+.sq-vc-m { position: absolute; right: 0; top: calc(100% + 8px); z-index: 70; width: 300px; max-height: 70vh; overflow: auto;
+  background: #fff; color: #161b26; border-radius: 12px; box-shadow: 0 14px 40px rgba(10,14,24,.28); padding: 6px; letter-spacing: 0; }
+.sq-vc-h { font: 700 11px/1 "Manrope", system-ui, sans-serif; text-transform: uppercase; letter-spacing: .06em; color: #7a8294; padding: 10px 10px 6px; }
+.sq-vc-m button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: 8px; cursor: pointer; font: 600 14px/1.25 "Manrope", system-ui, sans-serif; color: inherit; }
+.sq-vc-m button:hover { background: #f1f4f8; }
+.sq-vc-m button[aria-current="true"] { background: #e3f8f5; }
+.sq-vc-m button b { display: block; font-weight: 700; }
+.sq-vc-m button small { display: block; font-size: 12px; color: #6b7385; font-weight: 500; margin-top: 2px; }
+.sq-vc-n { margin: 6px 4px 4px; padding: 8px 8px 4px; border-top: 1px solid #eef0f4; font: 500 12px/1.4 "Manrope", system-ui, sans-serif; color: #6b7385; }
+@media (max-width: 699px) { .sq-vc-b span { display: none; } .sq-vc-b { padding: 0 9px; } .sq-vc.on .sq-vc-b span { display: inline; max-width: 90px; overflow: hidden; text-overflow: ellipsis; } }
+@media print { .sq-vc { display: none; } }
 </style>
-<link rel="stylesheet" href="synqalia.css?v=20261130z">
+<link rel="stylesheet" href="synqalia.css?v=20261201a">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#121821">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -736,6 +786,19 @@ function posRestaura(email) {
 addEventListener('pagehide', () => posGuarda(true));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') posGuarda(true); });
 function snapBorra() { try { localStorage.removeItem(SNAP_KEY); } catch {} }
+// «Ver como» (solo administradores, sq-vercomo.js): Equipo con los grupos de trabajo y el papel de esa persona
+function aplicaVerComo() {
+  let vc = null; try { vc = JSON.parse(localStorage.getItem('sq-vercomo') || 'null'); } catch {}
+  if (!vc || !S.me || (S.me.role !== 'admin' && !S.verComo)) return;
+  S.verComo = vc;
+  S.me = { ...S.me, role: 'member' };
+  const sp = new Set(vc.spaces || []);
+  S.spaces = S.spaces.filter((s) => sp.has(s.id));
+  const bids = new Set(S.boards.filter((b) => sp.has(b.space_id)).map((b) => b.id));
+  S.boards = S.boards.filter((b) => bids.has(b.id));
+  S.items = S.items.filter((i) => bids.has(i.board_id));
+  S.spaceMembers = S.spaceMembers.filter((x) => sp.has(x.space_id));
+}
 async function loadAll() {
   const email = S.user.email.toLowerCase();
   const snap = snapLee(email);
@@ -743,7 +806,7 @@ async function loadAll() {
   if (snap) {
     S.members = snap.members; S.spaces = snap.spaces; S.boards = snap.boards; S.spaceMembers = snap.spaceMembers; S.items = snap.items;
     S.me = S.members.find((m) => m.email.toLowerCase() === email);
-    if (S.me) { posRestaura(email); try { route(); pintado = true; } catch (e) { console.error(e); } }
+    if (S.me) { aplicaVerComo(); posRestaura(email); try { route(); pintado = true; } catch (e) { console.error(e); } }
   }
   if (!pintado) $app.innerHTML = '<div class="loading">Cargando los grupos de trabajo…</div>';
   try {
@@ -759,12 +822,13 @@ async function loadAll() {
     S.members = mem.data; S.spaces = sp.data; S.boards = bo.data; S.spaceMembers = sm.data || []; S.items = items;
     S.me = S.members.find((m) => m.email.toLowerCase() === email);
     if (!S.me) { snapBorra(); await sb.auth.signOut({ scope: 'local' }); S.user = null; return renderLogin('ms', `La cuenta ${email} no está dada de alta en Synqalia. Pide a Jaime que te añada al equipo.`, 'err'); }
+    snapGuarda(email); // copia sin filtrar (antes de «Ver como»)
+    aplicaVerComo();
     await RS.loadGoals(CTX());
     subscribe();
     posRestaura(email);
     if (pintado) scheduleRender(); else route();
     if (S.reopen) { const id = S.reopen; S.reopen = null; if (S.items.some((i) => i.id === id) && S.view.kind === 'board') setTimeout(() => openItem(id), 50); }
-    snapGuarda(email);
   } catch (e) {
     console.error(e);
     if (pintado) { toast('Sin conexión: se muestran los datos guardados en este dispositivo'); return; }
@@ -1864,7 +1928,8 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.open &
 /* ---------------- team admin ---------------- */
 async function renderTeam(el) {
   el.innerHTML = `<div class="page">${headHtml('Equipo y accesos', 'Quién entra, a qué grupo de trabajo, y sus códigos de activación.', '<button class="btn primary" id="addm">+ Añadir persona</button>')}<div class="card" id="tm"><div class="empty">Cargando…</div></div>
-  <div class="card"><h3>Cómo dar acceso</h3><p class="sub">1. Da de alta a la persona aquí con el mismo email de su cuenta de Microsoft de Provalliance y asígnale sus grupos de trabajo. 2. Envíale el enlace app.synqalia.com: entra con «Entrar con Microsoft» y acepta el acceso la primera vez. Solo pueden entrar cuentas de Provalliance dadas de alta aquí. (El acceso con contraseña y código de invitación sigue disponible como alternativa.)</p></div></div>`;
+  <div class="card" id="tmods"><div class="empty">Cargando…</div></div>
+  <div class="card"><h3>Cómo dar acceso</h3><p class="sub">1. Da de alta a la persona aquí con el mismo email de su cuenta de Microsoft de Provalliance y asígnale sus grupos de trabajo. 2. Marca qué puede usar en «Qué puede usar cada persona». 3. Compruébalo con «Ver como» en la franja de arriba. 4. Envíale el enlace app.synqalia.com: entra con «Entrar con Microsoft». Si Microsoft le pide la aprobación de un administrador, que use «Entrar con contraseña» → «Activar mi cuenta» con su código de la tabla. Solo pueden entrar cuentas dadas de alta aquí.</p></div></div>`;
   bindMenu(el);
   el.querySelector('#addm').onclick = addMember;
   const { data, error } = await sb.rpc('admin_members');
@@ -1882,11 +1947,37 @@ async function renderTeam(el) {
     if (error) { c.checked = !c.checked; return err(error); }
     const sm = await sb.from('space_members').select('*'); S.spaceMembers = sm.data || []; toast('Acceso actualizado');
   });
+  renderModulos(el.querySelector('#tmods'), data);
   box.querySelectorAll('[data-reset]').forEach((bt) => bt.onclick = async () => {
     if (!(await confirmBox('¿Reiniciar el acceso?', `${bt.dataset.reset} dejará de poder entrar con su contraseña actual y tendrá que activar la cuenta otra vez con un código nuevo.`))) return;
     const { data, error } = await sb.functions.invoke('account', { body: { action: 'reset', email: bt.dataset.reset } });
     if (error || data?.error) return err(error || data.error);
     toast('Nuevo código: ' + data.code); renderTeam(el);
+  });
+}
+/* Permisos por módulo (members.modulos). Se comprueban también en el servidor (Xima y Asistente). */
+const MODS_MI = [['tareas', 'Tareas'], ['notas', 'Notas'], ['lista', 'Listas'], ['mensajes', 'Mensajes'], ['asistente', 'Asistente'],
+  ['correo', 'Correo', 1], ['reuniones', 'Agenda', 1], ['catchups', 'Reuniones', 1], ['grabaciones', 'Grabaciones', 1]];
+const MODS_DEF = ['tareas', 'notas', 'lista', 'mensajes'];
+function modsDe(m) { const x = m.modulos || {}; return { mi: Array.isArray(x.mi) ? x.mi.slice() : MODS_DEF.slice(), xima: !!x.xima }; }
+function renderModulos(box, data) {
+  if (!box) return;
+  const gente = data.filter((m) => m.role !== 'admin');
+  box.innerHTML = `<h3>Qué puede usar cada persona</h3>
+  <p class="sub">Mi trabajo y Xima. Los grupos de trabajo de Equipo se marcan en la tabla de arriba. Correo, Agenda, Reuniones y Grabaciones necesitan conectar Microsoft 365 (ampliación). Los administradores lo tienen todo.</p>
+  <div class="tablewrap" style="border:0"><table class="grid" style="white-space:nowrap"><thead><tr><th>Persona</th>${MODS_MI.map(([, n, up]) => `<th${up ? ' title="Necesita Microsoft 365"' : ''}>${n}${up ? ' <span class="muted">★</span>' : ''}</th>`).join('')}<th>Xima</th></tr></thead><tbody>
+  ${gente.map((m) => { const md = modsDe(m); return `<tr><td><span style="display:flex;gap:8px;align-items:center">${avatar(m.email)} <b>${esc(m.name)}</b></span></td>
+    ${MODS_MI.map(([k]) => `<td><input type="checkbox" data-mod="${k}" data-em="${esc(m.email)}" ${md.mi.includes(k) ? 'checked' : ''}></td>`).join('')}
+    <td><input type="checkbox" data-mod="xima" data-em="${esc(m.email)}" ${md.xima ? 'checked' : ''}></td></tr>`; }).join('')}
+  </tbody></table></div><p class="sub" style="margin-top:8px">★ Ampliación: necesita Microsoft 365 conectado.</p>`;
+  box.querySelectorAll('[data-mod]').forEach((c) => c.onchange = async () => {
+    const m = gente.find((x) => x.email === c.dataset.em); if (!m) return;
+    const md = modsDe(m);
+    if (c.dataset.mod === 'xima') md.xima = c.checked;
+    else md.mi = c.checked ? [...new Set([...md.mi, c.dataset.mod])] : md.mi.filter((k) => k !== c.dataset.mod);
+    const { error } = await sb.from('members').update({ modulos: md }).eq('email', m.email);
+    if (error) { c.checked = !c.checked; return err(error); }
+    m.modulos = md; toast('Permisos de ' + m.name.split(' ')[0] + ' actualizados');
   });
 }
 async function addMember() {
@@ -2194,5 +2285,6 @@ async function newSpace() {
 boot();
 </script>
 <script src="xima-nav.js?v=20261130b" defer></script>
+<script src="sq-vercomo.js?v=20261201a" defer></script>
 </body>
 </html>

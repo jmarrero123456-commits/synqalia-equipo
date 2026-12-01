@@ -45,3 +45,42 @@ body:has(.login) .sq-bar { display: none; }
   .sq-switch-bar a { padding: 6px 10px; font-size: 12.5px; }
 }
 @media print { .sq-bar { display: none; } body.sq-has-bar { padding-top: 0; } }
+
+/* ---------- Permisos por módulo: lo que la persona no tiene, no se ve (el servidor lo vuelve a comprobar) ---------- */
+html.sq-no-correo [data-view="correo"], html.sq-no-correo [data-go="correo"],
+html.sq-no-mensajes [data-view="mensajes"], html.sq-no-mensajes [data-go="mensajes"],
+html.sq-no-reuniones [data-view="reuniones"], html.sq-no-reuniones [data-go="reuniones"],
+html.sq-no-tareas [data-view="tareas"], html.sq-no-tareas [data-go="tareas"],
+html.sq-no-catchups [data-view="catchups"], html.sq-no-catchups [data-go="catchups"],
+html.sq-no-grabaciones [data-view="grabaciones"], html.sq-no-grabaciones [data-go="grabaciones"],
+html.sq-no-notas [data-view="notas"], html.sq-no-notas [data-go="notas"],
+html.sq-no-lista [data-view="lista"], html.sq-no-lista [data-go="lista"],
+html.sq-no-asistente [data-view="asistente"], html.sq-no-asistente [data-go="asistente"],
+html.sq-no-ia [data-view="ia"], html.sq-no-ia [data-go="ia"],
+html.sq-no-reuniones #in-next, html.sq-no-reuniones .in-card[aria-label="Tu agenda de hoy"],
+html.sq-no-correo #in-teams-slot, html.sq-no-correo .ms-trigger, html.sq-no-correo #in-lines,
+html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
+
+/* ---------- «Ver como» (solo administradores) ---------- */
+.sq-vc { position: relative; margin-left: auto; flex: none; }
+.sq-vc + .sq-switch-bar { margin-left: 0; }
+.sq-vc-b { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px; border-radius: 9px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); color: rgba(255,255,255,.78);
+  font: 700 12.5px/1 "Manrope", system-ui, sans-serif; white-space: nowrap; }
+.sq-vc-b:hover { color: #fff; background: rgba(255,255,255,.09); }
+.sq-vc-b svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.sq-vc-b i { font-style: normal; opacity: .7; font-size: 11px; }
+.sq-vc.on .sq-vc-b { background: #f5b84a; border-color: #f5b84a; color: #2a1a00; }
+.sq-vc.on .sq-vc-b i { opacity: 1; font-size: 13px; padding: 2px 4px; margin-right: -4px; border-radius: 5px; }
+.sq-vc.on .sq-vc-b i:hover { background: rgba(0,0,0,.12); }
+.sq-vc-m { position: absolute; right: 0; top: calc(100% + 8px); z-index: 70; width: 300px; max-height: 70vh; overflow: auto;
+  background: #fff; color: #161b26; border-radius: 12px; box-shadow: 0 14px 40px rgba(10,14,24,.28); padding: 6px; letter-spacing: 0; }
+.sq-vc-h { font: 700 11px/1 "Manrope", system-ui, sans-serif; text-transform: uppercase; letter-spacing: .06em; color: #7a8294; padding: 10px 10px 6px; }
+.sq-vc-m button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: 8px; cursor: pointer; font: 600 14px/1.25 "Manrope", system-ui, sans-serif; color: inherit; }
+.sq-vc-m button:hover { background: #f1f4f8; }
+.sq-vc-m button[aria-current="true"] { background: #e3f8f5; }
+.sq-vc-m button b { display: block; font-weight: 700; }
+.sq-vc-m button small { display: block; font-size: 12px; color: #6b7385; font-weight: 500; margin-top: 2px; }
+.sq-vc-n { margin: 6px 4px 4px; padding: 8px 8px 4px; border-top: 1px solid #eef0f4; font: 500 12px/1.4 "Manrope", system-ui, sans-serif; color: #6b7385; }
+@media (max-width: 699px) { .sq-vc-b span { display: none; } .sq-vc-b { padding: 0 9px; } .sq-vc.on .sq-vc-b span { display: inline; max-width: 90px; overflow: hidden; text-overflow: ellipsis; } }
+@media print { .sq-vc { display: none; } }
