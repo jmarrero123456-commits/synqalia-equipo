@@ -18,7 +18,7 @@ export function defStage(g) {
   if (/descart|perdid|cancel|rechaz/.test(t)) return { type: 'lost', prob: 0 };
   if (/otros temas|^tareas/.test(t)) return { type: 'out', prob: 0 };
   if (/negociaci|loi|reserva|propuesta/.test(t)) return { type: 'open', prob: 50 };
-  if (/total proyectos/.test(t)) return { type: 'open', prob: 20 };
+  if (/total proyectos|^apertura|^traspaso|^adquisici|^transformaci/.test(t)) return { type: 'open', prob: 20 };
   if (/en curso/.test(t)) return { type: 'open', prob: 30 };
   if (/seguimiento/.test(t)) return { type: 'open', prob: 15 };
   if (/filtro/.test(t)) return { type: 'open', prob: 10 };

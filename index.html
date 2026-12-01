@@ -664,7 +664,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import * as RS from './resumen.js?v=2';
+import * as RS from './resumen.js?v=3';
 import * as FS from './storage.js?v=1';
 import * as OB from './obras.js?v=6';
 
@@ -1842,12 +1842,30 @@ function kanbanHtml(b, its) {
 async function updateItem(id, patch, opts = {}) {
   const it = S.items.find((i) => i.id === id); if (!it) return;
   if (patch.group_id && !opts.noCheck) { patch = await OB.checkMove(board(it.board_id), it, patch); if (!patch) { scheduleRender(); return; } }
+  patch = syncGrupo(board(it.board_id), it, patch);
   const prev = { ...it };
   if (!opts.noHist) pushHist(histUpdate(it, patch));
   Object.assign(it, patch); scheduleRender();
   const { data, error } = await sb.from('items').update(patch).eq('id', id).select().single();
   if (error) { Object.assign(it, prev); scheduleRender(); return err(error); }
   Object.assign(it, data);
+}
+/* Tableros agrupados por una columna (settings.grupo_por, p. ej. Proyectos por «Tipo de operación»):
+   cambiar el valor mueve la ficha a su grupo y moverla a un grupo pone el valor. Los grupos sin «opcion»
+   (Sin clasificar, Otros temas, Descartados) no cambian el valor, y lo descartado no se mueve solo. */
+function syncGrupo(b, it, patch) {
+  const key = b?.settings?.grupo_por; if (!key || it.parent_id) return patch;
+  const gOf = (id) => b.groups.find((g) => g.id === id);
+  if (patch.group_id && patch.group_id !== it.group_id) {
+    const g = gOf(patch.group_id);
+    if (g?.opcion) return { ...patch, data: { ...(patch.data || it.data), [key]: g.opcion } };
+    return patch;
+  }
+  if (patch.data && (patch.data[key] ?? null) !== (it.data[key] ?? null) && !gOf(it.group_id)?.closed) {
+    const g = b.groups.find((x) => x.opcion && x.opcion === patch.data[key]) || (!patch.data[key] ? null : b.groups.find((x) => /sin clasificar/i.test(x.title)));
+    if (g && g.id !== it.group_id) return { ...patch, group_id: g.id };
+  }
+  return patch;
 }
 async function setField(id, key, value, opts) {
   const it = S.items.find((i) => i.id === id); if (!it) return;
@@ -2253,6 +2271,7 @@ async function createItem(b, groupId, name, extra = {}) {
   const sibs = topItems(b.id).filter((i) => i.group_id === groupId);
   const pos = extra.position ?? (Math.max(0, ...sibs.map((s) => s.position || 0)) + 1);
   const row = { board_id: b.id, group_id: groupId, parent_id: null, name, data: extra.data || {}, position: pos };
+  const gop = b.settings?.grupo_por && b.groups.find((g) => g.id === groupId)?.opcion; if (gop && !row.data[b.settings.grupo_por]) row.data = { ...row.data, [b.settings.grupo_por]: gop };
   const { data, error } = await sb.from('items').insert(row).select().single();
   if (error) { err(error); return null; }
   if (!S.items.find((i) => i.id === data.id)) S.items.push(data);
