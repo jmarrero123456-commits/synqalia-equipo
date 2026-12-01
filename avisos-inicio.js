@@ -1,0 +1,97 @@
+/* Synqalia · Inicio: «Menciones y respuestas»
+   Lista de las actualizaciones del equipo en las que te han mencionado (@persona o @tablero) o han respondido
+   a algo tuyo. Pulsar te lleva a la ficha (o subelemento) con la pestaña de Actualizaciones abierta.
+   Los avisos los crea el servidor (disparador comments_avisos); aquí solo se leen y se marcan como leídos. */
+(function () {
+  'use strict';
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const TIPO = { mencion: 'te ha mencionado', tablero: 'ha avisado a todo el tablero', respuesta: 'ha respondido' };
+  let busy = false, timer = null, verTodo = false, members = null, boards = null, chan = null;
+
+  function css() {
+    if (document.getElementById('av-css')) return;
+    const s = document.createElement('style'); s.id = 'av-css';
+    s.textContent = `
+    .av-list { display:grid; gap:6px; }
+    .av-r { display:grid; grid-template-columns:30px 1fr auto; gap:10px; align-items:start; padding:9px 10px; border:1px solid var(--line, #dfe3ee); border-radius:12px; color:inherit; text-decoration:none; }
+    .av-r:hover { border-color:#0073ea; }
+    .av-r.nl { background:rgba(0,115,234,.06); border-color:rgba(0,115,234,.35); }
+    .av-r .ic { width:30px; height:30px; border-radius:50%; display:grid; place-items:center; color:#fff; font-size:12px; font-weight:700; }
+    .av-r .h { font-size:13px; } .av-r .h b { font-weight:700; }
+    .av-r .w { font-size:12px; opacity:.7; margin-top:1px; }
+    .av-r .x { font-size:13px; margin-top:4px; opacity:.9; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; white-space:pre-wrap; }
+    .av-r .t { font-size:11.5px; opacity:.6; white-space:nowrap; }
+    .av-tools { display:flex; gap:8px; align-items:center; }
+    .av-tools button { font:inherit; font-size:12.5px; border:1px solid var(--line, #dfe3ee); background:transparent; color:inherit; border-radius:8px; padding:3px 9px; cursor:pointer; }
+    .av-tools button.on { border-color:#0073ea; color:#0073ea; font-weight:700; }
+    .av-n { background:#0073ea; color:#fff; border-radius:999px; padding:1px 8px; font-size:12px; font-weight:700; margin-left:6px; }`;
+    document.head.appendChild(s);
+  }
+  function slot() {
+    let card = document.getElementById('av-card');
+    if (card) return card;
+    const day = document.querySelector('.in-day'); if (!day) return null;
+    card = document.createElement('section'); card.className = 'in-card'; card.id = 'av-card'; card.hidden = true;
+    card.setAttribute('aria-label', 'Menciones y respuestas');
+    const next = document.getElementById('in-next');
+    if (next && next.parentNode === day) next.after(card); else day.prepend(card);
+    return card;
+  }
+  const ago = (t) => { const s = (Date.now() - new Date(t)) / 1000; if (s < 60) return 'ahora'; if (s < 3600) return Math.floor(s / 60) + ' min'; if (s < 86400) return Math.floor(s / 3600) + ' h'; if (s < 86400 * 7) return Math.floor(s / 86400) + ' d'; return new Date(t).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }); };
+  const ini = (n) => String(n || '?').split(/[\s.@]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join('');
+
+  async function cargar() {
+    const sb = window.__sb; if (!sb || busy) return; busy = true;
+    try {
+      if (!members) { const r = await sb.from('members').select('email,name,color'); members = {}; (r.data || []).forEach((m) => { members[m.email.toLowerCase()] = m; }); }
+      if (!boards) { const r = await sb.from('boards').select('id,name'); boards = {}; (r.data || []).forEach((b) => { boards[b.id] = b.name; }); }
+      let q = sb.from('avisos').select('id,tipo,item_id,board_id,actor_email,created_at,read_at,comment:comments(body),item:items(name,parent_id)').order('created_at', { ascending: false }).limit(verTodo ? 60 : 30);
+      if (!verTodo) q = q.is('read_at', null);
+      const { data, error } = await q;
+      if (error) return;
+      let sinLeer = (data || []).filter((a) => !a.read_at).length;
+      if (verTodo) { const r = await sb.from('avisos').select('id', { count: 'exact', head: true }).is('read_at', null); sinLeer = r.count || 0; }
+      pintar(data || [], sinLeer);
+      suscribir(sb);
+    } finally { busy = false; }
+  }
+  function pintar(list, sinLeer) {
+    const card = slot(); if (!card) return;
+    css();
+    card.hidden = !list.length && !verTodo;
+    if (card.hidden) { card.replaceChildren(); return; }
+    card.innerHTML = `<div class="in-h"><h2>Menciones y respuestas${sinLeer ? `<span class="av-n">${sinLeer}</span>` : ''}</h2>
+      <span class="av-tools"><button type="button" data-av="pend" class="${verTodo ? '' : 'on'}">Sin leer</button><button type="button" data-av="todo" class="${verTodo ? 'on' : ''}">Todas</button>${sinLeer ? '<button type="button" data-av="leer">Marcar todo leído</button>' : ''}</span></div>
+      <div class="av-list">${list.map((a) => {
+        const m = members[(a.actor_email || '').toLowerCase()] || {}; const nm = m.name || a.actor_email;
+        return `<a class="av-r${a.read_at ? '' : ' nl'}" data-aid="${a.id}" href="./?z=equipo&item=${a.item_id}&com=1#board-${a.board_id}">
+          <span class="ic" style="background:${esc(m.color || '#8891aa')}">${esc(ini(nm))}</span>
+          <span><span class="h"><b>${esc(nm.split(' ')[0])}</b> ${TIPO[a.tipo] || ''}</span>
+          <span class="w" style="display:block">${esc(boards[a.board_id] || '')} · ${a.item?.parent_id ? '↳ ' : ''}${esc(a.item?.name || '')}</span>
+          <span class="x" style="display:block">${esc(a.comment?.body || '')}</span></span>
+          <span class="t">${ago(a.created_at)}</span></a>`; }).join('') || '<p style="margin:4px 2px;font-size:13px;opacity:.7">No tienes menciones pendientes.</p>'}</div>`;
+  }
+  function suscribir(sb) {
+    if (chan) return;
+    chan = sb.channel('avisos-inicio').on('postgres_changes', { event: '*', schema: 'public', table: 'avisos' }, () => { clearTimeout(timer._t); timer._t = setTimeout(cargar, 600); }).subscribe();
+  }
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('#av-card [data-av]');
+    if (t) {
+      e.preventDefault();
+      if (t.dataset.av === 'leer') { await window.__sb.from('avisos').update({ read_at: new Date().toISOString() }).is('read_at', null); }
+      else verTodo = t.dataset.av === 'todo';
+      cargar(); return;
+    }
+    const a = e.target.closest('#av-card [data-aid]');
+    if (a) { window.__sb.from('avisos').update({ read_at: new Date().toISOString() }).eq('id', Number(a.dataset.aid)).is('read_at', null); }
+  });
+  function arranca() {
+    if (!window.__sb || !document.querySelector('.in-day')) { setTimeout(arranca, 1500); return; }
+    timer = {};
+    cargar();
+    setInterval(cargar, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) cargar(); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arranca); else arranca();
+})();
