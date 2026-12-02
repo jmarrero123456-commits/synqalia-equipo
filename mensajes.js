@@ -1356,10 +1356,13 @@ ${hist}`;
   // Solo si ya estabas EN Mensajes, tocar la pestaña vuelve a las tarjetas. La app muestra la vista antes de este clic,
   // así que se mira si acaba de aparecer (antes se confundía y siempre volvía al principio).
   let visible = !view.hidden; // se actualiza al cambiar de sección (después del clic): dice dónde estabas ANTES de pulsar
-  document.getElementById('tab-mensajes')?.addEventListener('click', () => {
-    if (!visible) return;
+  // En fase de captura: se decide ANTES de que la app cambie de sección. Con un clic real del usuario, el aviso de
+  // «la vista ha aparecido» llega entre un oyente y otro, y antes se creía que ya estabas en Mensajes (volvía al principio).
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest || !e.target.closest('#tab-mensajes')) return;
+    if (!visible || view.hidden) return;
     if (st.nivel !== 'hub') { if (st.open) closeConv(); st.nivel = 'hub'; paint(); }
-  });
+  }, true);
   new MutationObserver(() => {
     if (view.hidden) {
       // la conversación a pantalla completa del móvil se aparta (sin cerrarla) mientras estás en otra sección
