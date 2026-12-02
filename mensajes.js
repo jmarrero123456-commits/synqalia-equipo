@@ -55,6 +55,13 @@
   }
   const hhmm = (ts) => new Date(ts).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
   const ICON = {
+    mic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    smile: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="9.5" r="1.3" fill="currentColor"/><circle cx="15" cy="9.5" r="1.3" fill="currentColor"/></svg>',
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7Z" fill="currentColor"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor"/></svg>',
+    down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    doc: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6Z M14 3v4h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     unread: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h11M4 6v12h16v-7M4 6l8 6 3-2.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19" cy="6" r="3" fill="currentColor"/></svg>',
     back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>',
     next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>',
@@ -140,12 +147,12 @@
   function synqConvs() {
     return st.chats.filter((c) => c.last_at || c.kind !== 'directo' || st.open === c.id).map((c) => ({
       id: c.id, canal: 'synqalia', nombre: chatTitle(c), grupo: c.kind !== 'directo',
-      texto: c.last_text ? (c.kind !== 'directo' || c.last_from === me ? firstName(c.last_from) + ': ' : '') + c.last_text : (c.kind === 'espacio' ? 'Chat del grupo de trabajo' : 'Sin mensajes todavía'),
+      texto: (c.last_text || c.last_at) ? (c.kind !== 'directo' || c.last_from === me ? firstName(c.last_from) + ': ' : '') + (c.last_text || '📎 Adjunto') : (c.kind === 'espacio' ? 'Chat del grupo de trabajo' : 'Sin mensajes todavía'),
       cuando: cuando(c.last_at), orden: c.last_at || '', unread: c.unread || 0, pide: '', c,
     }));
   }
   async function loadMsgs(id) {
-    const { data, error } = await sb.from('chat_messages').select('id,chat_id,from_email,body,ref,kind,created_at').eq('chat_id', id).order('created_at', { ascending: false }).limit(300);
+    const { data, error } = await sb.from('chat_messages').select('id,chat_id,from_email,body,ref,kind,media,created_at').eq('chat_id', id).order('created_at', { ascending: false }).limit(300);
     if (error) { console.warn(error); return; }
     st.msgs.set(id, (data || []).reverse());
   }
@@ -283,12 +290,14 @@
     return overlay;
   }
   function closeConv(fromPop) {
+    if (voz.recording()) voz.cancel();
+    player.stop(); st.emo.open = false;
     st.open = null; st.keep.clear();
     if (overlay) { overlay.remove(); overlay = null; document.body.classList.remove('sqm-lock'); }
     if (!fromPop && history.state && history.state.sqm) history.back();
     paint();
   }
-  addEventListener('popstate', () => { if (st.open && !wide()) closeConv(true); });
+  addEventListener('popstate', () => { if (viewerClose) { viewerClose(true); return; } if (st.open && !wide()) closeConv(true); });
   document.addEventListener('sq-graph', () => { if (st.open) paint(); });
 
   // Hilo de Teams: se pide al abrir y cada vez que la lista trae un mensaje más nuevo que el último hilo descargado
@@ -392,8 +401,7 @@
     return `<div class="sqm-atts">${l.map((a, i) => `<span class="sqm-att">${a.url ? `<img src="${esc(a.url)}" alt="">` : `<i>${ICON.clip}</i>`}<span><b>${esc(a.file.name)}</b><small>${kb(a.file.size)}</small></span><button type="button" data-act="quitar-adj" data-i="${i}" aria-label="Quitar ${esc(a.file.name)}">×</button></span>`).join('')}</div>`;
   }
   function addFiles(files) {
-    const id = st.open; if (!id || st.canal !== 'teams') return;
-    const d = st.teams.get(id); if (!(graphOn() && d && d.gid)) return;
+    const id = st.open; if (!id || !composeOk()) return;
     const l = st.att.get(id) || [], fuera = [];
     for (let f of files) {
       if (!f || !f.size) continue;
@@ -408,7 +416,9 @@
     const ta = document.getElementById('sqm-in'); if (ta) ta.focus();
   }
   function clearAtt(id) { (st.att.get(id) || []).forEach((a) => a.url && URL.revokeObjectURL(a.url)); st.att.delete(id); }
-  const dropOk = () => st.open && st.canal === 'teams' && document.querySelector('.sqm-conv.sqm-dropok');
+  // se puede adjuntar en Teams (con Microsoft 365 conectado y el chat enlazado) y siempre en el chat de Synqalia
+  const composeOk = () => { if (!st.open) return false; if (st.canal === 'synqalia') return true; const d = st.teams.get(st.open); return st.canal === 'teams' && graphOn() && !!(d && d.gid); };
+  const dropOk = () => composeOk() && document.querySelector('.sqm-conv.sqm-dropok');
   const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
   let dragN = 0;
   document.addEventListener('dragenter', (e) => { const c = dropOk(); if (!c || !hasFiles(e) || !e.target.closest?.('.sqm-conv')) return; dragN++; c.classList.add('drag'); });
@@ -426,6 +436,122 @@
     e.preventDefault(); addFiles(files);
   });
   document.addEventListener('change', (e) => { if (e.target.matches?.('.sqm-file')) { addFiles([...e.target.files]); e.target.value = ''; } });
+
+  /* ---------- barra de escritura común (Teams y Synqalia): emoticonos, 📎, texto, nota de voz / enviar ---------- */
+  const EMOJIS = {
+    'Caras': '😀 😃 😄 😁 😆 😅 😂 🤣 😊 🙂 😉 😍 😘 😎 🤩 🥳 🤔 🤨 😐 😶 🙄 😏 😬 😮 😯 😲 😴 😌 😜 🤪 😝 😒 😓 😔 😕 🙃 🤑 😷 🤒 🤕 🤧 🥵 🥶 😱 😨 😰 😥 😢 😭 😤 😡 🤬 🤯 😳 🥺 🤗 🤭 🤫 😇 🫡 🫠 🙈 🙉 🙊',
+    'Gestos': '👍 👎 👌 🤌 ✌️ 🤞 🤝 🙏 👏 🙌 👐 💪 👋 🤙 👊 ✊ 👉 👈 👆 👇 ☝️ ✋ 🖐️ 🫶 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 ❣️ 💯 🔥 ✨ ⭐ 🌟 🎉 🎊',
+    'Trabajo': '✅ ☑️ ❌ ⚠️ ❗ ❓ ⏰ ⏳ 📅 📆 📌 📍 📎 📝 📊 📈 📉 💼 📁 📂 🗂️ 📧 📞 📱 💻 🖥️ 🖨️ 💡 🔑 🔒 💶 💰 🧾 🏢 🏬 🚗 ✈️ 🚀 🏁 🎯 🛒 📦 🧴 💇 💇‍♂️ 💈 ✂️ 💅 🪮',
+    'Otros': '☕ 🍵 🥐 🍕 🍔 🍷 🍾 🥂 🎂 🎁 🌞 🌧️ ⛅ 🌈 🌴 🏖️ ⚽ 🏆 🎵 📷 🐶 🐱 🌹 🌻 🍀 👀 💤 🆗 🆕 🔝 ➡️ ⬅️ 🔄 ➕ ➖',
+  };
+  st.emo = { open: false, cat: 0 };
+  const emoRecent = () => { try { return JSON.parse(localStorage.getItem('sq-emoji-recent') || '[]'); } catch { return []; } };
+  function emoHtml() {
+    if (!st.emo.open) return '<div class="sqm-emo" hidden></div>';
+    const r = emoRecent();
+    const cats = (r.length ? [['Recientes', r]] : []).concat(Object.entries(EMOJIS).map(([k, v]) => [k, v.split(' ')]));
+    const cur = Math.min(st.emo.cat, cats.length - 1);
+    return `<div class="sqm-emo"><div class="sqm-emo-tabs" role="tablist">${cats.map(([k], i) => `<button type="button" role="tab" data-emocat="${i}" aria-selected="${i === cur}">${esc(k)}</button>`).join('')}</div>
+      <div class="sqm-emo-grid">${cats[cur][1].map((e) => `<button type="button" data-emo="${esc(e)}" aria-label="${esc(e)}">${esc(e)}</button>`).join('')}</div></div>`;
+  }
+  function insertEmoji(e) {
+    const ta = document.getElementById('sqm-in'); if (!ta) return;
+    const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? ta.value.length;
+    ta.value = ta.value.slice(0, a) + e + ta.value.slice(b);
+    ta.selectionStart = ta.selectionEnd = a + e.length;
+    if (matchMedia('(pointer: fine)').matches) ta.focus();
+    grow(ta); syncCompose();
+    try { localStorage.setItem('sq-emoji-recent', JSON.stringify([e, ...emoRecent().filter((x) => x !== e)].slice(0, 24))); } catch {}
+  }
+  // micrófono cuando no hay nada que enviar; flecha cuando hay texto o adjuntos
+  function syncCompose() {
+    const f = document.querySelector('.sqm-compose[data-act="teams-send"], .sqm-compose[data-act="synq-send"]'); if (!f) return;
+    f.classList.toggle('has', !!f.querySelector('textarea').value.trim() || !!(st.att.get(st.open) || []).length);
+  }
+  function composeHtml(act, placeholder, sendLabel) {
+    const grabando = voz.recording();
+    return `${emoHtml()}${attTray(st.open)}
+      <form class="sqm-compose${(st.att.get(st.open) || []).length ? ' has' : ''}" data-act="${act}"${grabando ? ' hidden' : ''}>
+        <button type="button" class="sqm-cb" data-act="emoji" aria-label="Emoticonos" aria-expanded="${st.emo.open}" title="Emoticonos">${ICON.smile}</button>
+        <button type="button" class="sqm-cb" data-act="adjuntar" aria-label="Adjuntar fotos o archivos" title="Adjuntar fotos o archivos (también puedes arrastrarlos aquí o pegarlos con Ctrl+V)">${ICON.clip}</button>
+        <input type="file" class="sqm-file" multiple hidden>
+        <label class="sr" for="sqm-in">Mensaje</label>
+        <textarea id="sqm-in" rows="1" placeholder="${esc(placeholder)}"></textarea>
+        <button type="button" class="sqm-send sqm-mic" data-act="grabar" aria-label="Grabar nota de voz" title="Grabar nota de voz">${ICON.mic}</button>
+        <button type="submit" class="sqm-send sqm-go" aria-label="${esc(sendLabel)}" title="${esc(sendLabel)}">${ICON.send}</button>
+      </form>
+      <div class="sqm-rec"${grabando ? '' : ' hidden'}>
+        <button type="button" class="sqm-ib sqm-rec-x" data-act="rec-cancel" aria-label="Cancelar la grabación" title="Cancelar">${ICON.trash}</button>
+        <span class="sqm-rec-dot" aria-hidden="true"></span><span class="sqm-rec-t" aria-live="off">${fmtDur(voz.secs())}</span>
+        <span class="sqm-rec-wave" aria-hidden="true">${'<i></i>'.repeat(28)}</span>
+        <button type="button" class="sqm-send" data-act="rec-send" aria-label="Enviar la nota de voz" title="Enviar la nota de voz">${ICON.send}</button>
+      </div>`;
+  }
+  const fmtDur = (d) => { d = Math.max(0, Math.round(Number(d) || 0)); return Math.floor(d / 60) + ':' + String(d % 60).padStart(2, '0'); };
+
+  /* ---------- notas de voz: grabar (con ondas), cancelar o enviar ---------- */
+  const voz = (() => {
+    let rec = null;
+    const pickMime = () => ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+    async function start() {
+      if (rec) return;
+      if (window.__sqRecording) { alert('Hay una grabación o un dictado en marcha en otra sección: páralo antes de grabar una nota de voz.'); return; }
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { alert('Este navegador no permite grabar audio.'); return; }
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+      catch { alert('Synqalia necesita permiso para usar el micrófono. Actívalo en los permisos del sitio y vuelve a probar.'); return; }
+      const mime = pickMime();
+      const mr = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : undefined);
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const an = ctx.createAnalyser(); an.fftSize = 512; ctx.createMediaStreamSource(stream).connect(an);
+      const buf = new Uint8Array(an.fftSize);
+      rec = { mr, stream, ctx, an, buf, chunks: [], levels: [], t0: Date.now(), raf: 0, tick: 0, chat: st.open, canal: st.canal };
+      mr.ondataavailable = (e) => { if (e.data && e.data.size) rec?.chunks.push(e.data); };
+      mr.start(250);
+      window.__sqRecording = true;
+      st.emo.open = false;
+      paintConv();
+      const loop = () => {
+        if (!rec) return;
+        an.getByteTimeDomainData(buf);
+        let sum = 0; for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+        const lvl = Math.min(1, Math.sqrt(sum / buf.length) * 3.2);
+        const box = document.querySelector('.sqm-rec');
+        if (++rec.tick % 3 === 0) {
+          rec.levels.push(lvl);
+          const bars = box ? [...box.querySelectorAll('.sqm-rec-wave i')] : [];
+          const last = rec.levels.slice(-bars.length);
+          bars.forEach((b, i) => { const v = last[i - (bars.length - last.length)] ?? 0; b.style.height = Math.round(12 + 88 * v) + '%'; });
+        }
+        const secs = (Date.now() - rec.t0) / 1000;
+        const tEl = box?.querySelector('.sqm-rec-t'); if (tEl) tEl.textContent = fmtDur(secs);
+        if (secs >= 300) { stop(true); return; } // máximo 5 minutos: se envía sola
+        rec.raf = requestAnimationFrame(loop);
+      };
+      loop();
+    }
+    async function stop(send) {
+      if (!rec) return;
+      const r = rec; rec = null;
+      cancelAnimationFrame(r.raf);
+      const dur = (Date.now() - r.t0) / 1000;
+      const done = new Promise((ok) => { r.mr.onstop = ok; });
+      try { r.mr.stop(); } catch {}
+      await done;
+      r.stream.getTracks().forEach((t) => t.stop()); r.ctx.close().catch(() => {});
+      window.__sqRecording = false;
+      if (st.open) paintConv();
+      if (!send || dur < 0.8) return;
+      const mime = (r.mr.mimeType || r.chunks[0]?.type || 'audio/webm').split(';')[0];
+      const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm';
+      const blob = new Blob(r.chunks, { type: mime });
+      const n = 36, L = r.levels.length || 1;
+      const peaks = Array.from({ length: n }, (_, i) => { const seg = r.levels.slice(Math.floor(i * L / n), Math.floor((i + 1) * L / n) || undefined); return Math.round(100 * (seg.length ? Math.max(...seg) : 0.2)) / 100; });
+      if (r.canal === 'synqalia') sendSynqAudio(r.chat, blob, mime, ext, Math.round(dur), peaks);
+      else sendTeams(r.chat, '', [{ file: new File([blob], `Nota de voz ${new Date().toLocaleString('es-ES').replace(/[/:]/g, '-').replace(',', '')}.${ext}`, { type: mime }), url: '' }], '🎤 Nota de voz');
+    }
+    return { start, stop, recording: () => !!rec, secs: () => (rec ? (Date.now() - rec.t0) / 1000 : 0), cancel: () => stop(false) };
+  })();
 
   function paintTeamsConv(host) {
     const id = st.open, d = st.teams.get(id);
@@ -446,18 +572,167 @@
       ${d.accion ? `<div class="sqm-ask${isTrue(d.pide) ? ' pide' : ''}"><span class="sqm-pide">${isTrue(d.pide) ? 'Te pide algo' : 'Resumen'}</span><p>${esc(d.accion)}</p></div>` : ''}
       <div class="sqm-thread">${bubbles}</div>
       <div class="sqm-foot">
-        ${live ? `${attTray(id)}<form class="sqm-compose" data-act="teams-send"><label class="sr" for="sqm-in">Respuesta</label>
-          <button type="button" class="sqm-clip" data-act="adjuntar" aria-label="Adjuntar archivos" title="Adjuntar archivos (también puedes arrastrarlos aquí o pegarlos con Ctrl+V)">${ICON.clip}</button>
-          <input type="file" class="sqm-file" multiple hidden>
-          <textarea id="sqm-in" rows="1" placeholder="Responde en Teams…"></textarea>
-          <button type="submit" class="sqm-send" aria-label="Enviar a Teams" title="Envía el mensaje a este chat de Teams">${ICON.send}</button></form>`
+        ${live ? composeHtml('teams-send', 'Responde en Teams…', 'Enviar a Teams')
         : `<form class="sqm-compose" data-act="teams-copy"><label class="sr" for="sqm-in">Respuesta</label>
           <textarea id="sqm-in" rows="1" placeholder="Escribe la respuesta…"></textarea>
           <button type="submit" class="sqm-send" aria-label="Copiar y abrir en Teams" title="Copia el texto y abre el chat en Teams">${ICON.ext}</button></form>
         <p class="sqm-hint">${graphOn() ? 'Este chat se enlaza con Teams en la próxima sincronización (unos minutos); mientras, al pulsar se copia tu respuesta y se abre el chat en Teams.' : 'Hasta conectar Microsoft 365, al pulsar se copia tu respuesta y se abre el chat en Teams para pegarla.'}</p>`}
       </div></div>`;
-    if (keepTxt) { const t = host.querySelector('#sqm-in'); if (t) t.value = keepTxt; }
+    if (keepTxt) { const t = host.querySelector('#sqm-in'); if (t) { t.value = keepTxt; grow(t); } }
+    syncCompose();
     const th = host.querySelector('.sqm-thread'); if (th) { hydrateTeams(th); th.scrollTop = th.scrollHeight; th.querySelectorAll('img[data-tsrc]').forEach((i) => i.addEventListener('load', () => { if (th.scrollHeight - th.scrollTop - th.clientHeight < 400) th.scrollTop = th.scrollHeight; }, { once: true })); }
+  }
+
+  /* ---------- fotos, notas de voz y documentos del chat de Synqalia ----------
+     Archivos en el módulo propio chat-storage.js (hoy Supabase Storage, cubo privado «chat»; enlaces firmados que caducan).
+     El mensaje lleva kind 'foto' | 'audio' | 'archivo' y media {path, mime, w, h | dur, peaks | name, size}. */
+  const chatStore = window.__sqChatStorage ? window.__sqChatStorage(sb) : null;
+  function synqBubble(m, mine, who, mi, seen) {
+    const md = m.media || {};
+    const tm = `<span class="sqm-bt">${m.sending ? (m.sending === 'error' ? 'No se ha enviado' : 'Enviando…') : hhmm(m.created_at) + seen}</span>`;
+    const cls = `sqm-b ${mine ? 'me' : ''}${m.sending === 'error' ? ' sqm-err' : m.sending ? ' sqm-env' : ''}`;
+    const t = m.sending ? '' : mtask(mi);
+    if (m.kind === 'foto' && md.path) {
+      const ratio = md.w && md.h ? Math.max(0.5, Math.min(1.6, md.h / md.w)) : 0.75;
+      return `<div class="${cls} sqm-bfoto" data-mi="${mi}">${t}${who}<button type="button" class="sqm-photo" data-cpath="${esc(md.path)}" aria-label="Ver la foto" style="aspect-ratio: 1 / ${ratio.toFixed(3)}"><img alt="Foto" ${m.local ? `src="${esc(m.local)}"` : `data-csrc="${esc(md.path)}"`}></button>${m.body ? `<p>${esc(m.body)}</p>` : ''}${tm}</div>`;
+    }
+    if (m.kind === 'audio' && md.path) {
+      const peaks = Array.isArray(md.peaks) && md.peaks.length ? md.peaks : Array.from({ length: 36 }, (_, i) => 0.3 + 0.25 * Math.abs(Math.sin(i * 1.7)));
+      return `<div class="${cls} sqm-baudio" data-mi="${mi}">${who}<div class="sqm-audio" data-cpath="${esc(md.path)}" data-dur="${Number(md.dur) || 0}">
+        <button type="button" class="sqm-play" aria-label="Reproducir nota de voz">${ICON.play}</button>
+        <span class="sqm-wave" aria-hidden="true">${peaks.map((v) => `<i style="height:${Math.round(18 + 82 * Math.max(0, Math.min(1, v)))}%"></i>`).join('')}</span>
+        <span class="sqm-adur">${fmtDur(md.dur)}</span></div>${tm}</div>`;
+    }
+    if (m.kind === 'archivo' && md.path) {
+      return `<div class="${cls}" data-mi="${mi}">${t}${who}<button type="button" class="sqm-doc" data-cfile="${esc(md.path)}" data-name="${esc(md.name || 'archivo')}" aria-label="Descargar ${esc(md.name || 'archivo')}"><i>${ICON.doc}</i><span><b>${esc(md.name || 'Archivo')}</b><small>${md.size ? kb(md.size) : ''}</small></span>${ICON.down}</button>${m.body ? `<p>${esc(m.body)}</p>` : ''}${tm}</div>`;
+    }
+    return `<div class="${cls}" data-mi="${mi}">${t}${who}<p>${esc(m.body)}</p>${tm}</div>`;
+  }
+  function hydrateChat(scope) {
+    if (!chatStore) return;
+    scope.querySelectorAll('img[data-csrc]').forEach(async (img) => {
+      try { img.src = await chatStore.url(img.dataset.csrc); } catch { img.alt = 'No se ha podido cargar la foto'; }
+    });
+    player.sync();
+  }
+  // reproducir notas de voz (se mantiene al repintar la conversación)
+  const player = (() => {
+    let audio = null, path = null;
+    const el = () => (path ? document.querySelector(`.sqm-audio[data-cpath="${CSS.escape(path)}"]`) : null);
+    function sync() {
+      document.querySelectorAll('.sqm-audio.on').forEach((x) => { if (x !== el()) { x.classList.remove('on'); x.querySelector('.sqm-play').innerHTML = ICON.play; x.querySelectorAll('.sqm-wave i.done').forEach((b) => b.classList.remove('done')); x.querySelector('.sqm-adur').textContent = fmtDur(x.dataset.dur); } });
+      const e = el(); if (!e || !audio) return;
+      const playing = !audio.paused;
+      e.classList.add('on');
+      const b = e.querySelector('.sqm-play'); b.innerHTML = playing ? ICON.pause : ICON.play; b.setAttribute('aria-label', playing ? 'Pausar' : 'Reproducir nota de voz');
+      const d = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : Number(e.dataset.dur) || 1;
+      const pr = Math.min(1, audio.currentTime / d), bars = e.querySelectorAll('.sqm-wave i');
+      bars.forEach((x, i) => x.classList.toggle('done', (i + 0.5) / bars.length <= pr));
+      e.querySelector('.sqm-adur').textContent = fmtDur(playing || audio.currentTime ? audio.currentTime : e.dataset.dur);
+    }
+    async function toggle(box) {
+      const p = box.dataset.cpath; if (!p || p.startsWith('local') || !chatStore) return;
+      if (audio && path === p) { if (audio.paused) audio.play(); else audio.pause(); return; }
+      if (audio) audio.pause();
+      path = p;
+      try {
+        audio = new Audio(await chatStore.url(p));
+        audio.ontimeupdate = audio.onplay = audio.onpause = sync;
+        audio.onended = () => { audio.currentTime = 0; sync(); };
+        await audio.play();
+      } catch (e) { console.warn(e); alert('No se ha podido reproducir la nota de voz.'); }
+    }
+    function seek(box, x) {
+      if (!audio || path !== box.dataset.cpath || !isFinite(audio.duration)) return;
+      const r = box.querySelector('.sqm-wave').getBoundingClientRect();
+      audio.currentTime = Math.max(0, Math.min(1, (x - r.left) / r.width)) * audio.duration;
+    }
+    function stop() { if (audio) audio.pause(); audio = null; path = null; }
+    return { sync, toggle, seek, stop };
+  })();
+  let viewerClose = null; // visor de fotos: el botón atrás del móvil lo cierra a él, no la conversación
+  async function viewPhoto(p) {
+    const v = document.createElement('div'); v.className = 'sqm-viewer sqm'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true'); v.setAttribute('aria-label', 'Foto');
+    v.innerHTML = `<div class="sqm-vbar"><button type="button" class="sqm-ib" data-vx aria-label="Cerrar">${ICON.x || '×'}</button><span></span><a class="sqm-ib" data-vdl aria-label="Descargar la foto">${ICON.down}</a></div><img alt="Foto">`;
+    document.body.appendChild(v);
+    history.pushState({ sqm: 1, sqmv: 1 }, '');
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(false); } };
+    const close = (fromPop) => { if (!v.isConnected) return; v.remove(); viewerClose = null; removeEventListener('keydown', onKey, true); if (!fromPop && history.state?.sqmv) history.back(); };
+    viewerClose = close;
+    addEventListener('keydown', onKey, true);
+    v.addEventListener('click', (e) => { if (e.target.closest('[data-vx]') || e.target === v) close(false); });
+    try {
+      v.querySelector('img').src = await chatStore.url(p);
+      v.querySelector('[data-vdl]').href = await chatStore.url(p, 600, p.split('/').pop());
+    } catch { v.querySelector('img').alt = 'No se ha podido cargar la foto'; }
+  }
+  async function openFile(p, name) {
+    try { window.open(await chatStore.url(p, 600, name || p.split('/').pop()), '_blank', 'noopener'); }
+    catch (e) { alert('No se ha podido abrir el archivo: ' + (e.message || e)); }
+  }
+  // fotos: se reducen a 1600 px (JPEG) antes de subir
+  async function shrink(file) {
+    if (file.type === 'image/gif') return { blob: file, w: 0, h: 0, mime: 'image/gif', ext: 'gif' };
+    const bmp = window.createImageBitmap ? await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null) : null;
+    const src = bmp || await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = URL.createObjectURL(file); });
+    const k = Math.min(1, 1600 / Math.max(src.width, src.height)), W = Math.round(src.width * k), H = Math.round(src.height * k);
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    cv.getContext('2d').drawImage(src, 0, 0, W, H);
+    const blob = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.84));
+    return { blob, w: W, h: H, mime: 'image/jpeg', ext: 'jpg' };
+  }
+  const SEL = 'id,chat_id,from_email,body,ref,kind,media,created_at';
+  function pushLocal(id, m) { st.msgs.set(id, [...(st.msgs.get(id) || []), m]); if (st.open === id) paintConv(); }
+  function settle(id, tempId, data) {
+    const arr = (st.msgs.get(id) || []).filter((m) => m.id !== tempId);
+    if (data && !arr.some((m) => m.id === data.id)) arr.push(data);
+    st.msgs.set(id, arr);
+    const c = st.chats.find((x) => x.id === id);
+    if (c && data) { c.last_at = data.created_at; c.last_text = data.kind === 'foto' ? '📷 ' + (data.body || 'Foto') : data.kind === 'audio' ? '🎤 Nota de voz' : data.kind === 'archivo' ? '📎 ' + (data.media?.name || 'Archivo') : data.body; c.last_from = me; }
+  }
+  function failLocal(id, tempId) { const m = (st.msgs.get(id) || []).find((x) => x.id === tempId); if (m) m.sending = 'error'; if (st.open === id) paintConv(); }
+  async function insertMsg(row) { const { data, error } = await sb.from('chat_messages').insert(row).select(SEL).single(); if (error) throw error; return data; }
+  // texto + adjuntos: fotos (la primera lleva el texto como pie) y documentos; si no hay fotos, el texto va aparte
+  async function sendSynq(id, body, pend) {
+    const fotos = pend.filter((a) => /^image\/(png|jpe?g|gif|webp|heic|heif)$/i.test(a.file.type)), docs = pend.filter((a) => !fotos.includes(a));
+    if (body && !fotos.length) await sendSynqText(id, body);
+    for (let i = 0; i < fotos.length; i++) {
+      const a = fotos[i], cap = i === 0 ? body : '', temp = 'tmp' + Date.now() + 'f' + i;
+      pushLocal(id, { id: temp, chat_id: id, from_email: me, body: cap, kind: 'foto', media: { path: 'local' }, local: a.url, created_at: new Date().toISOString(), sending: true });
+      try {
+        const r = await shrink(a.file);
+        const path = await chatStore.upload(id, r.blob, r.mime, r.ext);
+        if (a.url) chatStore.prime(path, a.url);
+        settle(id, temp, await insertMsg({ chat_id: id, body: cap, kind: 'foto', media: { path, mime: r.mime, w: r.w, h: r.h, size: r.blob.size } }));
+      } catch (e) { console.warn(e); failLocal(id, temp); alert('No se ha podido enviar una foto: ' + (e.message || e)); }
+    }
+    for (let i = 0; i < docs.length; i++) {
+      const f = docs[i].file, temp = 'tmp' + Date.now() + 'd' + i;
+      pushLocal(id, { id: temp, chat_id: id, from_email: me, body: '', kind: 'archivo', media: { path: 'local', name: f.name, size: f.size }, created_at: new Date().toISOString(), sending: true });
+      try {
+        const ext = (f.name.match(/\.([a-z0-9]{1,8})$/i) || [])[1] || 'bin';
+        const path = await chatStore.upload(id, f, f.type, ext);
+        settle(id, temp, await insertMsg({ chat_id: id, body: '', kind: 'archivo', media: { path, name: f.name.slice(0, 160), mime: f.type || 'application/octet-stream', size: f.size } }));
+      } catch (e) { console.warn(e); failLocal(id, temp); alert('No se ha podido enviar ' + f.name + ': ' + (e.message || e)); }
+    }
+    docs.forEach((a) => a.url && URL.revokeObjectURL(a.url)); // las fotos se quedan: se ven con su copia local hasta recargar
+    paint();
+  }
+  async function sendSynqText(id, body) {
+    const temp = { id: 'tmp' + Date.now(), chat_id: id, from_email: me, body, kind: 'texto', created_at: new Date().toISOString(), sending: true };
+    pushLocal(id, temp);
+    try { settle(id, temp.id, await insertMsg({ chat_id: id, body })); if (st.open === id) paintConv(); }
+    catch (e) { failLocal(id, temp.id); alert('No se ha podido enviar: ' + (e.message || e)); }
+  }
+  async function sendSynqAudio(id, blob, mime, ext, dur, peaks) {
+    const temp = 'tmp' + Date.now();
+    pushLocal(id, { id: temp, chat_id: id, from_email: me, body: '', kind: 'audio', media: { path: 'local:' + temp, dur, peaks }, created_at: new Date().toISOString(), sending: true });
+    try {
+      const path = await chatStore.upload(id, blob, mime, ext);
+      chatStore.prime(path, URL.createObjectURL(blob));
+      settle(id, temp, await insertMsg({ chat_id: id, body: '', kind: 'audio', media: { path, mime, dur, peaks, size: blob.size } }));
+      paint();
+    } catch (e) { console.warn(e); failLocal(id, temp); alert('No se ha podido enviar la nota de voz: ' + (e.message || e)); }
   }
 
   function paintSynqConv(host) {
@@ -488,19 +763,24 @@
         const who = !mine && c.kind !== 'directo' && m.from_email !== lastFrom ? `<span class="sqm-bwho">${esc(personName(m.from_email))}</span>` : '';
         // videollamada (llamada.js): burbuja con «Unirse» mientras está en curso
         if (m.kind === 'llamada') html += `<div class="sqm-b sqm-bcall ${mine ? 'me' : ''}" data-mi="${mi}">${who}${window.__sqLlamada ? window.__sqLlamada.bubble(m, mine) : `<p>${esc(m.body)}</p>`}<span class="sqm-bt">${hhmm(m.created_at)}</span></div>`;
-        else html += `<div class="sqm-b ${mine ? 'me' : ''}" data-mi="${mi}">${mtask(mi)}${who}<p>${esc(m.body)}</p><span class="sqm-bt">${hhmm(m.created_at)}${seen}</span></div>`;
+        else html += synqBubble(m, mine, who, mi, seen);
         lastFrom = m.from_email;
       });
     }
     const prevIn = host.querySelector('#sqm-in')?.value || '';
-    host.innerHTML = `<div class="sqm-conv">
+    const thPrev = host.querySelector('.sqm-thread');
+    const alFinal = !thPrev || host.dataset.cid !== id || thPrev.scrollHeight - thPrev.scrollTop - thPrev.clientHeight < 120;
+    const pos = thPrev ? thPrev.scrollTop : 0;
+    host.dataset.cid = id;
+    host.innerHTML = `<div class="sqm-conv sqm-dropok">
+      <div class="sqm-drop" aria-hidden="true"><span>${ICON.clip}Suelta aquí para enviarlo al chat</span></div>
       ${convHead(chatTitle(c), sub, 'synqalia', `<button type="button" class="sqm-ib" data-act="llamar" aria-label="Videollamada" title="Videollamada" aria-haspopup="menu">${ICON.video}</button>`)}
       <div class="sqm-thread">${html}</div>
-      <div class="sqm-foot"><form class="sqm-compose" data-act="synq-send"><label class="sr" for="sqm-in">Mensaje</label>
-        <textarea id="sqm-in" rows="1" placeholder="${c.kind === 'directo' ? 'Escribe un mensaje…' : 'Escribe al grupo…'}"></textarea>
-        <button type="submit" class="sqm-send" aria-label="Enviar">${ICON.send}</button></form></div></div>`;
-    const ta = host.querySelector('#sqm-in'); if (prevIn) { ta.value = prevIn; grow(ta); }
-    const th = host.querySelector('.sqm-thread'); th.scrollTop = th.scrollHeight;
+      <div class="sqm-foot">${composeHtml('synq-send', c.kind === 'directo' ? 'Escribe un mensaje…' : 'Escribe al grupo…', 'Enviar')}</div></div>`;
+    const ta = host.querySelector('#sqm-in'); if (prevIn && ta) { ta.value = prevIn; grow(ta); }
+    syncCompose();
+    const th = host.querySelector('.sqm-thread'); th.scrollTop = alFinal ? th.scrollHeight : pos;
+    hydrateChat(th);
     if (window.__sqLlamada) window.__sqLlamada.hydrate(th);
   }
 
@@ -722,6 +1002,13 @@ ${hist}`;
   /* ---------- eventos ---------- */
   async function onClick(e) {
     const t = e.target;
+    const emo = t.closest?.('[data-emo]'); if (emo) { insertEmoji(emo.dataset.emo); return; }
+    const cat = t.closest?.('[data-emocat]');
+    if (cat) { st.emo.cat = Number(cat.dataset.emocat); const box = document.querySelector('.sqm-emo'); if (box) box.outerHTML = emoHtml(); return; }
+    const ph = t.closest?.('.sqm-photo[data-cpath]'); if (ph && !ph.dataset.cpath.startsWith('local')) { viewPhoto(ph.dataset.cpath); return; }
+    const pl = t.closest?.('.sqm-play'); if (pl && pl.closest('.sqm-audio[data-cpath]')) { player.toggle(pl.closest('.sqm-audio')); return; }
+    const wv = t.closest?.('.sqm-wave'); if (wv && wv.closest('.sqm-audio[data-cpath]')) { player.seek(wv.closest('.sqm-audio'), e.clientX); return; }
+    const dc = t.closest?.('.sqm-doc[data-cfile]'); if (dc && !dc.dataset.cfile.startsWith('local')) { openFile(dc.dataset.cfile, dc.dataset.name); return; }
     const canalBtn = t.closest('[data-canal]');
     if (canalBtn) { st.canal = CANALES[canalBtn.dataset.canal] ? canalBtn.dataset.canal : 'teams'; st.nivel = 'canal'; st.f = 'todas'; st.q = ''; st.keep.clear(); if (st.open) closeConv(); else paint(); scrollTo(0, 0); return; }
     const act = t.closest('[data-act]')?.dataset.act;
@@ -729,6 +1016,10 @@ ${hist}`;
     if (act === 'cerrar') { closeConv(); return; }
     if (act === 'nuevo') { nuevoChat(); return; }
     if (act === 'adjuntar') { t.closest('.sqm-compose')?.querySelector('.sqm-file')?.click(); return; }
+    if (act === 'emoji') { st.emo.open = !st.emo.open; const k = document.getElementById('sqm-in')?.value || ''; paintConv(); const ta = document.getElementById('sqm-in'); if (ta && k && !ta.value) { ta.value = k; grow(ta); syncCompose(); } return; }
+    if (act === 'grabar') { voz.start(); return; }
+    if (act === 'rec-cancel') { voz.stop(false); return; }
+    if (act === 'rec-send') { voz.stop(true); return; }
     if (act === 'quitar-adj') { const l = st.att.get(st.open) || [], [a] = l.splice(+t.closest('[data-i]').dataset.i, 1); if (a && a.url) URL.revokeObjectURL(a.url); st.att.set(st.open, l); paintConv(); return; }
     if (act === 'noleido') { const id = st.open; await setVisto(id, false); closeConv(); return; }
     if (act === 'tarea') { openTask(null); return; }
@@ -756,11 +1047,12 @@ ${hist}`;
   root.addEventListener('click', onClick);
   document.addEventListener('click', (e) => { if (overlay && overlay.contains(e.target)) onClick(e); });
   root.addEventListener('input', (e) => { if (e.target.matches('.sqm-search input')) { st.q = e.target.value; const pos = e.target.selectionStart; paintCanal(); const i = root.querySelector('.sqm-search input'); i.focus(); i.setSelectionRange(pos, pos); } });
-  const onInput = (e) => { if (e.target.id === 'sqm-in') grow(e.target); };
+  const onInput = (e) => { if (e.target.id === 'sqm-in') { grow(e.target); syncCompose(); } };
   document.addEventListener('input', onInput);
   document.addEventListener('keydown', (e) => {
     if (e.target.id === 'sqm-in' && e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer: fine)').matches) { e.preventDefault(); e.target.form.requestSubmit(); }
-    if (e.key === 'Escape' && st.open && !document.querySelector('.sqm-dlg, .sqm-tsheet')) closeConv();
+    if (e.key === 'Escape' && st.emo.open) { st.emo.open = false; const box = document.querySelector('.sqm-emo'); if (box) box.outerHTML = emoHtml(); return; }
+    if (e.key === 'Escape' && st.open && !document.querySelector('.sqm-dlg, .sqm-tsheet, .sqm-viewer')) closeConv();
   });
   document.addEventListener('submit', async (e) => {
     const f = e.target.closest('.sqm-compose'); if (!f) return;
@@ -772,56 +1064,51 @@ ${hist}`;
       window.open(url, '_blank', 'noopener');
       return;
     }
-    if (f.dataset.act === 'teams-send') {
+    if (f.dataset.act === 'teams-send' || f.dataset.act === 'synq-send') {
       const id = st.open, pend = st.att.get(id) || [];
       if ((!body && !pend.length) || !id) return;
-      // se pinta al momento y la caja queda libre para seguir escribiendo; el envío sigue por detrás
-      const nImg = pend.filter((a) => /^image\//.test(a.file.type)).length, nDoc = pend.length - nImg;
-      const extra = [nImg ? `📷 ${nImg > 1 ? nImg + ' imágenes' : 'Imagen'}` : '', nDoc ? `📎 ${pend.filter((a) => !/^image\//.test(a.file.type)).map((a) => a.file.name).join(', ')}` : ''].filter(Boolean).join(' · ');
-      const temp = { id: 'tmp' + Date.now(), mio: true, de: '', texto: [body, extra].filter(Boolean).join('\n'), fecha: new Date().toISOString(), enviando: true };
-      st.envio.set(id, [...(st.envio.get(id) || []), temp]);
       ta.value = ''; grow(ta);
       st.att.delete(id); // la bandeja se vacía ya; si falla, se recupera
-      paintConv();
-      const quitar = () => st.envio.set(id, (st.envio.get(id) || []).filter((x) => x !== temp));
-      const fallo = (msg) => {
-        quitar();
-        if (!st.att.get(id)?.length) st.att.set(id, pend); else pend.forEach((a) => a.url && URL.revokeObjectURL(a.url));
-        if (st.open === id) { const t2 = document.getElementById('sqm-in'); if (t2 && !t2.value) { t2.value = body; grow(t2); } }
-        paintConv();
-        alert(msg);
-      };
-      let subidos = [];
-      try {
-        if (pend.length) {
-          const assets = await window.claude.use('assets'); // módulo propio de archivos (hoy Supabase Storage)
-          for (const a of pend) { const r = await assets.upload(a.file); subidos.push({ path: r.id, nombre: a.file.name, tipo: a.file.type || 'application/octet-stream' }); }
-        }
-        const r = await window.__sqGraphCall({ action: 'teamsSend', id, texto: body, adjuntos: subidos });
-        if (r && r.enviado === false) {
-          const assets = await window.claude.use('assets'); subidos.forEach((x) => assets.delete(x.path).catch(() => {}));
-          fallo(r.motivo || 'No se ha podido enviar a Teams.');
-        } else {
-          temp.enviando = false; // enviado: queda hasta que llegue el hilo (que ya lo trae)
-          pend.forEach((a) => a.url && URL.revokeObjectURL(a.url));
-          if (st.open === id) paintConv();
-          setTimeout(() => { quitar(); if (st.open === id) paintConv(); }, 30000);
-        }
-      } catch (err) { fallo('No se ha podido enviar a Teams: ' + err.message); }
+      st.emo.open = false;
+      if (f.dataset.act === 'synq-send') { if (!pend.length) await sendSynqText(id, body); else await sendSynq(id, body, pend); return; }
+      sendTeams(id, body, pend);
       return;
     }
-    if (!body || !st.open) return;
-    const id = st.open, temp = { id: 'tmp' + Date.now(), chat_id: id, from_email: me, body, created_at: new Date().toISOString() };
-    st.msgs.set(id, [...(st.msgs.get(id) || []), temp]);
-    ta.value = ''; grow(ta); paintConv();
-    const { data, error } = await sb.from('chat_messages').insert({ chat_id: id, body }).select('id,chat_id,from_email,body,ref,created_at').single();
-    const arr = (st.msgs.get(id) || []).filter((m) => m.id !== temp.id);
-    if (error) { alert('No se ha podido enviar: ' + error.message); ta.value = body; }
-    else if (!arr.some((m) => m.id === data.id)) arr.push(data);
-    st.msgs.set(id, arr);
-    const c = st.chats.find((x) => x.id === id); if (c && data) { c.last_at = data.created_at; c.last_text = data.body; c.last_from = me; }
-    paint();
   });
+  // Teams: se pinta al momento («Enviando…») y la caja queda libre; el envío sigue por detrás
+  async function sendTeams(id, body, pend, resumen) {
+    const nImg = pend.filter((a) => /^image\//.test(a.file.type)).length, nDoc = pend.length - nImg;
+    const extra = resumen || [nImg ? `📷 ${nImg > 1 ? nImg + ' imágenes' : 'Imagen'}` : '', nDoc ? `📎 ${pend.filter((a) => !/^image\//.test(a.file.type)).map((a) => a.file.name).join(', ')}` : ''].filter(Boolean).join(' · ');
+    const temp = { id: 'tmp' + Date.now(), mio: true, de: '', texto: [body, extra].filter(Boolean).join('\n'), fecha: new Date().toISOString(), enviando: true };
+    st.envio.set(id, [...(st.envio.get(id) || []), temp]);
+    if (st.open === id) paintConv();
+    const quitar = () => st.envio.set(id, (st.envio.get(id) || []).filter((x) => x !== temp));
+    const fallo = (msg) => {
+      quitar();
+      const reales = pend.filter((a) => !resumen); // la nota de voz no vuelve a la bandeja
+      if (reales.length) { if (!st.att.get(id)?.length) st.att.set(id, reales); else reales.forEach((a) => a.url && URL.revokeObjectURL(a.url)); }
+      if (st.open === id) { const t2 = document.getElementById('sqm-in'); if (t2 && !t2.value && body) { t2.value = body; grow(t2); } }
+      if (st.open === id) paintConv();
+      alert(msg);
+    };
+    const subidos = [];
+    try {
+      if (pend.length) {
+        const assets = await window.claude.use('assets'); // módulo propio de archivos (hoy Supabase Storage)
+        for (const a of pend) { const r = await assets.upload(a.file); subidos.push({ path: r.id, nombre: a.file.name, tipo: a.file.type || 'application/octet-stream' }); }
+      }
+      const r = await window.__sqGraphCall({ action: 'teamsSend', id, texto: body, adjuntos: subidos });
+      if (r && r.enviado === false) {
+        const assets = await window.claude.use('assets'); subidos.forEach((x) => assets.delete(x.path).catch(() => {}));
+        fallo(r.motivo || 'No se ha podido enviar a Teams.');
+      } else {
+        temp.enviando = false; // enviado: queda hasta que llegue el hilo (que ya lo trae)
+        pend.forEach((a) => a.url && URL.revokeObjectURL(a.url));
+        if (st.open === id) paintConv();
+        setTimeout(() => { quitar(); if (st.open === id) paintConv(); }, 30000);
+      }
+    } catch (err) { fallo('No se ha podido enviar a Teams: ' + err.message); }
+  }
   // tocar «Mensajes» estando dentro vuelve a las tarjetas
   document.getElementById('tab-mensajes')?.addEventListener('click', () => { if (!view.hidden && st.nivel !== 'hub') { if (st.open) closeConv(); st.nivel = 'hub'; paint(); } });
   let wasWide = wide();
