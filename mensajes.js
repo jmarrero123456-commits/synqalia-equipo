@@ -1377,7 +1377,7 @@ ${hist}`;
     paint(); fitSplit();
   }).observe(view, { attributes: true, attributeFilter: ['hidden'] });
   // también si se recarga la app: se recuerda la mensajería, la pestaña y el chat abierto (en este dispositivo)
-  const guardar = () => { try { sessionStorage.setItem('sqm-donde', JSON.stringify({ nivel: st.nivel, canal: st.canal, tipo: st.tipo, open: st.open })); } catch {} };
+  const guardar = () => { try { localStorage.setItem('sqm-donde', JSON.stringify({ me, nivel: st.nivel, canal: st.canal, tipo: st.tipo, open: st.open })); } catch {} };
   addEventListener('pagehide', guardar);
   document.addEventListener('visibilitychange', () => { if (document.hidden) guardar(); });
   let wasWide = wide();
@@ -1437,8 +1437,8 @@ ${hist}`;
   document.addEventListener('sq-llamada-lista', () => { if (st.open) paintConv(); });
   await Promise.all([loadTeams(), loadChats(), loadTareas().catch(() => {})]);
   try {
-    const d = JSON.parse(sessionStorage.getItem('sqm-donde') || 'null');
-    if (d && CANALES[d.canal]) { st.canal = d.canal; st.nivel = d.nivel === 'canal' ? 'canal' : 'hub'; if (d.tipo) st.tipo = d.tipo; if (d.open && st.nivel === 'canal') st.pendOpen = d.open; }
+    const d = JSON.parse(localStorage.getItem('sqm-donde') || 'null');
+    if (d && d.me === me && CANALES[d.canal]) { st.canal = d.canal; st.nivel = d.nivel === 'canal' ? 'canal' : 'hub'; if (d.tipo) st.tipo = d.tipo; if (d.open && st.nivel === 'canal') st.pendOpen = d.open; }
   } catch {}
   if (st.pendOpen && !view.hidden) { const id = st.pendOpen; st.pendOpen = null; if (st.canal === 'teams' ? st.teams.has(id) : st.chats.some((c) => c.id === id)) openConv(id); else paint(); }
   else paint();
