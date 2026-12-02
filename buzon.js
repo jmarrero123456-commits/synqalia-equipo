@@ -1444,6 +1444,24 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && viewer) { e.stopPropagation(); closeViewer(); } }, true);
   const loadScript = (src) => new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = () => rej(new Error('No se pudo cargar el visor')); document.head.appendChild(sc); });
   const ext = (n) => (String(n).toLowerCase().match(/\.([a-z0-9]+)$/) || [])[1] || '';
+  async function pintarPdf(me, body, bytes) {
+    const pdfjs = await import(new URL('vendor/pdfjs/pdf.min.mjs', location.href).href);
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.mjs', location.href).href;
+    const doc = await pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise;
+    if (viewer !== me) return;
+    body.innerHTML = `<div class="bz-vpages"></div>`;
+    const wrap = body.firstChild, w = Math.min(body.clientWidth - 16, 1000);
+    for (let i = 1; i <= Math.min(doc.numPages, 60); i++) {
+      const page = await doc.getPage(i);
+      if (viewer !== me) return;
+      const v0 = page.getViewport({ scale: 1 }), scale = w / v0.width, dpr = Math.min(2, window.devicePixelRatio || 1);
+      const vp = page.getViewport({ scale: scale * dpr });
+      const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; c.style.width = Math.round(vp.width / dpr) + 'px';
+      wrap.appendChild(c);
+      await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    }
+    if (doc.numPages > 60) wrap.insertAdjacentHTML('beforeend', '<p class="bz-hint">Se ven las 60 primeras páginas. Descárgalo para verlo entero.</p>');
+  }
   async function preview(mid, aid, btn) {
     closeViewer();
     const nombre = btn.querySelector('b')?.textContent || 'Adjunto';
@@ -1467,22 +1485,7 @@
       if (t === 'application/pdf' || x === 'pdf') {
         if (navigator.pdfViewerEnabled && !mqNarrow.matches) { body.innerHTML = `<iframe class="bz-vpdf" title="${esc(f.nombre)}" src="${blobUrl('application/pdf')}#view=FitH"></iframe>`; return; }
         // móvil: se pinta página a página con pdf.js
-        const pdfjs = await import(new URL('vendor/pdfjs/pdf.min.mjs', location.href).href);
-        pdfjs.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.mjs', location.href).href;
-        const doc = await pdfjs.getDocument({ data: f.bytes.slice(), isEvalSupported: false }).promise;
-        if (viewer !== me) return;
-        body.innerHTML = `<div class="bz-vpages"></div>`;
-        const wrap = body.firstChild, w = Math.min(body.clientWidth - 16, 1000);
-        for (let i = 1; i <= Math.min(doc.numPages, 60); i++) {
-          const page = await doc.getPage(i);
-          if (viewer !== me) return;
-          const v0 = page.getViewport({ scale: 1 }), scale = w / v0.width, dpr = Math.min(2, window.devicePixelRatio || 1);
-          const vp = page.getViewport({ scale: scale * dpr });
-          const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; c.style.width = Math.round(vp.width / dpr) + 'px';
-          wrap.appendChild(c);
-          await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
-        }
-        if (doc.numPages > 60) wrap.insertAdjacentHTML('beforeend', '<p class="bz-hint">Se ven las 60 primeras páginas. Descárgalo para verlo entero.</p>');
+        await pintarPdf(me, body, f.bytes);
         return;
       }
       if (/^image\//.test(t) || /^(png|jpe?g|gif|webp|bmp|svg)$/.test(x)) { body.innerHTML = `<img class="bz-vimg" alt="${esc(f.nombre)}" src="${blobUrl(x === 'svg' ? 'image/svg+xml' : '')}">`; return; }
@@ -1532,7 +1535,9 @@
     b.addEventListener('click', async () => {
       if (!window.SQFirma.disponible()) { say(esc(window.SQFirma.motivo())); return; }
       b.disabled = true; b.innerHTML = '✍️ <span>Firmando…</span>';
-      say('Se abre <b>AutoFirma</b> en tu ordenador: elige tu certificado y pon tu clave. Si el navegador pregunta si puede abrir AutoFirma o acceder a otras apps del dispositivo, acepta.');
+      say(window.SQFirma.esMovil()
+        ? 'Se abre la app <b>Cliente móvil @firma</b>: elige tu certificado y pon tu clave. Al terminar, vuelve aquí; el documento firmado aparece solo (puede tardar unos segundos).'
+        : 'Se abre <b>AutoFirma</b> en tu ordenador: elige tu certificado y pon tu clave. Si el navegador pregunta si puede abrir AutoFirma o acceder a otras apps del dispositivo, acepta.');
       let r;
       try { r = await window.SQFirma.firmarPdf(cur.bytes, { nombre: cur.nombre }); }
       catch (err) {
@@ -1554,8 +1559,10 @@
       const u = URL.createObjectURL(new Blob([r.bytes], { type: 'application/pdf' })); me.urls.push(u);
       const body = me.el.querySelector('.bz-vbody');
       if (navigator.pdfViewerEnabled && !mqNarrow.matches) body.innerHTML = `<iframe class="bz-vpdf" title="${esc(nombre)}" src="${u}#view=FitH"></iframe>`;
-      say(`✔ Firmado por <b>${esc(r.firmante)}</b>${veces > 1 ? ` (${veces} firmas en el documento)` : ''}. ${guardado ? 'Hay una copia guardada en synqalia.' : 'No se pudo guardar la copia en synqalia: descárgalo para no perderlo.'} Si tiene que ir firmado también en otra hoja o en otra zona, pulsa <b>Firmar en otro sitio</b>.`, !guardado);
+      else pintarPdf(me, body, r.bytes).catch(() => {});
+      say(`✔ Firmado por <b>${esc(r.firmante)}</b>${veces > 1 ? ` (${veces} firmas en el documento)` : ''}. ${guardado ? 'Hay una copia guardada en synqalia.' : 'No se pudo guardar la copia en synqalia: descárgalo para no perderlo.'} ${window.SQFirma.esMovil() ? '' : ' Si tiene que ir firmado también en otra hoja o en otra zona, pulsa <b>Firmar en otro sitio</b>.'}`, !guardado);
       b.disabled = false; b.innerHTML = lbl(); b.classList.remove('pri');
+      if (window.SQFirma.esMovil()) b.hidden = true; // en el móvil la firma no se coloca en una zona: no tiene sentido repetirla
       b.title = 'Añadir otra firma (otra hoja u otra zona) al documento ya firmado';
       toast('Documento firmado');
       if (rb) return;
