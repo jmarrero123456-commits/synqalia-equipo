@@ -1073,15 +1073,15 @@
       <p class="bz-synerr" hidden></p>
       <div class="bz-synr"><button type="button" class="bz-sbtn" data-a="resumir"${st.resumiendo ? ' disabled' : ''}>${(rc?.resumen || pm.resumen) ? 'Resumir de nuevo' : 'Resumir correo'}</button></div>
       ${motivo && nivelOf(pm) === 'bloquea' ? `<p class="mot"><b>Por qué es urgente:</b> ${esc(motivo)}</p>` : ''}
-      ${done ? '' : `<div class="bz-synr">
+      <div class="bz-synr">
         <span class="lbl">Responder con:</span>
         <button type="button" class="bz-sbtn sug" data-a="sugerida">✨ Respuesta sugerida</button>
         <button type="button" class="bz-sbtn" data-a="gracias">¡Muchas gracias!</button>
-        <span class="bz-synb">
+        ${done ? '' : `<span class="bz-synb">
           <button type="button" class="bz-btn gest" data-a="gestionado">${svg('check', 14)}<span>Gestionado</span></button>
           ${pos ? `<button type="button" class="bz-btn" data-a="reactivar">${svg('clock', 14)}<span>Volver a pendientes</span></button>` : `<button type="button" class="bz-btn" data-a="manana">${svg('clock', 14)}<span>Para mañana</span></button>`}
-        </span>
-      </div>`}
+        </span>`}
+      </div>
       <div class="bz-classic-slot"></div>
     </div>`;
   }
@@ -1215,7 +1215,11 @@
     if (a === 'resumir') { resumirLite(); return; }
     if (a === 'sugerida') {
       // en Pendientes, la caja de siempre; en el resto, la respuesta con IA directamente (02/12)
-      if (pm && openSuggested(false)) return;
+      // 02/12: si ya está gestionado o te han contestado después, la propuesta se hace sobre el último mensaje que te llegó
+      const ult = lastIn(st.hilo), pmDone = pm && (pm.estado === 'gestionado' || (!isPend(pm) && !P()?.pospuesto(pm)));
+      const nuevo = pm && ult && pm.fecha && new Date(ult.fecha) - new Date(pm.fecha) > 120000;
+      if (pm && !pmDone && !nuevo && openSuggested(false)) return;
+      pane.querySelector('.bz-classic-slot')?.replaceChildren();
       openCompose({ tipo: 'responder', sugerida: true, autoAI: true }); scrollPane(pane.querySelector('.bz-compose-slot')); return;
     }
     if (a === 'cerrar-sug') { const s = pane.querySelector('.bz-classic-slot'); if (s) s.innerHTML = ''; pane.querySelector('.bz-sbtn.sug')?.setAttribute('aria-pressed', 'false'); return; }
@@ -1976,7 +1980,7 @@
       ${o.tipo === 'nuevo' ? `<label class="bz-f"><span>Asunto</span><input name="asunto" type="text"></label>` : ''}
       <label class="bz-ta"><span class="bz-sr">Texto del correo</span>
       <textarea name="texto" rows="${o.tipo === 'nuevo' ? 12 : 8}" placeholder="${o.tipo === 'reenviar' ? 'Añade un comentario (opcional)' : o.tipo === 'nuevo' ? 'Escribe o dicta el correo y pulsa «Perfeccionar»' : 'Escribe o dicta tu respuesta (aunque sea a lo bruto) y pulsa «Perfeccionar»'}">${esc(o.texto || '')}</textarea></label>
-      <div class="bz-aibar"><span class="bz-aimic"></span><button type="button" class="bz-btn bz-aibtn" data-ai>✨ <span>Perfeccionar</span></button><button type="button" class="bz-link" data-undo hidden>Deshacer</button><span class="bz-aist" aria-live="polite"></span></div>
+      <div class="bz-aibar"><span class="bz-aimic"></span><button type="button" class="bz-btn bz-aibtn" data-ai>✨ <span>Perfeccionar</span></button><button type="button" class="bz-link" data-undo hidden>Deshacer</button><button type="button" class="bz-link" data-otra hidden title="Borra la propuesta para que dictes o pidas otra">↻ Otra respuesta</button><span class="bz-aist" aria-live="polite"></span></div>
       ${ATTACH_HTML()}
       <p class="bz-note">${isG(o.target) || st.cuenta === 'gmail' ? 'Tu firma de Gmail' : 'Tu firma de Outlook'} se añade sola al enviar${o.tipo !== 'nuevo' ? '; debajo va el correo original' : ''}. Hasta 25 MB en total.</p>
       <div class="bz-cacts">
@@ -2008,13 +2012,18 @@
           antes = ta.value; aiBtn.disabled = true; undo.hidden = true; aiSt.textContent = 'Synqalia está redactando…';
           const fd = new FormData(f);
           try {
-            const txt = await AI.redactar({ tipo: o.tipo, de: m ? (m.de?.nombre || m.de?.mail || '') : '', asunto: m ? m.asunto : String(fd.get('asunto') || ''), texto: m ? (m.citado || m.cuerpo || m.prev || '') : '', para: String(fd.get('para') || ''), borrador }, (t) => { ta.value = t; });
+            // 02/12: la IA ve el mensaje al que respondes y, debajo, el resto del hilo (también lo que ya contestaste)
+            const resto = m && o.tipo !== 'nuevo' ? (hilo || []).filter((x) => x.id !== m.id && !x.local).slice(0, 6).map((x) => `— ${x.mio ? 'Jaime (ya enviado)' : (x.de?.nombre || x.de?.mail || '')}, ${String(x.fecha || '').slice(0, 10)}:\n${String(x.cuerpo || x.prev || '').slice(0, 1500)}`).join('\n\n') : '';
+            const texto = m ? (m.cuerpo || m.citado || m.prev || '') + (resto ? '\n\nMENSAJES ANTERIORES DEL HILO (de más nuevo a más antiguo):\n' + resto : '') : '';
+            const txt = await AI.redactar({ tipo: o.tipo, de: m ? (m.de?.nombre || m.de?.mail || '') : '', asunto: m ? m.asunto : String(fd.get('asunto') || ''), texto, para: String(fd.get('para') || ''), borrador }, (t) => { ta.value = t; });
             if (txt) ta.value = txt;
             aiSt.textContent = /\[[^\]]+\]/.test(ta.value) ? 'Listo. Completa lo que está entre [corchetes] y envía.' : 'Listo. Cámbialo si quieres y envía.';
-            undo.hidden = false; paint(); ta.focus();
+            undo.hidden = false; otra.hidden = false; paint(); ta.focus();
           } catch (err) { ta.value = antes; aiSt.textContent = 'No se pudo: ' + err.message; }
           aiBtn.disabled = false;
         });
+        const otra = bar.querySelector('[data-otra]');
+        otra.addEventListener('click', () => { antes = ta.value; ta.value = ''; otra.hidden = true; undo.hidden = false; aiSt.textContent = 'Dicta o escribe lo que quieres contestar y pulsa «Perfeccionar», o pulsa «Proponer respuesta».'; paint(); ta.focus(); });
         undo.addEventListener('click', () => { if (antes != null) { ta.value = antes; antes = null; undo.hidden = true; aiSt.textContent = ''; paint(); } });
         if (o.autoAI && !ta.value.trim()) setTimeout(() => aiBtn.click(), 60);
       }
