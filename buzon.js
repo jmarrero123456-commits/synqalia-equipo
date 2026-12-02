@@ -1449,7 +1449,7 @@
     const nombre = btn.querySelector('b')?.textContent || 'Adjunto';
     const el = document.createElement('div');
     el.className = 'bz-viewer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Vista previa de ' + nombre);
-    el.innerHTML = `<div class="bz-vbox"><div class="bz-vhead"><b>${esc(nombre)}</b><button type="button" class="bz-btn" data-vdl disabled>${svg('down', 15)}<span>Descargar</span></button><button type="button" class="bz-ibtn" data-vx aria-label="Cerrar (Esc)" title="Cerrar (Esc)">✕</button></div><div class="bz-vbody"><p class="bz-loading">Abriendo el archivo…</p></div></div>`;
+    el.innerHTML = `<div class="bz-vbox"><div class="bz-vhead"><b>${esc(nombre)}</b><button type="button" class="bz-btn" data-vdl disabled>${svg('down', 15)}<span>Descargar</span></button><button type="button" class="bz-ibtn" data-vx aria-label="Cerrar (Esc)" title="Cerrar (Esc)">✕</button></div><p class="bz-vfirma" aria-live="polite" hidden></p><div class="bz-vbody"><p class="bz-loading">Abriendo el archivo…</p></div></div>`;
     document.body.appendChild(el); document.body.classList.add('bz-noscroll');
     viewer = { el, urls: [] };
     const me = viewer;
@@ -1459,8 +1459,9 @@
     let f;
     try { f = await getAtt(mid, aid); } catch (err) { if (viewer === me) body.innerHTML = `<p class="bz-empty err">${esc(err.message)}</p>`; return; }
     if (viewer !== me) return;
-    const dlb = el.querySelector('[data-vdl]'); dlb.disabled = false; dlb.addEventListener('click', () => saveFile(f));
+    const dlb = el.querySelector('[data-vdl]'); dlb.disabled = false; dlb.addEventListener('click', () => saveFile(me.file || f));
     const x = ext(f.nombre), t = f.tipo.toLowerCase();
+    if ((t === 'application/pdf' || x === 'pdf') && window.SQFirma) firmaBtn(me, f, mid, aid);
     const blobUrl = (type) => { const u = URL.createObjectURL(new Blob([f.bytes], { type: type || f.tipo })); me.urls.push(u); return u; };
     try {
       if (t === 'application/pdf' || x === 'pdf') {
@@ -1511,6 +1512,58 @@
       body.innerHTML = `<div class="bz-empty err">No se pudo mostrar: ${esc(err.message)}. <button type="button" class="bz-link" data-vdl2>Descargar</button></div>`;
       body.querySelector('[data-vdl2]').addEventListener('click', () => saveFile(f));
     }
+  }
+
+  /* ---------- firmar un PDF con el certificado del ordenador (AutoFirma) · 02/12/2026 ----------
+     La firma la hace AutoFirma en el PC de la persona (firma.js); aquí se enseña el resultado, se guarda una copia
+     (firma-storage.js → cubo «firmas» + registro y audit_log) y se puede responder al correo con el firmado adjunto. */
+  function firmaBtn(me, f, mid, aid) {
+    const head = me.el.querySelector('.bz-vhead'), info = me.el.querySelector('.bz-vfirma');
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'bz-btn pri'; b.dataset.vfirmar = '';
+    b.title = 'Firmar con tu certificado digital (AutoFirma)';
+    b.innerHTML = '✍️ <span>Firmar</span>';
+    head.insertBefore(b, head.querySelector('[data-vdl]'));
+    const say = (html, err) => { info.hidden = !html; info.classList.toggle('err', !!err); info.innerHTML = html || ''; };
+    b.addEventListener('click', async () => {
+      if (!window.SQFirma.disponible()) { say(esc(window.SQFirma.motivo())); return; }
+      b.disabled = true; b.innerHTML = '✍️ <span>Firmando…</span>';
+      say('Se abre <b>AutoFirma</b> en tu ordenador: elige tu certificado y pon tu clave. Si el navegador pregunta si puede abrir AutoFirma o acceder a otras apps del dispositivo, acepta.');
+      let r;
+      try { r = await window.SQFirma.firmarPdf(f.bytes, { nombre: f.nombre }); }
+      catch (err) {
+        if (viewer !== me) return;
+        b.disabled = false; b.innerHTML = '✍️ <span>Firmar</span>';
+        say(err.cancelado ? '' : esc(err.message) + (err.descarga ? ` <a href="${esc(err.descarga)}" target="_blank" rel="noopener">Descargar AutoFirma</a>` : ''), !err.cancelado);
+        return;
+      }
+      const nombre = window.SQFirma.nombreFirmado(f.nombre);
+      const sf = { nombre, tipo: 'application/pdf', bytes: r.bytes };
+      let guardado = false;
+      try {
+        await window.__sqFirmaStorage(sb).guardar(r.bytes, { nombre, firmante: r.firmante, sha256Original: r.sha256Original, sha256Firmado: r.sha256Firmado, origen: { tipo: 'correo', mid, aid, adjunto: f.nombre } });
+        guardado = true;
+      } catch (err) { console.warn('firma: no se pudo guardar la copia', err); }
+      if (viewer !== me) { saveFile(sf); return; } // cerró el visor mientras firmaba: se descarga igualmente
+      me.file = sf;
+      head.querySelector('b').textContent = nombre;
+      const u = URL.createObjectURL(new Blob([r.bytes], { type: 'application/pdf' })); me.urls.push(u);
+      const body = me.el.querySelector('.bz-vbody');
+      if (navigator.pdfViewerEnabled && !mqNarrow.matches) body.innerHTML = `<iframe class="bz-vpdf" title="${esc(nombre)}" src="${u}#view=FitH"></iframe>`;
+      say(`✔ Firmado por <b>${esc(r.firmante)}</b>. ${guardado ? 'Hay una copia guardada en synqalia.' : 'No se pudo guardar la copia en synqalia: descárgalo para no perderlo.'}`, !guardado);
+      const rb = document.createElement('button');
+      rb.type = 'button'; rb.className = 'bz-btn pri';
+      rb.innerHTML = `${svg('reply', 15)}<span>Responder con el firmado</span>`;
+      rb.addEventListener('click', () => {
+        closeViewer();
+        openCompose({ tipo: 'responder' });
+        const c = st.compose;
+        if (c && c.att && c.att.addFiles) { c.att.addFiles([new File([r.bytes], nombre, { type: 'application/pdf' })]); scrollPane(pane.querySelector('.bz-compose-slot')); }
+        else saveFile(sf);
+      });
+      b.replaceWith(rb);
+      toast('Documento firmado');
+    });
   }
 
   // Desde Inicio, Tareas o Agenda: abrir un correo de Pendientes aquí mismo (si tiene conversación de Outlook)
@@ -1852,6 +1905,7 @@
         }
       },
       clear() { items.splice(0).forEach((x) => x.url && URL.revokeObjectURL(x.url)); paint(); },
+      addFiles: (fl) => add(fl, false), // p. ej. «Responder con el firmado»
     };
   }
   const ATTACH_HTML = () => `<div class="bz-drop" data-drop>

@@ -5,3 +5,5 @@ Se cargan solo al previsualizar un adjunto en el Correo (buzon.js).
 - `pdfjs/` — pdf.js 4.4.168 (Mozilla, Apache-2.0): PDF en el móvil.
 - `xlsx.full.min.js` — SheetJS 0.20.3 (Apache-2.0, paquete npm @e965/xlsx): Excel y CSV.
 - `mammoth.browser.min.js` — mammoth 1.8.0 (BSD-2-Clause): Word (.docx).
+
+- `autofirma/autoscript.js` — cliente JavaScript de @firma / AutoFirma 1.10.1 (Gobierno de España, CTT; licencia GPL 2+ / EUPL 1.1; https://github.com/ctt-gob-es/clienteafirma). Se carga solo al pulsar «Firmar» en un PDF (firma.js) y habla con AutoFirma en el propio ordenador.
