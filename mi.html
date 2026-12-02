@@ -1188,7 +1188,8 @@ addEventListener('DOMContentLoaded', () => { const c = document.querySelector('#
   .mt-points { border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); border-radius: 12px; padding: 12px; background: color-mix(in srgb, var(--accent) 4%, var(--panel)); display: grid; gap: 10px; }
   .mt-pt { border-top: 1px solid var(--line); padding-top: 8px; display: grid; gap: 4px; }
   .mt-pt:first-of-type { border-top: 0; padding-top: 0; }
-  .mt-pt-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 15px; }
+  .mt-pt-h { display: flex; align-items: center; gap: 8px; font-size: 15px; flex-wrap: wrap; }
+  .mt-pt-h > b { flex: 1 1 auto; }
   .mt-points, .mt-pt { min-width: 0; grid-template-columns: minmax(0, 1fr); }
   .mt-points input, .mt-points textarea { min-width: 0; }
   .mt-pt-t { display: flex; align-items: flex-start; gap: 8px; padding: 4px 0; }
@@ -6450,7 +6451,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     const w = el('div', 'mt-block mt-points');
     w.appendChild(el('div', 'cu-lbl', '📌 Puntos que ver en esta reunión'));
     const people = []; const seen = new Set();
-    const addP = (tp, nombre) => { const k = tp ? 'id:' + tp.id : 'n:' + normTxt(nombre); if (!nombre && !tp) return; if (seen.has(k) || (nombre && isMe(nombre))) return; seen.add(k); people.push({tp, nombre: tp ? tp.nombre : nombre}); };
+    const addP = (tp, nombre, email) => { const k = tp ? 'id:' + tp.id : 'n:' + normTxt(nombre); if (!nombre && !tp) return; if (nombre && isMe(nombre)) return; if (seen.has(k)) { const q = people.find((x) => (tp ? x.tp && x.tp.id === tp.id : normTxt(x.nombre) === normTxt(nombre))); if (q && email && !q.email) q.email = email; return; } seen.add(k); people.push({tp, nombre: tp ? tp.nombre : nombre, email: email || (tp && (tp.email || tp.correoPara)) || ''}); };
     if (team) { addP(p0); if (isGroup(p0)) membersOf(p0).forEach((n) => addP(state.team.find((x) => !isGroup(x) && sameName(x.nombre, n)) || null, n)); }
     const at = enlace && mtPeople[enlace];
     if (enlace && !at) meetPeople(enlace); // pide los asistentes a Outlook
@@ -6458,13 +6459,13 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       const d = at.d || {};
       [d.organizador].concat(d.asistentes || []).filter((a) => a && a.tipo !== 'sala' && (a.nombre || a.email)).forEach((a) => {
         const nm = a.nombre || a.email; if (isMe(nm) || (YO && YO.email && String(a.email).toLowerCase() === String(YO.email).toLowerCase())) return;
-        addP(state.team.find((x) => !isGroup(x) && (sameName(x.nombre, nm) || (x.email && String(x.email).toLowerCase() === String(a.email).toLowerCase()))) || null, nm);
+        addP(state.team.find((x) => !isGroup(x) && (sameName(x.nombre, nm) || (x.email && String(x.email).toLowerCase() === String(a.email).toLowerCase()))) || null, nm, a.email);
       });
     } else if (!team && ev.organiza && !isMe(ev.organiza)) addP(state.team.find((x) => !isGroup(x) && sameName(x.nombre, ev.organiza)) || null, ev.organiza);
     if (at && at.s === 'pend') w.appendChild(el('p', 'note', 'Leyendo quién está en la reunión…'));
     let any = false; const sinNada = [];
     const withName = (n) => state.tasks.filter((t) => t.estado !== 'hecha' && (sameName(taskWho(t), n) || (espOf(t) === 'vercon' && sameName(verWho(t), n)) || (espOf(t) === 'tercero' && sameName(waitWho(t), n))));
-    people.slice(0, 12).forEach(({tp, nombre}) => {
+    people.slice(0, 12).forEach(({tp, nombre, email}) => {
       const tasks = tp ? tasksOfP(tp) : withName(nombre);
       const prep = tp ? (state.cuPrep[tp.id] || tp.prep || null) : null;
       const box = el('div', 'mt-pt');
@@ -6472,6 +6473,17 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       if (tp) { const fb = el('button', 'btn ghost small', 'Su catch-up'); fb.type = 'button'; fb.addEventListener('click', () => { state.cuSel = tp.id; show('catchups'); renderCatchups(); }); hd.appendChild(fb); }
       box.appendChild(hd);
       const vc = tasks.filter((t) => espOf(t) === 'vercon'), te = tasks.filter((t) => espOf(t) === 'tercero'), ot = tasks.filter((t) => espOf(t) === 'mia');
+      // ✉️ No se ha presentado: correo con los puntos que querías tratar (02/12/2026)
+      if (state.mtOpen && !(tp && isGroup(tp))) {
+        const nb = el('button', 'btn ghost small', '✉️ No se ha presentado'); nb.type = 'button'; nb.title = 'Redactar un correo a ' + firstName(nombre) + ' con los puntos que querías tratar hoy';
+        nb.addEventListener('click', () => {
+          const tl = (t) => t.titulo + (t.vence ? ' (fecha ' + t.vence + ')' : '') + (lastAvance(t) ? ' · último avance: ' + lastAvance(t).texto : '');
+          const pr = parsePrep(prep && prep.texto).flatMap((sx) => sx.puntos.map((x) => String(x).replace(/\*\*/g, '')));
+          const puntos = [vc.length ? 'Tenía que hablarlo con ' + nombre + ':\n' + vc.map((t) => '- ' + tl(t)).join('\n') : '', te.length ? 'Espero de ' + nombre + ':\n' + te.map((t) => '- ' + tl(t)).join('\n') : '', ot.length ? 'Otras tareas abiertas relacionadas:\n' + ot.map((t) => '- ' + tl(t)).join('\n') : '', pr.length ? 'Temas preparados para el catch-up:\n' + pr.map((x) => '- ' + x).join('\n') : ''].filter(Boolean).join('\n\n');
+          openMailSummary(state.mtOpen.id, team ? p0 : {id: 'mt', nombre: cleanTitle(ev.titulo), tipo: 'grupo', reunion: true, miembros: [nombre]}, {ausencia: {nombre, para: email || '', puntos}});
+        });
+        hd.appendChild(nb);
+      }
       const row = (t) => {
         const r = el('div', 'mt-pt-t');
         const ok = el('button', 'mt-pt-ok', '✓'); ok.type = 'button'; ok.title = 'Marcar como hecha'; ok.setAttribute('aria-label', 'Marcar como hecha: ' + t.titulo);
@@ -6716,7 +6728,9 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   const PEND_HINT = '\n\nIMPORTANTE: las líneas de las notas con «→ Pendiente de NOMBRE:» son compromisos que Jaime ha marcado a mano. Cada una debe salir como tarea con ese responsable (si es Jaime, espera "mia") y reflejarse en el resumen o los acuerdos tal cual, sin cambiar el responsable.';
   const pendLines = (txt) => String(txt || '').split('\n').map((l) => l.match(/→\s*Pendiente de ([^:]+):\s*(.*)$/i)).filter(Boolean).map((m) => ({quien: m[1].trim(), que: m[2].trim()})).filter((x) => x.que);
   // ---------- resumen de la reunión para enviar por correo ----------
-  async function openMailSummary(id, p) {
+  // opt.ausencia = {nombre, para, puntos}: correo a quien no se ha presentado (02/12/2026)
+  async function openMailSummary(id, p, opt) {
+    const aus = opt && opt.ausencia; const CK = aus ? 'correoAusencia' : 'correo';
     const c = state.catchups.find((x) => x.id === id) || {};
     const d = state.cuDraft[id] || {};
     const notas = String(d.notas || c.notas || '');
@@ -6727,13 +6741,13 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     const fechaTxt = fmtLong.format(new Date(fecha + 'T12:00:00'));
     const ov = el('div', 'att-ov'); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Resumen para correo');
     const box = el('div', 'att-ov-box ms-box');
-    const top = el('div', 'att-ov-top'); top.appendChild(el('span', 'att-ov-name', '✉️ Resumen para enviar · ' + titulo));
+    const top = el('div', 'att-ov-top'); top.appendChild(el('span', 'att-ov-name', aus ? '✉️ No se ha presentado ' + firstName(aus.nombre) + ' · ' + titulo : '✉️ Resumen para enviar · ' + titulo));
     const x = el('button', 'btn small', 'Cerrar'); x.type = 'button'; top.appendChild(x); box.appendChild(top);
     const body = el('div', 'ms-body');
     const mk = (lab, node) => { const w = el('label', 'ms-f'); w.appendChild(el('span', 'cu-lbl', lab)); w.appendChild(node); body.appendChild(w); return node; };
     const to = mk('Para', document.createElement('input')); to.type = 'text'; to.placeholder = 'correo@provalliance.es; otro@… (lo recuerdo para la próxima vez; también puedes ponerlo en Outlook)'; to.autocomplete = 'off';
     const tdoc = p && state.team.find((x) => x.id === p.id);
-    to.value = (c.correo && c.correo.para) || (tdoc && tdoc.correoPara) || '';
+    to.value = aus ? (aus.para || (c[CK] && c[CK].para) || (tdoc && tdoc.correoPara) || '') : (c.correo && c.correo.para) || (tdoc && tdoc.correoPara) || '';
     const sj = mk('Asunto', document.createElement('input')); sj.type = 'text';
     const tx = mk('Texto', document.createElement('textarea')); tx.rows = 16;
     const st = el('div', 'status'); body.appendChild(st);
@@ -6754,7 +6768,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       if (!fullText().trim()) { st.classList.add('err'); st.textContent = 'El correo está vacío.'; return; }
       if (!confirm('¿Enviar este correo a ' + to.value.trim() + '?')) return;
       snd.disabled = true; st.textContent = 'Enviando…';
-      try { await graphCall({action: 'sendNew', para: to.value, asunto: sj.value, texto: fullText()}); st.textContent = '✓ Enviado.'; saveCu(id, {correo: {asunto: sj.value, cuerpo: tx.value, para: to.value, enviado: new Date().toISOString()}}); setTimeout(close, 1200); }
+      try { await graphCall({action: 'sendNew', para: to.value, asunto: sj.value, texto: fullText()}); st.textContent = '✓ Enviado.'; saveCu(id, {[CK]: {asunto: sj.value, cuerpo: tx.value, para: to.value, enviado: new Date().toISOString()}}); setTimeout(close, 1200); }
       catch (e) { st.classList.add('err'); st.textContent = 'No se pudo enviar: ' + e.message; snd.disabled = false; }
     });
     box.appendChild(body); ov.appendChild(box); document.body.appendChild(ov);
@@ -6773,14 +6787,19 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     };
     let saveT = null;
     const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => {
-      saveCu(id, {correo: {asunto: sj.value, cuerpo: tx.value, para: to.value}});
-      const pv = to.value.trim(); if (tdoc && /@/.test(pv) && pv !== (tdoc.correoPara || '')) { tdoc.correoPara = pv; db.collection('equipo').doc(tdoc.id).update({correoPara: pv}).catch(() => {}); }
+      saveCu(id, {[CK]: {asunto: sj.value, cuerpo: tx.value, para: to.value}});
+      const pv = to.value.trim(); if (!aus && tdoc && /@/.test(pv) && pv !== (tdoc.correoPara || '')) { tdoc.correoPara = pv; db.collection('equipo').doc(tdoc.id).update({correoPara: pv}).catch(() => {}); }
     }, 800); };
     [to, sj, tx].forEach((n) => n.addEventListener('input', () => { upd(); persist(); }));
     const copy = async () => { try { await navigator.clipboard.writeText(fullText()); return true; } catch (e) { tx.select(); try { return document.execCommand('copy'); } catch (e2) { return false; } } };
     cp.addEventListener('click', async () => { st.classList.remove('err'); st.textContent = (await copy()) ? 'Texto copiado. Pégalo en el correo.' : 'No se ha podido copiar: selecciona el texto y cópialo.'; });
     ol.addEventListener('click', async () => { if (ol.dataset.long) { await copy(); st.textContent = 'El texto es largo: lo he copiado. En Outlook, pégalo en el cuerpo del correo (Ctrl+V).'; } });
     const fallback = () => {
+      if (aus) {
+        const pl = String(aus.puntos || '').split('\n').map((l) => l.trim()).filter(Boolean);
+        const nl = notas.split('\n').filter((l) => l.trim() && !/^—\s*Transcripción/.test(l)).map((l) => '• ' + l.replace(/^[-*•]\s*/, '').trim());
+        return {asunto: 'Reunión de hoy: «' + titulo + '» · puntos pendientes', cuerpo: ['Hola ' + firstName(aus.nombre) + ',', '', 'Hoy ' + fechaTxt + ' estuve conectado a la reunión «' + titulo + '» y no pudimos coincidir. Para que no se quede nada pendiente, te dejo los puntos que quería tratar contigo:', ''].concat(nl, pl.map((l) => (/:$/.test(l) ? '\n' + l.replace(/^Tenía que hablarlo con .*:$/, 'Para hablar contigo:').replace(/^Espero de .*:$/, 'Lo que tengo pendiente de ti:').replace(/^Temas preparados para el catch-up:$/, 'Otros temas:').replace(/^Otras tareas abiertas relacionadas:$/, 'Otras tareas relacionadas:') : /^[•-]/.test(l) ? l.replace(/^-\s*/, '• ') : '• ' + l)), ['', '¿Me puedes ir respondiendo por aquí lo que puedas y decirme cuándo te viene bien que lo veamos?']).join('\n').replace(/\n{3,}/g, '\n\n')};
+      }
       const lines = ['Hola,', '', 'Os resumo lo que vimos en ' + (isMt ? 'la reunión «' + titulo + '»' : 'nuestro catch-up') + ' del ' + fechaTxt + ':', ''];
       const temas = String(c.resumen || '').split('\n').map((l) => l.replace(/^[-*•]\s*/, '').trim()).filter(Boolean).concat(Array.isArray(c.acuerdos) ? c.acuerdos : []);
       if (temas.length) { lines.push('Temas tratados:'); temas.forEach((l) => lines.push('• ' + l)); lines.push(''); }
@@ -6802,10 +6821,14 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     const noSig = (t) => String(t || '').replace(/\s+$/, '').replace(/(\n\s*(un saludo|saludos|un abrazo|gracias)[,.!]?)?\n\s*jaime( marrero( santana)?)?\s*$/i, '');
     const fill = (o) => { sj.value = o.asunto || ''; tx.value = noSig(o.cuerpo); if (o.para != null && !to.value) to.value = o.para; upd(); };
     const gen = async () => {
-      if (!sample) { fill(fallback()); st.textContent = 'La IA no está disponible: he montado el correo con los temas y los próximos pasos.'; return; }
+      if (!sample) { fill(fallback()); st.textContent = aus ? 'La IA no está disponible: he montado el correo con los puntos pendientes. Revísalo antes de enviar.' : 'La IA no está disponible: he montado el correo con los temas y los próximos pasos.'; return; }
       regen.disabled = true; st.classList.remove('err'); st.textContent = 'Claude está redactando el correo…'; tx.disabled = true;
       const quien = isMt ? ('reunión «' + titulo + '»' + (membersOf(p).length ? ' (con ' + membersOf(p).join(', ') + ')' : '')) : ('catch-up con ' + (isGroup(p) ? 'el grupo ' + p.nombre + (membersOf(p).length ? ' (' + membersOf(p).join(', ') + ')' : '') : p.nombre));
-      const prompt = 'Eres el asistente de Jaime Marrero, director de la unidad de salones de Grupo Provalliance España. Redacta en español un correo breve y profesional, en su nombre, para enviar a los asistentes con el resumen de la ' + quien + ' del ' + fechaTxt + '.\n\n'
+      const prompt = aus ? ('Eres el asistente de Jaime Marrero, director de la unidad de salones de Grupo Provalliance España. Hoy, ' + fechaTxt + ', Jaime se presentó a la ' + quien + (state.mtOpen && state.mtOpen.ev ? ' (a las ' + state.mtOpen.ev.inicio + ')' : '') + ' y ' + aus.nombre + ' NO se presentó. Redacta en español, en nombre de Jaime, un correo breve para ' + firstName(aus.nombre) + ':\n'
+        + '- Saludo corto con su nombre de pila. Tutea.\n- Una frase cordial pero clara: Jaime estuvo en la reunión y no coincidisteis (sin reproches ni dramatismo).\n- «Puntos que quería tratar contigo:» viñetas «•» cortas, agrupando y resumiendo lo de abajo. En cada una, qué necesita Jaime de ' + firstName(aus.nombre) + ' (respuesta, dato, decisión, fecha). Lo que Jaime espera de ella, dilo como petición concreta.\n- Cierre pidiendo que responda por correo a lo que pueda y proponga cuándo verlo. Una línea.\n- SIN despedida con nombre ni firma (Jaime ya tiene firma en Outlook). Texto plano, sin markdown ni asteriscos.\n'
+        + 'No inventes nada. Omite comentarios internos o sensibles (valoraciones personales, RR. HH. delicados) y ponlos en «omitido».\n\n'
+        + 'NOTAS DE JAIME PARA ESTA REUNIÓN:\n' + (notas.trim() ? notas.slice(0, 8000) : '(ninguna)') + '\n\nPUNTOS PENDIENTES CON ' + aus.nombre.toUpperCase() + ':\n' + String(aus.puntos || '(ninguno)').slice(0, 8000)
+        + '\n\nDevuelve SOLO un JSON: {"asunto": "asunto breve", "cuerpo": "texto del correo con saltos de línea \\n", "omitido": ["lo que has dejado fuera"]}') : 'Eres el asistente de Jaime Marrero, director de la unidad de salones de Grupo Provalliance España. Redacta en español un correo breve y profesional, en su nombre, para enviar a los asistentes con el resumen de la ' + quien + ' del ' + fechaTxt + '.\n\n'
         + 'Estructura del cuerpo (texto plano, sin markdown ni asteriscos; usa «•» para las viñetas):\n- Saludo corto (Hola + nombre de pila si es una persona; «Hola a todos» si son varias).\n- Una frase de introducción.\n- «Temas tratados:» 3-7 viñetas cortas y claras; lo que se decidió va dentro del tema correspondiente (NO hagas sección de acuerdos).\n- «Próximos pasos:» con dos bloques: «Por mi parte:» y «Por vuestra parte:» (o «Por tu parte:» si es una persona). Cada punto: tarea — responsable (fecha si la hay). Las líneas marcadas «→ Pendiente de NOMBRE:» van SIEMPRE ahí con ese responsable exacto, para que quede constancia; si es Jaime, en «Por mi parte».\n- Cierre de una línea (por ejemplo «Cualquier cosa, me dices.»). SIN despedida con nombre ni firma: Jaime ya tiene su firma en Outlook.\nNada más: ni secciones extra ni párrafos largos.\n'
         + 'No inventes nada que no esté en las notas. Omite comentarios internos o sensibles que Jaime haya anotado solo para sí (valoraciones personales sobre la persona, temas de RR. HH. delicados) y ponlos en «omitido». Tutea si es su equipo.\n\n'
         + (c.resumen ? 'RESUMEN YA HECHO:\n' + c.resumen + '\n\n' : '') + (Array.isArray(c.acuerdos) && c.acuerdos.length ? 'DECISIONES (intégralas en los temas):\n- ' + c.acuerdos.join('\n- ') + '\n\n' : '')
@@ -6818,13 +6841,13 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
         fill({asunto: String(out.asunto || fallback().asunto), cuerpo: String(out.cuerpo).replace(/\*\*/g, '')});
         const om = Array.isArray(out.omitido) ? out.omitido.filter(Boolean) : [];
         st.textContent = om.length ? 'He dejado fuera por ser interno: ' + om.join(' · ') + '. Revísalo antes de enviar.' : 'Listo. Revisa el texto, edítalo si quieres y ábrelo en Outlook.';
-        saveCu(id, {correo: {asunto: sj.value, cuerpo: tx.value, para: to.value}});
+        saveCu(id, {[CK]: {asunto: sj.value, cuerpo: tx.value, para: to.value}});
       } catch (e) {
         fill(fallback()); st.textContent = e && e.code === 'demasiadas_peticiones' ? 'Demasiadas peticiones seguidas; he montado el correo sin IA.' : 'No he podido redactarlo con IA; he montado el correo con los temas y los próximos pasos.';
       } finally { regen.disabled = false; tx.disabled = false; }
     };
     regen.addEventListener('click', gen);
-    if (c.correo && c.correo.cuerpo) { fill(c.correo); st.textContent = 'Es el correo que preparaste. Pulsa «Rehacer con IA» si has añadido notas.'; } else gen();
+    if (c[CK] && c[CK].cuerpo && (!aus || !c[CK].enviado)) { fill(c[CK]); st.textContent = 'Es el correo que preparaste. Pulsa «Rehacer con IA» si has añadido notas.'; } else gen();
   }
 
   // ---------- visor de adjuntos ----------
