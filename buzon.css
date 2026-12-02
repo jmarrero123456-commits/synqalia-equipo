@@ -163,6 +163,8 @@ span.bz-chev { cursor: default; }
 .bz-syn { border-radius: 8px; background: #f1fbf9; border: 1px solid #c6ece5; padding: 10px 12px; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.45; color: var(--ink); }
 .bz-syn.done { background: color-mix(in srgb, var(--ink) 3%, var(--panel)); border-color: var(--line); }
 .bz-syn p { margin: 0; }
+.bz-syn .bz-synwait { color: var(--muted); font-style: italic; }
+.bz-syn .bz-synerr { color: #9a2620; }
 .bz-syn p.pide b { color: #0b5f55; }
 .bz-syn p.mot b { color: #9a2620; }
 .bz-synh { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 800; color: #121821; }

@@ -1057,9 +1057,9 @@
   function paintSyn() {
     const slot = pane.querySelector('.bz-syn-slot'); if (!slot || !st.hilo?.length) return;
     const pm = pendOf(st.hilo[0].conv);
-    if (!pm) { slot.innerHTML = ''; return; }
+    if (!pm) { paintSynLite(slot); return; }
     const pend = isPend(pm), pos = P()?.pospuesto(pm), done = pm.estado === 'gestionado' || (!pend && !pos);
-    if (!pm.resumen && !pm.peticion && done) { slot.innerHTML = ''; return; }
+    if (!pm.resumen && !pm.peticion && done) { paintSynLite(slot); return; }
     const motivo = P()?.motivo(pm) || '';
     const hasClassic = !!slot.querySelector('.bz-classic');
     if (hasClassic && slot.dataset.pid === pm.id && !done) return; // no tocar la caja de respuesta abierta
@@ -1080,6 +1080,45 @@
       </div>`}
       <div class="bz-classic-slot"></div>
     </div>`;
+  }
+  /* 02/12: cuadro de Synqalia también en los correos que no están en Pendientes: Resumir, Respuesta sugerida y ¡Muchas gracias!
+     (Gestionado y Para mañana solo tienen sentido en Pendientes). El resumen se hace al pulsar y se guarda en este dispositivo. */
+  const RES_KEY = 'sq-bz-res';
+  const resCache = (() => { try { return new Map(JSON.parse(localStorage.getItem(RES_KEY) || '[]')); } catch { return new Map(); } })();
+  const resSave = () => { try { localStorage.setItem(RES_KEY, JSON.stringify([...resCache].slice(-300))); } catch { /* sin almacenamiento */ } };
+  function paintSynLite(slot) {
+    const conv = st.hilo[0].conv;
+    if (slot.dataset.pid === 'l:' + conv && slot.querySelector('.bz-compose, .bz-classic')) return;
+    slot.dataset.pid = 'l:' + conv;
+    const r = resCache.get(conv), cargando = st.resumiendo === conv;
+    slot.innerHTML = `<div class="bz-syn lite">
+      <div class="bz-synh"><svg class="bz-logo" width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#121821"/><g transform="translate(7 7)"><circle cx="21" cy="20" r="9.5" fill="none" stroke="#fff" stroke-width="6"/><path d="M30.5 20v16" stroke="#fff" stroke-width="6" stroke-linecap="round"/><circle cx="30.5" cy="44" r="3.6" fill="#5fe0cf"/></g></svg><span>Synqalia</span></div>
+      ${r?.resumen ? `<p><b>Resumen:</b> ${esc(r.resumen)}</p>` : ''}
+      ${r?.peticion ? `<p class="pide"><b>Te piden:</b> ${esc(r.peticion)}</p>` : ''}
+      ${cargando ? '<p class="bz-synwait">Synqalia está leyendo el correo…</p>' : ''}
+      <p class="bz-synerr" hidden></p>
+      <div class="bz-synr">
+        ${r ? '' : `<button type="button" class="bz-sbtn" data-a="resumir"${cargando ? ' disabled' : ''}>Resumir</button>`}
+        <span class="lbl">Responder con:</span>
+        <button type="button" class="bz-sbtn sug" data-a="sugerida">✨ Respuesta sugerida</button>
+        <button type="button" class="bz-sbtn" data-a="gracias">¡Muchas gracias!</button>
+      </div>
+      <div class="bz-classic-slot"></div>
+    </div>`;
+  }
+  async function resumirLite() {
+    const h = st.hilo; if (!h?.length) return;
+    const conv = h[0].conv, AI = window.__sqAI, m = lastIn(h);
+    const slot = pane.querySelector('.bz-syn-slot');
+    const fail = (t) => { const e = slot?.querySelector('.bz-synerr'); if (e) { e.hidden = false; e.textContent = t; } };
+    if (!AI?.resumir) { fail('La IA no está conectada; recarga la página.'); return; }
+    st.resumiendo = conv; if (slot) { slot.dataset.pid = ''; paintSynLite(slot); }
+    try {
+      const r = await AI.resumir({ de: m.de?.nombre || m.de?.mail || '', asunto: m.asunto || h[0].asunto || '', texto: h.map((x) => `— ${x.de?.nombre || x.de?.mail || ''}:\n${x.cuerpo || x.citado || x.prev || ''}`).join('\n\n').slice(0, 12000) });
+      resCache.set(conv, { resumen: r.resumen || '', peticion: r.peticion || '' }); resSave();
+    } catch (e) { st.resumiendo = null; if (st.hilo?.[0]?.conv === conv && slot) { slot.dataset.pid = ''; paintSynLite(slot); fail('No se pudo resumir: ' + e.message); } return; }
+    st.resumiendo = null;
+    if (st.hilo?.[0]?.conv === conv && slot) { slot.dataset.pid = ''; paintSynLite(slot); }
   }
   // la caja de respuesta de siempre (propuesta con IA, «¿qué quieres contestar?», pulir, CC, programar, adjuntos, tareas…)
   function openSuggested(auto) {
@@ -1169,7 +1208,12 @@
     if (a === 'mas') return openMenu(b);
     if (a === 'responder' || a === 'todos' || a === 'reenviar') { openCompose({ tipo: a }); scrollPane(pane.querySelector('.bz-compose-slot')); return; }
     if (a === 'gracias') { openCompose({ tipo: 'responder', texto: '¡Muchas gracias!\n\nUn saludo,' }); scrollPane(pane.querySelector('.bz-compose-slot')); return; }
-    if (a === 'sugerida') { if (!openSuggested(false)) msgStatus('No encuentro la propuesta de este correo.', true); return; }
+    if (a === 'resumir') { resumirLite(); return; }
+    if (a === 'sugerida') {
+      // en Pendientes, la caja de siempre; en el resto, la respuesta con IA directamente (02/12)
+      if (pm && openSuggested(false)) return;
+      openCompose({ tipo: 'responder', sugerida: true, autoAI: true }); scrollPane(pane.querySelector('.bz-compose-slot')); return;
+    }
     if (a === 'cerrar-sug') { const s = pane.querySelector('.bz-classic-slot'); if (s) s.innerHTML = ''; pane.querySelector('.bz-sbtn.sug')?.setAttribute('aria-pressed', 'false'); return; }
     if (a === 'gestionado' && pm) { st.adv = conv; P().gestionado(pm.id); leidoLocal(conv); return afterHandled('Gestionado ✓'); }
     if (a === 'manana' && pm) { st.adv = conv; P().posponer(pm.id); return afterHandled('Lo verás mañana'); }
@@ -1899,6 +1943,7 @@
           aiBtn.disabled = false;
         });
         undo.addEventListener('click', () => { if (antes != null) { ta.value = antes; antes = null; undo.hidden = true; aiSt.textContent = ''; paint(); } });
+        if (o.autoAI && !ta.value.trim()) setTimeout(() => aiBtn.click(), 60);
       }
     }
     f.addEventListener('submit', (e) => { e.preventDefault(); o.programar = null; send(f, o, true); });
