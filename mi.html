@@ -1183,6 +1183,22 @@ addEventListener('DOMContentLoaded', () => { const c = document.querySelector('#
   .cu-del { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .cu-del-q { font-size: 13px; font-weight: 700; color: var(--bad); }
   .cu-del-y { background: var(--bad) !important; color: #fff !important; border-color: var(--bad) !important; }
+  #meet-room { scroll-margin-top: 72px; }
+  .mt-join { background: #4b53bc !important; border-color: #4b53bc !important; color: #fff !important; font-weight: 800; }
+  .mt-points { border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); border-radius: 12px; padding: 12px; background: color-mix(in srgb, var(--accent) 4%, var(--panel)); display: grid; gap: 10px; }
+  .mt-pt { border-top: 1px solid var(--line); padding-top: 8px; display: grid; gap: 4px; }
+  .mt-pt:first-of-type { border-top: 0; padding-top: 0; }
+  .mt-pt-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 15px; }
+  .mt-points, .mt-pt { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .mt-points input, .mt-points textarea { min-width: 0; }
+  .mt-pt-t { display: flex; align-items: flex-start; gap: 8px; padding: 4px 0; }
+  .mt-pt-ok { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--panel); color: var(--muted); font-weight: 800; cursor: pointer; padding: 0; }
+  .mt-pt-ok:hover { border-color: var(--ok); color: var(--ok); }
+  .mt-pt-tx { display: grid; min-width: 0; font-size: 14px; font-weight: 600; }
+  .mt-pt-tx small { font-size: 12px; font-weight: 500; color: var(--muted); }
+  .mt-pt-tx small.late { color: var(--bad); }
+  .mt-pt .prep-li { font-size: 14px; }
+  .mt-pt-g { font-size: 12px; font-weight: 800; color: var(--muted); margin-top: 6px; text-transform: uppercase; letter-spacing: .03em; }
   .mt-ppl { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
   .mt-pp { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px 4px 6px; font-size: 13px; font-weight: 600; background: var(--panel); max-width: 100%; }
   .mt-pp > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -6373,6 +6389,10 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     left.appendChild(el('div', 'note', dayName(ev.fecha).replace(/^./, (c) => c.toUpperCase()) + ' · ' + ev.inicio + (ev.fin ? '–' + ev.fin : '') + (ev.lugar ? ' · ' + ev.lugar : '') + (ev.organiza && !isMe(ev.organiza) ? ' · convoca ' + ev.organiza : '')));
     head.appendChild(left);
     const acts = el('div', 'btns');
+    const agEv0 = ((state.agenda[ev.fecha] || {}).eventos || []).find((e) => e.inicio === ev.inicio && cleanTitle(e.titulo) === cleanTitle(ev.titulo));
+    // Unirse por Teams: el primer botón, a la vista nada más abrir la reunión (02/12/2026)
+    { const tu = (agEv0 && agEv0.unirse) || ev.unirse; if (tu && /^https:\/\//.test(tu)) { const j = document.createElement('a'); j.className = 'btn primary mt-join sq-join'; const app = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || !/^https:\/\/teams\.microsoft\.com\//i.test(tu) ? tu : tu.replace(/^https:\/\/teams\.microsoft\.com\//i, 'msteams:/'); j.href = app; if (app === tu) j.target = '_blank'; j.rel = 'noopener'; j.textContent = '🎥 Unirse por Teams'; j.title = 'Entra en la reunión de Teams'; acts.appendChild(j); } }
+    { const pb = el('button', 'btn' + (state.mtPuntos ? ' on' : ''), '📌 Puntos que ver'); pb.type = 'button'; pb.title = 'Temas pendientes con las personas de esta reunión'; pb.setAttribute('aria-expanded', String(!!state.mtPuntos)); pb.addEventListener('click', () => { state.mtPuntos = !state.mtPuntos; renderMeetRoom(true); if (state.mtPuntos) setTimeout(() => { const b = $('#meet-room .mt-points'); if (b) b.scrollIntoView({behavior: 'smooth', block: 'nearest'}); }, 40); }); acts.appendChild(pb); }
     const ol = document.createElement('a'); ol.className = 'btn'; ol.target = '_blank'; ol.rel = 'noopener'; ol.textContent = 'Outlook ↗'; ol.title = 'Abrir en Outlook (desde ahí entras a Teams)';
     ol.href = ev.enlace || ('https://outlook.cloud.microsoft/calendar/view/day/' + ev.fecha.replace(/-/g, '/')); acts.appendChild(ol);
     if (team) { const fb = el('button', 'btn', 'Ficha del catch-up'); fb.type = 'button'; fb.addEventListener('click', () => { state.cuSel = p.id; show('catchups'); renderCatchups(); }); acts.appendChild(fb); }
@@ -6380,6 +6400,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     if (agEv && canMove(ev.fecha, agEv)) { const mb = el('button', 'btn', 'Cambiar día u hora'); mb.type = 'button'; mb.setAttribute('aria-expanded', String(!!state.mvForm)); mb.addEventListener('click', () => { state.mvForm = state.mvForm ? null : {fecha: ev.fecha, inicio: agEv.inicio, fin: agEv.fin, lugar: agEv.lugar || ''}; renderMeetRoom(true); }); acts.appendChild(mb); }
     const x = el('button', 'btn ghost', 'Cerrar'); x.type = 'button'; x.addEventListener('click', () => { state.mtOpen = null; state.mvForm = null; renderMeetRoom(true); recPaint(); }); acts.appendChild(x);
     head.appendChild(acts); host.appendChild(head);
+    if (state.mtPuntos) host.appendChild(meetPoints(ev, p, team, (agEv0 && agEv0.enlace) || ev.enlace));
     if (agEv && state.mvForm && canMove(ev.fecha, agEv)) {
       const f = state.mvForm; const fm = el('div', 'mv-form');
       const fld = (lbl, type, val, key, extra) => { const w = el('div', 'field'); const l = el('label', null, lbl); const i = document.createElement('input'); i.type = type; i.value = val || ''; i.id = 'mv-' + key; l.htmlFor = i.id; if (extra) Object.assign(i, extra); i.addEventListener('input', () => { f[key] = i.value; }); w.append(l, i); return w; };
@@ -6423,6 +6444,62 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       host.appendChild(w);
     }
   }
+  // Puntos que ver con las personas de la reunión (02/12/2026): temas preparados de su catch-up, lo que tienes que hablar
+  // con ellas, lo que esperas de ellas y sus tareas abiertas. Personas = la del catch-up + los asistentes de Outlook.
+  function meetPoints(ev, p0, team, enlace) {
+    const w = el('div', 'mt-block mt-points');
+    w.appendChild(el('div', 'cu-lbl', '📌 Puntos que ver en esta reunión'));
+    const people = []; const seen = new Set();
+    const addP = (tp, nombre) => { const k = tp ? 'id:' + tp.id : 'n:' + normTxt(nombre); if (!nombre && !tp) return; if (seen.has(k) || (nombre && isMe(nombre))) return; seen.add(k); people.push({tp, nombre: tp ? tp.nombre : nombre}); };
+    if (team) { addP(p0); if (isGroup(p0)) membersOf(p0).forEach((n) => addP(state.team.find((x) => !isGroup(x) && sameName(x.nombre, n)) || null, n)); }
+    const at = enlace && mtPeople[enlace];
+    if (enlace && !at) meetPeople(enlace); // pide los asistentes a Outlook
+    if (at && at.s === 'ok') {
+      const d = at.d || {};
+      [d.organizador].concat(d.asistentes || []).filter((a) => a && a.tipo !== 'sala' && (a.nombre || a.email)).forEach((a) => {
+        const nm = a.nombre || a.email; if (isMe(nm) || (YO && YO.email && String(a.email).toLowerCase() === String(YO.email).toLowerCase())) return;
+        addP(state.team.find((x) => !isGroup(x) && (sameName(x.nombre, nm) || (x.email && String(x.email).toLowerCase() === String(a.email).toLowerCase()))) || null, nm);
+      });
+    } else if (!team && ev.organiza && !isMe(ev.organiza)) addP(state.team.find((x) => !isGroup(x) && sameName(x.nombre, ev.organiza)) || null, ev.organiza);
+    if (at && at.s === 'pend') w.appendChild(el('p', 'note', 'Leyendo quién está en la reunión…'));
+    let any = false; const sinNada = [];
+    const withName = (n) => state.tasks.filter((t) => t.estado !== 'hecha' && (sameName(taskWho(t), n) || (espOf(t) === 'vercon' && sameName(verWho(t), n)) || (espOf(t) === 'tercero' && sameName(waitWho(t), n))));
+    people.slice(0, 12).forEach(({tp, nombre}) => {
+      const tasks = tp ? tasksOfP(tp) : withName(nombre);
+      const prep = tp ? (state.cuPrep[tp.id] || tp.prep || null) : null;
+      const box = el('div', 'mt-pt');
+      const hd = el('div', 'mt-pt-h'); hd.appendChild(el('b', null, tp && isGroup(tp) ? tp.nombre : nombre));
+      if (tp) { const fb = el('button', 'btn ghost small', 'Su catch-up'); fb.type = 'button'; fb.addEventListener('click', () => { state.cuSel = tp.id; show('catchups'); renderCatchups(); }); hd.appendChild(fb); }
+      box.appendChild(hd);
+      const vc = tasks.filter((t) => espOf(t) === 'vercon'), te = tasks.filter((t) => espOf(t) === 'tercero'), ot = tasks.filter((t) => espOf(t) === 'mia');
+      const row = (t) => {
+        const r = el('div', 'mt-pt-t');
+        const ok = el('button', 'mt-pt-ok', '✓'); ok.type = 'button'; ok.title = 'Marcar como hecha'; ok.setAttribute('aria-label', 'Marcar como hecha: ' + t.titulo);
+        ok.addEventListener('click', async () => { ok.disabled = true; await write(() => db.collection('tareas').doc(t.id).update({estado: 'hecha', hecha: new Date().toISOString()}), 'Hecha'); });
+        const tx = el('div', 'mt-pt-tx'); tx.appendChild(el('span', null, t.titulo));
+        const meta = [t.prioridad === 'Alta' ? '⚑ Alta' : '', t.vence ? dueLabel(t.vence) + (isLate(t) ? ' · vencida' : '') : ''].filter(Boolean).join(' · ');
+        if (meta) tx.appendChild(el('small', isLate(t) ? 'late' : null, meta));
+        r.append(ok, tx); return r;
+      };
+      const grp = (lbl, list) => { if (!list.length) return; box.appendChild(el('div', 'mt-pt-g', lbl + ' · ' + list.length)); list.slice(0, 10).forEach((t) => box.appendChild(row(t))); };
+      grp('💬 Hablarlo con ' + firstName(nombre), vc);
+      grp('⏳ Esperas de ' + firstName(nombre), te);
+      grp('📋 Tareas abiertas', ot);
+      if (tp) {
+        const pr = el('div', 'mt-pt-prep');
+        pr.appendChild(el('div', 'mt-pt-g', '✨ Temas preparados para el catch-up'));
+        const body = el('div', 'cu-prep-body'); body.id = 'cu-prep-' + tp.id; prepEditor(body, tp, prep); pr.appendChild(body);
+        box.appendChild(pr);
+      }
+      if (!tasks.length && !tp) { sinNada.push(firstName(nombre)); return; }
+      any = true;
+      w.appendChild(box);
+    });
+    if (!people.length && !(at && at.s === 'pend')) w.appendChild(el('p', 'note', 'No sé con quién es esta reunión: no tiene asistentes en Outlook ni es un catch-up de tu equipo.'));
+    else if (!any && people.length) w.appendChild(el('p', 'note', 'Nada pendiente con estas personas.'));
+    else if (sinNada.length) w.appendChild(el('p', 'note', 'Sin nada pendiente: ' + sinNada.join(', ') + '.'));
+    return w;
+  }
   // Asistentes de la reunión (26/11/2026): se leen de Outlook al abrirla (función agenda-dia, acción «asistentes»)
   const mtPeople = {};
   function meetPeople(enlace) {
@@ -6434,7 +6511,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
         let msg = data && data.error; if (error) { msg = error.message; try { msg = (await error.context.json()).error || msg; } catch (x) { /* sin detalle */ } }
         if (msg) throw new Error(msg);
         me.s = 'ok'; me.d = data;
-      }).catch((e) => { me.s = 'err'; me.msg = e.message; me.t = Date.now(); }).finally(() => { const h = $('#meet-room .mt-people'); if (h && state.mtOpen) h.replaceWith(meetPeople(enlace)); });
+      }).catch((e) => { me.s = 'err'; me.msg = e.message; me.t = Date.now(); }).finally(() => { const h = $('#meet-room .mt-people'); if (h && state.mtOpen) h.replaceWith(meetPeople(enlace)); if (state.mtPuntos && $('#meet-room .mt-points')) renderMeetRoom(); });
     }
     const cur = mtPeople[enlace];
     const lbl = el('div', 'cu-lbl', 'Asistentes'); w.appendChild(lbl);
