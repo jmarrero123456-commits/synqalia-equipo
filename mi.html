@@ -2075,22 +2075,61 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 
   // ---------- vistas ----------
   const VIEWS = ['hoy', 'correo', 'mensajes', 'reuniones', 'tareas', 'catchups', 'grabaciones', 'notas', 'lista', 'asistente', 'ia'];
+  // ---------- dónde lo dejaste (12/2026): último módulo, altura en cada módulo y filtros de Tareas ----------
+  // En este dispositivo y por persona (localStorage). Al volver desde Equipo o Xima, o al reabrir, sigues donde estabas.
+  const TK_KEYS = ['taskF', 'taskW', 'taskPr', 'taskP', 'empF', 'taskQ'];
+  // Quién soy desde el arranque (sesión guardada en el dispositivo, o la persona de «Ver como»)
+  const posYo = () => { if (window.__sqVc) return String(window.__sqVc.email).toLowerCase(); try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^sb-.*-auth-token$/.test(k)) { const v = JSON.parse(localStorage.getItem(k) || 'null'); return String(v && v.user && v.user.email || '').toLowerCase(); } } } catch (e) {} return ''; };
+  const POS_KEY = 'sq-mi-pos-v1:' + posYo();
+  const posLee = () => { try { return JSON.parse(localStorage.getItem(POS_KEY) || 'null'); } catch (e) { return null; } };
+  const POS = posLee() || {view: '', y: {}, tareas: null};
+  POS.y = POS.y || {};
+  let posT = 0, posRestaurando = 0;
+  function posGuarda() {
+    clearTimeout(posT);
+    posT = setTimeout(() => {
+      if (state.view && !posRestaurando) POS.y[state.view] = Math.round(window.scrollY || 0);
+      POS.view = state.view || POS.view;
+      POS.tareas = TK_KEYS.reduce((o, k) => (o[k] = state[k] == null ? '' : state[k], o), {});
+      try { localStorage.setItem(POS_KEY, JSON.stringify(POS)); } catch (e) {}
+    }, 150);
+  }
+  // Vuelve a la altura guardada de una vista cuando ya hay contenido (los datos llegan poco a poco)
+  function posVuelve(view) {
+    const y = POS.y[view] || 0; const id = ++posRestaurando;
+    if (!y) { window.scrollTo(0, 0); posRestaurando = 0; return; }
+    let n = 0, tocado = false;
+    const corta = () => { tocado = true; };
+    addEventListener('wheel', corta, {once: true, passive: true}); addEventListener('touchstart', corta, {once: true, passive: true}); addEventListener('keydown', corta, {once: true});
+    const paso = () => {
+      if (id !== posRestaurando || tocado || state.view !== view) { if (id === posRestaurando) posRestaurando = 0; return; }
+      const max = document.documentElement.scrollHeight - innerHeight;
+      window.scrollTo(0, Math.min(y, Math.max(0, max)));
+      if (max >= y - 2 || ++n > 40) { posRestaurando = 0; return; }
+      setTimeout(paso, 100);
+    };
+    requestAnimationFrame(paso);
+  }
+  addEventListener('scroll', () => { if (!posRestaurando) posGuarda(); }, {passive: true});
+  addEventListener('pagehide', () => { if (state.view && !posRestaurando) POS.y[state.view] = Math.round(window.scrollY || 0); posGuarda(); });
   function show(view) {
     view = String(view || '').split('?')[0];
     if (view === 'captura') view = 'catchups';
     if (!VIEWS.includes(view)) view = 'hoy';
     if (view !== 'hoy' && window.SQV && !window.SQV.puede(view)) view = 'hoy'; // módulo sin permiso (sq-vercomo.js)
     const prevView = state.view;
+    if (prevView && prevView !== view && !posRestaurando) POS.y[prevView] = Math.round(window.scrollY || 0);
     state.view = view;
     // Tareas se abre siempre en «Hoy de mí» (25/11), salvo al volver de un correo (se queda como estaba)
-    if (view === 'tareas' && prevView !== 'tareas' && !(state.backTo && state.backTo.view === 'tareas')) { try { applyQuick(QUICK.find((q) => q.k === 'hoymia')); } catch (e) { /* al arrancar aún no están los filtros */ } }
+    // (12/2026) Tareas ya no vuelve a «Hoy de mí»: se queda con los filtros que dejaste (ver «dónde lo dejaste»)
     VIEWS.forEach((v) => { const m = $('#view-' + v); m.hidden = v !== view; });
     $$('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === view)));
     const vt = $('#view-title'); if (vt) vt.textContent = {hoy: 'Inicio', correo: 'Correo', reuniones: 'Agenda', tareas: 'Tareas', catchups: 'Reuniones', grabaciones: 'Grabaciones', notas: 'Notas', lista: 'Listas', mensajes: 'Mensajes', asistente: 'Asistente', ia: 'IA y saldo'}[view];
     { const mb = $('#tab-mas'); if (mb) mb.classList.toggle('on', ['reuniones', 'catchups', 'grabaciones', 'notas', 'lista', 'asistente', 'ia'].includes(view)); const sh = $('#sq-more'); if (sh) { sh.hidden = true; mb && mb.setAttribute('aria-expanded', 'false'); } }
     if (location.hash.slice(1) !== view) history.replaceState(null, '', '#' + view);
-    window.scrollTo(0, 0);
     const bk = state.backTo;
+    if (!(bk && view === bk.view) && prevView !== view) posVuelve(view);
+    posGuarda();
     if (bk && view === bk.view) { state.backTo = null; restoreBack(bk); }
     else if (bk && view !== 'correo' && view !== 'reuniones') state.backTo = null;
     paintBack();
@@ -2144,7 +2183,12 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   $$('[data-quick]').forEach((b) => b.addEventListener('click', () => { show('tareas'); applyQuick(QUICK.find((q) => q.k === b.dataset.quick)); }));
   window.addEventListener('hashchange', () => show(location.hash.slice(1)));
   window.__sqOpenMail = (id) => { const m = state.mails.find((x) => x.id === id); if (!m) { show('correo'); return; } state.openReply = m.id; state.mailC = m.estado === 'gestionado' ? 'gestionados' : chipDe(m); syncMailChips(); renderAll(); show(isMeeting(m) ? 'reuniones' : 'correo'); };
-  show(location.hash.slice(1) || (navigator.onLine ? 'hoy' : 'notas'));
+  // Filtros de Tareas como los dejaste
+  if (POS.tareas) { Object.assign(state, POS.tareas); try { $('#tk-q').value = state.taskQ || ''; $('#tk-estado').value = state.taskF || 'abiertas'; $('#tk-who').value = state.taskW || ''; $('#tk-prio').value = state.taskPr || ''; } catch (e) {} }
+  ['#tk-q', '#tk-person', '#tk-emp', '#tk-estado', '#tk-who', '#tk-prio'].forEach((s) => { const n = $(s); if (n) { n.addEventListener('change', () => setTimeout(posGuarda, 200)); n.addEventListener('input', () => setTimeout(posGuarda, 300)); } });
+  $('#tk-quick') && $('#tk-quick').addEventListener('click', () => setTimeout(posGuarda, 200));
+  // Abre donde lo dejaste (si la dirección no pide otra cosa)
+  show(location.hash.slice(1) || (POS.view && VIEWS.includes(POS.view) ? POS.view : (navigator.onLine ? 'hoy' : 'notas')));
 
   // ---------- helpers ----------
   const sortTasks = (a, b) => (PRIO[a.prioridad] ?? 1) - (PRIO[b.prioridad] ?? 1) || String(a.vence || '9999').localeCompare(String(b.vence || '9999')) || String(b.creada || '').localeCompare(String(a.creada || ''));
@@ -7047,14 +7091,14 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   setInterval(refresh, 120000);
 })();
 </script>
-<script src="notas.js?v=20261201a" defer></script>
+<script src="notas.js?v=20261202a" defer></script>
 <script src="lista.js?v=20261119f" defer></script>
 <script src="graph-live.js?v=20261125a" defer></script>
 <script src="aviso-reunion.js?v=20261130a" defer></script>
 <script src="nueva-reunion.js?v=20261202a" defer></script>
 <script src="plaud.js?v=20261127a" defer></script>
 <script src="chat-storage.js?v=1" defer></script>
-<script src="mensajes.js?v=20261202f" defer></script>
+<script src="mensajes.js?v=20261202z1" defer></script>
 <script src="llamada.js?v=20261130a" defer></script>
 <script src="correo.js?v=20261124a" defer></script>
 <script src="buzon.js?v=20261202e1" defer></script>
