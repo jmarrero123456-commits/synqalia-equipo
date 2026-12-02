@@ -88,7 +88,7 @@
     setPhase('speaking');
     const u = new SpeechSynthesisUtterance(String(text).replace(/[«»*_#]/g, ''));
     u.lang = 'es-ES'; u.rate = 1.05;
-    const v = TTS.getVoices().find((x) => /^es(-|_)ES/i.test(x.lang)) || TTS.getVoices().find((x) => /^es/i.test(x.lang)); if (v) u.voice = v;
+    const v = (window.SQ_AGENTE && window.SQ_AGENTE.vozFemenina()) || TTS.getVoices().find((x) => /^es(-|_)ES/i.test(x.lang)) || TTS.getVoices().find((x) => /^es/i.test(x.lang)); if (v) u.voice = v; // voz femenina (Vera)
     let done = false;
     const fin = () => { if (done) return; done = true; clearTimeout(S.ttsTimer); S.utter = null; stopBarge(); if (S.open && S.phase === 'speaking') { setPhase('idle'); then && then(); } };
     u.onend = fin; u.onerror = fin;
