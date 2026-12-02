@@ -5453,6 +5453,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       if (tu) { const j = el('a', 'in-b pri', 'Unirse'); j.href = tu; j.target = '_blank'; j.rel = 'noopener'; acts.appendChild(j); }
       acts.appendChild(inBtn('Abrir notas', tu ? '' : 'pri', () => window.__sqOpenMeet(Object.assign({}, e, {fecha: todayISO}))));
       nx.appendChild(acts);
+      if (window.__sqVera) window.__sqVera.slot(nx, e); // Vera: preparación de la reunión
     }
     // esperando a otros
     const w = inWaiting(); $('#in-wait-card').hidden = !w.length; const wb = $('#in-wait'); wb.replaceChildren();
@@ -5461,6 +5462,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   }
   setInterval(() => { if (state.view === 'hoy' && !document.hidden) renderInicio(); }, 60000);
   document.addEventListener('sq-notas', () => renderInicio());
+  document.addEventListener('sq-vera', () => { if (state.view === 'hoy') renderInicio(); });
   addEventListener('resize', () => { if (state.view === 'hoy') renderInicio(); });
   $('#in-imp-more').addEventListener('click', () => { IN.more = !IN.more; renderInicio(); });
   $('#in-lines-more').addEventListener('click', () => { $('#in-brief').classList.toggle('open'); renderInicio(); });
@@ -5473,7 +5475,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     if (ss.speaking) { ss.cancel(); b.setAttribute('aria-pressed', 'false'); b.querySelector('span').textContent = 'Escuchar'; return; }
     const txt = $('#in-hello').textContent + '. ' + [...$$('#in-lines li')].map((li) => li.textContent).join(' ');
     const u = new SpeechSynthesisUtterance(txt); u.lang = 'es-ES'; u.rate = 1.05;
-    const v = ss.getVoices().find((x) => /^es(-ES)?/i.test(x.lang)); if (v) u.voice = v;
+    const v = (window.SQ_AGENTE && window.SQ_AGENTE.vozFemenina()) || ss.getVoices().find((x) => /^es(-ES)?/i.test(x.lang)); if (v) u.voice = v; // voz de Vera (femenina)
     u.onend = u.onerror = () => { b.setAttribute('aria-pressed', 'false'); b.querySelector('span').textContent = 'Escuchar'; };
     b.setAttribute('aria-pressed', 'true'); b.querySelector('span').textContent = 'Parar'; ss.speak(u);
   });
@@ -7131,7 +7133,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <script src="buzon.js?v=20261202f1" defer></script>
 <script src="asistente.js?v=20261125a" defer></script>
 <script src="ia-saldo.js?v=20261128b" defer></script>
-<script src="voz.js?v=20261125c" defer></script>
+<script src="voz.js?v=20261202a" defer></script>
 <script src="compartir.js?v=20261128a" defer></script>
 <script src="obras-aprobar.js?v=20261201a" defer></script>
 <script src="avisos-inicio.js?v=20261201a" defer></script>
@@ -7160,5 +7162,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 })();</script>
 <script src="xima-nav.js?v=20261130b" defer></script>
 <script src="sq-vercomo.js?v=20261201b" defer></script>
+<script>window.SQ_AGENTE_NOMBRE = 'Vera'; /* nombre de la asistente: cambiarlo aquí (y AGENTE_NOMBRE en el servidor) */</script>
+<script src="vera.js?v=20261202a" defer></script>
 </body>
 </html>

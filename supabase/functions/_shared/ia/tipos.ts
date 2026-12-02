@@ -2,7 +2,7 @@
 export type Nivel = 'basico' | 'avanzado';
 
 export const FUNCIONES = [
-  'sugerida', 'resumen', 'perfeccionar', 'tareas', 'asistente', 'asistente_voz', 'chat', 'dictado', 'general',
+  'sugerida', 'resumen', 'perfeccionar', 'tareas', 'asistente', 'asistente_voz', 'chat', 'dictado', 'vera', 'general',
 ] as const;
 export type Funcion = typeof FUNCIONES[number];
 
