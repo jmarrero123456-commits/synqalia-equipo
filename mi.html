@@ -3191,7 +3191,8 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     const ag = agendaOf(fecha);
     if (!ag) { wrap.appendChild(el('div', 'empty', agMissing(fecha))); return {wrap}; }
     const all = (Array.isArray(ag.eventos) ? ag.eventos : []).filter((e) => toMin(e.inicio) != null && toMin(e.fin) != null);
-    const isBlock = (e) => /ubicaci/i.test(e.estado || '') || (toMin(e.fin) - toMin(e.inicio)) >= 7 * 60;
+    // arriba solo lo de todo el día o «ubicación»; los bloques largos (viajes, eventos de 8:00 a 17:00) ocupan la agenda (02/12/2026)
+    const isBlock = (e) => allDayEv(e) || /ubicaci/i.test(e.estado || '') || (toMin(e.fin) - toMin(e.inicio)) >= 23 * 60;
     const blocks = all.filter(isBlock); const evs = all.filter((e) => !isBlock(e)).sort((a, b) => toMin(a.inicio) - toMin(b.inicio) || toMin(b.fin) - toMin(a.fin));
     const gaps = fecha < todayISO ? [] : freeGaps(fecha, evs);
     // resumen de huecos
@@ -3439,7 +3440,8 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   function weekGrid(mon) {
     const wrap = el('div', 'calw wkw');
     const dates = Array.from({length: 7}, (_, i) => addDays(mon, i));
-    const isBlock = (e) => /ubicaci/i.test(e.estado || '') || (toMin(e.fin) - toMin(e.inicio)) >= 7 * 60;
+    // arriba solo lo de todo el día o «ubicación»; los bloques largos (viajes, eventos de 8:00 a 17:00) ocupan la agenda (02/12/2026)
+    const isBlock = (e) => allDayEv(e) || /ubicaci/i.test(e.estado || '') || (toMin(e.fin) - toMin(e.inicio)) >= 23 * 60;
     const per = dates.map((f) => {
       const ag = agendaOf(f);
       const all = (ag && Array.isArray(ag.eventos) ? ag.eventos : []).filter((e) => toMin(e.inicio) != null && toMin(e.fin) != null);
