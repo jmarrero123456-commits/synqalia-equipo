@@ -1131,6 +1131,7 @@ addEventListener('DOMContentLoaded', () => { const c = document.querySelector('#
   .agm .ag-flash { padding: 2px 14px; margin: 0; }
   .agm .agm-fab { display: inline-flex; align-items: center; justify-content: center; position: fixed; right: 16px; bottom: calc(var(--sq-tabbar, 0px) + 16px + env(safe-area-inset-bottom, 0px)); z-index: 35; width: 56px; height: 56px; border-radius: 16px; border: 0; background: var(--ink); color: var(--panel); box-shadow: 0 8px 20px rgba(15,27,45,.3); cursor: pointer; }
   .agm .agm-fab svg { width: 26px; height: 26px; }
+  #view-reuniones:has(#nm-card:not([hidden])) .agm-fab { display: none; }
   .cal-now::after { content: attr(data-t); position: absolute; left: calc(-1 * var(--cal-g) + 2px); top: -9px; font-size: 11px; font-weight: 800; color: #fff; background: #e5484d; border-radius: 4px; padding: 1px 4px; }
   @media (prefers-color-scheme: dark) { .cal-ev { background: #1f2a4a; } .cal-ev.meal { background: #232838; } .cal-ev.pend { background: repeating-linear-gradient(135deg, #3a2f12 0 6px, #2e2610 6px 12px); } }
   .prep-ul { list-style: none; margin: 4px 0 2px; padding: 0; display: grid; gap: 2px; }
@@ -3191,7 +3192,8 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     const ag = agendaOf(fecha);
     if (!ag) { wrap.appendChild(el('div', 'empty', agMissing(fecha))); return {wrap}; }
     const all = (Array.isArray(ag.eventos) ? ag.eventos : []).filter((e) => toMin(e.inicio) != null && toMin(e.fin) != null);
-    const isBlock = (e) => /ubicaci/i.test(e.estado || '') || (toMin(e.fin) - toMin(e.inicio)) >= 7 * 60;
+    // arriba solo lo de todo el día o «ubicación»; los bloques largos (viajes, eventos de 8:00 a 17:00) ocupan la agenda (02/12/2026)
+    const isBlock = (e) => allDayEv(e) || /ubicaci/i.test(e.estado || '') || (toMin(e.fin) - toMin(e.inicio)) >= 23 * 60;
     const blocks = all.filter(isBlock); const evs = all.filter((e) => !isBlock(e)).sort((a, b) => toMin(a.inicio) - toMin(b.inicio) || toMin(b.fin) - toMin(a.fin));
     const gaps = fecha < todayISO ? [] : freeGaps(fecha, evs);
     // resumen de huecos
@@ -3439,7 +3441,8 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   function weekGrid(mon) {
     const wrap = el('div', 'calw wkw');
     const dates = Array.from({length: 7}, (_, i) => addDays(mon, i));
-    const isBlock = (e) => /ubicaci/i.test(e.estado || '') || (toMin(e.fin) - toMin(e.inicio)) >= 7 * 60;
+    // arriba solo lo de todo el día o «ubicación»; los bloques largos (viajes, eventos de 8:00 a 17:00) ocupan la agenda (02/12/2026)
+    const isBlock = (e) => allDayEv(e) || /ubicaci/i.test(e.estado || '') || (toMin(e.fin) - toMin(e.inicio)) >= 23 * 60;
     const per = dates.map((f) => {
       const ag = agendaOf(f);
       const all = (ag && Array.isArray(ag.eventos) ? ag.eventos : []).filter((e) => toMin(e.inicio) != null && toMin(e.fin) != null);
@@ -7039,7 +7042,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <script src="lista.js?v=20261119f" defer></script>
 <script src="graph-live.js?v=20261125a" defer></script>
 <script src="aviso-reunion.js?v=20261130a" defer></script>
-<script src="nueva-reunion.js?v=20261127a" defer></script>
+<script src="nueva-reunion.js?v=20261202a" defer></script>
 <script src="plaud.js?v=20261127a" defer></script>
 <script src="chat-storage.js?v=1" defer></script>
 <script src="mensajes.js?v=20261202z" defer></script>
