@@ -4,17 +4,21 @@
      La clave privada nunca sale del ordenador ni pasa por los servidores de Synqalia.
    - Comunicación: vendor/autofirma/autoscript.js (cliente oficial @firma) por WebSocket seguro con 127.0.0.1.
      No necesita servidor intermedio: nada atado a Supabase ni a Vercel.
-   - Solo en ordenador (Windows, Mac, Linux) con AutoFirma instalado. En móvil/tablet se avisa.
+   - En ordenador (Windows, Mac, Linux) con AutoFirma instalado.
+   - En móvil/tablet (02/12/2026) con la app «Cliente móvil @firma» y el certificado instalado en el móvil. Ahí la web y la app
+     no pueden hablar directamente: se usa el servidor intermedio propio (función «afirma», datos cifrados, 2 min de vida).
+     En el móvil la firma no se puede colocar en una zona visible (limitación de la app).
    API: window.SQFirma = { disponible(), motivo(), firmarPdf(bytes, { nombre }) → { bytes, firmante, sha256Original, sha256Firmado } } */
 (function () {
   const SRC = 'vendor/autofirma/autoscript.js?v=1.10.1';
   const DESCARGA = 'https://firmaelectronica.gob.es/Home/Descargas.html';
+  const PROXY = () => ((window.__sb && window.__sb.supabaseUrl) || 'https://bijxbyoahhbvvegvwrlu.supabase.co') + '/functions/v1/afirma';
   let cargando = null, listo = false;
 
   const esMovil = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
     || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)); // iPad con escritorio
-  function disponible() { return !esMovil(); }
-  function motivo() { return esMovil() ? 'La firma con certificado se hace desde el ordenador (con AutoFirma instalado). Desde el móvil o la tablet puedes ver el documento y firmarlo luego en el PC.' : ''; }
+  function disponible() { return true; }
+  function motivo() { return ''; }
 
   function cargar() {
     if (listo) return Promise.resolve();
@@ -28,6 +32,7 @@
           if (!A) throw new Error('no se cargó el cliente de AutoFirma');
           A.setLocale && A.setLocale('es_ES');
           A.setAppName && A.setAppName('synqalia');
+          if (esMovil()) { A.setForceWSMode(true); A.setServlets(PROXY(), PROXY()); } // móvil: servidor intermedio propio
           A.cargarAppAfirma();
           listo = true; res();
         } catch (e) { cargando = null; rej(e); }
@@ -80,22 +85,25 @@
   function textoError(tipo, msg) {
     const t = String(tipo || '');
     if (/Cancelled/i.test(t)) return { cancelado: true, msg: 'Firma cancelada.' };
-    if (/ApplicationNotFound/i.test(t)) return { sinApp: true, msg: 'No se ha podido abrir AutoFirma en este ordenador. Si no la tienes, instálala desde la web oficial y vuelve a intentarlo.', descarga: DESCARGA };
+    if (/ApplicationNotFound/i.test(t)) return esMovil()
+      ? { sinApp: true, msg: 'No se ha podido abrir la app de firma. Instala «Cliente móvil @firma» (Google Play o App Store) y tu certificado en el móvil, y vuelve a intentarlo.' }
+      : { sinApp: true, msg: 'No se ha podido abrir AutoFirma en este ordenador. Si no la tienes, instálala desde la web oficial y vuelve a intentarlo.', descarga: DESCARGA };
+    if (/Timeout/i.test(t)) return { msg: 'La app de firma no ha respondido a tiempo. Vuelve a intentarlo.' };
     if (/Keystore|Certificate|AOCertificates/i.test(t) && /found|encontr/i.test(msg || '')) return { msg: 'AutoFirma no encuentra ningún certificado en este ordenador.' };
     return { msg: 'No se pudo firmar: ' + (msg || t || 'error de AutoFirma') };
   }
 
   async function firmarPdf(bytes, o = {}) {
-    if (!disponible()) { const e = new Error(motivo()); e.movil = true; throw e; }
     await cargar();
+    const movil = esMovil();
     const datos = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     const params = [
       'signatureSubFilter=ETSI.CAdES.detached', // PAdES
-      'visibleSignature=optional',              // AutoFirma pregunta si se quiere sello visible y dónde
+      movil ? '' : 'visibleSignature=optional', // AutoFirma (PC) pregunta si se quiere sello visible y dónde
       'signReason=' + String(o.motivo || 'Firmado desde synqalia').replace(/[\r\n=]/g, ' '),
-    ].join('\n');
+    ].filter(Boolean).join('\n');
     const [firmadoB64, certB64] = await new Promise((res, rej) => {
-      window.AutoScript.sign(aB64(datos), 'SHA512withRSA', 'PAdES', params,
+      window.AutoScript.sign(aB64(datos), movil ? 'SHA256withRSA' : 'SHA512withRSA', 'PAdES', params,
         (sig, cert) => res([sig, cert]),
         (tipo, msg) => { const x = textoError(tipo, msg); const e = new Error(x.msg); Object.assign(e, x); rej(e); });
     });
@@ -106,5 +114,5 @@
 
   const nombreFirmado = (n) => String(n || 'documento.pdf').replace(/(\.pdf)?$/i, '') + ' (firmado).pdf';
 
-  window.SQFirma = { disponible, motivo, firmarPdf, nombreFirmado, DESCARGA };
+  window.SQFirma = { disponible, motivo, esMovil, firmarPdf, nombreFirmado, DESCARGA };
 })();
