@@ -1962,6 +1962,34 @@
     }));
     if (!o.sugerida) { const first = f.querySelector(o.tipo === 'nuevo' && !f.querySelector('select[name="cuenta"]').value ? 'select[name="cuenta"]' : o.tipo === 'nuevo' || o.tipo === 'reenviar' ? '[data-chips="para"] input' : 'textarea'); first?.focus({ preventScroll: true }); if (!ext) scrollPane(slot); else slot.scrollIntoView({ block: 'nearest' }); }
   }
+  /* 02/12: lo que envías aparece al momento arriba del hilo (como en Outlook) y luego se cambia por el mensaje real */
+  const toPeople = (v) => String(v || '').split(/[;,]+/).map((x) => x.trim()).filter(Boolean).map((x) => { const mm = x.match(/<([^>]+)>/); return { nombre: x.replace(/<[^>]*>/, '').trim() || (mm ? mm[1] : x), mail: mm ? mm[1] : x }; });
+  function addSent(conv, d) {
+    st.hcache.delete(conv); full.delete(conv);
+    const base = st.sel === conv && st.hilo?.length ? st.hilo.filter((x) => !x.local) : null;
+    if (base) {
+      const msg = { id: 'tmp~' + Date.now(), conv, local: true, mio: true, asunto: base[0].asunto, de: { nombre: 'Tú', mail: st.outlook || '' }, para: toPeople(d.para), cc: toPeople(d.cc), fecha: new Date().toISOString(), cuerpo: d.texto || '', html: '', adjuntos: [] };
+      st.hilo = [msg, ...base]; st.selMid = null; paintThread();
+    }
+    const n0 = base ? base.length : 0;
+    // el mensaje real tarda unos segundos en aparecer en Outlook/Gmail: se reintenta hasta que llega
+    [2500, 6000, 12000, 25000].forEach((ms, i, arr) => setTimeout(async () => {
+      if (st.sel !== conv || st.compose || !st.hilo?.some((x) => x.local) && i) return;
+      if (inflight.has(conv)) return;
+      try {
+        full.delete(conv); st.hcache.delete(conv);
+        const m = await fetchFull(conv);
+        if (st.sel !== conv || st.compose) return;
+        if (m.length > n0 || i === arr.length - 1) { st.hilo = m.length > n0 ? m : st.hilo; if (m.length > n0) { st.selMid = null; paintThread(); } }
+      } catch { /* se queda el mensaje provisional */ }
+    }, ms));
+  }
+  window.addEventListener('sq-bz-sent', (e) => {
+    const d = e.detail || {}; const c = st.sel, pm = c && pendOf(c);
+    if (!c || !pm || pm.id !== d.mail) return;
+    pane.querySelector('.bz-classic-slot')?.replaceChildren();
+    addSent(c, d);
+  });
   async function send(f, o, enviar) {
     const say = o.say || msgStatus;
     if (o.commitChips && !o.commitChips()) return;
@@ -1999,8 +2027,8 @@
         // contestado desde aquí: si estaba en Pendientes, queda gestionado (como en la vista de siempre)
         const c = st.sel, pm = pendOf(c);
         if (pm && isPend(pm) && o.tipo !== 'nuevo') { st.adv = c; P().gestionado(pm.id); if (PEND_F.includes(st.filtro)) { afterHandled('Enviado y gestionado ✓'); return; } }
-        st.hcache.delete(c); full.delete(c);
-        if (c) setTimeout(() => { if (st.sel === c && !st.compose) openThread(c); }, 2500);
+        if (c && !prog) addSent(c, { texto: body.texto, para: body.para, cc: body.cc, tipo: o.tipo });
+        else if (c) { st.hcache.delete(c); full.delete(c); }
       }
     } catch (err) {
       say('No se pudo ' + (enviar ? 'enviar' : 'guardar') + ': ' + err.message, true);
