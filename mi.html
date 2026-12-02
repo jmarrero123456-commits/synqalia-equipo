@@ -5454,7 +5454,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       acts.appendChild(inBtn('Abrir notas', tu ? '' : 'pri', () => window.__sqOpenMeet(Object.assign({}, e, {fecha: todayISO}))));
       nx.appendChild(acts);
       if (window.__sqVera) window.__sqVera.slot(nx, e); // Vera: preparación de la reunión
-    }
+    } else if (window.__sqVera) window.__sqVera.slotManana(nx); // ya no quedan hoy: Vera prepara las de mañana
     // esperando a otros
     const w = inWaiting(); $('#in-wait-card').hidden = !w.length; const wb = $('#in-wait'); wb.replaceChildren();
     w.slice(0, 4).forEach((x) => { const r = el('button', 'in-w'); r.type = 'button'; r.appendChild(el('span', 'in-w-t', firstName(x.quien) + ' · ' + x.t.titulo)); r.appendChild(el('span', 'in-w-d' + (x.dias >= 5 ? ' late' : ''), x.dias === 0 ? 'hoy' : x.dias === 1 ? '1 día' : x.dias + ' días')); r.addEventListener('click', () => openTaskEdit(x.t)); wb.appendChild(r); });
@@ -7163,6 +7163,6 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <script src="xima-nav.js?v=20261130b" defer></script>
 <script src="sq-vercomo.js?v=20261201b" defer></script>
 <script>window.SQ_AGENTE_NOMBRE = 'Vera'; /* nombre de la asistente: cambiarlo aquí (y AGENTE_NOMBRE en el servidor) */</script>
-<script src="vera.js?v=20261202a" defer></script>
+<script src="vera.js?v=20261202b" defer></script>
 </body>
 </html>

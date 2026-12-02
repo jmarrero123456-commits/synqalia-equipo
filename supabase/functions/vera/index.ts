@@ -87,19 +87,20 @@ Deno.serve(async (req) => {
   };
   const bloques: string[] = [];
   const fuentesPorClave: Record<string, any[]> = {};
-  for (const e of eventos) {
+  const preparar = async (e: any, i: number) => {
     const as = await asistentesDe(e);
     const personas = as ? [as.organizador, ...(as.asistentes || [])].filter((p: any) => p && p.email && p.email !== usr.email) : [];
     const terms = terminosDe(e.titulo);
-    const res: any[] = [];
-    if (terms.length) res.push(...await buscar({ p_terms: terms, p_equipo: true }));
-    for (const p of personas.slice(0, 4)) if (p.nombre) res.push(...await buscar({ p_terms: [], p_persona: p.nombre, p_limit: 6 }));
+    const res: any[] = (await Promise.all([
+      terms.length ? buscar({ p_terms: terms, p_equipo: true }) : Promise.resolve([]),
+      ...personas.slice(0, 4).filter((p: any) => p.nombre).map((p: any) => buscar({ p_terms: [], p_persona: p.nombre, p_limit: 6 })),
+    ])).flat();
     const vistos = new Set<string>(); const items: any[] = [];
     for (const r of res) { const k = r.col + ':' + r.id; if (vistos.has(k)) continue; vistos.add(k); items.push(r); }
     items.sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
     const top = items.slice(0, 14);
     fuentesPorClave[claveDe(e)] = top.map((r) => ({ col: r.col, id: r.id, titulo: String(r.titulo || '').slice(0, 120), fecha: r.fecha || '' }));
-    let txt = `### Reunión [clave: ${claveDe(e)}]\n${e.inicio}–${e.fin} · ${limpiaTitulo(e.titulo)}${e.lugar ? ' · ' + e.lugar : ''}` +
+    let txt = `### Reunión [clave: R${i + 1}]\n${e.inicio}–${e.fin} · ${limpiaTitulo(e.titulo)}${e.lugar ? ' · ' + e.lugar : ''}` +
       (as ? `\nConvoca: ${as.yoConvoco ? 'yo' : (as.organizador?.nombre || '?')}. Asistentes: ${(as.asistentes || []).map((a: any) => a.nombre || a.email).slice(0, 15).join(', ') || 'nadie más'}` : '') +
       '\nLo que hay en Synqalia:\n';
     for (const r of top) {
@@ -108,22 +109,23 @@ Deno.serve(async (req) => {
       txt += linea;
     }
     if (!top.length) txt += '- (nada encontrado)\n';
-    bloques.push(txt);
-  }
+    return txt;
+  };
+  bloques.push(...await Promise.all(eventos.map((e: any, i: number) => preparar(e, i))));
 
   const system = `Eres ${nombreAgente}, la asistente de ${usr.nombre} en Synqalia. Preparas sus reuniones del día como una buena secretaria de dirección: ` +
-    'breve, concreta y útil. Escribe en español de España, sin adornos. Usa SOLO lo que aparece en los datos; si no hay nada útil, dilo con naturalidad ' +
+    'muy breve, concreta y útil (cada campo, una o dos líneas). Escribe en español de España, sin adornos. Usa SOLO lo que aparece en los datos; si no hay nada útil, dilo con naturalidad ' +
     '(«No he encontrado nada previo en Synqalia sobre esta reunión»). No inventes cifras, fechas ni acuerdos. Las citas privadas o personales ' +
     '(familia, médico, bloqueos sin asistentes) márcalas como personales y no las prepares.\n' +
-    'Devuelve SOLO un JSON válido: {"reuniones":[{"clave":"…","personal":false,"de_que_va":"1-2 frases","ultima_vez":"1 frase o null",' +
+    'Devuelve SOLO un JSON válido: {"reuniones":[{"clave":"R1","personal":false,"de_que_va":"1-2 frases","ultima_vez":"1 frase o null",' +
     '"pendiente":["máx. 4, cada uno de una línea"],"conviene":["máx. 3 cosas que conviene sacar o decidir"],"fuentes":["col id", "…"]}]}. ' +
     'En «fuentes» pon como mucho 4 de los identificadores [col id] que más has usado.';
-  const usuario = `Hoy es ${fecha}. Reuniones de ${usr.nombre}:\n\n` + bloques.join('\n');
+  const usuario = `Reuniones de ${usr.nombre} del ${fecha}${fecha === hoy ? ' (hoy)' : ''}:\n\n` + bloques.join('\n');
 
   let salida = '';
   try {
     const rr = await preguntar({ db: baseDatosSupabase(admin), email: usr.email, companyId: usr.companyId, peticionId: crypto.randomUUID() },
-      { funcion: 'vera', nivel: 'basico', peticion: { max_tokens: 3000, system, messages: [{ role: 'user', content: usuario }] } });
+      { funcion: 'vera', nivel: 'basico', peticion: { max_tokens: 8000, system, messages: [{ role: 'user', content: usuario }] } });
     salida = textoDe(rr.respuesta);
   } catch (e) {
     const { status, body: b } = cuerpoError(e);
@@ -131,11 +133,15 @@ Deno.serve(async (req) => {
   }
   let parsed: any = null;
   try { parsed = JSON.parse((salida.match(/\{[\s\S]*\}/) || [''])[0]); } catch { parsed = null; }
+  if (!parsed) { // respuesta cortada: se aprovechan las reuniones completas
+    const ini = salida.indexOf('['); const fin = salida.lastIndexOf('},');
+    if (ini >= 0 && fin > ini) { try { parsed = { reuniones: JSON.parse(salida.slice(ini, fin + 1) + ']') }; } catch { parsed = null; } }
+  }
   if (!parsed || !Array.isArray(parsed.reuniones)) return json({ error: `${nombreAgente} no ha podido preparar las reuniones. Vuelve a intentarlo.`, code: 'interno' }, 502);
 
   const porClave = new Map(parsed.reuniones.map((r: any) => [String(r.clave), r]));
-  const reuniones = eventos.map((e: any) => {
-    const r: any = porClave.get(claveDe(e)) || {};
+  const reuniones = eventos.map((e: any, i: number) => {
+    const r: any = porClave.get('R' + (i + 1)) || {};
     const fuentes = (r.fuentes || []).map((s: string) => { const [col, ...id] = String(s).split(' '); return (fuentesPorClave[claveDe(e)] || []).find((f) => f.col === col && f.id === id.join(' ')); }).filter(Boolean).slice(0, 4);
     return {
       clave: claveDe(e), inicio: e.inicio, fin: e.fin, titulo: limpiaTitulo(e.titulo),
