@@ -31,7 +31,7 @@
           const A = window.AutoScript;
           if (!A) throw new Error('no se cargó el cliente de AutoFirma');
           A.setLocale && A.setLocale('es_ES');
-          A.setAppName && A.setAppName('synqalia');
+          if (!esMovil()) A.setAppName && A.setAppName('synqalia'); // la app del móvil no lo necesita
           if (esMovil()) { A.setForceWSMode(true); A.setServlets(PROXY(), PROXY()); } // móvil: servidor intermedio propio
           A.cargarAppAfirma();
           listo = true; res();
@@ -97,11 +97,12 @@
     await cargar();
     const movil = esMovil();
     const datos = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-    const params = [
+    // En el móvil, petición mínima (sin parámetros extra): la app de Android falló (AA600006) con la petición completa.
+    const params = movil ? '' : [
       'signatureSubFilter=ETSI.CAdES.detached', // PAdES
-      movil ? '' : 'visibleSignature=optional', // AutoFirma (PC) pregunta si se quiere sello visible y dónde
+      'visibleSignature=optional',              // AutoFirma (PC) pregunta si se quiere sello visible y dónde
       'signReason=' + String(o.motivo || 'Firmado desde synqalia').replace(/[\r\n=]/g, ' '),
-    ].filter(Boolean).join('\n');
+    ].join('\n');
     const [firmadoB64, certB64] = await new Promise((res, rej) => {
       window.AutoScript.sign(aB64(datos), movil ? 'SHA256withRSA' : 'SHA512withRSA', 'PAdES', params,
         (sig, cert) => res([sig, cert]),
