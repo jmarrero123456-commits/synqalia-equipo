@@ -420,3 +420,17 @@ body.sqm-lock { overflow: hidden; }
 .sqm-chead { padding-top: calc(6px + env(safe-area-inset-top, 0px)); padding-bottom: 6px; }
 .sqm-chead .sqm-av { width: 36px; height: 36px; font-size: 13px; }
 .sqm-r2 .sqm-tick { margin-right: -4px; }
+
+/* ---------- editar mis mensajes (02/12/2026) ---------- */
+.sqm-medit { position: absolute; top: 50%; left: -72px; transform: translateY(-50%); width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--muted); display: grid; place-items: center; cursor: pointer; padding: 0; opacity: 0; transition: opacity .12s; }
+.sqm-medit svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sqm-b:hover .sqm-medit, .sqm-medit:focus-visible { opacity: 1; }
+.sqm-medit:hover { color: var(--ink); border-color: color-mix(in srgb, var(--ink) 30%, var(--line)); }
+@media (hover: none) { .sqm-medit { display: none; } }
+.sqm-edited { font-style: italic; font-weight: 600; opacity: .8; margin-right: 4px; }
+.sqm-editbar { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding: 6px 6px 6px 12px; border-left: 3px solid var(--sqm-q); border-radius: 10px; background: color-mix(in srgb, var(--sqm-q) 10%, var(--panel)); }
+.sqm-editbar > svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--sqm-ok); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sqm-editbar > span { flex: 1; min-width: 0; display: grid; }
+.sqm-editbar b { font-size: 12.5px; color: var(--sqm-ok); }
+.sqm-editbar > span > span { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sqm-editbar .sqm-ib svg { stroke: currentColor; fill: none; stroke-width: 2.2; }

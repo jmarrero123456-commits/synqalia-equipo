@@ -211,8 +211,11 @@
       tick: c.last_from === me && c.last_at ? estadoUltimo(c) : '',
     }));
   }
+  let sinEditado = false;
   async function loadMsgs(id) {
-    const { data, error } = await sb.from('chat_messages').select('id,chat_id,from_email,body,ref,kind,media,created_at').eq('chat_id', id).order('created_at', { ascending: false }).limit(300);
+    // edited_at existe tras la migración «chat_editar»; si aún no, se lee sin ella
+    let { data, error } = await sb.from('chat_messages').select('id,chat_id,from_email,body,ref,kind,media,created_at' + (sinEditado ? '' : ',edited_at')).eq('chat_id', id).order('created_at', { ascending: false }).limit(300);
+    if (error && !sinEditado && /edited_at/i.test(error.message || '')) { sinEditado = true; ({ data, error } = await sb.from('chat_messages').select('id,chat_id,from_email,body,ref,kind,media,created_at').eq('chat_id', id).order('created_at', { ascending: false }).limit(300)); }
     if (error) { console.warn(error); return; }
     st.msgs.set(id, (data || []).reverse());
   }
@@ -278,6 +281,7 @@
   function paintCanal() {
     const k = st.canal, C = CANALES[k];
     { const a = document.activeElement; if (a && a.id === 'sqm-in') st.refocus = [a.selectionStart, a.selectionEnd]; } // la conversación se vuelve a pintar dentro
+    { const ta = root.querySelector('.sqm-pane #sqm-in'); st.draft = ta && st.open ? { id: st.open, v: ta.value } : null; } // y lo que estabas escribiendo, también
     const key = [k, st.tipo, st.f, st.q].join('|');
     const oldList = root.querySelector('.sqm-list');
     if (oldList && listPos.key === key) { listPos.top = oldList.scrollTop; if (!overlay) listPos.win = window.scrollY; }
@@ -355,7 +359,7 @@
   }
   function closeConv(fromPop) {
     if (voz.recording()) voz.cancel();
-    player.stop(); st.emo.open = false;
+    player.stop(); st.emo.open = false; st.edit = null; st.editPrev = '';
     st.open = null; st.keep.clear();
     if (overlay) { overlay.remove(); overlay = null; document.body.classList.remove('sqm-lock'); }
     if (!fromPop && history.state && history.state.sqm) history.back();
@@ -426,6 +430,8 @@
     for (const t of st.tareas.values()) if (t.chat && t.chat.id === st.open && t.chat.canal === st.canal && t.chat.mensaje === k) return true; return false; };
   const mtask = (i) => { const done = msgInTasks((st.view[i] || {}).texto);
     return `<button type="button" class="sqm-mtask${done ? ' done' : ''}" data-mtask="${i}" title="${done ? 'Ya está en Tareas · crear otra con este mensaje' : 'Crear tarea con este mensaje'}" aria-label="${done ? 'Ya está en Tareas' : 'Crear tarea con este mensaje'}">T</button>`; };
+  // ✎ editar mis mensajes (Synqalia y Teams); en el móvil, manteniendo pulsado → Editar
+  const medit = (i) => ((st.view[i] || {}).edit ? `<button type="button" class="sqm-medit" data-medit="${i}" title="Editar el mensaje" aria-label="Editar el mensaje">${ICON.pen}</button>` : '');
   function teamsThread(msgs) {
     st.view = [];
     const ok = (m) => m.fecha && !isNaN(new Date(m.fecha));
@@ -439,13 +445,13 @@
       const who = !m.mio && m.de && m.de !== lastFrom ? `<span class="sqm-bwho">${esc(m.de)}</span>` : '';
       const imgs = Array.isArray(m.imgs) ? m.imgs.map((p) => `<button type="button" class="sqm-timg" data-tpath="${esc(p)}" aria-label="Ver la imagen"><img alt="Imagen" data-tsrc="${esc(p)}"></button>`).join('') : '';
       const adj = Array.isArray(m.adjuntos) ? m.adjuntos.map((a) => { const u = safeFile(a.url); return u ? `<a class="sqm-tadj" href="${esc(u)}" target="_blank" rel="noopener">📎 ${esc(a.nombre)}</a>` : `<span class="sqm-tadj">📎 ${esc(a.nombre)}</span>`; }).join('') : '';
-      st.view.push({ de: m.mio ? 'Tú' : (m.de || ''), texto: m.texto || (imgs ? '[imagen]' : adj ? '[archivo]' : ''), fecha: m.fecha || '' });
+      st.view.push({ de: m.mio ? 'Tú' : (m.de || ''), texto: m.texto || (imgs ? '[imagen]' : adj ? '[archivo]' : ''), fecha: m.fecha || '', edit: m.mio && m.id && !String(m.id).startsWith('tmp') && !m.enviando && !imgs && !adj && m.texto ? { canal: 'teams', mid: m.id, texto: m.texto } : null });
       const mi = st.view.length - 1;
       // Teams: ✓ enviado; ✓✓ visto solo si después te han contestado (Microsoft no da el «visto» a otras apps)
       const contestado = m.mio && !m.enviando && !m.error && list.slice(i + 1).some((x) => !x.mio);
       const tk = m.mio ? tickHtml(m.error ? 'error' : m.enviando ? 'enviando' : contestado ? 'visto' : 'enviado', m.enviando ? 'Enviando' : contestado ? 'Visto: te han contestado después' : 'Enviado a Teams') : '';
       const bt = m.error ? 'No se ha enviado' : m.enviando ? '' : (ok(m) ? hhmm(m.fecha) : (m.hora || ''));
-      html += `<div class="sqm-b ${m.mio ? 'me' : ''}${imgs ? ' sqm-bimg' : ''}${m.enviando ? ' sqm-env' : ''}${m.error ? ' sqm-err' : ''}" data-mi="${mi}">${m.enviando ? '' : mtask(mi)}${who}${imgs}${adj}${m.texto ? `<p>${esc(m.texto)}</p>` : ''}<span class="sqm-bt">${esc(bt)} ${tk}</span></div>`;
+      html += `<div class="sqm-b ${m.mio ? 'me' : ''}${imgs ? ' sqm-bimg' : ''}${m.enviando ? ' sqm-env' : ''}${m.error ? ' sqm-err' : ''}" data-mi="${mi}">${m.enviando ? '' : mtask(mi) + medit(mi)}${who}${imgs}${adj}${m.texto ? `<p>${esc(m.texto)}</p>` : ''}<span class="sqm-bt">${m.editado ? '<span class="sqm-edited">editado</span>' : ''}${esc(bt)} ${tk}</span></div>`;
       lastFrom = m.mio ? '' : m.de;
     });
     return html;
@@ -545,7 +551,8 @@
   }
   function composeHtml(act, placeholder, sendLabel) {
     const grabando = voz.recording();
-    return `${emoHtml()}${attTray(st.open)}
+    const ed = st.edit && st.edit.chat === st.open ? st.edit : null;
+    return `${emoHtml()}${ed ? `<div class="sqm-editbar">${ICON.pen}<span><b>Editando el mensaje</b><span>${esc(String(ed.texto || '').slice(0, 120))}</span></span><button type="button" class="sqm-ib sqm-ib-s" data-act="edit-x" aria-label="Cancelar la edición" title="Cancelar (Esc)">${ICON.x}</button></div>` : ''}${attTray(st.open)}
       <form class="sqm-compose${(st.att.get(st.open) || []).length ? ' has' : ''}" data-act="${act}"${grabando ? ' hidden' : ''}>
         <button type="button" class="sqm-cb" data-act="emoji" aria-label="Emoticonos" aria-expanded="${st.emo.open}" title="Emoticonos">${ICON.smile}</button>
         <button type="button" class="sqm-cb" data-act="adjuntar" aria-label="Adjuntar fotos o archivos" title="Adjuntar fotos o archivos (también puedes arrastrarlos aquí o pegarlos con Ctrl+V)">${ICON.clip}</button>
@@ -632,7 +639,7 @@
     const id = st.open, d = st.teams.get(id);
     if (!d) { closeConv(); return; }
     const live = graphOn() && !!d.gid;
-    const keepTxt = host.querySelector('#sqm-in')?.value || '';
+    const keepTxt = host.querySelector('#sqm-in')?.value || (st.draft && st.draft.id === st.open ? st.draft.v : ''); st.draft = null;
     const url = safeUrl(d.enlace);
     // mensajes que acabas de enviar: se ven al momento («Enviando…») hasta que el hilo de Teams los trae
     const enCurso = (st.envio.get(id) || []).filter((t) => t.enviando || t.error || !(d.hilo_at && new Date(d.hilo_at) >= new Date(t.fecha)));
@@ -664,10 +671,10 @@
   const chatStore = window.__sqChatStorage ? window.__sqChatStorage(sb) : null;
   function synqBubble(m, mine, who, mi, seen) {
     const md = m.media || {};
-    const tm = `<span class="sqm-bt">${m.sending ? (m.sending === 'error' ? 'No se ha enviado ' : '') + (mine ? seen : '') : hhmm(m.created_at) + seen}</span>`;
+    const tm = `<span class="sqm-bt">${m.edited_at && !m.sending ? '<span class="sqm-edited">editado</span>' : ''}${m.sending ? (m.sending === 'error' ? 'No se ha enviado ' : '') + (mine ? seen : '') : hhmm(m.created_at) + seen}</span>`;
     const cls = `sqm-b ${mine ? 'me' : ''}${m.sending === 'error' ? ' sqm-err' : m.sending ? ' sqm-env' : ''}`;
     const at = `data-mid="${esc(String(m.id))}"${mine ? ' data-mine="1"' : ''}`;
-    const t = m.sending ? '' : mtask(mi);
+    const t = m.sending ? '' : mtask(mi) + medit(mi);
     if (m.kind === 'foto' && md.path) {
       const ratio = md.w && md.h ? Math.max(0.5, Math.min(1.6, md.h / md.w)) : 0.75;
       return `<div class="${cls} sqm-bfoto" data-mi="${mi}" ${at}>${t}${who}<button type="button" class="sqm-photo" data-m="${esc(String(m.id))}"${mine ? '' : ' data-other="1"'} data-cpath="${esc(md.path)}" aria-label="Ver la foto" style="aspect-ratio: 1 / ${ratio.toFixed(3)}"><img alt="Foto" ${m.local ? `src="${esc(m.local)}"` : `data-csrc="${esc(md.path)}"`}></button>${m.body ? `<p>${esc(m.body)}</p>` : ''}${tm}</div>`;
@@ -897,6 +904,53 @@
     }
   }
 
+  /* ---------- editar mis mensajes ---------- */
+  function startEdit(i) {
+    const v = st.view[i]; if (!v || !v.edit || !st.open) return;
+    const ta0 = document.getElementById('sqm-in');
+    st.editPrev = ta0 && !st.edit ? ta0.value : (st.editPrev || '');
+    st.edit = { ...v.edit, chat: st.open };
+    st.emo.open = false;
+    paintConv();
+    const ta = document.getElementById('sqm-in');
+    if (ta) { ta.value = v.edit.texto || ''; grow(ta); syncCompose(); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  }
+  function cancelEdit() {
+    st.edit = null; paintConv();
+    const ta = document.getElementById('sqm-in');
+    if (ta) { ta.value = st.editPrev || ''; grow(ta); syncCompose(); ta.focus(); }
+    st.editPrev = '';
+  }
+  async function saveEdit(ed, body) {
+    const volver = () => { const ta = document.getElementById('sqm-in'); if (ta && st.editPrev) { ta.value = st.editPrev; grow(ta); syncCompose(); } st.editPrev = ''; };
+    if (ed.canal === 'synqalia') {
+      const m = (st.msgs.get(ed.chat) || []).find((x) => String(x.id) === String(ed.mid)); if (!m) return;
+      const antes = { body: m.body, edited_at: m.edited_at };
+      m.body = body; m.edited_at = new Date().toISOString();
+      paintConv(); volver();
+      const { data, error } = await sb.rpc('chat_edit_message', { p_id: Number(ed.mid), p_body: body });
+      if (error) {
+        Object.assign(m, antes); if (st.open === ed.chat) paintConv();
+        alert(/function|does not exist|schema cache/i.test(error.message || '') ? 'Editar mensajes de Synqalia aún no está activado: falta aplicar el cambio de la base de datos.' : 'No se ha podido editar: ' + error.message);
+        return;
+      }
+      if (data) m.edited_at = data;
+      const c = st.chats.find((x) => x.id === ed.chat), arr = st.msgs.get(ed.chat) || [];
+      if (c && arr[arr.length - 1] === m) { c.last_text = m.kind === 'foto' ? '📷 ' + (body || 'Foto') : m.kind === 'archivo' ? '📎 ' + (body || m.media?.name || 'Archivo') : body; paint(); }
+      return;
+    }
+    // Teams
+    const d = st.teams.get(ed.chat); const m = d && (d.mensajes || []).find((x) => x.id === ed.mid); if (!m) return;
+    const antes = { texto: m.texto, editado: m.editado };
+    m.texto = body; m.editado = true; m.guardando = true;
+    paintConv(); volver();
+    try {
+      const r = await window.__sqGraphCall({ action: 'teamsEdit', id: ed.chat, msg: ed.mid, texto: body });
+      if (r && r.editado === false) { Object.assign(m, antes); if (st.open === ed.chat) paintConv(); alert(r.motivo || 'No se ha podido editar en Teams.'); }
+    } catch (e) { Object.assign(m, antes); if (st.open === ed.chat) paintConv(); alert('No se ha podido editar en Teams: ' + e.message); }
+    finally { delete m.guardando; }
+  }
+
   function paintSynqConv(host) {
     const id = st.open, c = st.chats.find((x) => x.id === id);
     if (!c) { closeConv(); return; }
@@ -922,7 +976,7 @@
             : (m.kind === 'foto' || m.kind === 'archivo') && est.abi && est.abi.length ? ` <span class="sqm-rx">${ICON.eye}${c.kind === 'directo' ? (m.kind === 'foto' ? 'Abierta' : 'Abierto') : 'Abierto por ' + est.abi.length}</span>` : '';
           seen = extra + ' ' + tickHtml(est.e);
         }
-        st.view.push({ de: mine ? 'Tú' : personName(m.from_email), texto: m.body || '', fecha: m.created_at });
+        st.view.push({ de: mine ? 'Tú' : personName(m.from_email), texto: m.body || '', fecha: m.created_at, edit: mine && !m.sending && !String(m.id).startsWith('tmp') && ['texto', 'foto', 'archivo'].includes(m.kind || 'texto') ? { canal: 'synqalia', mid: m.id, texto: m.body || '', kind: m.kind || 'texto' } : null });
         const mi = st.view.length - 1;
         const who = !mine && c.kind !== 'directo' && m.from_email !== lastFrom ? `<span class="sqm-bwho">${esc(personName(m.from_email))}</span>` : '';
         // videollamada (llamada.js): burbuja con «Unirse» mientras está en curso
@@ -936,7 +990,7 @@
       });
     }
     if (msgs && msgs.length) html += sinRespuesta(c, msgs);
-    const prevIn = host.querySelector('#sqm-in')?.value || '';
+    const prevIn = host.querySelector('#sqm-in')?.value || (st.draft && st.draft.id === st.open ? st.draft.v : ''); st.draft = null;
     const thPrev = host.querySelector('.sqm-thread');
     const alFinal = !thPrev || host.dataset.cid !== id || thPrev.scrollHeight - thPrev.scrollTop - thPrev.clientHeight < 120;
     const pos = thPrev ? thPrev.scrollTop : 0;
@@ -1157,6 +1211,7 @@ ${hist}`;
     sh.innerHTML = `<div class="sqm-tbox"><p class="sqm-tquote"><b>${esc(m.de)}:</b> «${esc(String(m.texto || '').slice(0, 160))}»</p>
       <button type="button" class="sqm-mopt main" data-mm="tarea">${ICON.task}<span>Crear tarea con este mensaje</span></button>
       ${b.dataset.mine && st.canal === 'synqalia' ? `<button type="button" class="sqm-mopt" data-mm="info">${ICON.chk2}<span>Info: enviado, recibido y visto</span></button>` : ''}
+      ${m.edit ? `<button type="button" class="sqm-mopt" data-mm="editar">${ICON.pen}<span>Editar</span></button>` : ''}
       <button type="button" class="sqm-mopt" data-mm="copiar"><span>Copiar texto</span></button>
       <button type="button" class="sqm-mopt" data-mm="x"><span>Cancelar</span></button></div>`;
     document.body.appendChild(sh);
@@ -1167,6 +1222,7 @@ ${hist}`;
       if (o && o.dataset.mm === 'copiar') { try { await navigator.clipboard.writeText(m.texto || ''); } catch {} return close(); }
       if (o && o.dataset.mm === 'tarea') { close(); openTask(i); }
       if (o && o.dataset.mm === 'info') { close(); openInfo(b.dataset.mid); }
+      if (o && o.dataset.mm === 'editar') { close(); startEdit(i); }
     });
   }
 
@@ -1181,6 +1237,7 @@ ${hist}`;
     const pl = t.closest?.('.sqm-play'); if (pl && pl.closest('.sqm-audio[data-cpath]')) { acuse(pl.closest('.sqm-audio'), 'escuchado'); player.toggle(pl.closest('.sqm-audio')); return; }
     const wv = t.closest?.('.sqm-wave'); if (wv && wv.closest('.sqm-audio[data-cpath]')) { player.seek(wv.closest('.sqm-audio'), e.clientX); return; }
     const dc = t.closest?.('.sqm-doc[data-cfile]'); if (dc && !dc.dataset.cfile.startsWith('local')) { acuse(dc, 'abierto'); openFile(dc.dataset.cfile, dc.dataset.name); return; }
+    const ed = t.closest?.('[data-medit]'); if (ed) { startEdit(Number(ed.dataset.medit)); return; }
     const inf = t.closest?.('[data-info]'); if (inf) { openInfo(inf.dataset.info); return; }
     const tk = t.closest?.('.sqm-b[data-mine] .sqm-tick'); if (tk && st.canal === 'synqalia') { openInfo(tk.closest('.sqm-b').dataset.mid); return; }
     const sr = t.closest?.('[data-sr]'); if (sr) { sinRespAccion(sr.dataset.sr, sr); return; }
@@ -1190,6 +1247,7 @@ ${hist}`;
     if (act === 'hub') { if (st.open) closeConv(); st.nivel = 'hub'; paint(); scrollTo(0, 0); return; }
     if (act === 'cerrar') { closeConv(); return; }
     if (act === 'nuevo') { nuevoChat(); return; }
+    if (act === 'edit-x') { cancelEdit(); return; }
     if (act === 'filtro') { st.fOpen = !st.fOpen; paint(); return; }
     if (act === 'adjuntar') { t.closest('.sqm-compose')?.querySelector('.sqm-file')?.click(); return; }
     if (act === 'emoji') { st.emo.open = !st.emo.open; const k = document.getElementById('sqm-in')?.value || ''; paintConv(); const ta = document.getElementById('sqm-in'); if (ta && k && !ta.value) { ta.value = k; grow(ta); syncCompose(); } return; }
@@ -1227,6 +1285,7 @@ ${hist}`;
   document.addEventListener('input', onInput);
   document.addEventListener('keydown', (e) => {
     if (e.target.id === 'sqm-in' && e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer: fine)').matches) { e.preventDefault(); e.target.form.requestSubmit(); }
+    if (e.key === 'Escape' && st.edit && st.edit.chat === st.open && e.target.id === 'sqm-in') { e.preventDefault(); cancelEdit(); return; }
     if (e.key === 'Escape' && st.emo.open) { st.emo.open = false; const box = document.querySelector('.sqm-emo'); if (box) box.outerHTML = emoHtml(); return; }
     if (e.key === 'Escape' && st.open && !document.querySelector('.sqm-dlg, .sqm-tsheet, .sqm-viewer')) closeConv();
   });
@@ -1238,6 +1297,13 @@ ${hist}`;
       const d = st.teams.get(st.open), url = safeUrl(d?.enlace) || 'https://teams.microsoft.com/v2/';
       if (body) { try { await navigator.clipboard.writeText(body); } catch {} }
       window.open(url, '_blank', 'noopener');
+      return;
+    }
+    if ((f.dataset.act === 'teams-send' || f.dataset.act === 'synq-send') && st.edit && st.edit.chat === st.open) {
+      const ed = st.edit; if (!body && ed.canal !== 'synqalia') return;
+      if (body === String(ed.texto || '').trim()) { cancelEdit(); return; }
+      st.edit = null; ta.value = ''; grow(ta);
+      saveEdit(ed, body);
       return;
     }
     if (f.dataset.act === 'teams-send' || f.dataset.act === 'synq-send') {
@@ -1347,6 +1413,14 @@ ${hist}`;
       else if (m.from_email !== me) { recibidoT = 0; marcarRecibido(); }
       reloadChats();
       if (st.open === m.chat_id) paintConv();
+    })
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_messages' }, (p) => {
+      const m = p.new; if (!m || !st.msgs.has(m.chat_id)) return;
+      const x = st.msgs.get(m.chat_id).find((y) => y.id === m.id); if (!x) return;
+      if (x.body === m.body && x.edited_at === m.edited_at) return;
+      x.body = m.body; x.edited_at = m.edited_at;
+      if (st.open === m.chat_id && st.canal === 'synqalia') paintConv();
+      reloadChats();
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_members' }, reloadChats)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_receipts' }, (p) => {
