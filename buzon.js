@@ -1061,13 +1061,17 @@
     const pend = isPend(pm), pos = P()?.pospuesto(pm), done = pm.estado === 'gestionado' || (!pend && !pos);
     if (!pm.resumen && !pm.peticion && done) { paintSynLite(slot); return; }
     const motivo = P()?.motivo(pm) || '';
+    const rc = resCache.get(st.hilo[0].conv);
     const hasClassic = !!slot.querySelector('.bz-classic');
     if (hasClassic && slot.dataset.pid === pm.id && !done) return; // no tocar la caja de respuesta abierta
     slot.dataset.pid = pm.id;
     slot.innerHTML = `<div class="bz-syn${done ? ' done' : ''}">
       <div class="bz-synh"><svg class="bz-logo" width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#121821"/><g transform="translate(7 7)"><circle cx="21" cy="20" r="9.5" fill="none" stroke="#fff" stroke-width="6"/><path d="M30.5 20v16" stroke="#fff" stroke-width="6" stroke-linecap="round"/><circle cx="30.5" cy="44" r="3.6" fill="#5fe0cf"/></g></svg><span>Synqalia</span>${done ? `<em>${svg('check', 13)} Gestionado${pm.cierre?.motivo ? ' · ' + esc(pm.cierre.motivo) : ''}</em>` : pos ? `<em>${svg('clock', 13)} Para otro día</em>` : ''}</div>
-      ${pm.resumen ? `<p><b>Resumen:</b> ${esc(pm.resumen)}</p>` : ''}
-      ${pm.peticion ? `<p class="pide"><b>Te piden:</b> ${esc(pm.peticion)}</p>` : ''}
+      ${(rc?.resumen || pm.resumen) ? `<p><b>Resumen:</b> ${esc(rc?.resumen || pm.resumen)}</p>` : ''}
+      ${(rc ? rc.peticion : pm.peticion) ? `<p class="pide"><b>Te piden:</b> ${esc(rc ? rc.peticion : pm.peticion)}</p>` : ''}
+      ${st.resumiendo === st.hilo[0].conv ? '<p class="bz-synwait">Synqalia está leyendo el correo…</p>' : ''}
+      <p class="bz-synerr" hidden></p>
+      <div class="bz-synr"><button type="button" class="bz-sbtn" data-a="resumir"${st.resumiendo ? ' disabled' : ''}>${(rc?.resumen || pm.resumen) ? 'Resumir de nuevo' : 'Resumir correo'}</button></div>
       ${motivo && nivelOf(pm) === 'bloquea' ? `<p class="mot"><b>Por qué es urgente:</b> ${esc(motivo)}</p>` : ''}
       ${done ? '' : `<div class="bz-synr">
         <span class="lbl">Responder con:</span>
@@ -1098,7 +1102,7 @@
       ${cargando ? '<p class="bz-synwait">Synqalia está leyendo el correo…</p>' : ''}
       <p class="bz-synerr" hidden></p>
       <div class="bz-synr">
-        ${r ? '' : `<button type="button" class="bz-sbtn" data-a="resumir"${cargando ? ' disabled' : ''}>Resumir</button>`}
+        <button type="button" class="bz-sbtn" data-a="resumir"${cargando ? ' disabled' : ''}>${r ? 'Resumir de nuevo' : 'Resumir correo'}</button>
         <span class="lbl">Responder con:</span>
         <button type="button" class="bz-sbtn sug" data-a="sugerida">✨ Respuesta sugerida</button>
         <button type="button" class="bz-sbtn" data-a="gracias">¡Muchas gracias!</button>
@@ -1112,13 +1116,13 @@
     const slot = pane.querySelector('.bz-syn-slot');
     const fail = (t) => { const e = slot?.querySelector('.bz-synerr'); if (e) { e.hidden = false; e.textContent = t; } };
     if (!AI?.resumir) { fail('La IA no está conectada; recarga la página.'); return; }
-    st.resumiendo = conv; if (slot) { slot.dataset.pid = ''; paintSynLite(slot); }
+    st.resumiendo = conv; if (slot) { slot.dataset.pid = ''; paintSyn(); }
     try {
       const r = await AI.resumir({ de: m.de?.nombre || m.de?.mail || '', asunto: m.asunto || h[0].asunto || '', texto: h.map((x) => `— ${x.de?.nombre || x.de?.mail || ''}:\n${x.cuerpo || x.citado || x.prev || ''}`).join('\n\n').slice(0, 12000) });
       resCache.set(conv, { resumen: r.resumen || '', peticion: r.peticion || '' }); resSave();
-    } catch (e) { st.resumiendo = null; if (st.hilo?.[0]?.conv === conv && slot) { slot.dataset.pid = ''; paintSynLite(slot); fail('No se pudo resumir: ' + e.message); } return; }
+    } catch (e) { st.resumiendo = null; if (st.hilo?.[0]?.conv === conv && slot) { slot.dataset.pid = ''; paintSyn(); fail('No se pudo resumir: ' + e.message); } return; }
     st.resumiendo = null;
-    if (st.hilo?.[0]?.conv === conv && slot) { slot.dataset.pid = ''; paintSynLite(slot); }
+    if (st.hilo?.[0]?.conv === conv && slot) { slot.dataset.pid = ''; paintSyn(); }
   }
   // la caja de respuesta de siempre (propuesta con IA, «¿qué quieres contestar?», pulir, CC, programar, adjuntos, tareas…)
   function openSuggested(auto) {
