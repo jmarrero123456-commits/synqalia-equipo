@@ -4081,25 +4081,49 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   }
 
   // Micrófono para dictar en un campo (reconocimiento de voz del navegador: Chrome/Edge y Chrome del móvil)
+  /* 02/12: en el móvil (Android) el dictado seguía escribiendo después de pulsar «Perfeccionar» y machacaba el texto mejorado.
+     Ahora cualquier botón de IA para antes el micro (window.__sqMicStop) y, una vez parado, no se escribe nada más.
+     Además, Android repite frases en los resultados: se monta el texto con todos los resultados y se quitan repeticiones. */
+  const micActivos = new Set();
+  window.__sqMicStop = () => { micActivos.forEach((f) => f()); };
   function micButton(field, onChange) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     const b = el('button', 'btn mic-btn', '🎤 Hablar'); b.type = 'button'; b.title = 'Dicta tu respuesta; pulsa otra vez para parar';
     if (!SR) { b.disabled = true; b.title = 'El dictado necesita Chrome o Edge. En el móvil usa el micro del teclado.'; return b; }
     let rec = null, base = '';
-    const stop = () => { try { rec && rec.stop(); } catch (e) {} };
+    const reset = () => { b.classList.remove('on'); b.textContent = '🎤 Hablar'; };
+    const stop = () => {
+      if (!rec) return;
+      const r = rec; rec = null; micActivos.delete(stop);
+      r.onresult = null; r.onend = null; r.onerror = null;
+      try { r.stop(); } catch (e) {}
+      field.value = field.value.replace(/\s+$/, ''); if (onChange) onChange(field.value); reset();
+    };
+    b.__stop = stop;
+    const unir = (lista) => {
+      const out = [];
+      for (const t0 of lista) {
+        const t = t0.trim(); if (!t) continue;
+        const prev = out[out.length - 1];
+        if (prev && (t.toLowerCase().startsWith(prev.toLowerCase()))) out[out.length - 1] = t; // Android: la frase nueva incluye la anterior
+        else if (prev && prev.toLowerCase().endsWith(t.toLowerCase())) continue;
+        else out.push(t);
+      }
+      return out.join(' ');
+    };
     b.addEventListener('click', () => {
       if (rec) { stop(); return; }
       rec = new SR(); rec.lang = 'es-ES'; rec.continuous = true; rec.interimResults = true;
       base = field.value.replace(/\s+$/, ''); if (base) base += ' ';
-      let finals = '';
       rec.onresult = (e) => {
-        let interim = '';
-        for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) finals += t.trim() + ' '; else interim += t; }
-        field.value = base + finals + interim; if (onChange) onChange(field.value);
+        const fin = [], tmp = [];
+        for (let i = 0; i < e.results.length; i++) (e.results[i].isFinal ? fin : tmp).push(e.results[i][0].transcript);
+        const f = unir(fin), it = unir(tmp);
+        field.value = base + f + (f && it ? ' ' : '') + it; if (onChange) onChange(field.value);
       };
-      rec.onend = () => { rec = null; field.value = field.value.replace(/\s+$/, ''); if (onChange) onChange(field.value); b.classList.remove('on'); b.textContent = '🎤 Hablar'; };
+      rec.onend = () => { if (!rec) return; rec = null; micActivos.delete(stop); field.value = field.value.replace(/\s+$/, ''); if (onChange) onChange(field.value); reset(); };
       rec.onerror = (e) => { if (e.error === 'not-allowed') setSync('Sin permiso de micrófono para Synqalia.', true); };
-      try { rec.start(); b.classList.add('on'); b.textContent = '■ Parar'; } catch (e) { rec = null; }
+      try { rec.start(); micActivos.add(stop); b.classList.add('on'); b.textContent = '■ Parar'; } catch (e) { rec = null; }
     });
     return b;
   }
@@ -4330,6 +4354,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       change.appendChild(ci); change.appendChild(cb); box.appendChild(change);
 
       const run = async (instruction, btn) => {
+        if (window.__sqMicStop) window.__sqMicStop();
         if (!sample) { setStatus('La redacción con Claude no está disponible aquí.', true); return; }
         btn.disabled = true; showProp(); setStatus('Claude está redactando…');
         const actual = ta.value.trim();
@@ -4351,7 +4376,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       const askRow = el('div', 'bar'); askRow.appendChild(el('span', 'note', 'Con tu idea redacto el correo; sin idea, te propongo yo una respuesta.'));
       const askBtn = el('button', 'btn primary', '✨ Sugerir correo'); askBtn.type = 'button';
       askRow.appendChild(micButton(ask, (t) => { state.asks[m.id] = t; }));
-      askBtn.addEventListener('click', () => { const ins = ask.value.trim(); ta.value = ''; run(ins, askBtn); });
+      askBtn.addEventListener('click', () => { if (window.__sqMicStop) window.__sqMicStop(); const ins = ask.value.trim(); ta.value = ''; run(ins, askBtn); });
       ask.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); askBtn.click(); } });
       askRow.appendChild(askBtn);
       askBox.appendChild(ask); askBox.appendChild(askRow);
@@ -7103,7 +7128,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <script src="correo.js?v=20261124a" defer></script>
 <script src="firma.js?v=20261202b" defer></script>
 <script src="firma-storage.js?v=20261202a" defer></script>
-<script src="buzon.js?v=20261202s3" defer></script>
+<script src="buzon.js?v=20261202m1" defer></script>
 <script src="asistente.js?v=20261125a" defer></script>
 <script src="ia-saldo.js?v=20261128b" defer></script>
 <script src="voz.js?v=20261125c" defer></script>

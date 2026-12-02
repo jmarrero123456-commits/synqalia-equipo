@@ -2002,6 +2002,7 @@
         ta.addEventListener('input', paint); paint();
         let antes = null;
         aiBtn.addEventListener('click', async () => {
+          if (window.__sqMicStop) window.__sqMicStop(); // en el móvil el dictado podía seguir escribiendo encima (02/12)
           const borrador = ta.value.trim();
           if (o.tipo === 'nuevo' && !borrador) { aiSt.textContent = 'Dicta o escribe primero qué quieres decir.'; ta.focus(); return; }
           antes = ta.value; aiBtn.disabled = true; undo.hidden = true; aiSt.textContent = 'Synqalia está redactando…';
