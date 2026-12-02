@@ -264,3 +264,4 @@ body.sqm-lock { overflow: hidden; }
 .sqm-b.sqm-env { opacity: .7; }
 .sqm-b.sqm-err { outline: 1px solid #d64545; }
 .sqm-b.sqm-err .sqm-bt { color: #d64545; }
+.sqm-overlay[hidden] { display: none; }
