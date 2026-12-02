@@ -409,7 +409,8 @@ async function redactar(ctx: Ctx, b: any) {
       : `<br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">El ${escH(fecha)}, ${escH(de?.nombre || de?.mail || "")} &lt;${escH(de?.mail || "")}&gt; escribió:<br></div><blockquote class="gmail_quote" style="margin:0 0 0 .8ex;border-left:1px #ccc solid;padding-left:1ex">${original}</blockquote></div>`;
     // al reenviar van también los adjuntos del original
     if (tipo === "reenviar") {
-      const ps = partsOf(m).filter((p) => p.filename && p.body?.attachmentId).slice(0, 10);
+      // 02/12: «sin adjuntos» deja solo las imágenes internas del texto
+      const ps = partsOf(m).filter((p) => p.filename && p.body?.attachmentId && (b.sinAdjuntos !== true || !!partHdr(p, "content-id"))).slice(0, 10);
       b.__fwd = await pool(ps, 3, async (p: any) => {
         const a = await gm(ctx, `/messages/${id}/attachments/${encodeURIComponent(p.body.attachmentId)}`);
         return { nombre: p.filename, tipo: p.mimeType, b64: b64urlToB64(a.data), inline: !!partHdr(p, "content-id"), cid: partHdr(p, "content-id").replace(/^<|>$/g, "") };
