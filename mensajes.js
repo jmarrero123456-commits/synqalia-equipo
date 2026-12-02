@@ -210,6 +210,7 @@
   const listPos = { key: '', top: 0, win: 0 };
   function paintCanal() {
     const k = st.canal, C = CANALES[k];
+    { const a = document.activeElement; if (a && a.id === 'sqm-in') st.refocus = [a.selectionStart, a.selectionEnd]; } // la conversación se vuelve a pintar dentro
     const key = [k, st.tipo, st.f, st.q].join('|');
     const oldList = root.querySelector('.sqm-list');
     if (oldList && listPos.key === key) { listPos.top = oldList.scrollTop; if (!overlay) listPos.win = window.scrollY; }
@@ -252,7 +253,7 @@
       </div>
       <div class="sqm-pane">${st.open ? '' : `<div class="sqm-pick">${chIcon(k, 'lg')}<b>Elige una conversación</b><span>Se abre aquí; la lista sigue a la izquierda.</span></div>`}</div>
     </div>`;
-    if (st.open) paintConv();
+    if (st.open) paintConv(); else st.refocus = null;
     fitSplit();
     const nl = root.querySelector('.sqm-list');
     if (nl && listPos.top) nl.scrollTop = listPos.top;
@@ -327,8 +328,16 @@
 
   function paintConv() {
     const host = convHost(); if (!host) return;
-    if (st.canal === 'teams') return paintTeamsConv(host);
-    if (st.canal === 'synqalia') return paintSynqConv(host);
+    // al repintar (mensaje enviado, mensaje nuevo…) la caja de texto se crea de nuevo: si estabas escribiendo, el cursor sigue en ella
+    const a = document.activeElement, enCaja = a && a.id === 'sqm-in';
+    const pos = enCaja ? [a.selectionStart, a.selectionEnd] : st.refocus, escribiendo = !!pos;
+    st.refocus = null;
+    if (st.canal === 'teams') paintTeamsConv(host);
+    else if (st.canal === 'synqalia') paintSynqConv(host);
+    if (escribiendo) {
+      const ta = document.getElementById('sqm-in');
+      if (ta && document.activeElement !== ta && !ta.disabled) { ta.focus({ preventScroll: true }); try { ta.setSelectionRange(Math.min(pos[0], ta.value.length), Math.min(pos[1], ta.value.length)); } catch {} }
+    }
   }
 
   function convHead(nombre, sub, k, extra = '') {
