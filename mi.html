@@ -1526,7 +1526,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <link rel="stylesheet" href="buzon.css?v=20261125gm3">
 <link rel="stylesheet" href="asistente.css?v=20261118c">
 <link rel="stylesheet" href="ia-saldo.css?v=20261128b">
-<link rel="stylesheet" href="inicio.css?v=20261125m3">
+<link rel="stylesheet" href="inicio.css?v=20261202a">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#121821">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -1584,6 +1584,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       <section class="in-brief" id="in-brief" aria-label="Tu día">
         <div class="in-brief-top"><h2 id="in-hello">Hola</h2><span id="in-when"></span></div>
         <ul class="in-lines" id="in-lines"></ul>
+        <button type="button" class="in-lines-more" id="in-lines-more" hidden></button>
         <div class="in-brief-acts"><button type="button" class="in-dk" id="in-listen" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg><span>Escuchar</span></button><button type="button" class="in-dk in-go1" id="in-first">Empezar por lo primero</button></div>
       </section>
 
@@ -1591,11 +1592,11 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
         <div class="in-cap-row">
           <button type="button" class="in-mic" id="in-mic" aria-label="Dictar" title="Dictar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
           <label class="in-cap-in"><span class="in-cap-l">¿Qué tienes en la cabeza?</span><textarea id="in-cap-txt" rows="1" placeholder="Escribe o dicta… «asigna a Olga…», «llamar a Blas mañana», «idea: …». Yo lo ordeno"></textarea></label>
-          <button type="button" class="in-save" id="in-cap-go">Guardar</button>
+          <button type="button" class="in-save" id="in-cap-go" aria-label="Guardar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Guardar</span></button>
         </div>
         <div class="in-cap-opts">
           <div class="in-seg" role="group" aria-label="Qué es"><button type="button" data-k="auto" aria-pressed="true">Yo lo ordeno</button><button type="button" data-k="tarea" aria-pressed="false">Tarea</button><button type="button" data-k="nota" aria-pressed="false">Nota</button></div>
-          <button type="button" class="in-mega" id="in-mega" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><span>Mega importante</span></button>
+          <button type="button" class="in-mega" id="in-mega" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><span class="l-full">Mega importante</span><span class="l-short">Mega</span></button>
         </div>
         <p class="in-cap-st" id="in-cap-st" aria-live="polite"></p>
         <div class="in-review" id="in-review" hidden></div>
@@ -5322,7 +5323,12 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     $('#in-hello').textContent = (h < 13 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches') + (nm ? ', ' + nm : '');
     $('#in-when').textContent = new Intl.DateTimeFormat('es-ES', {weekday: 'short', day: 'numeric', month: 'short'}).format(new Date()).replace(/\./g, '') + ' · ' + new Intl.DateTimeFormat('es-ES', {hour: '2-digit', minute: '2-digit'}).format(new Date());
     const ul = $('#in-lines'); ul.replaceChildren();
-    inBriefLines().forEach((l) => { const li = el('li', l.hot ? 'hot' : l.key ? 'key' : null, l.t); ul.appendChild(li); });
+    const lineas = inBriefLines();
+    lineas.forEach((l) => { const li = el('li', l.hot ? 'hot' : l.key ? 'key' : null, l.t); ul.appendChild(li); });
+    // en el móvil y el Fold se ven 3 frases; el resto, con «Ver todo»
+    const lm = $('#in-lines-more'), abierto = $('#in-brief').classList.contains('open');
+    lm.hidden = lineas.length <= 3; lm.textContent = abierto ? 'Ver menos' : 'Ver todo (' + lineas.length + ')';
+    $('#in-cap-txt').placeholder = $('#view-hoy').offsetWidth < 560 ? 'Apunta lo que sea… yo lo ordeno' : 'Escribe o dicta… «asigna a Olga…», «llamar a Blas mañana», «idea: …». Yo lo ordeno';
     // lo importante
     const all = inImportant(); const narrow = $('#view-hoy').offsetWidth < 560;
     const lim = IN.more ? 15 : (narrow ? 5 : 6);
@@ -5359,6 +5365,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   document.addEventListener('sq-notas', () => renderInicio());
   addEventListener('resize', () => { if (state.view === 'hoy') renderInicio(); });
   $('#in-imp-more').addEventListener('click', () => { IN.more = !IN.more; renderInicio(); });
+  $('#in-lines-more').addEventListener('click', () => { $('#in-brief').classList.toggle('open'); renderInicio(); });
   $('#in-wait-all').addEventListener('click', () => { show('tareas'); state.taskW = 'tercero'; const s = $('#tk-who'); if (s) s.value = 'tercero'; renderTasks(); });
   $('#in-first').addEventListener('click', () => { const c = $('#in-imp .in-it'); if (!c) return; c.scrollIntoView({behavior: 'smooth', block: 'center'}); c.classList.remove('sq-flash'); void c.offsetWidth; c.classList.add('sq-flash'); });
 
@@ -5495,7 +5502,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     const qs = IN.ask.chat ? ['Prepárame un correo con esto', '¿Algo más que deba saber?'] : ['¿Qué es lo más importante hoy?', '¿Qué me falta por responder?', 'Prepárame la próxima reunión', '¿Cuándo tengo un hueco esta semana?'];
     qs.forEach((q) => box.appendChild(inBtn(q, 'chip', () => inAsk(q))));
   }
-  const askPhone = () => $('#view-hoy').offsetWidth < 560;
+  const askPhone = () => $('#view-hoy').offsetWidth < 820; // móvil y Fold abierto: la respuesta, en el Asistente a pantalla completa
   async function inAsk(q) {
     q = String(q || '').trim(); if (!q || IN.ask.busy) return;
     const api = window.__sqAsistenteApi;

@@ -177,6 +177,93 @@
   .in-ask-thread:not(.on)::before { content: 'Pregúntame qué es lo más importante, qué te falta por responder o lo que quieras de tu correo, agenda, tareas y notas. Te respondo aquí con las fuentes.'; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
 }
 
+/* ---------- 02/12/2026 · Z Fold 8 (cerrado y abierto) ----------
+   Cerrado (< 560 px): lo importante entra en la primera pantalla. Resumen del día en 3 frases (+ «Ver todo»), «Escuchar»
+   como icono, la próxima reunión justo debajo, apuntar en una sola fila (micro · texto · ✓) y tarjetas más compactas.
+   Abierto (560–819 px, el Fold abierto se ve a ~680 px): dos columnas sin salirse por la derecha y «Pregúntame»
+   como barra abajo (igual que en el móvil) para que la columna derecha sea para la reunión, la agenda y los avisos. */
+.in-lines-more { justify-self: start; border: 0; background: none; color: #5fe0cf; font: 700 13px var(--font-body, inherit); padding: 2px 0; cursor: pointer; }
+.in-lines-more[hidden] { display: none; }
+.in-mega .l-short { display: none; }
+.in-save svg { display: none; width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.in-day { grid-template-columns: minmax(0, 1fr); }
+.in-day > * { min-width: 0; }
+#view-hoy .free-sum { display: block; } #view-hoy .free-sum .fs-day { display: none; }
+.in-wait { grid-template-columns: minmax(0, 1fr); } .in-w { min-width: 0; } .in-w-t { flex: 1; }
+@container inicio (max-width: 819px) {
+  .in-brief:not(.open) .in-lines li:nth-child(n+4) { display: none; }
+}
+@container inicio (min-width: 820px) { .in-lines-more { display: none; } }
+
+@container inicio (max-width: 559px) {
+  .in-grid { grid-template-areas: none; gap: 10px; }
+  .in-grid > * { grid-area: auto; }
+  .in-day { display: contents; }
+  .in-brief { order: 1; } .in-next { order: 2; } #av-card { order: 3; } .in-cap { order: 4; } .in-imp { order: 5; }
+  .in-day > .in-card { order: 6; } #in-teams-slot { order: 7; } .in-ask { order: 20; }
+  .in-view h2 { font-size: 15.5px; }
+  .in-h { margin-bottom: 6px; }
+  .in-card { padding: 12px; border-radius: 12px; }
+  /* Tu día */
+  .in-brief { position: relative; padding: 12px 14px 10px; gap: 6px; border-radius: 14px; }
+  .in-brief-top { display: block; padding-right: 46px; }
+  .in-brief h2 { font-size: 18px; line-height: 1.2; }
+  #in-when { display: block; font-size: 12px; margin-top: 2px; }
+  .in-lines { font-size: 13.5px; line-height: 1.4; gap: 4px; padding-left: 16px; }
+  .in-brief-acts { position: absolute; top: 10px; right: 10px; }
+  #in-first { display: none; }
+  #in-listen { width: 40px; min-height: 40px; padding: 0; border-radius: 20px; }
+  #in-listen span { display: none; }
+  /* Próxima reunión: botones a la derecha */
+  .in-next { padding: 10px 12px; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; }
+  .in-next-top, .in-next-t, .in-next-s { grid-column: 1; }
+  .in-next-t { font-size: 15px; } .in-next-s { font-size: 12.5px; }
+  .in-next .in-acts { grid-column: 2; grid-row: 1 / span 3; flex-direction: column; margin: 0; }
+  .in-next .in-b { min-height: 36px; }
+  /* Apuntar: micro · texto · ✓ en una fila; tipo y Mega debajo */
+  .in-cap { grid-template-areas: "mic txt save" "opts opts opts"; padding: 10px 10px 10px 12px; row-gap: 8px; column-gap: 8px; border-radius: 14px; }
+  .in-mic { width: 44px; height: 44px; } .in-mic svg { width: 21px; height: 21px; }
+  .in-cap-in textarea { min-height: 40px; font-size: 15px; padding: 8px 0; }
+  .in-save { width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 22px; align-self: center; display: grid; place-items: center; }
+  .in-save span { display: none; } .in-save svg { display: block; }
+  .in-cap-opts { justify-content: space-between; flex-wrap: nowrap; }
+  .in-seg button { min-height: 34px; padding: 0 10px; font-size: 12.5px; }
+  .in-mega { min-height: 34px; padding: 0 11px; font-size: 12.5px; }
+  .in-mega .l-full { display: none; } .in-mega .l-short { display: inline; }
+  /* Lo importante: tarjetas más compactas */
+  .in-list { gap: 7px; }
+  .in-it { padding: 10px 11px; gap: 4px; border-radius: 12px; }
+  .in-it-t { font-size: 14.5px; }
+  .in-it-s { font-size: 12.5px; }
+  .in-acts { gap: 6px; }
+  .in-b { min-height: 34px; padding: 0 11px; font-size: 12.5px; }
+  #view-hoy #hoy-agenda { max-height: 340px; }
+}
+
+@container inicio (min-width: 560px) and (max-width: 819px) {
+  .in-grid { grid-template-areas: "brief brief" "cap cap" "imp day" "ask ask"; grid-template-rows: none; gap: 12px; }
+  .in-brief { padding: 14px 16px; gap: 8px; }
+  .in-brief h2 { font-size: 20px; }
+  .in-lines { font-size: 14px; }
+  .in-dk { min-height: 38px; font-size: 13px; padding: 0 12px; }
+  .in-cap { padding: 10px 12px; }
+  .in-mic { width: 48px; height: 48px; }
+  .in-cap-l { display: none; }
+  .in-it { padding: 10px 12px; }
+  .in-it-t { font-size: 14.5px; }
+  .in-b { min-height: 34px; font-size: 12.5px; }
+  #view-hoy #hoy-agenda { max-height: 380px; }
+  /* Pregúntame: barra abajo, como en el móvil */
+  .in-ask { position: sticky; bottom: calc(var(--sq-tabbar, 0px) + env(safe-area-inset-bottom, 0px)); z-index: 20; gap: 8px;
+    margin: 0 calc(-1 * var(--in-bleed, 14px)) calc(-1 * var(--in-bleed-b, 18px)); border-radius: 18px 18px 0 0; border-bottom: 0;
+    padding: 8px 12px 10px; box-shadow: 0 -8px 24px rgba(8,12,20,.10); }
+  .in-ask .in-h, .in-ask-thread { display: none !important; }
+  .in-ask-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .in-ask-chips::-webkit-scrollbar { display: none; }
+  .in-ask-chips > * { flex: none; white-space: nowrap; max-width: none; }
+  .in-ask:not(:focus-within) .in-ask-chips { display: none; }
+}
+
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .in-next { background: #10302b; border-color: #1f5a51; color: #e6f4f1; }
   :root:not([data-theme="light"]) .in-next-k { color: #5fe0cf; } :root:not([data-theme="light"]) .in-next-s, :root:not([data-theme="light"]) .in-next-m { color: #b8d6d0; }
