@@ -538,3 +538,9 @@ body.bz-noscroll { overflow: hidden; }
   .bz.bz-hasgm .bz-acc { display: inline-flex; grid-column: 1 / -1; justify-self: start; }
   .bz-gmenu { position: fixed; top: 110px; left: 12px; right: 12px; min-width: 0; }
 }
+
+/* reenviar: ¿con o sin adjuntos? (02/12) */
+.bz-fwdadj { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 10px; margin: 4px 0; border: 1px solid #d6dde5; border-radius: 8px; background: #f6f8fa; font-size: 13.5px; }
+.bz-fwdadj > span { font-weight: 700; flex-basis: 100%; }
+.bz-fwdadj label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.bz-fwdadj.need { border-color: #e9b9be; background: #fbe9e7; }

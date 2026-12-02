@@ -1978,6 +1978,9 @@
       <div class="bz-f"><span>Para</span><div class="bz-chips" data-chips="para"><input type="text" inputmode="email" aria-label="Para" placeholder="Escribe un nombre o correo"></div><input type="hidden" name="para"></div>
       <div class="bz-f"><span>CC</span><div class="bz-chips" data-chips="cc"><input type="text" inputmode="email" aria-label="CC" placeholder="Añadir en copia"></div><input type="hidden" name="cc"></div>
       ${o.tipo === 'nuevo' ? `<label class="bz-f"><span>Asunto</span><input name="asunto" type="text"></label>` : ''}
+      ${o.tipo === 'reenviar' && m?.adjuntos?.length ? `<div class="bz-fwdadj" role="radiogroup" aria-label="Adjuntos al reenviar"><span>¿Lo reenvías con los archivos adjuntos?</span>
+        <label><input type="radio" name="fwdadj" value="con"> Con los adjuntos (${m.adjuntos.length})</label>
+        <label><input type="radio" name="fwdadj" value="sin"> Sin adjuntos</label></div>` : ''}
       <label class="bz-ta"><span class="bz-sr">Texto del correo</span>
       <textarea name="texto" rows="${o.tipo === 'nuevo' ? 12 : 8}" placeholder="${o.tipo === 'reenviar' ? 'Añade un comentario (opcional)' : o.tipo === 'nuevo' ? 'Escribe o dicta el correo y pulsa «Perfeccionar»' : 'Escribe o dicta tu respuesta (aunque sea a lo bruto) y pulsa «Perfeccionar»'}">${esc(o.texto || '')}</textarea></label>
       <div class="bz-aibar"><span class="bz-aimic"></span><button type="button" class="bz-btn bz-aibtn" data-ai>✨ <span>Perfeccionar</span></button><button type="button" class="bz-link" data-undo hidden>Deshacer</button><button type="button" class="bz-link" data-otra hidden title="Borra la propuesta para que dictes o pidas otra">↻ Otra respuesta</button><span class="bz-aist" aria-live="polite"></span></div>
@@ -2082,6 +2085,13 @@
     if (enviar && !/[^@\s]+@[^@\s]+\.[^@\s]+/.test(body.para)) { say('Falta al menos un destinatario en «Para».', true); f.querySelector('[data-chips="para"] input')?.focus(); return; }
     const badCc = String(body.cc || '').split(/[;,\s]+/).filter(Boolean).find((x) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
     if (badCc) { say(`Revisa la copia (CC): «${badCc}» no es una dirección de correo.`, true); f.querySelector('[data-chips="cc"] input')?.focus(); return; }
+    // 02/12: al reenviar un correo con adjuntos se pregunta si van o no
+    const fwdBox = f.querySelector('.bz-fwdadj');
+    if (fwdBox) {
+      const v = fd.get('fwdadj');
+      if (!v && enviar) { say('Elige si lo reenvías con los archivos adjuntos o sin ellos.', true); fwdBox.classList.add('need'); fwdBox.querySelector('input')?.focus(); return; }
+      body.sinAdjuntos = v === 'sin';
+    }
     if (enviar && o.tipo !== 'reenviar' && !body.texto.trim()) { say('El correo está vacío.', true); f.querySelector('textarea')?.focus(); return; }
     f.querySelectorAll('button').forEach((x) => { x.disabled = true; });
     say(enviar ? (prog ? 'Programando…' : 'Enviando…') : 'Guardando en Borradores…');

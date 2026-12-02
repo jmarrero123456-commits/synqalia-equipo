@@ -264,6 +264,11 @@ async function boxCompose(ctx: Ctx, b: any, acc: any) {
       const cc = addrList(b.cc); if (cc.length) patch.ccRecipients = [...(draft.ccRecipients || []), ...cc];
     }
     await g(ctx, `/me/messages/${draft.id}`, { method: "PATCH", body: JSON.stringify(patch) });
+    // 02/12: reenviar sin los adjuntos del original (las imágenes internas del texto se quedan)
+    if (tipo === "reenviar" && b.sinAdjuntos === true) {
+      const at = await g(ctx, `/me/messages/${draft.id}/attachments?$select=id,isInline`).catch(() => ({ value: [] }));
+      for (const a of at.value || []) if (!a.isInline) await g(ctx, `/me/messages/${draft.id}/attachments/${a.id}`, { method: "DELETE" }).catch(() => null);
+    }
   }
   // con adjuntos: se deja preparado el borrador; los archivos se suben aparte y luego se envía (op enviarBorrador)
   if (b.preparar === true) return { draft: draft.id };
