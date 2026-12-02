@@ -326,3 +326,4 @@ body.sqm-lock { overflow: hidden; }
 .sqm-vbar .sqm-ib { color: #fff; }
 .sqm-vbar .sqm-ib svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; }
 .sqm-viewer img { flex: 1; min-height: 0; width: 100%; object-fit: contain; padding-bottom: env(safe-area-inset-bottom, 0px); }
+.sqm-overlay[hidden] { display: none; }

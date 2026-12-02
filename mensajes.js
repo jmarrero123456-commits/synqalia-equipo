@@ -1119,7 +1119,31 @@ ${hist}`;
     } catch (err) { fallo('No se ha podido enviar a Teams: ' + err.message); }
   }
   // tocar «Mensajes» estando dentro vuelve a las tarjetas
-  document.getElementById('tab-mensajes')?.addEventListener('click', () => { if (!view.hidden && st.nivel !== 'hub') { if (st.open) closeConv(); st.nivel = 'hub'; paint(); } });
+  // Volver a Mensajes desde otra sección (Agenda, Correo…): se queda donde estabas (mensajería y chat abiertos).
+  // Solo si ya estabas EN Mensajes, tocar la pestaña vuelve a las tarjetas. La app muestra la vista antes de este clic,
+  // así que se mira si acaba de aparecer (antes se confundía y siempre volvía al principio).
+  let visible = !view.hidden; // se actualiza al cambiar de sección (después del clic): dice dónde estabas ANTES de pulsar
+  document.getElementById('tab-mensajes')?.addEventListener('click', () => {
+    if (!visible) return;
+    if (st.nivel !== 'hub') { if (st.open) closeConv(); st.nivel = 'hub'; paint(); }
+  });
+  new MutationObserver(() => {
+    if (view.hidden) {
+      // la conversación a pantalla completa del móvil se aparta (sin cerrarla) mientras estás en otra sección
+      visible = false;
+      if (overlay) { overlay.hidden = true; document.body.classList.remove('sqm-lock'); }
+      return;
+    }
+    if (visible) return;
+    visible = true;
+    if (overlay) { overlay.hidden = false; document.body.classList.add('sqm-lock'); }
+    if (st.pendOpen) { const id = st.pendOpen; st.pendOpen = null; if (st.canal === 'teams' ? st.teams.has(id) : st.chats.some((c) => c.id === id)) { openConv(id); return; } }
+    paint(); fitSplit();
+  }).observe(view, { attributes: true, attributeFilter: ['hidden'] });
+  // también si se recarga la app: se recuerda la mensajería, la pestaña y el chat abierto (en este dispositivo)
+  const guardar = () => { try { sessionStorage.setItem('sqm-donde', JSON.stringify({ nivel: st.nivel, canal: st.canal, tipo: st.tipo, open: st.open })); } catch {} };
+  addEventListener('pagehide', guardar);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) guardar(); });
   let wasWide = wide();
   addEventListener('resize', () => { if (wide() !== wasWide) { wasWide = wide(); if (st.open) paint(); } });
 
@@ -1160,7 +1184,12 @@ ${hist}`;
   // llamada.js llega después: repintar la conversación abierta para que salgan el botón y las burbujas de llamada
   document.addEventListener('sq-llamada-lista', () => { if (st.open) paintConv(); });
   await Promise.all([loadTeams(), loadChats(), loadTareas().catch(() => {})]);
-  paint();
+  try {
+    const d = JSON.parse(sessionStorage.getItem('sqm-donde') || 'null');
+    if (d && CANALES[d.canal]) { st.canal = d.canal; st.nivel = d.nivel === 'canal' ? 'canal' : 'hub'; if (d.tipo) st.tipo = d.tipo; if (d.open && st.nivel === 'canal') st.pendOpen = d.open; }
+  } catch {}
+  if (st.pendOpen && !view.hidden) { const id = st.pendOpen; st.pendOpen = null; if (st.canal === 'teams' ? st.teams.has(id) : st.chats.some((c) => c.id === id)) openConv(id); else paint(); }
+  else paint();
   document.addEventListener('visibilitychange', async () => {
     if (document.hidden) return;
     await Promise.all([loadTeams(), loadChats()]);
