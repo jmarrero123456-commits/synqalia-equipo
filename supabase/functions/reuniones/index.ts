@@ -8,6 +8,7 @@
 // 30/11/2026: teamsLlamarChat {id} = lo mismo desde un chat de Teams de Mensajes: crea la reunión y manda el enlace a ese chat
 // de Teams (id = personal_docs col «teams»; usa su gid). Devuelve { unirse, enviado }.
 // 25/11/2026: crearReunion sin asistentes = bloquear tiempo en el calendario (ocupado; sin Teams salvo que se pida).
+// 02/12/2026: crearReunion {showAs?} = cómo te ven los demás (busy, tentative, workingElsewhere, oof, free).
 // Usa el mismo token de Microsoft que la función «graph» (permisos ya aprobados: Mail.ReadWrite y Calendars.ReadWrite).
 // Tras crear una reunión pide a «graph» una sincronización rápida de la agenda para que salga al momento en synqalia.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -186,6 +187,7 @@ async function huecos(ctx: Ctx, b: any) {
 
 // Crear la reunión en el calendario y enviar la convocatoria a los asistentes (con enlace de Teams si se pide).
 // Sin asistentes = bloquear tiempo: solo en el calendario del usuario, como ocupado, y sin Teams salvo que se pida (teams: true).
+const SHOW_AS = ["busy", "tentative", "workingElsewhere", "oof", "free"];
 async function crearReunion(ctx: Ctx, b: any) {
   const titulo = String(b.titulo || "").trim().slice(0, 250); if (!titulo) throw new Error("Falta el título");
   const fecha = String(b.fecha || ""), ini = String(b.inicio || ""), fin = String(b.fin || "");
@@ -204,13 +206,14 @@ async function crearReunion(ctx: Ctx, b: any) {
     end: { dateTime: `${fecha}T${fin}:00`, timeZone: TZ_WIN },
     attendees,
     body: { contentType: "HTML", content: texto ? toHtml(texto) : "" },
-    showAs: "busy",
+    // 02/12/2026: «Mostrarme como» (por defecto ocupado). Para desplazamientos: workingElsewhere o free, y los demás siguen viendo huecos.
+    showAs: SHOW_AS.includes(String(b.showAs)) ? String(b.showAs) : "busy",
   };
   if (attendees.length) ev.allowNewTimeProposals = true;
   if (teams) { ev.isOnlineMeeting = true; ev.onlineMeetingProvider = "teamsForBusiness"; }
   if (b.lugar) ev.location = { displayName: String(b.lugar).slice(0, 120) };
   const e: any = await g(ctx, "/me/events", { method: "POST", prefer: [`outlook.timezone="${TZ_WIN}"`], body: JSON.stringify(ev) });
-  return { creada: true, id: e.id, enlace: `https://outlook.cloud.microsoft/calendar/item/${owaId(e.id)}`, unirse: e.onlineMeeting?.joinUrl || null, asistentes: attendees.length, bloqueo: !attendees.length };
+  return { creada: true, id: e.id, enlace: `https://outlook.cloud.microsoft/calendar/item/${owaId(e.id)}`, unirse: e.onlineMeeting?.joinUrl || null, asistentes: attendees.length, bloqueo: !attendees.length, showAs: ev.showAs };
 }
 
 // Mover una reunión (otro día u otra hora, y opcionalmente el lugar). El id sale del enlace de Outlook que guarda la agenda.
