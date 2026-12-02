@@ -1541,7 +1541,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <link rel="stylesheet" href="compartir.css?v=20261128a">
 <link rel="stylesheet" href="mensajes.css?v=20261202e">
 <link rel="stylesheet" href="llamada.css?v=20261130a">
-<link rel="stylesheet" href="buzon.css?v=20261125gm3">
+<link rel="stylesheet" href="buzon.css?v=20261202s1">
 <link rel="stylesheet" href="asistente.css?v=20261118c">
 <link rel="stylesheet" href="ia-saldo.css?v=20261128b">
 <link rel="stylesheet" href="inicio.css?v=20261202a">
@@ -4108,6 +4108,13 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   // Correo único (25/11): dictar y perfeccionar con IA también en Responder / A todos / Reenviar / Correo nuevo
   window.__sqAI = {
     ok: () => !!sample,
+    // 02/12: resumen al momento para correos que no están en Pendientes → {resumen, peticion}
+    resumir: async (c) => {
+      if (!sample || !sample.json) throw new Error('La IA no está conectada; recarga la página');
+      const prompt = 'Lee este correo o hilo para Jaime (director de la unidad de salones de Provalliance España). Devuelve SOLO este JSON: {"resumen": "<1 o 2 frases sencillas: de qué va>", "peticion": "<qué le piden exactamente a Jaime, con el plazo si lo hay; cadena vacía si no le piden nada>"}. En español de España, sin introducción.\n\nDe: ' + (c.de || '') + '\nAsunto: ' + (c.asunto || '') + '\n\n' + String(c.texto || '');
+      const r = await sample.json(prompt);
+      return {resumen: String((r && r.resumen) || '').trim(), peticion: String((r && r.peticion) || '').trim()};
+    },
     mic: (field, onChange) => micButton(field, onChange),
     redactar: async (c, onText) => {
       if (!sample) throw new Error('La IA no está conectada; recarga la página');
@@ -7048,7 +7055,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <script src="mensajes.js?v=20261202f" defer></script>
 <script src="llamada.js?v=20261130a" defer></script>
 <script src="correo.js?v=20261124a" defer></script>
-<script src="buzon.js?v=20261127ia1" defer></script>
+<script src="buzon.js?v=20261202s1" defer></script>
 <script src="asistente.js?v=20261125a" defer></script>
 <script src="ia-saldo.js?v=20261128b" defer></script>
 <script src="voz.js?v=20261125c" defer></script>
