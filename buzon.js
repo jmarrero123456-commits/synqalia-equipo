@@ -1525,44 +1525,51 @@
     b.innerHTML = '✍️ <span>Firmar</span>';
     head.insertBefore(b, head.querySelector('[data-vdl]'));
     const say = (html, err) => { info.hidden = !html; info.classList.toggle('err', !!err); info.innerHTML = html || ''; };
+    // cur = el documento tal como está ahora (el original o el ya firmado). Para firmar en varias hojas o sitios
+    // se firma otra vez el firmado: cada pasada añade una firma nueva (en la hoja y zona que se elija) y conserva las anteriores.
+    let cur = f, veces = 0, rb = null;
+    const lbl = () => veces ? '✍️ <span>Firmar en otro sitio</span>' : '✍️ <span>Firmar</span>';
     b.addEventListener('click', async () => {
       if (!window.SQFirma.disponible()) { say(esc(window.SQFirma.motivo())); return; }
       b.disabled = true; b.innerHTML = '✍️ <span>Firmando…</span>';
       say('Se abre <b>AutoFirma</b> en tu ordenador: elige tu certificado y pon tu clave. Si el navegador pregunta si puede abrir AutoFirma o acceder a otras apps del dispositivo, acepta.');
       let r;
-      try { r = await window.SQFirma.firmarPdf(f.bytes, { nombre: f.nombre }); }
+      try { r = await window.SQFirma.firmarPdf(cur.bytes, { nombre: cur.nombre }); }
       catch (err) {
         if (viewer !== me) return;
-        b.disabled = false; b.innerHTML = '✍️ <span>Firmar</span>';
+        b.disabled = false; b.innerHTML = lbl();
         say(err.cancelado ? '' : esc(err.message) + (err.descarga ? ` <a href="${esc(err.descarga)}" target="_blank" rel="noopener">Descargar AutoFirma</a>` : ''), !err.cancelado);
         return;
       }
-      const nombre = window.SQFirma.nombreFirmado(f.nombre);
+      const nombre = window.SQFirma.nombreFirmado(f.nombre); // siempre «<original> (firmado).pdf», aunque se firme varias veces
       const sf = { nombre, tipo: 'application/pdf', bytes: r.bytes };
       let guardado = false;
       try {
-        await window.__sqFirmaStorage(sb).guardar(r.bytes, { nombre, firmante: r.firmante, sha256Original: r.sha256Original, sha256Firmado: r.sha256Firmado, origen: { tipo: 'correo', mid, aid, adjunto: f.nombre } });
+        await window.__sqFirmaStorage(sb).guardar(r.bytes, { nombre, firmante: r.firmante, sha256Original: r.sha256Original, sha256Firmado: r.sha256Firmado, origen: { tipo: 'correo', mid, aid, adjunto: f.nombre, firma_n: veces + 1 } });
         guardado = true;
       } catch (err) { console.warn('firma: no se pudo guardar la copia', err); }
       if (viewer !== me) { saveFile(sf); return; } // cerró el visor mientras firmaba: se descarga igualmente
-      me.file = sf;
+      me.file = sf; cur = sf; veces++;
       head.querySelector('b').textContent = nombre;
       const u = URL.createObjectURL(new Blob([r.bytes], { type: 'application/pdf' })); me.urls.push(u);
       const body = me.el.querySelector('.bz-vbody');
       if (navigator.pdfViewerEnabled && !mqNarrow.matches) body.innerHTML = `<iframe class="bz-vpdf" title="${esc(nombre)}" src="${u}#view=FitH"></iframe>`;
-      say(`✔ Firmado por <b>${esc(r.firmante)}</b>. ${guardado ? 'Hay una copia guardada en synqalia.' : 'No se pudo guardar la copia en synqalia: descárgalo para no perderlo.'}`, !guardado);
-      const rb = document.createElement('button');
+      say(`✔ Firmado por <b>${esc(r.firmante)}</b>${veces > 1 ? ` (${veces} firmas en el documento)` : ''}. ${guardado ? 'Hay una copia guardada en synqalia.' : 'No se pudo guardar la copia en synqalia: descárgalo para no perderlo.'} Si tiene que ir firmado también en otra hoja o en otra zona, pulsa <b>Firmar en otro sitio</b>.`, !guardado);
+      b.disabled = false; b.innerHTML = lbl(); b.classList.remove('pri');
+      b.title = 'Añadir otra firma (otra hoja u otra zona) al documento ya firmado';
+      toast('Documento firmado');
+      if (rb) return;
+      rb = document.createElement('button');
       rb.type = 'button'; rb.className = 'bz-btn pri';
       rb.innerHTML = `${svg('reply', 15)}<span>Responder con el firmado</span>`;
       rb.addEventListener('click', () => {
         closeViewer();
         openCompose({ tipo: 'responder' });
         const c = st.compose;
-        if (c && c.att && c.att.addFiles) { c.att.addFiles([new File([r.bytes], nombre, { type: 'application/pdf' })]); scrollPane(pane.querySelector('.bz-compose-slot')); }
-        else saveFile(sf);
+        if (c && c.att && c.att.addFiles) { c.att.addFiles([new File([cur.bytes], cur.nombre, { type: 'application/pdf' })]); scrollPane(pane.querySelector('.bz-compose-slot')); }
+        else saveFile(cur);
       });
-      b.replaceWith(rb);
-      toast('Documento firmado');
+      b.after(rb);
     });
   }
 
