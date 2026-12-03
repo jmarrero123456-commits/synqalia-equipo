@@ -2,7 +2,9 @@
 // La sincronización periódica («graph») solo guarda de hoy a 3 semanas; cuando el usuario va a otro día (14 de enero, un mes pasado…)
 // la app pide esa semana aquí: POST {desde, hasta} (máx. 62 días) con la sesión de synqalia.
 // Guarda cada día en personal_docs agenda/<fecha> con el mismo formato que «graph» y devuelve { dias: { fecha: eventos[] } }.
-// Usa el token de Microsoft de graph_accounts (Calendars.Read ya concedido). Solo lee: no cambia nada en Outlook.
+// Usa el token de Microsoft de graph_accounts (Calendars.Read ya concedido). Solo lee, salvo la acción «eliminar» (Calendars.ReadWrite, ya concedido).
+// 03/12/2026: action «eliminar» {enlace, comentario?, avisar?} = quitar una reunión de tu calendario: si la convocas tú, se cancela y
+//   Microsoft avisa a los asistentes; si es solo tuya, se borra; si te han invitado, se rechaza (con aviso al organizador si «avisar»).
 // 26/11/2026: action «asistentes» {enlace} = organizador y asistentes de una reunión, con su respuesta (para la sala de la reunión).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -72,6 +74,40 @@ Deno.serve(async (req) => {
   const { data: member } = await db.from("members").select("email").eq("email", (user.email || "").toLowerCase()).maybeSingle();
   if (!member) return json({ error: "No eres miembro de synqalia" }, 403);
   const b = await req.json().catch(() => ({}));
+  if (b.action === "eliminar") {
+    const id = idFromEnlace(b.enlace);
+    if (!id) return json({ error: "Esta reunión no tiene enlace de Outlook" }, 400);
+    const { data: acc } = await db.from("graph_accounts").select("*").eq("owner", user.id).maybeSingle();
+    if (!acc) return json({ error: "Microsoft 365 no está conectado" }, 400);
+    try {
+      const tok = await token(acc);
+      const H = { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" };
+      const r = await fetch(`${G}/me/events/${id}?$select=subject,isOrganizer,attendees,isCancelled,type`, { headers: H });
+      const e = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(r.status === 404 ? "No encuentro esta reunión en tu calendario de Outlook (puede que ya esté borrada)" : `${r.status} ${e?.error?.message || ""}`.trim());
+      const coment = String(b.comentario || "").trim().slice(0, 500);
+      const otros = (e.attendees || []).filter((a: any) => a.type !== "resource").length;
+      let modo = "";
+      if (e.isOrganizer && otros && !e.isCancelled) {
+        const c = await fetch(`${G}/me/events/${id}/cancel`, { method: "POST", headers: H, body: JSON.stringify({ comment: coment }) });
+        if (!c.ok) { const j = await c.json().catch(() => ({})); throw new Error(`${c.status} ${j?.error?.message || ""}`.trim()); }
+        modo = "cancelada";
+      } else if (e.isOrganizer || e.isCancelled) {
+        const d = await fetch(`${G}/me/events/${id}`, { method: "DELETE", headers: H });
+        if (!d.ok && d.status !== 404) { const j = await d.json().catch(() => ({})); throw new Error(`${d.status} ${j?.error?.message || ""}`.trim()); }
+        modo = "borrada";
+      } else {
+        const d = await fetch(`${G}/me/events/${id}/decline`, { method: "POST", headers: H, body: JSON.stringify({ comment: coment, sendResponse: b.avisar !== false }) });
+        if (!d.ok) { const j = await d.json().catch(() => ({})); throw new Error(`${d.status} ${j?.error?.message || ""}`.trim()); }
+        modo = "rechazada";
+      }
+      console.log(JSON.stringify({ fn: "agenda-dia", action: "eliminar", owner: user.id, modo, asistentes: otros, serie: e.type || null }));
+      return json({ ok: true, modo, asistentes: otros });
+    } catch (err) {
+      console.error(JSON.stringify({ fn: "agenda-dia", action: "eliminar", owner: user.id, error: (err as Error).message }));
+      return json({ error: (err as Error).message }, 400);
+    }
+  }
   if (b.action === "asistentes") {
     const id = idFromEnlace(b.enlace);
     if (!id) return json({ error: "Esta reunión no tiene enlace de Outlook" }, 400);

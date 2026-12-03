@@ -1201,6 +1201,10 @@ addEventListener('DOMContentLoaded', () => { const c = document.querySelector('#
   .mt-pt-tx small.late { color: var(--bad); }
   .mt-pt .prep-li { font-size: 14px; }
   .mt-pt-g { font-size: 12px; font-weight: 800; color: var(--muted); margin-top: 6px; text-transform: uppercase; letter-spacing: .03em; }
+  .mt-del { border: 1px solid color-mix(in srgb, var(--bad) 40%, var(--line)); background: color-mix(in srgb, var(--bad) 5%, var(--panel)); border-radius: 12px; padding: 12px; display: grid; gap: 8px; }
+  .mt-del p { margin: 0; font-weight: 600; font-size: 14px; }
+  .mt-del textarea { width: 100%; box-sizing: border-box; font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  .mt-del .note.err { color: var(--bad); }
   .mt-ppl { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
   .mt-pp { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px 4px 6px; font-size: 13px; font-weight: 600; background: var(--panel); max-width: 100%; }
   .mt-pp > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3155,7 +3159,10 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     const m = tzDiff(fecha); if (!m || !e || allDayEv(e)) return e;
     return Object.assign({}, e, {inicio: tzShift(e.inicio, m), fin: e.fin ? tzShift(e.fin, m) : e.fin, mad: {inicio: e.inicio, fin: e.fin}});
   }
-  const locAgendaDoc = (f, doc) => (doc && Array.isArray(doc.eventos) && tzDiff(f) ? Object.assign({}, doc, {eventos: doc.eventos.map((e) => locEv(f, e))}) : doc);
+  // reuniones eliminadas desde Synqalia: no vuelven a salir mientras Outlook no confirma el cambio (10 min)
+  const agDeleted = new Map();
+  const notDeleted = (doc) => { if (!agDeleted.size || !doc || !Array.isArray(doc.eventos)) return doc; const now = Date.now(); agDeleted.forEach((t, k) => { if (t < now) agDeleted.delete(k); }); return doc.eventos.some((e) => e.enlace && agDeleted.has(e.enlace)) ? Object.assign({}, doc, {eventos: doc.eventos.filter((e) => !(e.enlace && agDeleted.has(e.enlace)))}) : doc; };
+  const locAgendaDoc = (f, doc0) => { const doc = notDeleted(doc0); return doc && Array.isArray(doc.eventos) && tzDiff(f) ? Object.assign({}, doc, {eventos: doc.eventos.map((e) => locEv(f, e))}) : doc; };
   const locCuEv = (c) => locEv((c.evento && c.evento.fecha) || c.fecha, c.evento); // evento guardado (Madrid) → hora de aquí
   const zName = (z) => (/Canary/.test(z) ? 'Canarias' : z === TZ_MAD ? 'Madrid' : (z.split('/').pop() || z).replace(/_/g, ' '));
   let tzName = zName(TZ_VIEW);
@@ -6448,7 +6455,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   };
   window.__sqAgFlash = (t) => agFlash(t);
   window.__sqGoDay = (d) => { state.agendaDay = d; state.agendaFree = true; state.agendaWeek = mondayOf(d); state.mtOpen = null; show('reuniones'); renderMeetRoom(true); renderMeetings(); setTimeout(() => { const c = $('#agenda-card'); if (c) c.scrollIntoView({behavior: 'smooth', block: 'start'}); }, 40); };
-  function openMeetRoom(ev) {
+  function openMeetRoom(ev) { state.delForm = null;
     const {p, team} = mtEntity(ev);
     const ex = mtRecord(ev);
     const id = ex ? ex.id : ((state.mtOpen && state.mtOpen.ev.fecha === ev.fecha && state.mtOpen.ev.inicio === ev.inicio) ? state.mtOpen.id : newCuId());
@@ -6485,6 +6492,41 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     const x = el('button', 'btn ghost', 'Cerrar'); x.type = 'button'; x.addEventListener('click', () => { state.mtOpen = null; state.mvForm = null; renderMeetRoom(true); recPaint(); }); acts.appendChild(x);
     head.appendChild(acts); host.appendChild(head);
     if (state.mtPuntos) host.appendChild(meetPoints(ev, p, team, (agEv0 && agEv0.enlace) || ev.enlace));
+    // Eliminar la reunión (03/12/2026): si la convocas tú, se cancela y Outlook avisa a los asistentes; si es solo tuya, se borra;
+    // si te han invitado, se rechaza y sale de tu agenda. Confirmación en la propia sala.
+    if (agEv && agEv.enlace) {
+      const invitado = /sin confirmar/i.test(agEv.estado || '') || /\([^()]*\)\s*$/.test(String(agEv.titulo || ''));
+      const db0 = el('button', 'btn ghost mt-del-b', invitado ? '🗑 Quitar de mi agenda' : '🗑 Eliminar'); db0.type = 'button';
+      db0.setAttribute('aria-expanded', String(!!state.delForm)); db0.addEventListener('click', () => { state.delForm = state.delForm ? null : {texto: '', avisar: true}; renderMeetRoom(true); });
+      acts.appendChild(db0);
+      if (state.delForm) {
+        const f = state.delForm, at = mtPeople[agEv.enlace]; const n = at && at.s === 'ok' ? (at.d.asistentes || []).filter((a) => a.tipo !== 'sala').length : null;
+        const org = (agEv.organiza || ((/\(([^()]*)\)\s*$/.exec(agEv.titulo || '') || [])[1]) || 'quien convoca');
+        const box = el('div', 'mt-del');
+        box.appendChild(el('p', null, invitado ? 'Se rechaza la convocatoria y desaparece de tu agenda.' : n === 0 ? 'Es solo tuya: se borra de tu calendario de Outlook.' : (n ? 'Se cancela la reunión y Outlook avisa ' + (n === 1 ? 'a la otra persona' : 'a los ' + n + ' asistentes') + '.' : 'Se cancela la reunión y Outlook avisa a los asistentes. Si no tiene asistentes, simplemente se borra.')));
+        if (invitado) { const lb = el('label', 'chk'); const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = f.avisar !== false; cb.addEventListener('change', () => { f.avisar = cb.checked; }); lb.append(cb, ' Avisar a ' + org); box.appendChild(lb); }
+        const ta = document.createElement('textarea'); ta.rows = 2; ta.placeholder = invitado ? 'Mensaje para ' + org + ' (opcional)' : 'Mensaje para los asistentes (opcional): motivo, nueva fecha…'; ta.value = f.texto || ''; ta.addEventListener('input', () => { f.texto = ta.value; }); box.appendChild(ta);
+        const row = el('div', 'btns');
+        const yes = el('button', 'btn cu-del-y', invitado ? 'Rechazar y quitar' : 'Eliminar la reunión'); yes.type = 'button';
+        const no = el('button', 'btn ghost', 'No'); no.type = 'button'; no.addEventListener('click', () => { state.delForm = null; renderMeetRoom(true); });
+        yes.addEventListener('click', async () => {
+          yes.disabled = true; yes.textContent = 'Eliminando…';
+          try {
+            const {data, error} = await window.__sb.functions.invoke('agenda-dia', {body: {action: 'eliminar', enlace: agEv.enlace, comentario: (f.texto || '').trim(), avisar: f.avisar !== false}});
+            let msg = data && data.error; if (error) { msg = error.message; try { msg = (await error.context.json()).error || msg; } catch (x) { /* sin detalle */ } }
+            if (msg) throw new Error(msg);
+            agDeleted.set(agEv.enlace, Date.now() + 600000);
+            const quita = (doc) => doc && Object.assign({}, doc, {eventos: (doc.eventos || []).filter((e) => !(e.enlace && e.enlace === agEv.enlace))});
+            state.agenda[ev.fecha] = quita(state.agenda[ev.fecha]); if (agRaw[ev.fecha]) agRaw[ev.fecha] = quita(agRaw[ev.fecha]);
+            state.delForm = null; state.mtOpen = null; renderMeetRoom(true); renderAll();
+            agFlash(data.modo === 'cancelada' ? '✓ Reunión cancelada: Outlook ha avisado a los asistentes.' : data.modo === 'rechazada' ? '✓ Convocatoria rechazada y quitada de tu agenda.' : '✓ Eliminada de tu calendario.');
+          } catch (e) { yes.disabled = false; yes.textContent = invitado ? 'Rechazar y quitar' : 'Eliminar la reunión'; box.appendChild(el('p', 'note err', 'No se pudo: ' + e.message)); }
+        });
+        row.append(yes, no); box.appendChild(row);
+        host.appendChild(box);
+        if (n == null && !invitado) meetPeople(agEv.enlace);
+      }
+    }
     if (agEv && state.mvForm && canMove(ev.fecha, agEv)) {
       const f = state.mvForm; const fm = el('div', 'mv-form');
       const fld = (lbl, type, val, key, extra) => { const w = el('div', 'field'); const l = el('label', null, lbl); const i = document.createElement('input'); i.type = type; i.value = val || ''; i.id = 'mv-' + key; l.htmlFor = i.id; if (extra) Object.assign(i, extra); i.addEventListener('input', () => { f[key] = i.value; }); w.append(l, i); return w; };
@@ -6606,7 +6648,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
         let msg = data && data.error; if (error) { msg = error.message; try { msg = (await error.context.json()).error || msg; } catch (x) { /* sin detalle */ } }
         if (msg) throw new Error(msg);
         me.s = 'ok'; me.d = data;
-      }).catch((e) => { me.s = 'err'; me.msg = e.message; me.t = Date.now(); }).finally(() => { const h = $('#meet-room .mt-people'); if (h && state.mtOpen) h.replaceWith(meetPeople(enlace)); if (state.mtPuntos && $('#meet-room .mt-points')) renderMeetRoom(); });
+      }).catch((e) => { me.s = 'err'; me.msg = e.message; me.t = Date.now(); }).finally(() => { const h = $('#meet-room .mt-people'); if (h && state.mtOpen) h.replaceWith(meetPeople(enlace)); if ((state.mtPuntos && $('#meet-room .mt-points')) || (state.delForm && $('#meet-room .mt-del'))) renderMeetRoom(); });
     }
     const cur = mtPeople[enlace];
     const lbl = el('div', 'cu-lbl', 'Asistentes'); w.appendChild(lbl);
