@@ -1545,7 +1545,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <link rel="stylesheet" href="compartir.css?v=20261128a">
 <link rel="stylesheet" href="mensajes.css?v=20261202e">
 <link rel="stylesheet" href="llamada.css?v=20261130a">
-<link rel="stylesheet" href="buzon.css?v=20261203a1">
+<link rel="stylesheet" href="buzon.css?v=20261203a2">
 <link rel="stylesheet" href="asistente.css?v=20261118c">
 <link rel="stylesheet" href="ia-saldo.css?v=20261128b">
 <link rel="stylesheet" href="inicio.css?v=20261202a">
@@ -4416,6 +4416,13 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       ccIn.addEventListener('focus', fillCcList);
       ccRow.appendChild(ccIn);
       if (typeof window.__sqPeopleAC === 'function') window.__sqPeopleAC(ccIn);
+      // 03/12: @menciones también en la respuesta de Pendientes: quien nombras con @ entra en copia (CC)
+      if (typeof window.__sqMentionAC === 'function') window.__sqMentionAC(ta, (p) => {
+        const cur = ccIn.value.split(/[;,\s]+/).filter(Boolean);
+        if (cur.some((x) => x.toLowerCase() === String(p.mail).toLowerCase())) return;
+        ccIn.value = [...cur, p.mail].join('; '); ccIn.dispatchEvent(new Event('input', { bubbles: true }));
+        setStatus((p.nombre || p.mail) + ' añadido en copia (CC).');
+      }, true);
       const ccOk = () => {
         const v = ccIn.value.trim();
         if (!v) return '';
@@ -7172,7 +7179,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <script src="correo.js?v=20261124a" defer></script>
 <script src="firma.js?v=20261202c" defer></script>
 <script src="firma-storage.js?v=20261202a" defer></script>
-<script src="buzon.js?v=20261203a1" defer></script>
+<script src="buzon.js?v=20261203a2" defer></script>
 <script src="asistente.js?v=20261125a" defer></script>
 <script src="ia-saldo.js?v=20261128b" defer></script>
 <script src="voz.js?v=20261202a" defer></script>
