@@ -1659,6 +1659,57 @@
     box.addEventListener('mousedown', (e) => { const li = e.target.closest('li[data-i]'); if (li) { e.preventDefault(); pick(items[+li.dataset.i]); } });
     input.addEventListener('blur', () => setTimeout(close, 150));
   }
+  /* 03/12: @menciones en el texto, como en Outlook: «@Jai…» sugiere personas; al elegir, se escribe «@Nombre» y se añade a «Para» */
+  function mentionAC(ta, onPick) {
+    const wrap = ta.parentElement; wrap.classList.add('bz-acw', 'bz-menw');
+    const box = document.createElement('ul');
+    box.className = 'bz-ac bz-men'; box.setAttribute('role', 'listbox'); box.hidden = true; wrap.appendChild(box);
+    let items = [], act = -1, timer = null, seq = 0, cur = null;
+    const close = () => { box.hidden = true; act = -1; cur = null; };
+    const tok = () => {
+      const pos = ta.selectionStart, txt = ta.value.slice(0, pos);
+      const m = /(^|[\s(])@([^\s@]{1,30}(?: [^\s@]{0,30})?)$/.exec(txt);
+      return m ? { q: m[2], start: pos - m[2].length - 1, end: pos } : null;
+    };
+    const paint = () => {
+      if (!items.length) { box.hidden = true; return; }
+      box.innerHTML = items.map((p, i) => `<li role="option" aria-selected="${i === act}" data-i="${i}"><b>${esc(p.nombre)}</b><small>${esc(p.mail)}</small></li>`).join('');
+      box.hidden = false;
+    };
+    const pick = (p) => {
+      if (!cur) return;
+      const nombre = p.nombre && p.nombre !== p.mail ? p.nombre : p.mail;
+      ta.value = ta.value.slice(0, cur.start) + '@' + nombre + ' ' + ta.value.slice(cur.end);
+      const caret = cur.start + nombre.length + 2; ta.setSelectionRange(caret, caret);
+      close(); onPick(p); ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus();
+    };
+    const search = () => {
+      cur = tok(); if (!cur || cur.q.trim().length < 2) { items = []; box.hidden = true; return; }
+      const q = cur.q.trim(), fq = fold(q), yo = String(st.outlook || '').toLowerCase();
+      items = localPeople().filter((p) => p.mail !== yo && (fold(p.nombre).includes(fq) || fold(p.mail).includes(fq))).slice(0, 8);
+      act = items.length ? 0 : -1; paint();
+      clearTimeout(timer); const n = ++seq;
+      timer = setTimeout(async () => {
+        try {
+          const r = await call('personas', { q });
+          if (n !== seq || !cur || cur.q.trim() !== q) return;
+          const seen = new Set(items.map((p) => p.mail));
+          for (const p of r.personas || []) if (!seen.has(p.mail) && p.mail !== yo) { items.push(p); seen.add(p.mail); }
+          items = items.slice(0, 10); if (act < 0 && items.length) act = 0; paint();
+        } catch { /* sin sugerencias del servidor */ }
+      }, 250);
+    };
+    ta.addEventListener('input', (e) => { if (e.isTrusted === false && !e.inputType) { if (!box.hidden) search(); return; } search(); });
+    ta.addEventListener('keydown', (e) => {
+      if (box.hidden) return;
+      if (e.key === 'ArrowDown') { e.preventDefault(); act = (act + 1) % items.length; paint(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); act = (act - 1 + items.length) % items.length; paint(); }
+      else if ((e.key === 'Enter' || e.key === 'Tab') && act >= 0) { e.preventDefault(); pick(items[act]); }
+      else if (e.key === 'Escape') { e.stopPropagation(); close(); }
+    });
+    box.addEventListener('mousedown', (e) => { const li = e.target.closest('li[data-i]'); if (li) { e.preventDefault(); pick(items[+li.dataset.i]); } });
+    ta.addEventListener('blur', () => setTimeout(close, 150));
+  }
   window.__sqPeopleAC = peopleAC;
   // Pendientes: Responder a todos / Reenviar en la misma pantalla, debajo del correo (24/11)
   window.__sqInlineCompose = async (slot, conv, tipo, opt = {}) => {
@@ -1719,7 +1770,7 @@
     input.addEventListener('blur', () => setTimeout(() => { if (input.value.trim() && input.value.split(/[;,\s]+/).filter(Boolean).every(isMail)) commit(); }, 200));
     box.addEventListener('click', (e) => { if (e.target === box) input.focus(); });
     initial.forEach(add); paint();
-    return { commit };
+    return { commit, add, has: seen };
   }
 
 
@@ -1998,6 +2049,8 @@
     const f = slot.querySelector('form');
     const chipFields = [...f.querySelectorAll('[data-chips]')].map((box) => chipField(box, ini[box.dataset.chips] || [], say));
     o.commitChips = () => chipFields.every((c) => c.commit());
+    // @menciones: quien nombras con @ entra en «Para» (si ya estaba en Para o CC, no se repite)
+    { const ta0 = f.querySelector('textarea'), para = chipFields[0]; if (ta0 && para) mentionAC(ta0, (p) => { if (!chipFields.some((c) => c.has(p.mail))) para.add(p); say(`${p.nombre || p.mail} añadido en «Para».`); }); }
     o.att = attachBox(f.querySelector('[data-drop]'), f, f.querySelector('textarea'), say);
     // dictar y perfeccionar con IA (25/11): escribes o dictas a lo bruto y Synqalia lo deja listo; luego se envía tal cual
     {
