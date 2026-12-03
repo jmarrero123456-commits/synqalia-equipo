@@ -544,3 +544,7 @@ body.bz-noscroll { overflow: hidden; }
 .bz-fwdadj > span { font-weight: 700; flex-basis: 100%; }
 .bz-fwdadj label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .bz-fwdadj.need { border-color: #e9b9be; background: #fbe9e7; }
+
+/* @menciones en el texto (03/12) */
+.bz-menw { position: relative; display: block; }
+.bz-ac.bz-men { left: 0; right: auto; width: min(360px, 100%); top: calc(100% + 4px); }
