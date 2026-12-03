@@ -1660,7 +1660,9 @@
     input.addEventListener('blur', () => setTimeout(close, 150));
   }
   /* 03/12: @menciones en el texto, como en Outlook: «@Jai…» sugiere personas; al elegir, se escribe «@Nombre» y se añade a «Para» */
-  function mentionAC(ta, onPick) {
+  function mentionAC(ta, onPick, envolver) {
+    if (!ta || ta.dataset.men) return; ta.dataset.men = '1';
+    if (envolver) { const w0 = document.createElement('div'); ta.before(w0); w0.appendChild(ta); }
     const wrap = ta.parentElement; wrap.classList.add('bz-acw', 'bz-menw');
     const box = document.createElement('ul');
     box.className = 'bz-ac bz-men'; box.setAttribute('role', 'listbox'); box.hidden = true; wrap.appendChild(box);
@@ -1711,6 +1713,7 @@
     ta.addEventListener('blur', () => setTimeout(close, 150));
   }
   window.__sqPeopleAC = peopleAC;
+  window.__sqMentionAC = mentionAC;
   // Pendientes: Responder a todos / Reenviar en la misma pantalla, debajo del correo (24/11)
   window.__sqInlineCompose = async (slot, conv, tipo, opt = {}) => {
     const status = opt.status || (() => {});
