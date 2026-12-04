@@ -1131,6 +1131,7 @@ addEventListener('DOMContentLoaded', () => { const c = document.querySelector('#
   .agm .ag-flash { padding: 2px 14px; margin: 0; }
   .agm .agm-fab { display: inline-flex; align-items: center; justify-content: center; position: fixed; right: 16px; bottom: calc(var(--sq-tabbar, 0px) + 16px + env(safe-area-inset-bottom, 0px)); z-index: 35; width: 56px; height: 56px; border-radius: 16px; border: 0; background: var(--ink); color: var(--panel); box-shadow: 0 8px 20px rgba(15,27,45,.3); cursor: pointer; }
   .agm .agm-fab svg { width: 26px; height: 26px; }
+  #view-reuniones:has(#nm-card:not([hidden])) .agm-fab { display: none; }
   .cal-now::after { content: attr(data-t); position: absolute; left: calc(-1 * var(--cal-g) + 2px); top: -9px; font-size: 11px; font-weight: 800; color: #fff; background: #e5484d; border-radius: 4px; padding: 1px 4px; }
   @media (prefers-color-scheme: dark) { .cal-ev { background: #1f2a4a; } .cal-ev.meal { background: #232838; } .cal-ev.pend { background: repeating-linear-gradient(135deg, #3a2f12 0 6px, #2e2610 6px 12px); } }
   .prep-ul { list-style: none; margin: 4px 0 2px; padding: 0; display: grid; gap: 2px; }
@@ -1183,6 +1184,27 @@ addEventListener('DOMContentLoaded', () => { const c = document.querySelector('#
   .cu-del { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .cu-del-q { font-size: 13px; font-weight: 700; color: var(--bad); }
   .cu-del-y { background: var(--bad) !important; color: #fff !important; border-color: var(--bad) !important; }
+  #meet-room { scroll-margin-top: 72px; }
+  .mt-join { background: #4b53bc !important; border-color: #4b53bc !important; color: #fff !important; font-weight: 800; }
+  .mt-points { border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); border-radius: 12px; padding: 12px; background: color-mix(in srgb, var(--accent) 4%, var(--panel)); display: grid; gap: 10px; }
+  .mt-pt { border-top: 1px solid var(--line); padding-top: 8px; display: grid; gap: 4px; }
+  .mt-pt:first-of-type { border-top: 0; padding-top: 0; }
+  .mt-pt-h { display: flex; align-items: center; gap: 8px; font-size: 15px; flex-wrap: wrap; }
+  .mt-pt-h > b { flex: 1 1 auto; }
+  .mt-points, .mt-pt { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .mt-points input, .mt-points textarea { min-width: 0; }
+  .mt-pt-t { display: flex; align-items: flex-start; gap: 8px; padding: 4px 0; }
+  .mt-pt-ok { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--panel); color: var(--muted); font-weight: 800; cursor: pointer; padding: 0; }
+  .mt-pt-ok:hover { border-color: var(--ok); color: var(--ok); }
+  .mt-pt-tx { display: grid; min-width: 0; font-size: 14px; font-weight: 600; }
+  .mt-pt-tx small { font-size: 12px; font-weight: 500; color: var(--muted); }
+  .mt-pt-tx small.late { color: var(--bad); }
+  .mt-pt .prep-li { font-size: 14px; }
+  .mt-pt-g { font-size: 12px; font-weight: 800; color: var(--muted); margin-top: 6px; text-transform: uppercase; letter-spacing: .03em; }
+  .mt-del { border: 1px solid color-mix(in srgb, var(--bad) 40%, var(--line)); background: color-mix(in srgb, var(--bad) 5%, var(--panel)); border-radius: 12px; padding: 12px; display: grid; gap: 8px; }
+  .mt-del p { margin: 0; font-weight: 600; font-size: 14px; }
+  .mt-del textarea { width: 100%; box-sizing: border-box; font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  .mt-del .note.err { color: var(--bad); }
   .mt-ppl { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
   .mt-pp { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px 4px 6px; font-size: 13px; font-weight: 600; background: var(--panel); max-width: 100%; }
   .mt-pp > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1521,12 +1543,12 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 </style>
 <link rel="stylesheet" href="synqalia.css?v=20261201a">
 <link rel="stylesheet" href="compartir.css?v=20261128a">
-<link rel="stylesheet" href="mensajes.css?v=20261130e">
+<link rel="stylesheet" href="mensajes.css?v=20261202e">
 <link rel="stylesheet" href="llamada.css?v=20261130a">
-<link rel="stylesheet" href="buzon.css?v=20261125gm3">
+<link rel="stylesheet" href="buzon.css?v=20261203a2">
 <link rel="stylesheet" href="asistente.css?v=20261118c">
 <link rel="stylesheet" href="ia-saldo.css?v=20261128b">
-<link rel="stylesheet" href="inicio.css?v=20261125m3">
+<link rel="stylesheet" href="inicio.css?v=20261202a">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#121821">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -1584,6 +1606,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       <section class="in-brief" id="in-brief" aria-label="Tu día">
         <div class="in-brief-top"><h2 id="in-hello">Hola</h2><span id="in-when"></span></div>
         <ul class="in-lines" id="in-lines"></ul>
+        <button type="button" class="in-lines-more" id="in-lines-more" hidden></button>
         <div class="in-brief-acts"><button type="button" class="in-dk" id="in-listen" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg><span>Escuchar</span></button><button type="button" class="in-dk in-go1" id="in-first">Empezar por lo primero</button></div>
       </section>
 
@@ -1591,11 +1614,11 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
         <div class="in-cap-row">
           <button type="button" class="in-mic" id="in-mic" aria-label="Dictar" title="Dictar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
           <label class="in-cap-in"><span class="in-cap-l">¿Qué tienes en la cabeza?</span><textarea id="in-cap-txt" rows="1" placeholder="Escribe o dicta… «asigna a Olga…», «llamar a Blas mañana», «idea: …». Yo lo ordeno"></textarea></label>
-          <button type="button" class="in-save" id="in-cap-go">Guardar</button>
+          <button type="button" class="in-save" id="in-cap-go" aria-label="Guardar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Guardar</span></button>
         </div>
         <div class="in-cap-opts">
           <div class="in-seg" role="group" aria-label="Qué es"><button type="button" data-k="auto" aria-pressed="true">Yo lo ordeno</button><button type="button" data-k="tarea" aria-pressed="false">Tarea</button><button type="button" data-k="nota" aria-pressed="false">Nota</button></div>
-          <button type="button" class="in-mega" id="in-mega" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><span>Mega importante</span></button>
+          <button type="button" class="in-mega" id="in-mega" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><span class="l-full">Mega importante</span><span class="l-short">Mega</span></button>
         </div>
         <p class="in-cap-st" id="in-cap-st" aria-live="polite"></p>
         <div class="in-review" id="in-review" hidden></div>
@@ -2056,22 +2079,61 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 
   // ---------- vistas ----------
   const VIEWS = ['hoy', 'correo', 'mensajes', 'reuniones', 'tareas', 'catchups', 'grabaciones', 'notas', 'lista', 'asistente', 'ia'];
+  // ---------- dónde lo dejaste (12/2026): último módulo, altura en cada módulo y filtros de Tareas ----------
+  // En este dispositivo y por persona (localStorage). Al volver desde Equipo o Xima, o al reabrir, sigues donde estabas.
+  const TK_KEYS = ['taskF', 'taskW', 'taskPr', 'taskP', 'empF', 'taskQ'];
+  // Quién soy desde el arranque (sesión guardada en el dispositivo, o la persona de «Ver como»)
+  const posYo = () => { if (window.__sqVc) return String(window.__sqVc.email).toLowerCase(); try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^sb-.*-auth-token$/.test(k)) { const v = JSON.parse(localStorage.getItem(k) || 'null'); return String(v && v.user && v.user.email || '').toLowerCase(); } } } catch (e) {} return ''; };
+  const POS_KEY = 'sq-mi-pos-v1:' + posYo();
+  const posLee = () => { try { return JSON.parse(localStorage.getItem(POS_KEY) || 'null'); } catch (e) { return null; } };
+  const POS = posLee() || {view: '', y: {}, tareas: null};
+  POS.y = POS.y || {};
+  let posT = 0, posRestaurando = 0;
+  function posGuarda() {
+    clearTimeout(posT);
+    posT = setTimeout(() => {
+      if (state.view && !posRestaurando) POS.y[state.view] = Math.round(window.scrollY || 0);
+      POS.view = state.view || POS.view;
+      POS.tareas = TK_KEYS.reduce((o, k) => (o[k] = state[k] == null ? '' : state[k], o), {});
+      try { localStorage.setItem(POS_KEY, JSON.stringify(POS)); } catch (e) {}
+    }, 150);
+  }
+  // Vuelve a la altura guardada de una vista cuando ya hay contenido (los datos llegan poco a poco)
+  function posVuelve(view) {
+    const y = POS.y[view] || 0; const id = ++posRestaurando;
+    if (!y) { window.scrollTo(0, 0); posRestaurando = 0; return; }
+    let n = 0, tocado = false;
+    const corta = () => { tocado = true; };
+    addEventListener('wheel', corta, {once: true, passive: true}); addEventListener('touchstart', corta, {once: true, passive: true}); addEventListener('keydown', corta, {once: true});
+    const paso = () => {
+      if (id !== posRestaurando || tocado || state.view !== view) { if (id === posRestaurando) posRestaurando = 0; return; }
+      const max = document.documentElement.scrollHeight - innerHeight;
+      window.scrollTo(0, Math.min(y, Math.max(0, max)));
+      if (max >= y - 2 || ++n > 40) { posRestaurando = 0; return; }
+      setTimeout(paso, 100);
+    };
+    requestAnimationFrame(paso);
+  }
+  addEventListener('scroll', () => { if (!posRestaurando) posGuarda(); }, {passive: true});
+  addEventListener('pagehide', () => { if (state.view && !posRestaurando) POS.y[state.view] = Math.round(window.scrollY || 0); posGuarda(); });
   function show(view) {
     view = String(view || '').split('?')[0];
     if (view === 'captura') view = 'catchups';
     if (!VIEWS.includes(view)) view = 'hoy';
     if (view !== 'hoy' && window.SQV && !window.SQV.puede(view)) view = 'hoy'; // módulo sin permiso (sq-vercomo.js)
     const prevView = state.view;
+    if (prevView && prevView !== view && !posRestaurando) POS.y[prevView] = Math.round(window.scrollY || 0);
     state.view = view;
     // Tareas se abre siempre en «Hoy de mí» (25/11), salvo al volver de un correo (se queda como estaba)
-    if (view === 'tareas' && prevView !== 'tareas' && !(state.backTo && state.backTo.view === 'tareas')) { try { applyQuick(QUICK.find((q) => q.k === 'hoymia')); } catch (e) { /* al arrancar aún no están los filtros */ } }
+    // (12/2026) Tareas ya no vuelve a «Hoy de mí»: se queda con los filtros que dejaste (ver «dónde lo dejaste»)
     VIEWS.forEach((v) => { const m = $('#view-' + v); m.hidden = v !== view; });
     $$('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === view)));
     const vt = $('#view-title'); if (vt) vt.textContent = {hoy: 'Inicio', correo: 'Correo', reuniones: 'Agenda', tareas: 'Tareas', catchups: 'Reuniones', grabaciones: 'Grabaciones', notas: 'Notas', lista: 'Listas', mensajes: 'Mensajes', asistente: 'Asistente', ia: 'IA y saldo'}[view];
     { const mb = $('#tab-mas'); if (mb) mb.classList.toggle('on', ['reuniones', 'catchups', 'grabaciones', 'notas', 'lista', 'asistente', 'ia'].includes(view)); const sh = $('#sq-more'); if (sh) { sh.hidden = true; mb && mb.setAttribute('aria-expanded', 'false'); } }
     if (location.hash.slice(1) !== view) history.replaceState(null, '', '#' + view);
-    window.scrollTo(0, 0);
     const bk = state.backTo;
+    if (!(bk && view === bk.view) && prevView !== view) posVuelve(view);
+    posGuarda();
     if (bk && view === bk.view) { state.backTo = null; restoreBack(bk); }
     else if (bk && view !== 'correo' && view !== 'reuniones') state.backTo = null;
     paintBack();
@@ -2125,7 +2187,12 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   $$('[data-quick]').forEach((b) => b.addEventListener('click', () => { show('tareas'); applyQuick(QUICK.find((q) => q.k === b.dataset.quick)); }));
   window.addEventListener('hashchange', () => show(location.hash.slice(1)));
   window.__sqOpenMail = (id) => { const m = state.mails.find((x) => x.id === id); if (!m) { show('correo'); return; } state.openReply = m.id; state.mailC = m.estado === 'gestionado' ? 'gestionados' : chipDe(m); syncMailChips(); renderAll(); show(isMeeting(m) ? 'reuniones' : 'correo'); };
-  show(location.hash.slice(1) || (navigator.onLine ? 'hoy' : 'notas'));
+  // Filtros de Tareas como los dejaste
+  if (POS.tareas) { Object.assign(state, POS.tareas); try { $('#tk-q').value = state.taskQ || ''; $('#tk-estado').value = state.taskF || 'abiertas'; $('#tk-who').value = state.taskW || ''; $('#tk-prio').value = state.taskPr || ''; } catch (e) {} }
+  ['#tk-q', '#tk-person', '#tk-emp', '#tk-estado', '#tk-who', '#tk-prio'].forEach((s) => { const n = $(s); if (n) { n.addEventListener('change', () => setTimeout(posGuarda, 200)); n.addEventListener('input', () => setTimeout(posGuarda, 300)); } });
+  $('#tk-quick') && $('#tk-quick').addEventListener('click', () => setTimeout(posGuarda, 200));
+  // Abre donde lo dejaste (si la dirección no pide otra cosa)
+  show(location.hash.slice(1) || (POS.view && VIEWS.includes(POS.view) ? POS.view : (navigator.onLine ? 'hoy' : 'notas')));
 
   // ---------- helpers ----------
   const sortTasks = (a, b) => (PRIO[a.prioridad] ?? 1) - (PRIO[b.prioridad] ?? 1) || String(a.vence || '9999').localeCompare(String(b.vence || '9999')) || String(b.creada || '').localeCompare(String(a.creada || ''));
@@ -3092,7 +3159,10 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     const m = tzDiff(fecha); if (!m || !e || allDayEv(e)) return e;
     return Object.assign({}, e, {inicio: tzShift(e.inicio, m), fin: e.fin ? tzShift(e.fin, m) : e.fin, mad: {inicio: e.inicio, fin: e.fin}});
   }
-  const locAgendaDoc = (f, doc) => (doc && Array.isArray(doc.eventos) && tzDiff(f) ? Object.assign({}, doc, {eventos: doc.eventos.map((e) => locEv(f, e))}) : doc);
+  // reuniones eliminadas desde Synqalia: no vuelven a salir mientras Outlook no confirma el cambio (10 min)
+  const agDeleted = new Map();
+  const notDeleted = (doc) => { if (!agDeleted.size || !doc || !Array.isArray(doc.eventos)) return doc; const now = Date.now(); agDeleted.forEach((t, k) => { if (t < now) agDeleted.delete(k); }); return doc.eventos.some((e) => e.enlace && agDeleted.has(e.enlace)) ? Object.assign({}, doc, {eventos: doc.eventos.filter((e) => !(e.enlace && agDeleted.has(e.enlace)))}) : doc; };
+  const locAgendaDoc = (f, doc0) => { const doc = notDeleted(doc0); return doc && Array.isArray(doc.eventos) && tzDiff(f) ? Object.assign({}, doc, {eventos: doc.eventos.map((e) => locEv(f, e))}) : doc; };
   const locCuEv = (c) => locEv((c.evento && c.evento.fecha) || c.fecha, c.evento); // evento guardado (Madrid) → hora de aquí
   const zName = (z) => (/Canary/.test(z) ? 'Canarias' : z === TZ_MAD ? 'Madrid' : (z.split('/').pop() || z).replace(/_/g, ' '));
   let tzName = zName(TZ_VIEW);
@@ -3173,7 +3243,8 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     const ag = agendaOf(fecha);
     if (!ag) { wrap.appendChild(el('div', 'empty', agMissing(fecha))); return {wrap}; }
     const all = (Array.isArray(ag.eventos) ? ag.eventos : []).filter((e) => toMin(e.inicio) != null && toMin(e.fin) != null);
-    const isBlock = (e) => /ubicaci/i.test(e.estado || '') || (toMin(e.fin) - toMin(e.inicio)) >= 7 * 60;
+    // arriba solo lo de todo el día o «ubicación»; los bloques largos (viajes, eventos de 8:00 a 17:00) ocupan la agenda (02/12/2026)
+    const isBlock = (e) => allDayEv(e) || /ubicaci/i.test(e.estado || '') || (toMin(e.fin) - toMin(e.inicio)) >= 23 * 60;
     const blocks = all.filter(isBlock); const evs = all.filter((e) => !isBlock(e)).sort((a, b) => toMin(a.inicio) - toMin(b.inicio) || toMin(b.fin) - toMin(a.fin));
     const gaps = fecha < todayISO ? [] : freeGaps(fecha, evs);
     // resumen de huecos
@@ -3421,7 +3492,8 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   function weekGrid(mon) {
     const wrap = el('div', 'calw wkw');
     const dates = Array.from({length: 7}, (_, i) => addDays(mon, i));
-    const isBlock = (e) => /ubicaci/i.test(e.estado || '') || (toMin(e.fin) - toMin(e.inicio)) >= 7 * 60;
+    // arriba solo lo de todo el día o «ubicación»; los bloques largos (viajes, eventos de 8:00 a 17:00) ocupan la agenda (02/12/2026)
+    const isBlock = (e) => allDayEv(e) || /ubicaci/i.test(e.estado || '') || (toMin(e.fin) - toMin(e.inicio)) >= 23 * 60;
     const per = dates.map((f) => {
       const ag = agendaOf(f);
       const all = (ag && Array.isArray(ag.eventos) ? ag.eventos : []).filter((e) => toMin(e.inicio) != null && toMin(e.fin) != null);
@@ -4016,25 +4088,49 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   }
 
   // Micrófono para dictar en un campo (reconocimiento de voz del navegador: Chrome/Edge y Chrome del móvil)
+  /* 02/12: en el móvil (Android) el dictado seguía escribiendo después de pulsar «Perfeccionar» y machacaba el texto mejorado.
+     Ahora cualquier botón de IA para antes el micro (window.__sqMicStop) y, una vez parado, no se escribe nada más.
+     Además, Android repite frases en los resultados: se monta el texto con todos los resultados y se quitan repeticiones. */
+  const micActivos = new Set();
+  window.__sqMicStop = () => { micActivos.forEach((f) => f()); };
   function micButton(field, onChange) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     const b = el('button', 'btn mic-btn', '🎤 Hablar'); b.type = 'button'; b.title = 'Dicta tu respuesta; pulsa otra vez para parar';
     if (!SR) { b.disabled = true; b.title = 'El dictado necesita Chrome o Edge. En el móvil usa el micro del teclado.'; return b; }
     let rec = null, base = '';
-    const stop = () => { try { rec && rec.stop(); } catch (e) {} };
+    const reset = () => { b.classList.remove('on'); b.textContent = '🎤 Hablar'; };
+    const stop = () => {
+      if (!rec) return;
+      const r = rec; rec = null; micActivos.delete(stop);
+      r.onresult = null; r.onend = null; r.onerror = null;
+      try { r.stop(); } catch (e) {}
+      field.value = field.value.replace(/\s+$/, ''); if (onChange) onChange(field.value); reset();
+    };
+    b.__stop = stop;
+    const unir = (lista) => {
+      const out = [];
+      for (const t0 of lista) {
+        const t = t0.trim(); if (!t) continue;
+        const prev = out[out.length - 1];
+        if (prev && (t.toLowerCase().startsWith(prev.toLowerCase()))) out[out.length - 1] = t; // Android: la frase nueva incluye la anterior
+        else if (prev && prev.toLowerCase().endsWith(t.toLowerCase())) continue;
+        else out.push(t);
+      }
+      return out.join(' ');
+    };
     b.addEventListener('click', () => {
       if (rec) { stop(); return; }
       rec = new SR(); rec.lang = 'es-ES'; rec.continuous = true; rec.interimResults = true;
       base = field.value.replace(/\s+$/, ''); if (base) base += ' ';
-      let finals = '';
       rec.onresult = (e) => {
-        let interim = '';
-        for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) finals += t.trim() + ' '; else interim += t; }
-        field.value = base + finals + interim; if (onChange) onChange(field.value);
+        const fin = [], tmp = [];
+        for (let i = 0; i < e.results.length; i++) (e.results[i].isFinal ? fin : tmp).push(e.results[i][0].transcript);
+        const f = unir(fin), it = unir(tmp);
+        field.value = base + f + (f && it ? ' ' : '') + it; if (onChange) onChange(field.value);
       };
-      rec.onend = () => { rec = null; field.value = field.value.replace(/\s+$/, ''); if (onChange) onChange(field.value); b.classList.remove('on'); b.textContent = '🎤 Hablar'; };
+      rec.onend = () => { if (!rec) return; rec = null; micActivos.delete(stop); field.value = field.value.replace(/\s+$/, ''); if (onChange) onChange(field.value); reset(); };
       rec.onerror = (e) => { if (e.error === 'not-allowed') setSync('Sin permiso de micrófono para Synqalia.', true); };
-      try { rec.start(); b.classList.add('on'); b.textContent = '■ Parar'; } catch (e) { rec = null; }
+      try { rec.start(); micActivos.add(stop); b.classList.add('on'); b.textContent = '■ Parar'; } catch (e) { rec = null; }
     });
     return b;
   }
@@ -4087,6 +4183,13 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   // Correo único (25/11): dictar y perfeccionar con IA también en Responder / A todos / Reenviar / Correo nuevo
   window.__sqAI = {
     ok: () => !!sample,
+    // 02/12: resumen al momento para correos que no están en Pendientes → {resumen, peticion}
+    resumir: async (c) => {
+      if (!sample || !sample.json) throw new Error('La IA no está conectada; recarga la página');
+      const prompt = 'Lee este correo o hilo para Jaime (director de la unidad de salones de Provalliance España). Devuelve SOLO este JSON: {"resumen": "<1 o 2 frases sencillas: de qué va>", "peticion": "<qué le piden exactamente a Jaime, con el plazo si lo hay; cadena vacía si no le piden nada>"}. En español de España, sin introducción.\n\nDe: ' + (c.de || '') + '\nAsunto: ' + (c.asunto || '') + '\n\n' + String(c.texto || '');
+      const r = await sample.json(prompt);
+      return {resumen: String((r && r.resumen) || '').trim(), peticion: String((r && r.peticion) || '').trim()};
+    },
     mic: (field, onChange) => micButton(field, onChange),
     redactar: async (c, onText) => {
       if (!sample) throw new Error('La IA no está conectada; recarga la página');
@@ -4258,6 +4361,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       change.appendChild(ci); change.appendChild(cb); box.appendChild(change);
 
       const run = async (instruction, btn) => {
+        if (window.__sqMicStop) window.__sqMicStop();
         if (!sample) { setStatus('La redacción con Claude no está disponible aquí.', true); return; }
         btn.disabled = true; showProp(); setStatus('Claude está redactando…');
         const actual = ta.value.trim();
@@ -4279,7 +4383,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       const askRow = el('div', 'bar'); askRow.appendChild(el('span', 'note', 'Con tu idea redacto el correo; sin idea, te propongo yo una respuesta.'));
       const askBtn = el('button', 'btn primary', '✨ Sugerir correo'); askBtn.type = 'button';
       askRow.appendChild(micButton(ask, (t) => { state.asks[m.id] = t; }));
-      askBtn.addEventListener('click', () => { const ins = ask.value.trim(); ta.value = ''; run(ins, askBtn); });
+      askBtn.addEventListener('click', () => { if (window.__sqMicStop) window.__sqMicStop(); const ins = ask.value.trim(); ta.value = ''; run(ins, askBtn); });
       ask.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); askBtn.click(); } });
       askRow.appendChild(askBtn);
       askBox.appendChild(ask); askBox.appendChild(askRow);
@@ -4312,6 +4416,13 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       ccIn.addEventListener('focus', fillCcList);
       ccRow.appendChild(ccIn);
       if (typeof window.__sqPeopleAC === 'function') window.__sqPeopleAC(ccIn);
+      // 03/12: @menciones también en la respuesta de Pendientes: quien nombras con @ entra en copia (CC)
+      if (typeof window.__sqMentionAC === 'function') window.__sqMentionAC(ta, (p) => {
+        const cur = ccIn.value.split(/[;,\s]+/).filter(Boolean);
+        if (cur.some((x) => x.toLowerCase() === String(p.mail).toLowerCase())) return;
+        ccIn.value = [...cur, p.mail].join('; '); ccIn.dispatchEvent(new Event('input', { bubbles: true }));
+        setStatus((p.nombre || p.mail) + ' añadido en copia (CC).');
+      }, true);
       const ccOk = () => {
         const v = ccIn.value.trim();
         if (!v) return '';
@@ -4337,6 +4448,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
             await buzonCall({op: 'enviarBorrador', draft, tipo: 'responder', programar: prog ? prog.toISOString() : null});
             if (cc) rememberCc(cc);
             att.clear();
+            if (!prog) window.dispatchEvent(new CustomEvent('sq-bz-sent', {detail: {mail: m.id, texto: t, para: String(m.de || ''), cc: cc || ''}}));
             const row = [...document.querySelectorAll('#mail-list .mrow')].find((x) => x.dataset.mid === m.id);
             const nid = row && row.nextElementSibling && row.nextElementSibling.dataset.mid ? row.nextElementSibling.dataset.mid : null;
             delete state.drafts[m.id]; state.openReply = null; state.scrollToMid = nid;
@@ -4358,6 +4470,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
           try {
             if (cc || prog) { await buzonCall({op: 'pendiente', mail: m.id, texto: t, cc, programar: prog ? prog.toISOString() : null}); if (cc) rememberCc(cc); }
             else await graphCall({action: 'send', mail: m.id});
+            if (!prog) window.dispatchEvent(new CustomEvent('sq-bz-sent', {detail: {mail: m.id, texto: t, para: String(m.de || ''), cc: cc || ''}}));
             // Enviado = gestionado: el correo se cierra solo y la lista queda en el siguiente (24/11)
             const row = [...document.querySelectorAll('#mail-list .mrow')].find((x) => x.dataset.mid === m.id);
             const nid = row && row.nextElementSibling && row.nextElementSibling.dataset.mid ? row.nextElementSibling.dataset.mid : null;
@@ -5322,7 +5435,12 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     $('#in-hello').textContent = (h < 13 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches') + (nm ? ', ' + nm : '');
     $('#in-when').textContent = new Intl.DateTimeFormat('es-ES', {weekday: 'short', day: 'numeric', month: 'short'}).format(new Date()).replace(/\./g, '') + ' · ' + new Intl.DateTimeFormat('es-ES', {hour: '2-digit', minute: '2-digit'}).format(new Date());
     const ul = $('#in-lines'); ul.replaceChildren();
-    inBriefLines().forEach((l) => { const li = el('li', l.hot ? 'hot' : l.key ? 'key' : null, l.t); ul.appendChild(li); });
+    const lineas = inBriefLines();
+    lineas.forEach((l) => { const li = el('li', l.hot ? 'hot' : l.key ? 'key' : null, l.t); ul.appendChild(li); });
+    // en el móvil y el Fold se ven 3 frases; el resto, con «Ver todo»
+    const lm = $('#in-lines-more'), abierto = $('#in-brief').classList.contains('open');
+    lm.hidden = lineas.length <= 3; lm.textContent = abierto ? 'Ver menos' : 'Ver todo (' + lineas.length + ')';
+    $('#in-cap-txt').placeholder = $('#view-hoy').offsetWidth < 560 ? 'Apunta lo que sea… yo lo ordeno' : 'Escribe o dicta… «asigna a Olga…», «llamar a Blas mañana», «idea: …». Yo lo ordeno';
     // lo importante
     const all = inImportant(); const narrow = $('#view-hoy').offsetWidth < 560;
     const lim = IN.more ? 15 : (narrow ? 5 : 6);
@@ -5349,7 +5467,8 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       if (tu) { const j = el('a', 'in-b pri', 'Unirse'); j.href = tu; j.target = '_blank'; j.rel = 'noopener'; acts.appendChild(j); }
       acts.appendChild(inBtn('Abrir notas', tu ? '' : 'pri', () => window.__sqOpenMeet(Object.assign({}, e, {fecha: todayISO}))));
       nx.appendChild(acts);
-    }
+      if (window.__sqVera) window.__sqVera.slot(nx, e); // Vera: preparación de la reunión
+    } else if (window.__sqVera) window.__sqVera.slotManana(nx); // ya no quedan hoy: Vera prepara las de mañana
     // esperando a otros
     const w = inWaiting(); $('#in-wait-card').hidden = !w.length; const wb = $('#in-wait'); wb.replaceChildren();
     w.slice(0, 4).forEach((x) => { const r = el('button', 'in-w'); r.type = 'button'; r.appendChild(el('span', 'in-w-t', firstName(x.quien) + ' · ' + x.t.titulo)); r.appendChild(el('span', 'in-w-d' + (x.dias >= 5 ? ' late' : ''), x.dias === 0 ? 'hoy' : x.dias === 1 ? '1 día' : x.dias + ' días')); r.addEventListener('click', () => openTaskEdit(x.t)); wb.appendChild(r); });
@@ -5357,8 +5476,10 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   }
   setInterval(() => { if (state.view === 'hoy' && !document.hidden) renderInicio(); }, 60000);
   document.addEventListener('sq-notas', () => renderInicio());
+  document.addEventListener('sq-vera', () => { if (state.view === 'hoy') renderInicio(); });
   addEventListener('resize', () => { if (state.view === 'hoy') renderInicio(); });
   $('#in-imp-more').addEventListener('click', () => { IN.more = !IN.more; renderInicio(); });
+  $('#in-lines-more').addEventListener('click', () => { $('#in-brief').classList.toggle('open'); renderInicio(); });
   $('#in-wait-all').addEventListener('click', () => { show('tareas'); state.taskW = 'tercero'; const s = $('#tk-who'); if (s) s.value = 'tercero'; renderTasks(); });
   $('#in-first').addEventListener('click', () => { const c = $('#in-imp .in-it'); if (!c) return; c.scrollIntoView({behavior: 'smooth', block: 'center'}); c.classList.remove('sq-flash'); void c.offsetWidth; c.classList.add('sq-flash'); });
 
@@ -5368,7 +5489,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     if (ss.speaking) { ss.cancel(); b.setAttribute('aria-pressed', 'false'); b.querySelector('span').textContent = 'Escuchar'; return; }
     const txt = $('#in-hello').textContent + '. ' + [...$$('#in-lines li')].map((li) => li.textContent).join(' ');
     const u = new SpeechSynthesisUtterance(txt); u.lang = 'es-ES'; u.rate = 1.05;
-    const v = ss.getVoices().find((x) => /^es(-ES)?/i.test(x.lang)); if (v) u.voice = v;
+    const v = (window.SQ_AGENTE && window.SQ_AGENTE.vozFemenina()) || ss.getVoices().find((x) => /^es(-ES)?/i.test(x.lang)); if (v) u.voice = v; // voz de Vera (femenina)
     u.onend = u.onerror = () => { b.setAttribute('aria-pressed', 'false'); b.querySelector('span').textContent = 'Escuchar'; };
     b.setAttribute('aria-pressed', 'true'); b.querySelector('span').textContent = 'Parar'; ss.speak(u);
   });
@@ -5495,7 +5616,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     const qs = IN.ask.chat ? ['Prepárame un correo con esto', '¿Algo más que deba saber?'] : ['¿Qué es lo más importante hoy?', '¿Qué me falta por responder?', 'Prepárame la próxima reunión', '¿Cuándo tengo un hueco esta semana?'];
     qs.forEach((q) => box.appendChild(inBtn(q, 'chip', () => inAsk(q))));
   }
-  const askPhone = () => $('#view-hoy').offsetWidth < 560;
+  const askPhone = () => $('#view-hoy').offsetWidth < 820; // móvil y Fold abierto: la respuesta, en el Asistente a pantalla completa
   async function inAsk(q) {
     q = String(q || '').trim(); if (!q || IN.ask.busy) return;
     const api = window.__sqAsistenteApi;
@@ -6341,7 +6462,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   };
   window.__sqAgFlash = (t) => agFlash(t);
   window.__sqGoDay = (d) => { state.agendaDay = d; state.agendaFree = true; state.agendaWeek = mondayOf(d); state.mtOpen = null; show('reuniones'); renderMeetRoom(true); renderMeetings(); setTimeout(() => { const c = $('#agenda-card'); if (c) c.scrollIntoView({behavior: 'smooth', block: 'start'}); }, 40); };
-  function openMeetRoom(ev) {
+  function openMeetRoom(ev) { state.delForm = null;
     const {p, team} = mtEntity(ev);
     const ex = mtRecord(ev);
     const id = ex ? ex.id : ((state.mtOpen && state.mtOpen.ev.fecha === ev.fecha && state.mtOpen.ev.inicio === ev.inicio) ? state.mtOpen.id : newCuId());
@@ -6366,6 +6487,10 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     left.appendChild(el('div', 'note', dayName(ev.fecha).replace(/^./, (c) => c.toUpperCase()) + ' · ' + ev.inicio + (ev.fin ? '–' + ev.fin : '') + (ev.lugar ? ' · ' + ev.lugar : '') + (ev.organiza && !isMe(ev.organiza) ? ' · convoca ' + ev.organiza : '')));
     head.appendChild(left);
     const acts = el('div', 'btns');
+    const agEv0 = ((state.agenda[ev.fecha] || {}).eventos || []).find((e) => e.inicio === ev.inicio && cleanTitle(e.titulo) === cleanTitle(ev.titulo));
+    // Unirse por Teams: el primer botón, a la vista nada más abrir la reunión (02/12/2026)
+    { const tu = (agEv0 && agEv0.unirse) || ev.unirse; if (tu && /^https:\/\//.test(tu)) { const j = document.createElement('a'); j.className = 'btn primary mt-join sq-join'; const app = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || !/^https:\/\/teams\.microsoft\.com\//i.test(tu) ? tu : tu.replace(/^https:\/\/teams\.microsoft\.com\//i, 'msteams:/'); j.href = app; if (app === tu) j.target = '_blank'; j.rel = 'noopener'; j.textContent = '🎥 Unirse por Teams'; j.title = 'Entra en la reunión de Teams'; acts.appendChild(j); } }
+    { const pb = el('button', 'btn' + (state.mtPuntos ? ' on' : ''), '📌 Puntos que ver'); pb.type = 'button'; pb.title = 'Temas pendientes con las personas de esta reunión'; pb.setAttribute('aria-expanded', String(!!state.mtPuntos)); pb.addEventListener('click', () => { state.mtPuntos = !state.mtPuntos; renderMeetRoom(true); if (state.mtPuntos) setTimeout(() => { const b = $('#meet-room .mt-points'); if (b) b.scrollIntoView({behavior: 'smooth', block: 'nearest'}); }, 40); }); acts.appendChild(pb); }
     const ol = document.createElement('a'); ol.className = 'btn'; ol.target = '_blank'; ol.rel = 'noopener'; ol.textContent = 'Outlook ↗'; ol.title = 'Abrir en Outlook (desde ahí entras a Teams)';
     ol.href = ev.enlace || ('https://outlook.cloud.microsoft/calendar/view/day/' + ev.fecha.replace(/-/g, '/')); acts.appendChild(ol);
     if (team) { const fb = el('button', 'btn', 'Ficha del catch-up'); fb.type = 'button'; fb.addEventListener('click', () => { state.cuSel = p.id; show('catchups'); renderCatchups(); }); acts.appendChild(fb); }
@@ -6373,6 +6498,42 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     if (agEv && canMove(ev.fecha, agEv)) { const mb = el('button', 'btn', 'Cambiar día u hora'); mb.type = 'button'; mb.setAttribute('aria-expanded', String(!!state.mvForm)); mb.addEventListener('click', () => { state.mvForm = state.mvForm ? null : {fecha: ev.fecha, inicio: agEv.inicio, fin: agEv.fin, lugar: agEv.lugar || ''}; renderMeetRoom(true); }); acts.appendChild(mb); }
     const x = el('button', 'btn ghost', 'Cerrar'); x.type = 'button'; x.addEventListener('click', () => { state.mtOpen = null; state.mvForm = null; renderMeetRoom(true); recPaint(); }); acts.appendChild(x);
     head.appendChild(acts); host.appendChild(head);
+    if (state.mtPuntos) host.appendChild(meetPoints(ev, p, team, (agEv0 && agEv0.enlace) || ev.enlace));
+    // Eliminar la reunión (03/12/2026): si la convocas tú, se cancela y Outlook avisa a los asistentes; si es solo tuya, se borra;
+    // si te han invitado, se rechaza y sale de tu agenda. Confirmación en la propia sala.
+    if (agEv && agEv.enlace) {
+      const invitado = /sin confirmar/i.test(agEv.estado || '') || /\([^()]*\)\s*$/.test(String(agEv.titulo || ''));
+      const db0 = el('button', 'btn ghost mt-del-b', invitado ? '🗑 Quitar de mi agenda' : '🗑 Eliminar'); db0.type = 'button';
+      db0.setAttribute('aria-expanded', String(!!state.delForm)); db0.addEventListener('click', () => { state.delForm = state.delForm ? null : {texto: '', avisar: true}; renderMeetRoom(true); });
+      acts.appendChild(db0);
+      if (state.delForm) {
+        const f = state.delForm, at = mtPeople[agEv.enlace]; const n = at && at.s === 'ok' ? (at.d.asistentes || []).filter((a) => a.tipo !== 'sala').length : null;
+        const org = (agEv.organiza || ((/\(([^()]*)\)\s*$/.exec(agEv.titulo || '') || [])[1]) || 'quien convoca');
+        const box = el('div', 'mt-del');
+        box.appendChild(el('p', null, invitado ? 'Se rechaza la convocatoria y desaparece de tu agenda.' : n === 0 ? 'Es solo tuya: se borra de tu calendario de Outlook.' : (n ? 'Se cancela la reunión y Outlook avisa ' + (n === 1 ? 'a la otra persona' : 'a los ' + n + ' asistentes') + '.' : 'Se cancela la reunión y Outlook avisa a los asistentes. Si no tiene asistentes, simplemente se borra.')));
+        if (invitado) { const lb = el('label', 'chk'); const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = f.avisar !== false; cb.addEventListener('change', () => { f.avisar = cb.checked; }); lb.append(cb, ' Avisar a ' + org); box.appendChild(lb); }
+        const ta = document.createElement('textarea'); ta.rows = 2; ta.placeholder = invitado ? 'Mensaje para ' + org + ' (opcional)' : 'Mensaje para los asistentes (opcional): motivo, nueva fecha…'; ta.value = f.texto || ''; ta.addEventListener('input', () => { f.texto = ta.value; }); box.appendChild(ta);
+        const row = el('div', 'btns');
+        const yes = el('button', 'btn cu-del-y', invitado ? 'Rechazar y quitar' : 'Eliminar la reunión'); yes.type = 'button';
+        const no = el('button', 'btn ghost', 'No'); no.type = 'button'; no.addEventListener('click', () => { state.delForm = null; renderMeetRoom(true); });
+        yes.addEventListener('click', async () => {
+          yes.disabled = true; yes.textContent = 'Eliminando…';
+          try {
+            const {data, error} = await window.__sb.functions.invoke('agenda-dia', {body: {action: 'eliminar', enlace: agEv.enlace, comentario: (f.texto || '').trim(), avisar: f.avisar !== false}});
+            let msg = data && data.error; if (error) { msg = error.message; try { msg = (await error.context.json()).error || msg; } catch (x) { /* sin detalle */ } }
+            if (msg) throw new Error(msg);
+            agDeleted.set(agEv.enlace, Date.now() + 600000);
+            const quita = (doc) => doc && Object.assign({}, doc, {eventos: (doc.eventos || []).filter((e) => !(e.enlace && e.enlace === agEv.enlace))});
+            state.agenda[ev.fecha] = quita(state.agenda[ev.fecha]); if (agRaw[ev.fecha]) agRaw[ev.fecha] = quita(agRaw[ev.fecha]);
+            state.delForm = null; state.mtOpen = null; renderMeetRoom(true); renderAll();
+            agFlash(data.modo === 'cancelada' ? '✓ Reunión cancelada: Outlook ha avisado a los asistentes.' : data.modo === 'rechazada' ? '✓ Convocatoria rechazada y quitada de tu agenda.' : '✓ Eliminada de tu calendario.');
+          } catch (e) { yes.disabled = false; yes.textContent = invitado ? 'Rechazar y quitar' : 'Eliminar la reunión'; box.appendChild(el('p', 'note err', 'No se pudo: ' + e.message)); }
+        });
+        row.append(yes, no); box.appendChild(row);
+        host.appendChild(box);
+        if (n == null && !invitado) meetPeople(agEv.enlace);
+      }
+    }
     if (agEv && state.mvForm && canMove(ev.fecha, agEv)) {
       const f = state.mvForm; const fm = el('div', 'mv-form');
       const fld = (lbl, type, val, key, extra) => { const w = el('div', 'field'); const l = el('label', null, lbl); const i = document.createElement('input'); i.type = type; i.value = val || ''; i.id = 'mv-' + key; l.htmlFor = i.id; if (extra) Object.assign(i, extra); i.addEventListener('input', () => { f[key] = i.value; }); w.append(l, i); return w; };
@@ -6416,6 +6577,73 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       host.appendChild(w);
     }
   }
+  // Puntos que ver con las personas de la reunión (02/12/2026): temas preparados de su catch-up, lo que tienes que hablar
+  // con ellas, lo que esperas de ellas y sus tareas abiertas. Personas = la del catch-up + los asistentes de Outlook.
+  function meetPoints(ev, p0, team, enlace) {
+    const w = el('div', 'mt-block mt-points');
+    w.appendChild(el('div', 'cu-lbl', '📌 Puntos que ver en esta reunión'));
+    const people = []; const seen = new Set();
+    const addP = (tp, nombre, email) => { const k = tp ? 'id:' + tp.id : 'n:' + normTxt(nombre); if (!nombre && !tp) return; if (nombre && isMe(nombre)) return; if (seen.has(k)) { const q = people.find((x) => (tp ? x.tp && x.tp.id === tp.id : normTxt(x.nombre) === normTxt(nombre))); if (q && email && !q.email) q.email = email; return; } seen.add(k); people.push({tp, nombre: tp ? tp.nombre : nombre, email: email || (tp && (tp.email || tp.correoPara)) || ''}); };
+    if (team) { addP(p0); if (isGroup(p0)) membersOf(p0).forEach((n) => addP(state.team.find((x) => !isGroup(x) && sameName(x.nombre, n)) || null, n)); }
+    const at = enlace && mtPeople[enlace];
+    if (enlace && !at) meetPeople(enlace); // pide los asistentes a Outlook
+    if (at && at.s === 'ok') {
+      const d = at.d || {};
+      [d.organizador].concat(d.asistentes || []).filter((a) => a && a.tipo !== 'sala' && (a.nombre || a.email)).forEach((a) => {
+        const nm = a.nombre || a.email; if (isMe(nm) || (YO && YO.email && String(a.email).toLowerCase() === String(YO.email).toLowerCase())) return;
+        addP(state.team.find((x) => !isGroup(x) && (sameName(x.nombre, nm) || (x.email && String(x.email).toLowerCase() === String(a.email).toLowerCase()))) || null, nm, a.email);
+      });
+    } else if (!team && ev.organiza && !isMe(ev.organiza)) addP(state.team.find((x) => !isGroup(x) && sameName(x.nombre, ev.organiza)) || null, ev.organiza);
+    if (at && at.s === 'pend') w.appendChild(el('p', 'note', 'Leyendo quién está en la reunión…'));
+    let any = false; const sinNada = [];
+    const withName = (n) => state.tasks.filter((t) => t.estado !== 'hecha' && (sameName(taskWho(t), n) || (espOf(t) === 'vercon' && sameName(verWho(t), n)) || (espOf(t) === 'tercero' && sameName(waitWho(t), n))));
+    people.slice(0, 12).forEach(({tp, nombre, email}) => {
+      const tasks = tp ? tasksOfP(tp) : withName(nombre);
+      const prep = tp ? (state.cuPrep[tp.id] || tp.prep || null) : null;
+      const box = el('div', 'mt-pt');
+      const hd = el('div', 'mt-pt-h'); hd.appendChild(el('b', null, tp && isGroup(tp) ? tp.nombre : nombre));
+      if (tp) { const fb = el('button', 'btn ghost small', 'Su catch-up'); fb.type = 'button'; fb.addEventListener('click', () => { state.cuSel = tp.id; show('catchups'); renderCatchups(); }); hd.appendChild(fb); }
+      box.appendChild(hd);
+      const vc = tasks.filter((t) => espOf(t) === 'vercon'), te = tasks.filter((t) => espOf(t) === 'tercero'), ot = tasks.filter((t) => espOf(t) === 'mia');
+      // ✉️ No se ha presentado: correo con los puntos que querías tratar (02/12/2026)
+      if (state.mtOpen && !(tp && isGroup(tp))) {
+        const nb = el('button', 'btn ghost small', '✉️ No se ha presentado'); nb.type = 'button'; nb.title = 'Redactar un correo a ' + firstName(nombre) + ' con los puntos que querías tratar hoy';
+        nb.addEventListener('click', () => {
+          const tl = (t) => t.titulo + (t.vence ? ' (fecha ' + t.vence + ')' : '') + (lastAvance(t) ? ' · último avance: ' + lastAvance(t).texto : '');
+          const pr = parsePrep(prep && prep.texto).flatMap((sx) => sx.puntos.map((x) => String(x).replace(/\*\*/g, '')));
+          const puntos = [vc.length ? 'Tenía que hablarlo con ' + nombre + ':\n' + vc.map((t) => '- ' + tl(t)).join('\n') : '', te.length ? 'Espero de ' + nombre + ':\n' + te.map((t) => '- ' + tl(t)).join('\n') : '', ot.length ? 'Otras tareas abiertas relacionadas:\n' + ot.map((t) => '- ' + tl(t)).join('\n') : '', pr.length ? 'Temas preparados para el catch-up:\n' + pr.map((x) => '- ' + x).join('\n') : ''].filter(Boolean).join('\n\n');
+          openMailSummary(state.mtOpen.id, team ? p0 : {id: 'mt', nombre: cleanTitle(ev.titulo), tipo: 'grupo', reunion: true, miembros: [nombre]}, {ausencia: {nombre, para: email || '', puntos}});
+        });
+        hd.appendChild(nb);
+      }
+      const row = (t) => {
+        const r = el('div', 'mt-pt-t');
+        const ok = el('button', 'mt-pt-ok', '✓'); ok.type = 'button'; ok.title = 'Marcar como hecha'; ok.setAttribute('aria-label', 'Marcar como hecha: ' + t.titulo);
+        ok.addEventListener('click', async () => { ok.disabled = true; await write(() => db.collection('tareas').doc(t.id).update({estado: 'hecha', hecha: new Date().toISOString()}), 'Hecha'); });
+        const tx = el('div', 'mt-pt-tx'); tx.appendChild(el('span', null, t.titulo));
+        const meta = [t.prioridad === 'Alta' ? '⚑ Alta' : '', t.vence ? dueLabel(t.vence) + (isLate(t) ? ' · vencida' : '') : ''].filter(Boolean).join(' · ');
+        if (meta) tx.appendChild(el('small', isLate(t) ? 'late' : null, meta));
+        r.append(ok, tx); return r;
+      };
+      const grp = (lbl, list) => { if (!list.length) return; box.appendChild(el('div', 'mt-pt-g', lbl + ' · ' + list.length)); list.slice(0, 10).forEach((t) => box.appendChild(row(t))); };
+      grp('💬 Hablarlo con ' + firstName(nombre), vc);
+      grp('⏳ Esperas de ' + firstName(nombre), te);
+      grp('📋 Tareas abiertas', ot);
+      if (tp) {
+        const pr = el('div', 'mt-pt-prep');
+        pr.appendChild(el('div', 'mt-pt-g', '✨ Temas preparados para el catch-up'));
+        const body = el('div', 'cu-prep-body'); body.id = 'cu-prep-' + tp.id; prepEditor(body, tp, prep); pr.appendChild(body);
+        box.appendChild(pr);
+      }
+      if (!tasks.length && !tp) { sinNada.push(firstName(nombre)); return; }
+      any = true;
+      w.appendChild(box);
+    });
+    if (!people.length && !(at && at.s === 'pend')) w.appendChild(el('p', 'note', 'No sé con quién es esta reunión: no tiene asistentes en Outlook ni es un catch-up de tu equipo.'));
+    else if (!any && people.length) w.appendChild(el('p', 'note', 'Nada pendiente con estas personas.'));
+    else if (sinNada.length) w.appendChild(el('p', 'note', 'Sin nada pendiente: ' + sinNada.join(', ') + '.'));
+    return w;
+  }
   // Asistentes de la reunión (26/11/2026): se leen de Outlook al abrirla (función agenda-dia, acción «asistentes»)
   const mtPeople = {};
   function meetPeople(enlace) {
@@ -6427,7 +6655,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
         let msg = data && data.error; if (error) { msg = error.message; try { msg = (await error.context.json()).error || msg; } catch (x) { /* sin detalle */ } }
         if (msg) throw new Error(msg);
         me.s = 'ok'; me.d = data;
-      }).catch((e) => { me.s = 'err'; me.msg = e.message; me.t = Date.now(); }).finally(() => { const h = $('#meet-room .mt-people'); if (h && state.mtOpen) h.replaceWith(meetPeople(enlace)); });
+      }).catch((e) => { me.s = 'err'; me.msg = e.message; me.t = Date.now(); }).finally(() => { const h = $('#meet-room .mt-people'); if (h && state.mtOpen) h.replaceWith(meetPeople(enlace)); if ((state.mtPuntos && $('#meet-room .mt-points')) || (state.delForm && $('#meet-room .mt-del'))) renderMeetRoom(); });
     }
     const cur = mtPeople[enlace];
     const lbl = el('div', 'cu-lbl', 'Asistentes'); w.appendChild(lbl);
@@ -6632,7 +6860,9 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   const PEND_HINT = '\n\nIMPORTANTE: las líneas de las notas con «→ Pendiente de NOMBRE:» son compromisos que Jaime ha marcado a mano. Cada una debe salir como tarea con ese responsable (si es Jaime, espera "mia") y reflejarse en el resumen o los acuerdos tal cual, sin cambiar el responsable.';
   const pendLines = (txt) => String(txt || '').split('\n').map((l) => l.match(/→\s*Pendiente de ([^:]+):\s*(.*)$/i)).filter(Boolean).map((m) => ({quien: m[1].trim(), que: m[2].trim()})).filter((x) => x.que);
   // ---------- resumen de la reunión para enviar por correo ----------
-  async function openMailSummary(id, p) {
+  // opt.ausencia = {nombre, para, puntos}: correo a quien no se ha presentado (02/12/2026)
+  async function openMailSummary(id, p, opt) {
+    const aus = opt && opt.ausencia; const CK = aus ? 'correoAusencia' : 'correo';
     const c = state.catchups.find((x) => x.id === id) || {};
     const d = state.cuDraft[id] || {};
     const notas = String(d.notas || c.notas || '');
@@ -6643,13 +6873,13 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     const fechaTxt = fmtLong.format(new Date(fecha + 'T12:00:00'));
     const ov = el('div', 'att-ov'); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Resumen para correo');
     const box = el('div', 'att-ov-box ms-box');
-    const top = el('div', 'att-ov-top'); top.appendChild(el('span', 'att-ov-name', '✉️ Resumen para enviar · ' + titulo));
+    const top = el('div', 'att-ov-top'); top.appendChild(el('span', 'att-ov-name', aus ? '✉️ No se ha presentado ' + firstName(aus.nombre) + ' · ' + titulo : '✉️ Resumen para enviar · ' + titulo));
     const x = el('button', 'btn small', 'Cerrar'); x.type = 'button'; top.appendChild(x); box.appendChild(top);
     const body = el('div', 'ms-body');
     const mk = (lab, node) => { const w = el('label', 'ms-f'); w.appendChild(el('span', 'cu-lbl', lab)); w.appendChild(node); body.appendChild(w); return node; };
     const to = mk('Para', document.createElement('input')); to.type = 'text'; to.placeholder = 'correo@provalliance.es; otro@… (lo recuerdo para la próxima vez; también puedes ponerlo en Outlook)'; to.autocomplete = 'off';
     const tdoc = p && state.team.find((x) => x.id === p.id);
-    to.value = (c.correo && c.correo.para) || (tdoc && tdoc.correoPara) || '';
+    to.value = aus ? (aus.para || (c[CK] && c[CK].para) || (tdoc && tdoc.correoPara) || '') : (c.correo && c.correo.para) || (tdoc && tdoc.correoPara) || '';
     const sj = mk('Asunto', document.createElement('input')); sj.type = 'text';
     const tx = mk('Texto', document.createElement('textarea')); tx.rows = 16;
     const st = el('div', 'status'); body.appendChild(st);
@@ -6670,7 +6900,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       if (!fullText().trim()) { st.classList.add('err'); st.textContent = 'El correo está vacío.'; return; }
       if (!confirm('¿Enviar este correo a ' + to.value.trim() + '?')) return;
       snd.disabled = true; st.textContent = 'Enviando…';
-      try { await graphCall({action: 'sendNew', para: to.value, asunto: sj.value, texto: fullText()}); st.textContent = '✓ Enviado.'; saveCu(id, {correo: {asunto: sj.value, cuerpo: tx.value, para: to.value, enviado: new Date().toISOString()}}); setTimeout(close, 1200); }
+      try { await graphCall({action: 'sendNew', para: to.value, asunto: sj.value, texto: fullText()}); st.textContent = '✓ Enviado.'; saveCu(id, {[CK]: {asunto: sj.value, cuerpo: tx.value, para: to.value, enviado: new Date().toISOString()}}); setTimeout(close, 1200); }
       catch (e) { st.classList.add('err'); st.textContent = 'No se pudo enviar: ' + e.message; snd.disabled = false; }
     });
     box.appendChild(body); ov.appendChild(box); document.body.appendChild(ov);
@@ -6689,14 +6919,19 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     };
     let saveT = null;
     const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => {
-      saveCu(id, {correo: {asunto: sj.value, cuerpo: tx.value, para: to.value}});
-      const pv = to.value.trim(); if (tdoc && /@/.test(pv) && pv !== (tdoc.correoPara || '')) { tdoc.correoPara = pv; db.collection('equipo').doc(tdoc.id).update({correoPara: pv}).catch(() => {}); }
+      saveCu(id, {[CK]: {asunto: sj.value, cuerpo: tx.value, para: to.value}});
+      const pv = to.value.trim(); if (!aus && tdoc && /@/.test(pv) && pv !== (tdoc.correoPara || '')) { tdoc.correoPara = pv; db.collection('equipo').doc(tdoc.id).update({correoPara: pv}).catch(() => {}); }
     }, 800); };
     [to, sj, tx].forEach((n) => n.addEventListener('input', () => { upd(); persist(); }));
     const copy = async () => { try { await navigator.clipboard.writeText(fullText()); return true; } catch (e) { tx.select(); try { return document.execCommand('copy'); } catch (e2) { return false; } } };
     cp.addEventListener('click', async () => { st.classList.remove('err'); st.textContent = (await copy()) ? 'Texto copiado. Pégalo en el correo.' : 'No se ha podido copiar: selecciona el texto y cópialo.'; });
     ol.addEventListener('click', async () => { if (ol.dataset.long) { await copy(); st.textContent = 'El texto es largo: lo he copiado. En Outlook, pégalo en el cuerpo del correo (Ctrl+V).'; } });
     const fallback = () => {
+      if (aus) {
+        const pl = String(aus.puntos || '').split('\n').map((l) => l.trim()).filter(Boolean);
+        const nl = notas.split('\n').filter((l) => l.trim() && !/^—\s*Transcripción/.test(l)).map((l) => '• ' + l.replace(/^[-*•]\s*/, '').trim());
+        return {asunto: 'Reunión de hoy: «' + titulo + '» · puntos pendientes', cuerpo: ['Hola ' + firstName(aus.nombre) + ',', '', 'Hoy ' + fechaTxt + ' estuve conectado a la reunión «' + titulo + '» y no pudimos coincidir. Para que no se quede nada pendiente, te dejo los puntos que quería tratar contigo:', ''].concat(nl, pl.map((l) => (/:$/.test(l) ? '\n' + l.replace(/^Tenía que hablarlo con .*:$/, 'Para hablar contigo:').replace(/^Espero de .*:$/, 'Lo que tengo pendiente de ti:').replace(/^Temas preparados para el catch-up:$/, 'Otros temas:').replace(/^Otras tareas abiertas relacionadas:$/, 'Otras tareas relacionadas:') : /^[•-]/.test(l) ? l.replace(/^-\s*/, '• ') : '• ' + l)), ['', '¿Me puedes ir respondiendo por aquí lo que puedas y decirme cuándo te viene bien que lo veamos?']).join('\n').replace(/\n{3,}/g, '\n\n')};
+      }
       const lines = ['Hola,', '', 'Os resumo lo que vimos en ' + (isMt ? 'la reunión «' + titulo + '»' : 'nuestro catch-up') + ' del ' + fechaTxt + ':', ''];
       const temas = String(c.resumen || '').split('\n').map((l) => l.replace(/^[-*•]\s*/, '').trim()).filter(Boolean).concat(Array.isArray(c.acuerdos) ? c.acuerdos : []);
       if (temas.length) { lines.push('Temas tratados:'); temas.forEach((l) => lines.push('• ' + l)); lines.push(''); }
@@ -6718,10 +6953,14 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     const noSig = (t) => String(t || '').replace(/\s+$/, '').replace(/(\n\s*(un saludo|saludos|un abrazo|gracias)[,.!]?)?\n\s*jaime( marrero( santana)?)?\s*$/i, '');
     const fill = (o) => { sj.value = o.asunto || ''; tx.value = noSig(o.cuerpo); if (o.para != null && !to.value) to.value = o.para; upd(); };
     const gen = async () => {
-      if (!sample) { fill(fallback()); st.textContent = 'La IA no está disponible: he montado el correo con los temas y los próximos pasos.'; return; }
+      if (!sample) { fill(fallback()); st.textContent = aus ? 'La IA no está disponible: he montado el correo con los puntos pendientes. Revísalo antes de enviar.' : 'La IA no está disponible: he montado el correo con los temas y los próximos pasos.'; return; }
       regen.disabled = true; st.classList.remove('err'); st.textContent = 'Claude está redactando el correo…'; tx.disabled = true;
       const quien = isMt ? ('reunión «' + titulo + '»' + (membersOf(p).length ? ' (con ' + membersOf(p).join(', ') + ')' : '')) : ('catch-up con ' + (isGroup(p) ? 'el grupo ' + p.nombre + (membersOf(p).length ? ' (' + membersOf(p).join(', ') + ')' : '') : p.nombre));
-      const prompt = 'Eres el asistente de Jaime Marrero, director de la unidad de salones de Grupo Provalliance España. Redacta en español un correo breve y profesional, en su nombre, para enviar a los asistentes con el resumen de la ' + quien + ' del ' + fechaTxt + '.\n\n'
+      const prompt = aus ? ('Eres el asistente de Jaime Marrero, director de la unidad de salones de Grupo Provalliance España. Hoy, ' + fechaTxt + ', Jaime se presentó a la ' + quien + (state.mtOpen && state.mtOpen.ev ? ' (a las ' + state.mtOpen.ev.inicio + ')' : '') + ' y ' + aus.nombre + ' NO se presentó. Redacta en español, en nombre de Jaime, un correo breve para ' + firstName(aus.nombre) + ':\n'
+        + '- Saludo corto con su nombre de pila. Tutea.\n- Una frase cordial pero clara: Jaime estuvo en la reunión y no coincidisteis (sin reproches ni dramatismo).\n- «Puntos que quería tratar contigo:» viñetas «•» cortas, agrupando y resumiendo lo de abajo. En cada una, qué necesita Jaime de ' + firstName(aus.nombre) + ' (respuesta, dato, decisión, fecha). Lo que Jaime espera de ella, dilo como petición concreta.\n- Cierre pidiendo que responda por correo a lo que pueda y proponga cuándo verlo. Una línea.\n- SIN despedida con nombre ni firma (Jaime ya tiene firma en Outlook). Texto plano, sin markdown ni asteriscos.\n'
+        + 'No inventes nada. Omite comentarios internos o sensibles (valoraciones personales, RR. HH. delicados) y ponlos en «omitido».\n\n'
+        + 'NOTAS DE JAIME PARA ESTA REUNIÓN:\n' + (notas.trim() ? notas.slice(0, 8000) : '(ninguna)') + '\n\nPUNTOS PENDIENTES CON ' + aus.nombre.toUpperCase() + ':\n' + String(aus.puntos || '(ninguno)').slice(0, 8000)
+        + '\n\nDevuelve SOLO un JSON: {"asunto": "asunto breve", "cuerpo": "texto del correo con saltos de línea \\n", "omitido": ["lo que has dejado fuera"]}') : 'Eres el asistente de Jaime Marrero, director de la unidad de salones de Grupo Provalliance España. Redacta en español un correo breve y profesional, en su nombre, para enviar a los asistentes con el resumen de la ' + quien + ' del ' + fechaTxt + '.\n\n'
         + 'Estructura del cuerpo (texto plano, sin markdown ni asteriscos; usa «•» para las viñetas):\n- Saludo corto (Hola + nombre de pila si es una persona; «Hola a todos» si son varias).\n- Una frase de introducción.\n- «Temas tratados:» 3-7 viñetas cortas y claras; lo que se decidió va dentro del tema correspondiente (NO hagas sección de acuerdos).\n- «Próximos pasos:» con dos bloques: «Por mi parte:» y «Por vuestra parte:» (o «Por tu parte:» si es una persona). Cada punto: tarea — responsable (fecha si la hay). Las líneas marcadas «→ Pendiente de NOMBRE:» van SIEMPRE ahí con ese responsable exacto, para que quede constancia; si es Jaime, en «Por mi parte».\n- Cierre de una línea (por ejemplo «Cualquier cosa, me dices.»). SIN despedida con nombre ni firma: Jaime ya tiene su firma en Outlook.\nNada más: ni secciones extra ni párrafos largos.\n'
         + 'No inventes nada que no esté en las notas. Omite comentarios internos o sensibles que Jaime haya anotado solo para sí (valoraciones personales sobre la persona, temas de RR. HH. delicados) y ponlos en «omitido». Tutea si es su equipo.\n\n'
         + (c.resumen ? 'RESUMEN YA HECHO:\n' + c.resumen + '\n\n' : '') + (Array.isArray(c.acuerdos) && c.acuerdos.length ? 'DECISIONES (intégralas en los temas):\n- ' + c.acuerdos.join('\n- ') + '\n\n' : '')
@@ -6734,13 +6973,13 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
         fill({asunto: String(out.asunto || fallback().asunto), cuerpo: String(out.cuerpo).replace(/\*\*/g, '')});
         const om = Array.isArray(out.omitido) ? out.omitido.filter(Boolean) : [];
         st.textContent = om.length ? 'He dejado fuera por ser interno: ' + om.join(' · ') + '. Revísalo antes de enviar.' : 'Listo. Revisa el texto, edítalo si quieres y ábrelo en Outlook.';
-        saveCu(id, {correo: {asunto: sj.value, cuerpo: tx.value, para: to.value}});
+        saveCu(id, {[CK]: {asunto: sj.value, cuerpo: tx.value, para: to.value}});
       } catch (e) {
         fill(fallback()); st.textContent = e && e.code === 'demasiadas_peticiones' ? 'Demasiadas peticiones seguidas; he montado el correo sin IA.' : 'No he podido redactarlo con IA; he montado el correo con los temas y los próximos pasos.';
       } finally { regen.disabled = false; tx.disabled = false; }
     };
     regen.addEventListener('click', gen);
-    if (c.correo && c.correo.cuerpo) { fill(c.correo); st.textContent = 'Es el correo que preparaste. Pulsa «Rehacer con IA» si has añadido notas.'; } else gen();
+    if (c[CK] && c[CK].cuerpo && (!aus || !c[CK].enviado)) { fill(c[CK]); st.textContent = 'Es el correo que preparaste. Pulsa «Rehacer con IA» si has añadido notas.'; } else gen();
   }
 
   // ---------- visor de adjuntos ----------
@@ -6928,21 +7167,25 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   setInterval(refresh, 120000);
 })();
 </script>
-<script src="notas.js?v=20261201a" defer></script>
+<script src="notas.js?v=20261202a" defer></script>
 <script src="lista.js?v=20261119f" defer></script>
 <script src="graph-live.js?v=20261125a" defer></script>
 <script src="aviso-reunion.js?v=20261130a" defer></script>
-<script src="nueva-reunion.js?v=20261127a" defer></script>
+<script src="nueva-reunion.js?v=20261202a" defer></script>
 <script src="plaud.js?v=20261127a" defer></script>
-<script src="mensajes.js?v=20261201a" defer></script>
+<script src="chat-storage.js?v=1" defer></script>
+<script src="mensajes.js?v=20261202z1" defer></script>
 <script src="llamada.js?v=20261130a" defer></script>
 <script src="correo.js?v=20261124a" defer></script>
-<script src="buzon.js?v=20261127ia1" defer></script>
+<script src="firma.js?v=20261202c" defer></script>
+<script src="firma-storage.js?v=20261202a" defer></script>
+<script src="buzon.js?v=20261203a2" defer></script>
 <script src="asistente.js?v=20261125a" defer></script>
 <script src="ia-saldo.js?v=20261128b" defer></script>
-<script src="voz.js?v=20261125c" defer></script>
+<script src="voz.js?v=20261202a" defer></script>
 <script src="compartir.js?v=20261128a" defer></script>
 <script src="obras-aprobar.js?v=20261201a" defer></script>
+<script src="avisos-inicio.js?v=20261201a" defer></script>
 <script>/* Fold abierto y pantallas medianas (561–699 px): la barra de secciones va abajo, igual que en el móvil.
    Copia en tiempo de carga las reglas del móvil (max-width: 560px) de la barra de abajo, «Más» y la franja de arriba. */
 (function () {
@@ -6968,5 +7211,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 })();</script>
 <script src="xima-nav.js?v=20261130b" defer></script>
 <script src="sq-vercomo.js?v=20261201b" defer></script>
+<script>window.SQ_AGENTE_NOMBRE = 'Vera'; /* nombre de la asistente: cambiarlo aquí (y AGENTE_NOMBRE en el servidor) */</script>
+<script src="vera.js?v=20261202b" defer></script>
 </body>
 </html>

@@ -1057,29 +1057,72 @@
   function paintSyn() {
     const slot = pane.querySelector('.bz-syn-slot'); if (!slot || !st.hilo?.length) return;
     const pm = pendOf(st.hilo[0].conv);
-    if (!pm) { slot.innerHTML = ''; return; }
+    if (!pm) { paintSynLite(slot); return; }
     const pend = isPend(pm), pos = P()?.pospuesto(pm), done = pm.estado === 'gestionado' || (!pend && !pos);
-    if (!pm.resumen && !pm.peticion && done) { slot.innerHTML = ''; return; }
+    if (!pm.resumen && !pm.peticion && done) { paintSynLite(slot); return; }
     const motivo = P()?.motivo(pm) || '';
+    const rc = resCache.get(st.hilo[0].conv);
     const hasClassic = !!slot.querySelector('.bz-classic');
     if (hasClassic && slot.dataset.pid === pm.id && !done) return; // no tocar la caja de respuesta abierta
     slot.dataset.pid = pm.id;
     slot.innerHTML = `<div class="bz-syn${done ? ' done' : ''}">
       <div class="bz-synh"><svg class="bz-logo" width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#121821"/><g transform="translate(7 7)"><circle cx="21" cy="20" r="9.5" fill="none" stroke="#fff" stroke-width="6"/><path d="M30.5 20v16" stroke="#fff" stroke-width="6" stroke-linecap="round"/><circle cx="30.5" cy="44" r="3.6" fill="#5fe0cf"/></g></svg><span>Synqalia</span>${done ? `<em>${svg('check', 13)} Gestionado${pm.cierre?.motivo ? ' · ' + esc(pm.cierre.motivo) : ''}</em>` : pos ? `<em>${svg('clock', 13)} Para otro día</em>` : ''}</div>
-      ${pm.resumen ? `<p><b>Resumen:</b> ${esc(pm.resumen)}</p>` : ''}
-      ${pm.peticion ? `<p class="pide"><b>Te piden:</b> ${esc(pm.peticion)}</p>` : ''}
+      ${(rc?.resumen || pm.resumen) ? `<p><b>Resumen:</b> ${esc(rc?.resumen || pm.resumen)}</p>` : ''}
+      ${(rc ? rc.peticion : pm.peticion) ? `<p class="pide"><b>Te piden:</b> ${esc(rc ? rc.peticion : pm.peticion)}</p>` : ''}
+      ${st.resumiendo === st.hilo[0].conv ? '<p class="bz-synwait">Synqalia está leyendo el correo…</p>' : ''}
+      <p class="bz-synerr" hidden></p>
+      <div class="bz-synr"><button type="button" class="bz-sbtn" data-a="resumir"${st.resumiendo ? ' disabled' : ''}>${(rc?.resumen || pm.resumen) ? 'Resumir de nuevo' : 'Resumir correo'}</button></div>
       ${motivo && nivelOf(pm) === 'bloquea' ? `<p class="mot"><b>Por qué es urgente:</b> ${esc(motivo)}</p>` : ''}
-      ${done ? '' : `<div class="bz-synr">
+      <div class="bz-synr">
         <span class="lbl">Responder con:</span>
         <button type="button" class="bz-sbtn sug" data-a="sugerida">✨ Respuesta sugerida</button>
         <button type="button" class="bz-sbtn" data-a="gracias">¡Muchas gracias!</button>
-        <span class="bz-synb">
+        ${done ? '' : `<span class="bz-synb">
           <button type="button" class="bz-btn gest" data-a="gestionado">${svg('check', 14)}<span>Gestionado</span></button>
           ${pos ? `<button type="button" class="bz-btn" data-a="reactivar">${svg('clock', 14)}<span>Volver a pendientes</span></button>` : `<button type="button" class="bz-btn" data-a="manana">${svg('clock', 14)}<span>Para mañana</span></button>`}
-        </span>
-      </div>`}
+        </span>`}
+      </div>
       <div class="bz-classic-slot"></div>
     </div>`;
+  }
+  /* 02/12: cuadro de Synqalia también en los correos que no están en Pendientes: Resumir, Respuesta sugerida y ¡Muchas gracias!
+     (Gestionado y Para mañana solo tienen sentido en Pendientes). El resumen se hace al pulsar y se guarda en este dispositivo. */
+  const RES_KEY = 'sq-bz-res';
+  const resCache = (() => { try { return new Map(JSON.parse(localStorage.getItem(RES_KEY) || '[]')); } catch { return new Map(); } })();
+  const resSave = () => { try { localStorage.setItem(RES_KEY, JSON.stringify([...resCache].slice(-300))); } catch { /* sin almacenamiento */ } };
+  function paintSynLite(slot) {
+    const conv = st.hilo[0].conv;
+    if (slot.dataset.pid === 'l:' + conv && slot.querySelector('.bz-compose, .bz-classic')) return;
+    slot.dataset.pid = 'l:' + conv;
+    const r = resCache.get(conv), cargando = st.resumiendo === conv;
+    slot.innerHTML = `<div class="bz-syn lite">
+      <div class="bz-synh"><svg class="bz-logo" width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#121821"/><g transform="translate(7 7)"><circle cx="21" cy="20" r="9.5" fill="none" stroke="#fff" stroke-width="6"/><path d="M30.5 20v16" stroke="#fff" stroke-width="6" stroke-linecap="round"/><circle cx="30.5" cy="44" r="3.6" fill="#5fe0cf"/></g></svg><span>Synqalia</span></div>
+      ${r?.resumen ? `<p><b>Resumen:</b> ${esc(r.resumen)}</p>` : ''}
+      ${r?.peticion ? `<p class="pide"><b>Te piden:</b> ${esc(r.peticion)}</p>` : ''}
+      ${cargando ? '<p class="bz-synwait">Synqalia está leyendo el correo…</p>' : ''}
+      <p class="bz-synerr" hidden></p>
+      <div class="bz-synr">
+        <button type="button" class="bz-sbtn" data-a="resumir"${cargando ? ' disabled' : ''}>${r ? 'Resumir de nuevo' : 'Resumir correo'}</button>
+        <span class="lbl">Responder con:</span>
+        <button type="button" class="bz-sbtn sug" data-a="sugerida">✨ Respuesta sugerida</button>
+        <button type="button" class="bz-sbtn" data-a="gracias">¡Muchas gracias!</button>
+      </div>
+      <div class="bz-classic-slot"></div>
+    </div>`;
+  }
+  async function resumirLite() {
+    const h = st.hilo; if (!h?.length) return;
+    const conv = h[0].conv, AI = window.__sqAI, m = lastIn(h);
+    const slot = pane.querySelector('.bz-syn-slot');
+    const fail = (t) => { const e = slot?.querySelector('.bz-synerr'); if (e) { e.hidden = false; e.textContent = t; } };
+    if (!AI?.resumir) { fail('La IA no está conectada; recarga la página.'); return; }
+    st.resumiendo = conv; if (slot) { slot.dataset.pid = ''; paintSyn(); }
+    try {
+      const r = await AI.resumir({ de: m.de?.nombre || m.de?.mail || '', asunto: m.asunto || h[0].asunto || '', texto: h.map((x) => `— ${x.de?.nombre || x.de?.mail || ''}:\n${x.cuerpo || x.citado || x.prev || ''}`).join('\n\n').slice(0, 12000) });
+      resCache.set(conv, { resumen: r.resumen || '', peticion: r.peticion || '' }); resSave();
+    } catch (e) { st.resumiendo = null; if (st.hilo?.[0]?.conv === conv && slot) { slot.dataset.pid = ''; paintSyn(); fail('No se pudo resumir: ' + e.message); } return; }
+    st.resumiendo = null;
+    if (st.hilo?.[0]?.conv === conv && slot) { slot.dataset.pid = ''; paintSyn(); }
   }
   // la caja de respuesta de siempre (propuesta con IA, «¿qué quieres contestar?», pulir, CC, programar, adjuntos, tareas…)
   function openSuggested(auto) {
@@ -1169,7 +1212,16 @@
     if (a === 'mas') return openMenu(b);
     if (a === 'responder' || a === 'todos' || a === 'reenviar') { openCompose({ tipo: a }); scrollPane(pane.querySelector('.bz-compose-slot')); return; }
     if (a === 'gracias') { openCompose({ tipo: 'responder', texto: '¡Muchas gracias!\n\nUn saludo,' }); scrollPane(pane.querySelector('.bz-compose-slot')); return; }
-    if (a === 'sugerida') { if (!openSuggested(false)) msgStatus('No encuentro la propuesta de este correo.', true); return; }
+    if (a === 'resumir') { resumirLite(); return; }
+    if (a === 'sugerida') {
+      // en Pendientes, la caja de siempre; en el resto, la respuesta con IA directamente (02/12)
+      // 02/12: si ya está gestionado o te han contestado después, la propuesta se hace sobre el último mensaje que te llegó
+      const ult = lastIn(st.hilo), pmDone = pm && (pm.estado === 'gestionado' || (!isPend(pm) && !P()?.pospuesto(pm)));
+      const nuevo = pm && ult && pm.fecha && new Date(ult.fecha) - new Date(pm.fecha) > 120000;
+      if (pm && !pmDone && !nuevo && openSuggested(false)) return;
+      pane.querySelector('.bz-classic-slot')?.replaceChildren();
+      openCompose({ tipo: 'responder', sugerida: true, autoAI: true }); scrollPane(pane.querySelector('.bz-compose-slot')); return;
+    }
     if (a === 'cerrar-sug') { const s = pane.querySelector('.bz-classic-slot'); if (s) s.innerHTML = ''; pane.querySelector('.bz-sbtn.sug')?.setAttribute('aria-pressed', 'false'); return; }
     if (a === 'gestionado' && pm) { st.adv = conv; P().gestionado(pm.id); leidoLocal(conv); return afterHandled('Gestionado ✓'); }
     if (a === 'manana' && pm) { st.adv = conv; P().posponer(pm.id); return afterHandled('Lo verás mañana'); }
@@ -1396,12 +1448,30 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && viewer) { e.stopPropagation(); closeViewer(); } }, true);
   const loadScript = (src) => new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = () => rej(new Error('No se pudo cargar el visor')); document.head.appendChild(sc); });
   const ext = (n) => (String(n).toLowerCase().match(/\.([a-z0-9]+)$/) || [])[1] || '';
+  async function pintarPdf(me, body, bytes) {
+    const pdfjs = await import(new URL('vendor/pdfjs/pdf.min.mjs', location.href).href);
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.mjs', location.href).href;
+    const doc = await pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise;
+    if (viewer !== me) return;
+    body.innerHTML = `<div class="bz-vpages"></div>`;
+    const wrap = body.firstChild, w = Math.min(body.clientWidth - 16, 1000);
+    for (let i = 1; i <= Math.min(doc.numPages, 60); i++) {
+      const page = await doc.getPage(i);
+      if (viewer !== me) return;
+      const v0 = page.getViewport({ scale: 1 }), scale = w / v0.width, dpr = Math.min(2, window.devicePixelRatio || 1);
+      const vp = page.getViewport({ scale: scale * dpr });
+      const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; c.style.width = Math.round(vp.width / dpr) + 'px';
+      wrap.appendChild(c);
+      await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    }
+    if (doc.numPages > 60) wrap.insertAdjacentHTML('beforeend', '<p class="bz-hint">Se ven las 60 primeras páginas. Descárgalo para verlo entero.</p>');
+  }
   async function preview(mid, aid, btn) {
     closeViewer();
     const nombre = btn.querySelector('b')?.textContent || 'Adjunto';
     const el = document.createElement('div');
     el.className = 'bz-viewer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Vista previa de ' + nombre);
-    el.innerHTML = `<div class="bz-vbox"><div class="bz-vhead"><b>${esc(nombre)}</b><button type="button" class="bz-btn" data-vdl disabled>${svg('down', 15)}<span>Descargar</span></button><button type="button" class="bz-ibtn" data-vx aria-label="Cerrar (Esc)" title="Cerrar (Esc)">✕</button></div><div class="bz-vbody"><p class="bz-loading">Abriendo el archivo…</p></div></div>`;
+    el.innerHTML = `<div class="bz-vbox"><div class="bz-vhead"><b>${esc(nombre)}</b><button type="button" class="bz-btn" data-vdl disabled>${svg('down', 15)}<span>Descargar</span></button><button type="button" class="bz-ibtn" data-vx aria-label="Cerrar (Esc)" title="Cerrar (Esc)">✕</button></div><p class="bz-vfirma" aria-live="polite" hidden></p><div class="bz-vbody"><p class="bz-loading">Abriendo el archivo…</p></div></div>`;
     document.body.appendChild(el); document.body.classList.add('bz-noscroll');
     viewer = { el, urls: [] };
     const me = viewer;
@@ -1411,29 +1481,15 @@
     let f;
     try { f = await getAtt(mid, aid); } catch (err) { if (viewer === me) body.innerHTML = `<p class="bz-empty err">${esc(err.message)}</p>`; return; }
     if (viewer !== me) return;
-    const dlb = el.querySelector('[data-vdl]'); dlb.disabled = false; dlb.addEventListener('click', () => saveFile(f));
+    const dlb = el.querySelector('[data-vdl]'); dlb.disabled = false; dlb.addEventListener('click', () => saveFile(me.file || f));
     const x = ext(f.nombre), t = f.tipo.toLowerCase();
+    if ((t === 'application/pdf' || x === 'pdf') && window.SQFirma) firmaBtn(me, f, mid, aid);
     const blobUrl = (type) => { const u = URL.createObjectURL(new Blob([f.bytes], { type: type || f.tipo })); me.urls.push(u); return u; };
     try {
       if (t === 'application/pdf' || x === 'pdf') {
         if (navigator.pdfViewerEnabled && !mqNarrow.matches) { body.innerHTML = `<iframe class="bz-vpdf" title="${esc(f.nombre)}" src="${blobUrl('application/pdf')}#view=FitH"></iframe>`; return; }
         // móvil: se pinta página a página con pdf.js
-        const pdfjs = await import(new URL('vendor/pdfjs/pdf.min.mjs', location.href).href);
-        pdfjs.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.mjs', location.href).href;
-        const doc = await pdfjs.getDocument({ data: f.bytes.slice(), isEvalSupported: false }).promise;
-        if (viewer !== me) return;
-        body.innerHTML = `<div class="bz-vpages"></div>`;
-        const wrap = body.firstChild, w = Math.min(body.clientWidth - 16, 1000);
-        for (let i = 1; i <= Math.min(doc.numPages, 60); i++) {
-          const page = await doc.getPage(i);
-          if (viewer !== me) return;
-          const v0 = page.getViewport({ scale: 1 }), scale = w / v0.width, dpr = Math.min(2, window.devicePixelRatio || 1);
-          const vp = page.getViewport({ scale: scale * dpr });
-          const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; c.style.width = Math.round(vp.width / dpr) + 'px';
-          wrap.appendChild(c);
-          await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
-        }
-        if (doc.numPages > 60) wrap.insertAdjacentHTML('beforeend', '<p class="bz-hint">Se ven las 60 primeras páginas. Descárgalo para verlo entero.</p>');
+        await pintarPdf(me, body, f.bytes);
         return;
       }
       if (/^image\//.test(t) || /^(png|jpe?g|gif|webp|bmp|svg)$/.test(x)) { body.innerHTML = `<img class="bz-vimg" alt="${esc(f.nombre)}" src="${blobUrl(x === 'svg' ? 'image/svg+xml' : '')}">`; return; }
@@ -1463,6 +1519,69 @@
       body.innerHTML = `<div class="bz-empty err">No se pudo mostrar: ${esc(err.message)}. <button type="button" class="bz-link" data-vdl2>Descargar</button></div>`;
       body.querySelector('[data-vdl2]').addEventListener('click', () => saveFile(f));
     }
+  }
+
+  /* ---------- firmar un PDF con el certificado del ordenador (AutoFirma) · 02/12/2026 ----------
+     La firma la hace AutoFirma en el PC de la persona (firma.js); aquí se enseña el resultado, se guarda una copia
+     (firma-storage.js → cubo «firmas» + registro y audit_log) y se puede responder al correo con el firmado adjunto. */
+  function firmaBtn(me, f, mid, aid) {
+    const head = me.el.querySelector('.bz-vhead'), info = me.el.querySelector('.bz-vfirma');
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'bz-btn pri'; b.dataset.vfirmar = '';
+    b.title = 'Firmar con tu certificado digital (AutoFirma)';
+    b.innerHTML = '✍️ <span>Firmar</span>';
+    head.insertBefore(b, head.querySelector('[data-vdl]'));
+    const say = (html, err) => { info.hidden = !html; info.classList.toggle('err', !!err); info.innerHTML = html || ''; };
+    // cur = el documento tal como está ahora (el original o el ya firmado). Para firmar en varias hojas o sitios
+    // se firma otra vez el firmado: cada pasada añade una firma nueva (en la hoja y zona que se elija) y conserva las anteriores.
+    let cur = f, veces = 0, rb = null;
+    const lbl = () => veces ? '✍️ <span>Firmar en otro sitio</span>' : '✍️ <span>Firmar</span>';
+    b.addEventListener('click', async () => {
+      if (!window.SQFirma.disponible()) { say(esc(window.SQFirma.motivo())); return; }
+      b.disabled = true; b.innerHTML = '✍️ <span>Firmando…</span>';
+      say(window.SQFirma.esMovil()
+        ? 'Se abre la app <b>Cliente móvil @firma</b>: elige tu certificado y pon tu clave. Al terminar, vuelve aquí; el documento firmado aparece solo (puede tardar unos segundos).'
+        : 'Se abre <b>AutoFirma</b> en tu ordenador: elige tu certificado y pon tu clave. Si el navegador pregunta si puede abrir AutoFirma o acceder a otras apps del dispositivo, acepta.');
+      let r;
+      try { r = await window.SQFirma.firmarPdf(cur.bytes, { nombre: cur.nombre }); }
+      catch (err) {
+        if (viewer !== me) return;
+        b.disabled = false; b.innerHTML = lbl();
+        say(err.cancelado ? '' : esc(err.message) + (err.descarga ? ` <a href="${esc(err.descarga)}" target="_blank" rel="noopener">Descargar AutoFirma</a>` : ''), !err.cancelado);
+        return;
+      }
+      const nombre = window.SQFirma.nombreFirmado(f.nombre); // siempre «<original> (firmado).pdf», aunque se firme varias veces
+      const sf = { nombre, tipo: 'application/pdf', bytes: r.bytes };
+      let guardado = false;
+      try {
+        await window.__sqFirmaStorage(sb).guardar(r.bytes, { nombre, firmante: r.firmante, sha256Original: r.sha256Original, sha256Firmado: r.sha256Firmado, origen: { tipo: 'correo', mid, aid, adjunto: f.nombre, firma_n: veces + 1 } });
+        guardado = true;
+      } catch (err) { console.warn('firma: no se pudo guardar la copia', err); }
+      if (viewer !== me) { saveFile(sf); return; } // cerró el visor mientras firmaba: se descarga igualmente
+      me.file = sf; cur = sf; veces++;
+      head.querySelector('b').textContent = nombre;
+      const u = URL.createObjectURL(new Blob([r.bytes], { type: 'application/pdf' })); me.urls.push(u);
+      const body = me.el.querySelector('.bz-vbody');
+      if (navigator.pdfViewerEnabled && !mqNarrow.matches) body.innerHTML = `<iframe class="bz-vpdf" title="${esc(nombre)}" src="${u}#view=FitH"></iframe>`;
+      else pintarPdf(me, body, r.bytes).catch(() => {});
+      say(`✔ Firmado por <b>${esc(r.firmante)}</b>${veces > 1 ? ` (${veces} firmas en el documento)` : ''}. ${guardado ? 'Hay una copia guardada en synqalia.' : 'No se pudo guardar la copia en synqalia: descárgalo para no perderlo.'} ${window.SQFirma.esMovil() ? '' : ' Si tiene que ir firmado también en otra hoja o en otra zona, pulsa <b>Firmar en otro sitio</b>.'}`, !guardado);
+      b.disabled = false; b.innerHTML = lbl(); b.classList.remove('pri');
+      if (window.SQFirma.esMovil()) b.hidden = true; // en el móvil la firma no se coloca en una zona: no tiene sentido repetirla
+      b.title = 'Añadir otra firma (otra hoja u otra zona) al documento ya firmado';
+      toast('Documento firmado');
+      if (rb) return;
+      rb = document.createElement('button');
+      rb.type = 'button'; rb.className = 'bz-btn pri';
+      rb.innerHTML = `${svg('reply', 15)}<span>Responder con el firmado</span>`;
+      rb.addEventListener('click', () => {
+        closeViewer();
+        openCompose({ tipo: 'responder' });
+        const c = st.compose;
+        if (c && c.att && c.att.addFiles) { c.att.addFiles([new File([cur.bytes], cur.nombre, { type: 'application/pdf' })]); scrollPane(pane.querySelector('.bz-compose-slot')); }
+        else saveFile(cur);
+      });
+      b.after(rb);
+    });
   }
 
   // Desde Inicio, Tareas o Agenda: abrir un correo de Pendientes aquí mismo (si tiene conversación de Outlook)
@@ -1540,7 +1659,61 @@
     box.addEventListener('mousedown', (e) => { const li = e.target.closest('li[data-i]'); if (li) { e.preventDefault(); pick(items[+li.dataset.i]); } });
     input.addEventListener('blur', () => setTimeout(close, 150));
   }
+  /* 03/12: @menciones en el texto, como en Outlook: «@Jai…» sugiere personas; al elegir, se escribe «@Nombre» y se añade a «Para» */
+  function mentionAC(ta, onPick, envolver) {
+    if (!ta || ta.dataset.men) return; ta.dataset.men = '1';
+    if (envolver) { const w0 = document.createElement('div'); ta.before(w0); w0.appendChild(ta); }
+    const wrap = ta.parentElement; wrap.classList.add('bz-acw', 'bz-menw');
+    const box = document.createElement('ul');
+    box.className = 'bz-ac bz-men'; box.setAttribute('role', 'listbox'); box.hidden = true; wrap.appendChild(box);
+    let items = [], act = -1, timer = null, seq = 0, cur = null;
+    const close = () => { box.hidden = true; act = -1; cur = null; };
+    const tok = () => {
+      const pos = ta.selectionStart, txt = ta.value.slice(0, pos);
+      const m = /(^|[\s(])@([^\s@]{1,30}(?: [^\s@]{0,30})?)$/.exec(txt);
+      return m ? { q: m[2], start: pos - m[2].length - 1, end: pos } : null;
+    };
+    const paint = () => {
+      if (!items.length) { box.hidden = true; return; }
+      box.innerHTML = items.map((p, i) => `<li role="option" aria-selected="${i === act}" data-i="${i}"><b>${esc(p.nombre)}</b><small>${esc(p.mail)}</small></li>`).join('');
+      box.hidden = false;
+    };
+    const pick = (p) => {
+      if (!cur) return;
+      const nombre = p.nombre && p.nombre !== p.mail ? p.nombre : p.mail;
+      ta.value = ta.value.slice(0, cur.start) + '@' + nombre + ' ' + ta.value.slice(cur.end);
+      const caret = cur.start + nombre.length + 2; ta.setSelectionRange(caret, caret);
+      close(); onPick(p); ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus();
+    };
+    const search = () => {
+      cur = tok(); if (!cur || cur.q.trim().length < 2) { items = []; box.hidden = true; return; }
+      const q = cur.q.trim(), fq = fold(q), yo = String(st.outlook || '').toLowerCase();
+      items = localPeople().filter((p) => p.mail !== yo && (fold(p.nombre).includes(fq) || fold(p.mail).includes(fq))).slice(0, 8);
+      act = items.length ? 0 : -1; paint();
+      clearTimeout(timer); const n = ++seq;
+      timer = setTimeout(async () => {
+        try {
+          const r = await call('personas', { q });
+          if (n !== seq || !cur || cur.q.trim() !== q) return;
+          const seen = new Set(items.map((p) => p.mail));
+          for (const p of r.personas || []) if (!seen.has(p.mail) && p.mail !== yo) { items.push(p); seen.add(p.mail); }
+          items = items.slice(0, 10); if (act < 0 && items.length) act = 0; paint();
+        } catch { /* sin sugerencias del servidor */ }
+      }, 250);
+    };
+    ta.addEventListener('input', (e) => { if (e.isTrusted === false && !e.inputType) { if (!box.hidden) search(); return; } search(); });
+    ta.addEventListener('keydown', (e) => {
+      if (box.hidden) return;
+      if (e.key === 'ArrowDown') { e.preventDefault(); act = (act + 1) % items.length; paint(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); act = (act - 1 + items.length) % items.length; paint(); }
+      else if ((e.key === 'Enter' || e.key === 'Tab') && act >= 0) { e.preventDefault(); pick(items[act]); }
+      else if (e.key === 'Escape') { e.stopPropagation(); close(); }
+    });
+    box.addEventListener('mousedown', (e) => { const li = e.target.closest('li[data-i]'); if (li) { e.preventDefault(); pick(items[+li.dataset.i]); } });
+    ta.addEventListener('blur', () => setTimeout(close, 150));
+  }
   window.__sqPeopleAC = peopleAC;
+  window.__sqMentionAC = mentionAC;
   // Pendientes: Responder a todos / Reenviar en la misma pantalla, debajo del correo (24/11)
   window.__sqInlineCompose = async (slot, conv, tipo, opt = {}) => {
     const status = opt.status || (() => {});
@@ -1600,7 +1773,7 @@
     input.addEventListener('blur', () => setTimeout(() => { if (input.value.trim() && input.value.split(/[;,\s]+/).filter(Boolean).every(isMail)) commit(); }, 200));
     box.addEventListener('click', (e) => { if (e.target === box) input.focus(); });
     initial.forEach(add); paint();
-    return { commit };
+    return { commit, add, has: seen };
   }
 
 
@@ -1804,6 +1977,7 @@
         }
       },
       clear() { items.splice(0).forEach((x) => x.url && URL.revokeObjectURL(x.url)); paint(); },
+      addFiles: (fl) => add(fl, false), // p. ej. «Responder con el firmado»
     };
   }
   const ATTACH_HTML = () => `<div class="bz-drop" data-drop>
@@ -1858,9 +2032,12 @@
       <div class="bz-f"><span>Para</span><div class="bz-chips" data-chips="para"><input type="text" inputmode="email" aria-label="Para" placeholder="Escribe un nombre o correo"></div><input type="hidden" name="para"></div>
       <div class="bz-f"><span>CC</span><div class="bz-chips" data-chips="cc"><input type="text" inputmode="email" aria-label="CC" placeholder="Añadir en copia"></div><input type="hidden" name="cc"></div>
       ${o.tipo === 'nuevo' ? `<label class="bz-f"><span>Asunto</span><input name="asunto" type="text"></label>` : ''}
+      ${o.tipo === 'reenviar' && m?.adjuntos?.length ? `<div class="bz-fwdadj" role="radiogroup" aria-label="Adjuntos al reenviar"><span>¿Lo reenvías con los archivos adjuntos?</span>
+        <label><input type="radio" name="fwdadj" value="con"> Con los adjuntos (${m.adjuntos.length})</label>
+        <label><input type="radio" name="fwdadj" value="sin"> Sin adjuntos</label></div>` : ''}
       <label class="bz-ta"><span class="bz-sr">Texto del correo</span>
       <textarea name="texto" rows="${o.tipo === 'nuevo' ? 12 : 8}" placeholder="${o.tipo === 'reenviar' ? 'Añade un comentario (opcional)' : o.tipo === 'nuevo' ? 'Escribe o dicta el correo y pulsa «Perfeccionar»' : 'Escribe o dicta tu respuesta (aunque sea a lo bruto) y pulsa «Perfeccionar»'}">${esc(o.texto || '')}</textarea></label>
-      <div class="bz-aibar"><span class="bz-aimic"></span><button type="button" class="bz-btn bz-aibtn" data-ai>✨ <span>Perfeccionar</span></button><button type="button" class="bz-link" data-undo hidden>Deshacer</button><span class="bz-aist" aria-live="polite"></span></div>
+      <div class="bz-aibar"><span class="bz-aimic"></span><button type="button" class="bz-btn bz-aibtn" data-ai>✨ <span>Perfeccionar</span></button><button type="button" class="bz-link" data-undo hidden>Deshacer</button><button type="button" class="bz-link" data-otra hidden title="Borra la propuesta para que dictes o pidas otra">↻ Otra respuesta</button><span class="bz-aist" aria-live="polite"></span></div>
       ${ATTACH_HTML()}
       <p class="bz-note">${isG(o.target) || st.cuenta === 'gmail' ? 'Tu firma de Gmail' : 'Tu firma de Outlook'} se añade sola al enviar${o.tipo !== 'nuevo' ? '; debajo va el correo original' : ''}. Hasta 25 MB en total.</p>
       <div class="bz-cacts">
@@ -1875,6 +2052,8 @@
     const f = slot.querySelector('form');
     const chipFields = [...f.querySelectorAll('[data-chips]')].map((box) => chipField(box, ini[box.dataset.chips] || [], say));
     o.commitChips = () => chipFields.every((c) => c.commit());
+    // @menciones: quien nombras con @ entra en «Para» (si ya estaba en Para o CC, no se repite)
+    { const ta0 = f.querySelector('textarea'), para = chipFields[0]; if (ta0 && para) mentionAC(ta0, (p) => { if (!chipFields.some((c) => c.has(p.mail))) para.add(p); say(`${p.nombre || p.mail} añadido en «Para».`); }); }
     o.att = attachBox(f.querySelector('[data-drop]'), f, f.querySelector('textarea'), say);
     // dictar y perfeccionar con IA (25/11): escribes o dictas a lo bruto y Synqalia lo deja listo; luego se envía tal cual
     {
@@ -1886,19 +2065,26 @@
         ta.addEventListener('input', paint); paint();
         let antes = null;
         aiBtn.addEventListener('click', async () => {
+          if (window.__sqMicStop) window.__sqMicStop(); // en el móvil el dictado podía seguir escribiendo encima (02/12)
           const borrador = ta.value.trim();
           if (o.tipo === 'nuevo' && !borrador) { aiSt.textContent = 'Dicta o escribe primero qué quieres decir.'; ta.focus(); return; }
           antes = ta.value; aiBtn.disabled = true; undo.hidden = true; aiSt.textContent = 'Synqalia está redactando…';
           const fd = new FormData(f);
           try {
-            const txt = await AI.redactar({ tipo: o.tipo, de: m ? (m.de?.nombre || m.de?.mail || '') : '', asunto: m ? m.asunto : String(fd.get('asunto') || ''), texto: m ? (m.citado || m.cuerpo || m.prev || '') : '', para: String(fd.get('para') || ''), borrador }, (t) => { ta.value = t; });
+            // 02/12: la IA ve el mensaje al que respondes y, debajo, el resto del hilo (también lo que ya contestaste)
+            const resto = m && o.tipo !== 'nuevo' ? (hilo || []).filter((x) => x.id !== m.id && !x.local).slice(0, 6).map((x) => `— ${x.mio ? 'Jaime (ya enviado)' : (x.de?.nombre || x.de?.mail || '')}, ${String(x.fecha || '').slice(0, 10)}:\n${String(x.cuerpo || x.prev || '').slice(0, 1500)}`).join('\n\n') : '';
+            const texto = m ? (m.cuerpo || m.citado || m.prev || '') + (resto ? '\n\nMENSAJES ANTERIORES DEL HILO (de más nuevo a más antiguo):\n' + resto : '') : '';
+            const txt = await AI.redactar({ tipo: o.tipo, de: m ? (m.de?.nombre || m.de?.mail || '') : '', asunto: m ? m.asunto : String(fd.get('asunto') || ''), texto, para: String(fd.get('para') || ''), borrador }, (t) => { ta.value = t; });
             if (txt) ta.value = txt;
             aiSt.textContent = /\[[^\]]+\]/.test(ta.value) ? 'Listo. Completa lo que está entre [corchetes] y envía.' : 'Listo. Cámbialo si quieres y envía.';
-            undo.hidden = false; paint(); ta.focus();
+            undo.hidden = false; otra.hidden = false; paint(); ta.focus();
           } catch (err) { ta.value = antes; aiSt.textContent = 'No se pudo: ' + err.message; }
           aiBtn.disabled = false;
         });
+        const otra = bar.querySelector('[data-otra]');
+        otra.addEventListener('click', () => { antes = ta.value; ta.value = ''; otra.hidden = true; undo.hidden = false; aiSt.textContent = 'Dicta o escribe lo que quieres contestar y pulsa «Perfeccionar», o pulsa «Proponer respuesta».'; paint(); ta.focus(); });
         undo.addEventListener('click', () => { if (antes != null) { ta.value = antes; antes = null; undo.hidden = true; aiSt.textContent = ''; paint(); } });
+        if (o.autoAI && !ta.value.trim()) setTimeout(() => aiBtn.click(), 60);
       }
     }
     f.addEventListener('submit', (e) => { e.preventDefault(); o.programar = null; send(f, o, true); });
@@ -1917,6 +2103,34 @@
     }));
     if (!o.sugerida) { const first = f.querySelector(o.tipo === 'nuevo' && !f.querySelector('select[name="cuenta"]').value ? 'select[name="cuenta"]' : o.tipo === 'nuevo' || o.tipo === 'reenviar' ? '[data-chips="para"] input' : 'textarea'); first?.focus({ preventScroll: true }); if (!ext) scrollPane(slot); else slot.scrollIntoView({ block: 'nearest' }); }
   }
+  /* 02/12: lo que envías aparece al momento arriba del hilo (como en Outlook) y luego se cambia por el mensaje real */
+  const toPeople = (v) => String(v || '').split(/[;,]+/).map((x) => x.trim()).filter(Boolean).map((x) => { const mm = x.match(/<([^>]+)>/); return { nombre: x.replace(/<[^>]*>/, '').trim() || (mm ? mm[1] : x), mail: mm ? mm[1] : x }; });
+  function addSent(conv, d) {
+    st.hcache.delete(conv); full.delete(conv);
+    const base = st.sel === conv && st.hilo?.length ? st.hilo.filter((x) => !x.local) : null;
+    if (base) {
+      const msg = { id: 'tmp~' + Date.now(), conv, local: true, mio: true, asunto: base[0].asunto, de: { nombre: 'Tú', mail: st.outlook || '' }, para: toPeople(d.para), cc: toPeople(d.cc), fecha: new Date().toISOString(), cuerpo: d.texto || '', html: '', adjuntos: [] };
+      st.hilo = [msg, ...base]; st.selMid = null; paintThread();
+    }
+    const n0 = base ? base.length : 0;
+    // el mensaje real tarda unos segundos en aparecer en Outlook/Gmail: se reintenta hasta que llega
+    [2500, 6000, 12000, 25000].forEach((ms, i, arr) => setTimeout(async () => {
+      if (st.sel !== conv || st.compose || !st.hilo?.some((x) => x.local) && i) return;
+      if (inflight.has(conv)) return;
+      try {
+        full.delete(conv); st.hcache.delete(conv);
+        const m = await fetchFull(conv);
+        if (st.sel !== conv || st.compose) return;
+        if (m.length > n0 || i === arr.length - 1) { st.hilo = m.length > n0 ? m : st.hilo; if (m.length > n0) { st.selMid = null; paintThread(); } }
+      } catch { /* se queda el mensaje provisional */ }
+    }, ms));
+  }
+  window.addEventListener('sq-bz-sent', (e) => {
+    const d = e.detail || {}; const c = st.sel, pm = c && pendOf(c);
+    if (!c || !pm || pm.id !== d.mail) return;
+    pane.querySelector('.bz-classic-slot')?.replaceChildren();
+    addSent(c, d);
+  });
   async function send(f, o, enviar) {
     const say = o.say || msgStatus;
     if (o.commitChips && !o.commitChips()) return;
@@ -1927,6 +2141,13 @@
     if (enviar && !/[^@\s]+@[^@\s]+\.[^@\s]+/.test(body.para)) { say('Falta al menos un destinatario en «Para».', true); f.querySelector('[data-chips="para"] input')?.focus(); return; }
     const badCc = String(body.cc || '').split(/[;,\s]+/).filter(Boolean).find((x) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
     if (badCc) { say(`Revisa la copia (CC): «${badCc}» no es una dirección de correo.`, true); f.querySelector('[data-chips="cc"] input')?.focus(); return; }
+    // 02/12: al reenviar un correo con adjuntos se pregunta si van o no
+    const fwdBox = f.querySelector('.bz-fwdadj');
+    if (fwdBox) {
+      const v = fd.get('fwdadj');
+      if (!v && enviar) { say('Elige si lo reenvías con los archivos adjuntos o sin ellos.', true); fwdBox.classList.add('need'); fwdBox.querySelector('input')?.focus(); return; }
+      body.sinAdjuntos = v === 'sin';
+    }
     if (enviar && o.tipo !== 'reenviar' && !body.texto.trim()) { say('El correo está vacío.', true); f.querySelector('textarea')?.focus(); return; }
     f.querySelectorAll('button').forEach((x) => { x.disabled = true; });
     say(enviar ? (prog ? 'Programando…' : 'Enviando…') : 'Guardando en Borradores…');
@@ -1954,8 +2175,8 @@
         // contestado desde aquí: si estaba en Pendientes, queda gestionado (como en la vista de siempre)
         const c = st.sel, pm = pendOf(c);
         if (pm && isPend(pm) && o.tipo !== 'nuevo') { st.adv = c; P().gestionado(pm.id); if (PEND_F.includes(st.filtro)) { afterHandled('Enviado y gestionado ✓'); return; } }
-        st.hcache.delete(c); full.delete(c);
-        if (c) setTimeout(() => { if (st.sel === c && !st.compose) openThread(c); }, 2500);
+        if (c && !prog) addSent(c, { texto: body.texto, para: body.para, cc: body.cc, tipo: o.tipo });
+        else if (c) { st.hcache.delete(c); full.delete(c); }
       }
     } catch (err) {
       say('No se pudo ' + (enviar ? 'enviar' : 'guardar') + ': ' + err.message, true);

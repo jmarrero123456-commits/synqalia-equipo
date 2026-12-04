@@ -66,6 +66,8 @@
   .nm-slots button{border:1px solid color-mix(in srgb,var(--ok) 40%,var(--line));background:color-mix(in srgb,var(--ok) 9%,var(--panel));color:var(--ink);border-radius:999px;padding:4px 11px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
   .nm-slots button.on{background:var(--ok);color:#fff;border-color:var(--ok)}
   .nm-msg{font-size:13px}
+  .nm-show{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--muted)}
+  .nm-show select{font:inherit;font-weight:600;color:var(--ink);padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
   .nm-ask{border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));background:color-mix(in srgb,var(--accent) 6%,var(--panel));border-radius:12px;padding:12px 14px;display:grid;gap:10px}
   .nm-ask[hidden]{display:none}
   .nm-ask p{margin:0;white-space:pre-line;font-size:13.5px;line-height:1.45}
@@ -95,7 +97,10 @@
     <div class="nm-row">
       <label class="chk"><input type="checkbox" id="nm-teams" checked> Reunión de Teams</label>
       <div class="field" style="flex:1;min-width:200px;margin:0"><input id="nm-lugar" maxlength="120" placeholder="Lugar (opcional): sala, salón, dirección…"></div>
+      <label class="nm-show" title="Cómo te ven los demás en tu calendario cuando buscan hueco contigo">Mostrarme como
+        <select id="nm-show"><option value="busy">Ocupado</option><option value="workingElsewhere">Trabajando en otro sitio</option><option value="tentative">Provisional</option><option value="oof">Fuera de la oficina</option><option value="free">Libre (solo un recordatorio)</option></select></label>
     </div>
+    <p class="note nm-show-tip" id="nm-show-tip" hidden></p>
     <div class="field"><label for="nm-txt">Mensaje para los asistentes (opcional)</label><textarea id="nm-txt" rows="3" placeholder="Orden del día, documentos a traer…"></textarea></div>
     <p class="nm-msg" id="nm-msg" hidden></p>
     <div class="nm-ask" id="nm-ask" hidden role="alertdialog" aria-live="polite"><p></p><div class="acts"><button type="button" class="btn ghost" data-a="no">Volver</button><button type="button" class="btn primary" data-a="si">Sí</button></div></div>
@@ -224,6 +229,9 @@
     av.querySelectorAll('.nm-slots button').forEach((b) => b.addEventListener('click', () => { $('#nm-hora').value = b.dataset.a; paintAvail(); }));
   }
   $('#nm-teams').addEventListener('change', () => { teamsTouched = true; });
+  const SHOW_TXT = { busy: 'ocupado', workingElsewhere: 'trabajando en otro sitio', tentative: 'provisional', oof: 'fuera de la oficina', free: 'libre' };
+  const showTip = () => { const v = $('#nm-show').value, t = $('#nm-show-tip'); t.hidden = v === 'busy'; t.textContent = v === 'free' ? 'Queda en tu calendario como recordatorio: los demás te siguen viendo libre y pueden convocarte.' : v === 'workingElsewhere' ? 'Los demás ven que estás fuera de tu sitio habitual (por ejemplo, de viaje), pero no como ocupado: pueden proponerte reuniones.' : v === 'tentative' ? 'Los demás lo ven como provisional: pueden proponerte otra cosa a esa hora.' : 'Los demás te ven fuera de la oficina a esa hora.'; };
+  $('#nm-show').addEventListener('change', showTip);
   $('#nm-fecha').addEventListener('change', availSoon);
   $('#nm-dur').addEventListener('change', availSoon);
   $('#nm-hora').addEventListener('change', () => paintAvail());
@@ -243,7 +251,7 @@
   });
   const say = (t, kind) => { msg.hidden = !t; msg.textContent = t || ''; msg.className = 'nm-msg' + (kind ? ' ' + kind : ''); };
   function reset() {
-    people.length = 0; paintChips(); q.value = ''; $('#nm-tit').value = ''; $('#nm-txt').value = ''; $('#nm-lugar').value = ''; teamsTouched = false; syncGo(); $('#nm-dur').value = '30'; $('#nm-hora').value = '';
+    people.length = 0; paintChips(); q.value = ''; $('#nm-tit').value = ''; $('#nm-txt').value = ''; $('#nm-lugar').value = ''; $('#nm-show').value = 'busy'; showTip(); teamsTouched = false; syncGo(); $('#nm-dur').value = '30'; $('#nm-hora').value = '';
     const d = new Date(); if (d.getHours() >= 18 || d.getDay() === 0 || d.getDay() === 6) { do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6); }
     $('#nm-fecha').value = isoDay(d); $('#nm-fecha').min = isoDay(new Date());
     av.hidden = true; lastAv = null; say('');
@@ -279,20 +287,20 @@
     const fechaTxt = new Date(fecha + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
     const lista = people.map((p) => '• ' + nice(p) + ' <' + p.email + '>').join('\n');
     const bloqueo = !people.length;
-    const teams = $('#nm-teams').checked, lugar = $('#nm-lugar').value.trim();
+    const teams = $('#nm-teams').checked, lugar = $('#nm-lugar').value.trim(), showAs = $('#nm-show').value;
     const donde = teams ? ' · Teams' : lugar ? ' · ' + lugar : ' · presencial, sin Teams';
-    if (bloqueo && !(await ask(`¿Bloquear este tiempo en tu calendario?\n«${titulo}» · ${fechaTxt}, ${hora}–${hm(b)}${teams ? ' · Teams' : lugar ? ' · ' + lugar : ''}\nNo se invita a nadie: solo aparece como ocupado.`, 'Bloquear tiempo'))) return;
-    if (!bloqueo && !(await ask(`¿Enviar la convocatoria?\n«${titulo}» · ${fechaTxt}, ${hora}–${hm(b)}${donde}\nA ${people.length} ${people.length === 1 ? 'persona' : 'personas'}:\n${lista}`, 'Enviar convocatoria'))) return;
+    if (bloqueo && !(await ask(`¿Bloquear este tiempo en tu calendario?\n«${titulo}» · ${fechaTxt}, ${hora}–${hm(b)}${teams ? ' · Teams' : lugar ? ' · ' + lugar : ''}\nNo se invita a nadie. Los demás te ven: ${SHOW_TXT[showAs] || 'ocupado'}.`, 'Bloquear tiempo'))) return;
+    if (!bloqueo && !(await ask(`¿Enviar la convocatoria?\n«${titulo}» · ${fechaTxt}, ${hora}–${hm(b)}${donde}${showAs !== 'busy' ? ' · te ven ' + SHOW_TXT[showAs] : ''}\nA ${people.length} ${people.length === 1 ? 'persona' : 'personas'}:\n${lista}`, 'Enviar convocatoria'))) return;
     const go = $('#nm-go'); go.disabled = true; go.textContent = bloqueo ? 'Guardando…' : 'Convocando…'; say('');
     try {
       const TZ = window.__sqTz; const mad = (h) => (TZ ? TZ.toMad(fecha, h) : h); // el formulario va en la hora de donde estás; Outlook la recibe en hora de Madrid
-      const r = await call({ action: 'crearReunion', titulo, fecha, inicio: mad(hora), fin: mad(hm(b)), asistentes: people.map((p) => ({ email: p.email, nombre: p.nombre })), teams, lugar, texto: $('#nm-txt').value.trim() });
+      const r = await call({ action: 'crearReunion', titulo, fecha, inicio: mad(hora), fin: mad(hm(b)), asistentes: people.map((p) => ({ email: p.email, nombre: p.nombre })), teams, lugar, showAs, texto: $('#nm-txt').value.trim() });
       if (!r || !r.creada) throw new Error('Outlook no ha confirmado la reunión. Revisa tu calendario antes de repetirla.');
       close();
       if (typeof window.__sqGoDay === 'function') window.__sqGoDay(fecha);
       // que salga ya en la agenda, sin esperar a la sincronización con Outlook
       if (typeof window.__sqAddEvent === 'function') window.__sqAddEvent(fecha, Object.assign({ inicio: hora, fin: hm(b), titulo }, r.enlace ? { enlace: r.enlace } : {}, r.unirse ? { unirse: r.unirse, lugar: 'Teams' } : lugar ? { lugar } : {}));
-      const okTxt = bloqueo ? `✓ Tiempo bloqueado: «${titulo}», ${fechaTxt} de ${hora} a ${hm(b)}.` : `✓ Convocatoria enviada a ${r.asistentes} ${r.asistentes === 1 ? 'persona' : 'personas'}: «${titulo}», ${fechaTxt} a las ${hora}${r.unirse ? ' (Teams)' : ' (sin Teams)'}.`;
+      const okTxt = bloqueo ? `✓ ${showAs === 'free' ? 'Apuntado' : 'Tiempo bloqueado'}: «${titulo}», ${fechaTxt} de ${hora} a ${hm(b)}${showAs !== 'busy' ? ' (te ven ' + SHOW_TXT[showAs] + ')' : ''}.` : `✓ Convocatoria enviada a ${r.asistentes} ${r.asistentes === 1 ? 'persona' : 'personas'}: «${titulo}», ${fechaTxt} a las ${hora}${r.unirse ? ' (Teams)' : ' (sin Teams)'}.`;
       if (typeof window.__sqAgFlash === 'function') window.__sqAgFlash(okTxt);
     } catch (e) { say((bloqueo ? 'No se pudo guardar: ' : 'No se pudo convocar: ') + e.message, 'err'); }
     go.disabled = false; syncGo();

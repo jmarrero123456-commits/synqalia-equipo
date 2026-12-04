@@ -1879,7 +1879,7 @@ async function initCaps(){
  if(!db){loadLocal();return}
  store.db=db;
  try{const u=await claude.use('user');if(u){const ce=await u.canEdit?.();if(ce===false)store.canEdit=false}}catch{}
- db.collection('projects').onSnapshot(s=>{PROJECTS=s.docs.map(d=>d.data());if(pendingOpen){const pr=PROJECTS.find(x=>x.id===pendingOpen);if(pr){pendingOpen=null;xsOpenProject(pr.id);history.replaceState(null,'','#proyecto-'+P.id)}}if(tab==='proyectos')renderProyectos();xsSync()},()=>{});
+ db.collection('projects').onSnapshot(s=>{PROJECTS=s.docs.map(d=>d.data());if(typeof xsRestaura==='function'&&xsPendRestore)xsRestaura();if(pendingOpen){const pr=PROJECTS.find(x=>x.id===pendingOpen);if(pr){pendingOpen=null;xsOpenProject(pr.id);history.replaceState(null,'','#proyecto-'+P.id)}}if(tab==='proyectos')renderProyectos();xsSync()},()=>{});
  db.doc('config/brands').onSnapshot(s=>{if(s.exists&&!cfgDirty){const d=s.data();if(d.brands&&Object.keys(d.brands).length){BRANDS=normBrands(clone(d.brands));if(!BRANDS[cfgBrand])cfgBrand=Object.keys(BRANDS)[0];if(tab==='config')renderConfig()}}},()=>{});
  db.doc('config/obra').onSnapshot(s=>{if(s.exists&&!cfgDirty){const d=s.data();if(Array.isArray(d.niveles)&&d.niveles.length){OBRA=clone(d.niveles);refreshAll()}}},()=>{});
  db.doc('config/agent').onSnapshot(s=>{if(s.exists&&!cfgDirty){const d=s.data();if(d.params)AGENT={params:{...DEFAULT_AGENT.params,...d.params},criterios:d.criterios||[]};renderKPIs();if(tab==='config')renderConfig();else if(tab==='analisis')updateAnalisis()}},()=>{});
@@ -1890,6 +1890,7 @@ function loadLocal(){
  const o=lsGet('sa.config/obra');if(o?.niveles)OBRA=o.niveles;
  const a=lsGet('sa.config/agent');if(a?.params)AGENT={params:{...DEFAULT_AGENT.params,...a.params},criterios:a.criterios||[]};
  renderKPIs();if(tab==='proyectos')renderProyectos();
+ if(typeof xsRestaura==='function'&&xsPendRestore)xsRestaura();
 }
 
 /* ============ navegación y eventos ============ */
@@ -2072,6 +2073,32 @@ const start=(location.hash||'').slice(1);
 var pendingOpen=start.startsWith('proyecto-')?start.slice(9):null;
 show(['informe','adquisiciones','inversion','presupuesto','ubicacion','viabilidad','analisis','marca','proyectos','config'].includes(start)?start:(pendingOpen?'ubicacion':'proyectos'));
 if(XS_SECS.includes(tab)&&!OPENS.length){OPENS.push({p:P,dirty:dirty,tab});xsSetHas(true);show(tab)}xsSync();
+
+/* ============ Dónde lo dejaste (12/2026): proyectos abiertos, el que tenías delante, su pestaña y la altura ============
+   En este dispositivo y por persona. Al volver desde Mi trabajo o Equipo, o al reabrir, Xima sigue donde estabas.
+   Solo se reabren proyectos guardados (uno nuevo sin guardar no se puede recuperar). */
+const XSPOS_KEY='xs-pos-v1:'+(()=>{if(window.__sqVc)return String(window.__sqVc.email).toLowerCase();try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(/^sb-.*-auth-token$/.test(k)){const v=JSON.parse(localStorage.getItem(k)||'null');return String(v&&v.user&&v.user.email||'').toLowerCase()}}}catch(e){}return''})();
+let xsPosY={};let xsPosT=0;let xsRestaurando=false;
+function xsPosKey(){const o=xsCur();return o&&o.p.saved&&document.body.classList.contains('xs-has')?o.p.id+':'+tab:tab}
+function xsPosGuarda(){clearTimeout(xsPosT);xsPosT=setTimeout(()=>{if(xsRestaurando)return;
+ xsPosY[xsPosKey()]=Math.round(scrollY||0);
+ const o=xsCur(),on=document.body.classList.contains('xs-has');
+ lsSet(XSPOS_KEY,{opens:OPENS.filter(x=>x.p.saved&&x.p.id).map(x=>({id:x.p.id,tab:x===o?(XS_SECS.includes(tab)?tab:x.tab):x.tab})),cur:on&&o&&o.p.saved?o.p.id:null,tab,y:xsPosY});
+},150)}
+function xsPosAltura(y){if(!y){scrollTo(0,0);return}xsRestaurando=true;let n=0;const paso=()=>{const max=document.documentElement.scrollHeight-innerHeight;scrollTo(0,Math.min(y,Math.max(0,max)));if(max>=y-2||++n>30){xsRestaurando=false;return}setTimeout(paso,100)};requestAnimationFrame(paso)}
+{const _sh2=show;show=function(t){const antes=xsPosKey();if(!xsRestaurando)xsPosY[antes]=Math.round(scrollY||0);const r=_sh2.apply(this,arguments);xsPosAltura(xsPosY[xsPosKey()]||0);xsPosGuarda();return r}}
+addEventListener('scroll',()=>{if(!xsRestaurando)xsPosGuarda()},{passive:true});
+addEventListener('pagehide',()=>{clearTimeout(xsPosT);if(!xsRestaurando)xsPosY[xsPosKey()]=Math.round(scrollY||0);const o=xsCur(),on=document.body.classList.contains('xs-has');lsSet(XSPOS_KEY,{opens:OPENS.filter(x=>x.p.saved&&x.p.id).map(x=>({id:x.p.id,tab:x===o&&XS_SECS.includes(tab)?tab:x.tab})),cur:on&&o&&o.p.saved?o.p.id:null,tab,y:xsPosY})});
+var xsPendRestore=null;
+{const sv=start?null:lsGet(XSPOS_KEY);
+ if(sv){xsPosY=sv.y||{};
+  if(sv.opens&&sv.opens.length)xsPendRestore=sv;
+  else if(['proyectos','config'].includes(sv.tab))show(sv.tab)}}
+function xsRestaura(){const r=xsPendRestore;if(!r)return;xsPendRestore=null;
+ r.opens.forEach(x=>{if(PROJECTS.find(p=>p.id===x.id)){xsOpenProject(x.id);const o=OPENS.find(o=>o.p.id===x.id);if(o&&XS_SECS.includes(x.tab))o.tab=x.tab}});
+ const o=r.cur&&OPENS.find(o=>o.p.id===r.cur);
+ if(o)xsActivate(o,o.tab);else{xsSetHas(false);show(['proyectos','config'].includes(r.tab)?r.tab:'proyectos')}
+ xsSync()}
 initCaps();
 </script>
 </body>

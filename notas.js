@@ -647,7 +647,15 @@
     if (!hasText() && !(n.tinta && n.tinta.trazos && n.tinta.trazos.length) && !n.titulo) setTimeout(() => title.focus(), 30);
   }
   function openNote(id, edit) { S.note = id; S.readMode = !edit; const n = S.notes.get(id); if (n && !n.archivada && S.book === 'arch') S.book = 'all'; renderAll(); if (innerWidth < 700) window.scrollTo(0, 0); }
-  function renderAll() { renderNav(); renderPage(); }
+  // La nota abierta se recuerda en este dispositivo (vuelves a ella al volver a Notas o a Mi trabajo)
+  const NOTE_KEY = 'sq-lb-note:' + ((window.__sqVc && window.__sqVc.uid) || userId || '');
+  let notePend = (() => { try { return localStorage.getItem(NOTE_KEY) || null; } catch (e) { return null; } })();
+  function renderAll() {
+    if (notePend && S.notes.has(notePend)) { S.note = notePend; notePend = null; }
+    else if (notePend && S.ready) notePend = null; // ya no existe
+    if (!notePend) { try { if (S.note) localStorage.setItem(NOTE_KEY, S.note); else localStorage.removeItem(NOTE_KEY); } catch (e) {} }
+    renderNav(); renderPage();
+  }
   renderAll();
 
   /* ---------- arranque: primero lo del dispositivo, luego la nube ---------- */

@@ -454,7 +454,7 @@
   .fpop .fr { display:flex; min-width:0; align-items:center; gap:4px; border-radius:8px; } .fpop .fr:hover { background:var(--soft); }
   .fpop .fr a, .fpop .fr > span { flex:1; min-width:0; display:flex; gap:8px; align-items:center; padding:7px 10px; color:var(--ink); text-decoration:none; font-size:13px; font-weight:600; }
   .fpop .fr a span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .fpop .fr a:hover { color:var(--accent); }
-  .fpop .fr button { flex:none; width:28px !important; padding:6px 0 !important; text-align:center !important; color:var(--muted); } .fpop .fr button:hover { color:var(--bad) !important; }
+  .fpop .fr button { flex:none; width:28px !important; padding:6px 0 !important; text-align:center !important; color:var(--muted); margin-left:10px; opacity:.55; } .fpop .fr:hover button { opacity:1; } .fpop .fr button:hover { color:var(--bad) !important; }
   .fpop .fup { display:inline-flex; align-items:center; justify-content:center; width:100%; height:32px; border:1px dashed var(--line); border-radius:8px; font-size:13px; font-weight:700; color:var(--muted); cursor:pointer; } .fpop .fup:hover { border-color:var(--accent); color:var(--accent); }
   .fpop .fmon { display:block; margin-top:6px; width:100%; text-align:center !important; border:1px solid var(--warn) !important; color:var(--warn); border-radius:8px; padding:6px !important; }
   .fpop .fe { padding:8px 10px; color:var(--muted); font-size:13px; } .fpop .fw { padding:6px 10px; font-size:11.5px; color:var(--warn); }
@@ -538,6 +538,20 @@
   input.addinp:focus { outline:0; border:1px solid var(--accent); background:var(--panel); }
   input.addinp::placeholder { color:var(--muted); }
   .hrow { display:flex; align-items:center; gap:6px; margin:0 0 6px; }
+  /* Tableros: cabecera compacta para dar más alto a la tabla */
+  .pg-board { gap:10px; }
+  .pg-board .band { padding-top:8px; padding-bottom:8px; }
+  .pg-board .band .head { align-items:center; }
+  .pg-board .band .head .grow { display:flex; align-items:baseline; gap:12px; min-width:0; }
+  .pg-board .band .head h2 { font-size:20px; white-space:nowrap; }
+  .pg-board .band .head p { margin:0; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .pg-board .band .head .btn { padding-top:6px; padding-bottom:6px; }
+  .pg-board .toolbar.tb-main .input, .pg-board .toolbar.tb-main .btn, .pg-board .tb-seg button { min-height:36px; height:36px; padding-top:0; padding-bottom:0; }
+  .tb-count { flex:none; font-size:13px; color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .tb-count small { font-size:12px; } .tb-count a { color:var(--accent); }
+  @media (max-width:560px) { .tb-count small { display:none; } }
+  /* con ratón la tabla ya tiene su barra de desplazamiento: la de arriba sobra */
+  @media (pointer:fine) { .pg-board .hrow { display:none !important; } }
   .hrow[hidden] { display:none; }
   .hbar { flex:1; position:relative; height:14px; border-radius:8px; background:var(--soft); border:1px solid var(--line); cursor:pointer; touch-action:none; }
   .hbar .th { position:absolute; top:1px; bottom:1px; left:0; min-width:40px; border-radius:7px; background:#aab2c4; cursor:grab; }
@@ -675,6 +689,8 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import * as RS from './resumen.js?v=5';
 import * as FS from './storage.js?v=1';
 import * as OB from './obras.js?v=6';
+import * as UP from './actualizaciones.js?v=1';
+{ const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
 
 const SUPABASE_URL = 'https://bijxbyoahhbvvegvwrlu.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6';
@@ -856,12 +872,13 @@ async function loadAll() {
     if (!S.me) { snapBorra(); await sb.auth.signOut({ scope: 'local' }); S.user = null; return renderLogin('ms', `La cuenta ${email} no está dada de alta en Synqalia. Pide a Jaime que te añada al equipo.`, 'err'); }
     snapGuarda(email); // copia sin filtrar (antes de «Ver como»)
     aplicaVerComo();
-    await Promise.all([RS.loadGoals(CTX()), OB.loadSalones(CTX())]);
+    UP.init(CTX());
+    await Promise.all([RS.loadGoals(CTX()), OB.loadSalones(CTX()), UP.loadBubbles(CTX())]);
     subscribe();
     posRestaura(email);
-    { const qi = +new URLSearchParams(location.search).get('item'); if (qi) { S.reopen = qi; history.replaceState(null, '', location.pathname + '?z=equipo' + location.hash); } }
+    { const qs2 = new URLSearchParams(location.search); const qi = +qs2.get('item'); if (qi) { S.reopen = qi; S.reopenCom = qs2.get('com') === '1'; history.replaceState(null, '', location.pathname + '?z=equipo' + location.hash); } }
     if (pintado) scheduleRender(); else route();
-    if (S.reopen) { const id = S.reopen; S.reopen = null; if (S.items.some((i) => i.id === id) && S.view.kind === 'board') setTimeout(() => openItem(id), 50); }
+    if (S.reopen) { const id = S.reopen; S.reopen = null; if (S.items.some((i) => i.id === id) && S.view.kind === 'board') { const com = S.reopenCom; S.reopenCom = false; setTimeout(() => openItem(id, com ? { tab: 'com' } : {}), 50); } }
   } catch (e) {
     console.error(e);
     if (pintado) { toast('Sin conexión: se muestran los datos guardados en este dispositivo'); return; }
@@ -901,7 +918,7 @@ function subscribe() {
   }).on('postgres_changes', { event: '*', schema: 'public', table: 'goals' }, () => {
     RS.loadGoals(CTX()).then(scheduleRender);
   }).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'comments' }, (p) => {
-    const c = S.comments[p.new.item_id]; if (c && !c.find((x) => x.id === p.new.id)) { c.push(p.new); if (S.open === p.new.item_id) renderDrawer(); }
+    if (UP.onComment(p.new)) { scheduleRender(); }
   }).subscribe();
 }
 let rT; function scheduleRender() { clearTimeout(rT); rT = setTimeout(() => { if (S.cellEdit) { S.renderPending = true; return; } if (!document.activeElement || !document.activeElement.closest('.drawer, .modal')) { renderMain(); if (S.open) renderDrawer(); } else renderMain(); }, 250); }
@@ -1281,12 +1298,15 @@ function sortItems(b, list, own) {
 const sortArrow = (b, key) => { const so = boardSort(b); return so && so.key === key ? `<span class="sarr" title="Ordenado ${so.dir === 'desc' ? 'de mayor a menor (Z→A)' : 'de menor a mayor (A→Z)'}">${so.dir === 'desc' ? '↓' : '↑'}</span>` : ''; };
 const DEFW = { status: 150, date: 115, number: 125, text: 190, long_text: 240, files: 100, people: 100, link: 160 };
 const colW = (c) => c.width || DEFW[c.type] || 170;
+/* Tableros donde lo finalizado se ve siempre (grupos cerrados plegados, como en Monday): Works o settings.ver_cerrados */
+const verCerr = (b) => !!(b?.settings?.tipo || b?.settings?.ver_cerrados);
+const grpCollapsed = (b, g) => S.collapsed[b.id + ':' + g.id] ?? !!(g.closed && verCerr(b));
 function filteredItems(b) {
   const f = boardFilter(b); const q = f.q.trim().toLowerCase();
   const st = statusCol(b.columns);
   return topItems(b.id).filter((i) => {
     if (f.group && i.group_id !== f.group) return false;
-    if (!f.closed && !f.group && isClosed(b, i)) return false;
+    if (!f.closed && !verCerr(b) && !f.group && isClosed(b, i)) return false;
     if (f.status && !Object.values(i.data).includes(f.status) && !subsOf(i.id).some((s) => Object.values(s.data).includes(f.status))) return false;
     if (f.late) { const late = overdueOf(b, i, b.columns) || subsOf(i.id).some((s) => overdueOf(b, s, b.sub_columns)); if (!late) return false; }
     if (f.person) { const has = JSON.stringify(i.data).includes(f.person) || subsOf(i.id).some((s) => JSON.stringify(s.data).includes(f.person)); if (!has) return false; }
@@ -1315,9 +1335,11 @@ function renderBoard(el, b) {
   const people = [...new Set(S.items.filter((i) => i.board_id === b.id).flatMap((i) => Object.values(i.data).filter(Array.isArray).flat().filter((x) => String(x).includes('@'))))];
   const closedN = topItems(b.id).filter((i) => isClosed(b, i)).length;
   const nAct = [f.group, f.status, f.person, f.late, f.closed].filter(Boolean).length;
-  let h = `<div class="page">${headHtml(b.name, `${esc(space(b.space_id)?.name)} · ${esc(b.description || '')}`, `<span class="undo-g"><button class="btn" id="undo" title="${esc(undoTitle('undo'))}" ${S.hist.undo.length ? '' : 'disabled'}>↶</button><button class="btn" id="redo" title="${esc(undoTitle('redo'))}" ${S.hist.redo.length ? '' : 'disabled'}>↷</button></span><button class="btn" id="bmenu" title="Opciones del tablero">⋯ Tablero</button><button class="btn primary" id="new">+ Nuevo</button>`)}
+  const filt = f.group || f.status || f.q || f.late || f.person;
+  let h = `<div class="page pg-board">${headHtml(b.name, `${esc(space(b.space_id)?.name)} · ${esc(b.description || '')}`, `<span class="undo-g"><button class="btn" id="undo" title="${esc(undoTitle('undo'))}" ${S.hist.undo.length ? '' : 'disabled'}>↶</button><button class="btn" id="redo" title="${esc(undoTitle('redo'))}" ${S.hist.redo.length ? '' : 'disabled'}>↷</button></span><button class="btn" id="bmenu" title="Opciones del tablero">⋯ Tablero</button><button class="btn primary" id="new">+ Nuevo</button>`)}
     <div class="toolbar tb-main">
       <input class="input" id="q" type="search" placeholder="Buscar en ${esc(b.name.toLowerCase())}…" value="${esc(f.q)}">
+      <span class="tb-count" title="${its.length} de ${total} elementos">${its.length === total ? total : `${its.length} de ${total}`} <small>elementos</small>${filt ? ' · <a href="#" id="clr">quitar filtros</a>' : ''}</span>
       <button class="btn tb-ftog" id="ftog" aria-expanded="${!!S.fOpen}" aria-controls="tb-more">Filtros${nAct ? ` <span class="tb-n">${nAct}</span>` : ''} <span class="tb-car">${S.fOpen ? '▴' : '▾'}</span></button>
       <div class="seg tb-seg" style="width:auto"><button data-mode="table" aria-selected="${f.mode === 'table'}">Tabla</button><button data-mode="kanban" aria-selected="${f.mode === 'kanban'}">Kanban</button></div>
     </div>
@@ -1327,13 +1349,13 @@ function renderBoard(el, b) {
       ${people.length ? `<select class="input" id="fp"><option value="">Cualquier responsable</option>${people.map((p) => `<option value="${esc(p)}" ${f.person === p ? 'selected' : ''}>${esc(member(p)?.name || p)}</option>`).join('')}</select>` : ''}
       <div class="chips">
         ${dateCols([...b.columns, ...b.sub_columns]).length ? `<button class="chip" id="fl" aria-pressed="${f.late}">Vencidos</button>` : ''}
-        ${closedN ? `<button class="chip" id="fc" aria-pressed="${f.closed}">Ver cerrados (${closedN})</button>` : ''}
+        ${closedN && !verCerr(b) ? `<button class="chip" id="fc" aria-pressed="${f.closed}">Ver cerrados (${closedN})</button>` : ''}
       </div>
       <span style="flex:1"></span>
       <div class="seg tb-seg-more" style="width:auto"><button data-mode="table" aria-selected="${f.mode === 'table'}">Tabla</button><button data-mode="kanban" aria-selected="${f.mode === 'kanban'}">Kanban</button></div>
       <button class="btn" id="cols" title="Mostrar, ocultar o añadir columnas">Columnas</button>
     </div>
-    <div class="msg">${its.length} de ${total} elementos${f.group || f.status || f.q || f.late || f.person ? ' · <a href="#" id="clr">quitar filtros</a>' : ''}</div>`;
+`;
   h += f.mode === 'kanban' ? kanbanHtml(b, its) : tableHtml(b, its, cols);
   h += '</div>';
   el.innerHTML = h;
@@ -1348,6 +1370,7 @@ function renderBoard(el, b) {
   el.querySelector('#clr')?.addEventListener('click', (e) => { e.preventDefault(); Object.assign(f, { q: '', group: null, status: null, late: false, person: null }); renderMain(); });
   el.querySelectorAll('.seg [data-mode]').forEach((x) => x.onclick = () => { f.mode = x.dataset.mode; renderMain(); });
   el.querySelector('#new').onclick = () => newItem(b, f.group || b.groups.find((g) => !g.closed)?.id || b.groups[0]?.id);
+  el.querySelectorAll('[data-bub]').forEach((x) => { x.onpointerdown = (e) => e.stopPropagation(); x.onclick = (e) => { e.stopPropagation(); openItem(+x.dataset.bub, { tab: 'com' }); }; });
   el.querySelectorAll('.kc[data-open]').forEach((r) => r.onclick = (e) => { if (e.target.closest('select,a,button')) return; openItem(+r.dataset.open); });
   el.querySelectorAll('tr.item[data-open]').forEach((r) => {
     r.onclick = (e) => { if (S.rowDragged || e.target.closest('select,a,button,input') || !e.target.closest('td.name')) return; openItem(+r.dataset.open); };
@@ -1384,7 +1407,7 @@ function renderBoard(el, b) {
   if (S.addFocus) { const [bid, g] = S.addFocus.split(':'); if (+bid === b.id) { const inp = el.querySelector(`input.addinp[data-g="${CSS.escape(g)}"]`); if (inp) { inp.focus(); } } S.addFocus = null; }
   el.querySelector('#undo').onclick = () => undo();
   el.querySelector('#redo').onclick = () => redo();
-  el.querySelectorAll('[data-tg]').forEach((g) => g.onclick = () => { const k = b.id + ':' + g.dataset.tg; S.collapsed[k] = !S.collapsed[k]; renderMain(); });
+  el.querySelectorAll('[data-tg]').forEach((g) => g.onclick = () => { const k = b.id + ':' + g.dataset.tg; const gr = groupOf(b, g.dataset.tg); S.collapsed[k] = !(gr ? grpCollapsed(b, gr) : S.collapsed[k]); renderMain(); });
   el.querySelectorAll('button.addin').forEach((x) => x.onclick = () => newItem(b, x.dataset.g));
   el.querySelectorAll('select.kst').forEach((s) => { s.onclick = (e) => e.stopPropagation(); s.onchange = () => statusChosen(b, s.dataset.k, +s.dataset.id, s.value, s); });
   // kanban drag & drop
@@ -1835,7 +1858,7 @@ function tableHtml(b, its, cols) {
   for (const g of groups) {
     const all = its.filter((i) => i.group_id === g.id);
     const gi = groupItems(b, all, g.id);
-    const col = S.collapsed[b.id + ':' + g.id];
+    const col = grpCollapsed(b, g);
     const pr = grpPref(b, g.id);
     const sc = pr.sort ? colOf(b, pr.sort.key) : null;
     const gctl = (key, label) => {
@@ -1848,7 +1871,7 @@ function tableHtml(b, its, cols) {
       const subs = subsOf(it.id); const late = subs.some((s) => overdueOf(b, s, b.sub_columns)) || overdueOf(b, it, b.columns);
       const sdone = subs.filter((s) => isDoneVal(b.sub_columns.find((c) => c.key === 'estado'), s.data.estado)).length;
       const sopen = !!S.subOpen?.[it.id];
-      h += `<tr class="item${sopen ? ' sopen' : ''}" data-open="${it.id}" data-g="${esc(g.id)}"><td class="name" style="--gc:${g.color || '#579bfc'}" title="Pulsa para abrir la ficha"><div class="nm"><button class="sx${subs.length ? ' has' : ''}" data-sx="${it.id}" aria-expanded="${sopen}" title="${subs.length ? (sopen ? 'Ocultar' : 'Ver') + ' subtareas' : 'Añadir subtareas'}">${sopen ? '▾' : '▸'}</button><span class="t">${esc(it.name)}</span>${subs.length ? `<button class="cnt" data-sx="${it.id}" title="Subtareas hechas / total · pulsa para ${sopen ? 'ocultarlas' : 'verlas'}">${sdone}/${subs.length}</button>` : ''}${late ? '<span class="tag late" title="Tiene fechas vencidas">vencido</span>' : ''}<button class="ren" data-ren="${it.id}" title="Renombrar aquí">✎</button></div></td>`;
+      h += `<tr class="item${sopen ? ' sopen' : ''}" data-open="${it.id}" data-g="${esc(g.id)}"><td class="name" style="--gc:${g.color || '#579bfc'}" title="Pulsa para abrir la ficha"><div class="nm"><button class="sx${subs.length ? ' has' : ''}" data-sx="${it.id}" aria-expanded="${sopen}" title="${subs.length ? (sopen ? 'Ocultar' : 'Ver') + ' subtareas' : 'Añadir subtareas'}">${sopen ? '▾' : '▸'}</button><span class="t">${esc(it.name)}</span>${subs.length ? `<button class="cnt" data-sx="${it.id}" title="Subtareas hechas / total · pulsa para ${sopen ? 'ocultarlas' : 'verlas'}">${sdone}/${subs.length}</button>` : ''}${late ? '<span class="tag late" title="Tiene fechas vencidas">vencido</span>' : ''}<button class="ren" data-ren="${it.id}" title="Renombrar aquí">✎</button>${UP.bubble(it.id)}</div></td>`;
       for (const c of cols) {
         const v = c.type === 'calc' ? OB.calcVal(c, it) : it.data[c.key];
         if (c.type === 'status') h += `<td>${statusSelect(c, it)}</td>`;
@@ -1868,7 +1891,7 @@ function subRowsHtml(b, it, subs, span, color) {
   let h = `<tr class="subwrap"><td colspan="${span}"><div class="subbox" style="--gc:${color}"><table class="grid sub" style="width:${tw}px"><colgroup><col style="width:260px">${sc.map((c) => `<col style="width:${w(c)}px">`).join('')}<col style="width:40px">${canEd ? '<col style="width:44px">' : ''}</colgroup>
     <thead><tr><th>Subtarea${canEd ? ` <button class="scols" data-scols="${b.id}" title="Columnas de las subtareas: ver, ocultar y añadir">⚙</button>` : ''}</th>${sc.map((c) => `<th title="${esc(c.title)}${canEd ? ' · pulsa para renombrar, mover u ocultar' : ''}" ${canEd ? `data-scolh="${esc(c.key)}" data-sb="${b.id}" class="scolh"` : ''}><span class="thl">${esc(c.title)}</span></th>`).join('')}<th></th>${canEd ? `<th><button class="scadd" data-scadd="${b.id}" title="Añadir columna a las subtareas">+</button></th>` : ''}</tr></thead><tbody>`;
   for (const s of subs) {
-    h += `<tr class="sitem" data-sub="${s.id}"><td class="name"><div class="nm"><span class="t">${esc(s.name)}</span>${overdueOf(b, s, sc) ? '<span class="tag late">vencida</span>' : ''}<button class="ren" data-ren="${s.id}" title="Renombrar aquí">✎</button></div></td>`;
+    h += `<tr class="sitem" data-sub="${s.id}"><td class="name"><div class="nm"><span class="t">${esc(s.name)}</span>${overdueOf(b, s, sc) ? '<span class="tag late">vencida</span>' : ''}<button class="ren" data-ren="${s.id}" title="Renombrar aquí">✎</button>${UP.bubble(s.id)}</div></td>`;
     for (const c of sc) {
       const v = s.data[c.key];
       if (c.type === 'status') h += `<td>${statusSelect(c, s)}</td>`;
@@ -1881,7 +1904,7 @@ function subRowsHtml(b, it, subs, span, color) {
 }
 function kanbanHtml(b, its) {
   const f = boardFilter(b);
-  const groups = b.groups.filter((g) => f.closed || !g.closed || f.group === g.id || its.some((i) => i.group_id === g.id));
+  const groups = b.groups.filter((g) => f.closed || verCerr(b) || !g.closed || f.group === g.id || its.some((i) => i.group_id === g.id));
   const cols = visibleCols(b); const st = statusCol(b.columns);
   return `<div class="kanban">${groups.map((g) => {
     const gi = groupItems(b, its.filter((i) => i.group_id === g.id), g.id);
@@ -2037,14 +2060,12 @@ function backlinksHtml(it) {
 }
 
 /* ---------------- drawer ---------------- */
-async function openItem(id) {
-  const it = S.items.find((i) => i.id === id); if (!it) return;
-  if (it.parent_id) id = it.parent_id;
-  S.open = id; S.drawerTab = 'datos'; renderDrawer(); posGuarda();
-  if (!S.comments[id]) {
-    const { data } = await sb.from('comments').select('*').eq('item_id', id).order('created_at');
-    S.comments[id] = data || []; if (S.open === id) renderDrawer();
-  }
+async function openItem(id, opts = {}) {
+  const it0 = S.items.find((i) => i.id === id); if (!it0) return;
+  const target = id; if (it0.parent_id) id = it0.parent_id;
+  S.open = id; S.drawerTab = opts.tab || 'datos'; UP.setTarget(opts.tab === 'com' ? target : id); renderDrawer(); posGuarda();
+  await UP.loadFor(S.items.find((i) => i.id === id));
+  if (S.open === id) renderDrawer();
 }
 function closeDrawer() { S.open = null; document.getElementById('drawer-root').innerHTML = ''; posGuarda(); }
 function fieldInput(c, it, prefix = '') {
@@ -2069,7 +2090,7 @@ function fieldInput(c, it, prefix = '') {
 function renderDrawer() {
   const root = document.getElementById('drawer-root'); if (!root) return;
   const it = S.items.find((i) => i.id === S.open); if (!it) { root.innerHTML = ''; return; }
-  const b = board(it.board_id); const subs = subsOf(it.id); const coms = S.comments[it.id];
+  const b = board(it.board_id); const subs = subsOf(it.id);
   const focusId = document.activeElement?.id; const scroll = root.querySelector('.db')?.scrollTop;
   const sst = b.sub_columns.find((c) => c.key === 'estado');
   const tab = S.drawerTab;
@@ -2081,7 +2102,7 @@ function renderDrawer() {
       <div class="tabs">
         <button data-tab="datos" aria-selected="${tab === 'datos'}">Datos</button>
         <button data-tab="subs" aria-selected="${tab === 'subs'}">Subtareas (${subs.length})</button>
-        <button data-tab="com" aria-selected="${tab === 'com'}">Comentarios (${coms ? coms.length : '…'})</button>
+        <button data-tab="com" aria-selected="${tab === 'com'}">Actualizaciones (${UP.count(it)})</button>
         <button data-tab="hist" aria-selected="${tab === 'hist'}">Historial</button>
       </div>
     </div>
@@ -2092,8 +2113,7 @@ function renderDrawer() {
           <div class="fields">${b.sub_columns.map((c) => fieldInput(c, s, 's')).join('')}</div></div>`).join('') || '<div class="empty">Sin subtareas.</div>'}
           <div><button class="btn" id="addsub">+ Añadir subtarea</button></div>
           ${!b.sub_columns.length ? '<p class="msg">Este tablero no tenía columnas en las subtareas; puedes usarlas como checklist.</p>' : ''}${space(b.space_id) ? `<div><button class="btn sm" data-scols="${b.id}">⚙ Columnas de las subtareas</button></div>` : ''}</div>` : ''}
-      ${tab === 'com' ? `<form id="cf" class="field"><textarea name="body" placeholder="Escribe una actualización para el equipo…" required></textarea><div style="display:flex;justify-content:flex-end;margin-top:6px"><button class="btn primary">Publicar</button></div></form>
-          <div>${coms ? [...coms].reverse().map((c) => `<div class="comment">${avatar(c.author_email || '?')}<div><div class="cm"><b>${esc(member(c.author_email)?.name || c.author_email || 'Monday')}</b> · ${ago(c.created_at)}</div><div class="cb">${esc(c.body)}</div></div></div>`).join('') || '<div class="empty">Sin comentarios todavía.</div>' : '<div class="empty">Cargando…</div>'}</div>` : ''}
+      ${tab === 'com' ? UP.tabHtml(it, b, true) : ''}
       ${tab === 'hist' ? `<div class="rows feed" id="hist"><div class="empty">Cargando…</div></div>` : ''}
     </div></aside>`;
   root.querySelector('#scrim').onclick = closeDrawer;
@@ -2115,6 +2135,7 @@ function renderDrawer() {
   root.querySelectorAll('[data-scols]').forEach((x) => x.onclick = () => subColumnsPanel(b));
   const ttl = root.querySelector('#ttl'); ttl.onchange = () => ttl.value.trim() && updateItem(it.id, { name: ttl.value.trim() });
   root.querySelectorAll('.tabs [data-tab]').forEach((t) => t.onclick = () => { S.drawerTab = t.dataset.tab; renderDrawer(); });
+  if (tab === 'com') UP.bindTab(root, it, b);
   root.querySelectorAll('[data-lkpick]').forEach((bt) => bt.onclick = () => { const c = b.columns.find((x) => x.key === bt.dataset.lkk); if (c) linkPicker(c, +bt.dataset.lkpick); });
   root.querySelectorAll('[data-lkgo]').forEach((bt) => bt.onclick = () => openItem(+bt.dataset.lkgo));
   root.querySelectorAll('[data-k]').forEach((inp) => inp.onchange = () => {
@@ -2249,7 +2270,7 @@ function filesPop(b, c, id, td) {
     const inp = m.querySelector('#fu');
     const add = async () => { const u = inp.value.trim(); if (!u) return inp.focus(); if (!/^https?:\/\//.test(u)) { toast('Pega un enlace que empiece por https://'); return; } list.push(u); await setField(id, c.key, [...list]); draw(); m.querySelector('#fu').focus(); };
     m.querySelector('#fa').onclick = add; inp.onkeydown = (e) => { if (e.key === 'Enter') add(); if (e.key === 'Escape') done(); };
-    m.querySelectorAll('[data-del]').forEach((x) => x.onclick = async () => { const [u] = list.splice(+x.dataset.del, 1); await setField(id, c.key, [...list]); draw(); if (FS.isRef(u) && !S.items.some((i) => JSON.stringify(i.data).includes(u))) FS.teamStorage(sb).remove(u).catch(() => {}); });
+    m.querySelectorAll('[data-del]').forEach((x) => x.onclick = async (e) => { e.preventDefault(); e.stopPropagation(); const u0 = list[+x.dataset.del]; if (!(await confirmBox('¿Quitar este archivo de la ficha?', `«${fileName(u0)}» dejará de estar enlazado en «${c.title}». El archivo original no se borra de SharePoint.`))) return; const [u] = list.splice(+x.dataset.del, 1); await setField(id, c.key, [...list]); draw(); if (FS.isRef(u) && !S.items.some((i) => JSON.stringify(i.data).includes(u))) FS.teamStorage(sb).remove(u).catch(() => {}); });
     m.querySelector('#ff').onchange = async (e) => {
       const files = [...e.target.files]; if (!files.length) return;
       const lab = m.querySelector('.fup'); lab.firstChild.textContent = `Subiendo ${files.length}…`;
