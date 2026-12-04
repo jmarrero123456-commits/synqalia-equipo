@@ -446,7 +446,7 @@
     return `<button type="button" class="sqm-mtask${done ? ' done' : ''}" data-mtask="${i}" title="${done ? 'Ya está en Tareas · crear otra con este mensaje' : 'Crear tarea con este mensaje'}" aria-label="${done ? 'Ya está en Tareas' : 'Crear tarea con este mensaje'}">T</button>`; };
   // ✎ editar mis mensajes (Synqalia y Teams); en el móvil, manteniendo pulsado → Editar
   const medit = (i) => ((st.view[i] || {}).edit ? `<button type="button" class="sqm-medit" data-medit="${i}" title="Editar el mensaje" aria-label="Editar el mensaje">${ICON.pen}</button>` : '');
-  function teamsThread(msgs) {
+  function teamsThread(msgs, gid) {
     st.view = [];
     const ok = (m) => m.fecha && !isNaN(new Date(m.fecha));
     const list = msgs.every(ok) ? [...msgs].sort((a, b) => new Date(a.fecha) - new Date(b.fecha)) : msgs;
@@ -458,7 +458,15 @@
       }
       const who = !m.mio && m.de && m.de !== lastFrom ? `<span class="sqm-bwho">${esc(m.de)}</span>` : '';
       const imgs = Array.isArray(m.imgs) ? m.imgs.map((p) => `<button type="button" class="sqm-timg" data-tpath="${esc(p)}" aria-label="Ver la imagen"><img alt="Imagen" data-tsrc="${esc(p)}"></button>`).join('') : '';
-      const adj = Array.isArray(m.adjuntos) ? m.adjuntos.map((a) => { const u = safeFile(a.url); return u ? `<a class="sqm-tadj" href="${esc(u)}" target="_blank" rel="noopener">📎 ${esc(a.nombre)}</a>` : `<span class="sqm-tadj">📎 ${esc(a.nombre)}</span>`; }).join('') : '';
+      // archivos: Word/Excel/PowerPoint/PDF se abren en el visor de Office (web=1); sin enlace → el mensaje en Teams
+      const enTeams = gid && m.id && !String(m.id).startsWith('tmp') ? teamsMsgUrl(gid, m.id) : '';
+      const viejo = !m.adjuntos && /^📎 Archivo adjunto$/.test(m.texto || '');
+      const adj = (Array.isArray(m.adjuntos) ? m.adjuntos : viejo ? [{ nombre: 'Archivo adjunto' }] : []).map((a) => {
+        const u = verArchivo(a.url);
+        if (u) return `<a class="sqm-tadj" href="${esc(u)}" target="_blank" rel="noopener">📎 ${esc(a.nombre)}</a>`;
+        return enTeams ? `<a class="sqm-tadj" href="${esc(enTeams)}" target="_blank" rel="noopener" title="Este archivo solo se puede abrir en Teams">📎 ${esc(a.nombre)} <small>· Abrir en Teams</small></a>` : `<span class="sqm-tadj">📎 ${esc(a.nombre)}</span>`;
+      }).join('');
+      if (viejo) m = { ...m, texto: '' };
       st.view.push({ de: m.mio ? 'Tú' : (m.de || ''), texto: m.texto || (imgs ? '[imagen]' : adj ? '[archivo]' : ''), fecha: m.fecha || '', edit: m.mio && m.id && !String(m.id).startsWith('tmp') && !m.enviando && !imgs && !adj && m.texto ? { canal: 'teams', mid: m.id, texto: m.texto } : null });
       const mi = st.view.length - 1;
       // Teams: ✓ enviado; ✓✓ visto solo si después te han contestado (Microsoft no da el «visto» a otras apps)
@@ -471,6 +479,9 @@
     return html;
   }
   // archivos de Teams: enlaces de SharePoint/OneDrive de la empresa
+  const verArchivo = (u) => { const h = safeFile(u); if (!h) return null;
+    try { const x = new URL(h); if (/sharepoint\.com$/i.test(x.hostname) && /\.(docx?|xlsx?|xlsm|pptx?|pdf|csv)$/i.test(decodeURIComponent(x.pathname)) && !x.searchParams.has('web')) x.searchParams.set('web', '1'); return x.href; } catch { return h; } };
+  const teamsMsgUrl = (gid, mid) => `https://teams.microsoft.com/l/message/${encodeURIComponent(gid)}/${encodeURIComponent(mid)}?context=${encodeURIComponent('{"contextType":"chat"}')}`;
   const safeFile = (u) => { try { const x = new URL(String(u || '')); return x.protocol === 'https:' && /(^|\.)(sharepoint\.com|microsoft\.com|office\.com|live\.com|1drv\.ms)$/i.test(x.hostname) ? x.href : null; } catch { return null; } };
   // imágenes de Teams: guardadas por el servidor en el cubo privado «personal» (<uid>/teams/…), enlace firmado 1 h
   const tImg = new Map();
@@ -659,7 +670,7 @@
     const enCurso = (st.envio.get(id) || []).filter((t) => t.enviando || t.error || !(d.hilo_at && new Date(d.hilo_at) >= new Date(t.fecha)));
     const msgs = Array.isArray(d.mensajes) || enCurso.length ? [...(Array.isArray(d.mensajes) ? d.mensajes : []), ...enCurso] : null;
     const bubbles = msgs && msgs.length
-      ? teamsThread(msgs)
+      ? teamsThread(msgs, d.gid)
       : `<div class="sqm-b"><p>${esc(d.ultimo || '—')}</p><span class="sqm-bt">${esc(d.hora || '')}</span></div>
          <p class="sqm-info">${live ? 'Cargando el hilo completo…' : 'Por ahora Synqalia solo recibe el último mensaje de cada chat. El hilo completo y responder desde aquí llegan al conectar Microsoft 365.'}</p>`;
     host.innerHTML = `<div class="sqm-conv${live ? ' sqm-dropok' : ''}">
@@ -1402,6 +1413,13 @@ ${hist}`;
   });
   let wasWide = wide();
   addEventListener('resize', () => { if (wide() !== wasWide) { wasWide = wide(); if (st.open) paint(); } });
+
+  // Red de seguridad (04/12/2026): con un chat de Teams abierto y la app a la vista, se comprueba el hilo cada 30 s
+  // por si un aviso de Microsoft se retrasa o se pierde (lo normal es que el mensaje llegue en segundos por el aviso).
+  setInterval(() => {
+    if (document.hidden || view.hidden || st.canal !== 'teams' || !st.open) return;
+    const d = st.teams.get(st.open); if (d) pullThread(st.open, d, false);
+  }, 30000);
 
   /* ---------- tiempo real ---------- */
   sb.channel('sq-mensajes-' + uid).on('postgres_changes', { event: '*', schema: 'public', table: 'personal_docs', filter: 'owner=eq.' + uid }, (p) => {
