@@ -859,15 +859,16 @@ async function loadAll() {
   if (!pintado) $app.innerHTML = '<div class="loading">Cargando los grupos de trabajo…</div>';
   try {
     // todo a la vez: miembros, espacios, tableros, accesos y fichas
-    const [mem, sp, bo, sm, items] = await Promise.all([
+    const [mem, sp, bo, sm, items, dir] = await Promise.all([
       sb.from('members').select('email,name,role,color,activated'),
       sb.from('spaces').select('*').order('sort'),
       sb.from('boards').select('*').order('sort'),
       sb.from('space_members').select('*'),
       fetchItems(),
+      sb.from('directorio').select('email,name,color'),
     ]);
     for (const r of [mem, sp, bo]) if (r.error) throw r.error;
-    S.members = mem.data; S.spaces = sp.data; S.boards = bo.data; S.spaceMembers = sm.data || []; S.items = items;
+    S.members = mem.data; S.spaces = sp.data; S.boards = bo.data; S.spaceMembers = sm.data || []; S.items = items; S.directorio = dir?.data || [];
     S.me = S.members.find((m) => m.email.toLowerCase() === email);
     if (!S.me) { snapBorra(); await sb.auth.signOut({ scope: 'local' }); S.user = null; return renderLogin('ms', `La cuenta ${email} no está dada de alta en Synqalia. Pide a Jaime que te añada al equipo.`, 'err'); }
     snapGuarda(email); // copia sin filtrar (antes de «Ver como»)
@@ -929,8 +930,38 @@ const space = (id) => S.spaces.find((s) => s.id === id);
    p. ej. «Pedido por» en Works. No son usuarios de Synqalia: solo un nombre para elegir. */
 let _extK = null, _ext = [];
 const extPeople = () => { if (_extK !== S.boards) { _extK = S.boards; _ext = (S.boards || []).flatMap((b) => [...(b.columns || []), ...(b.sub_columns || [])]).filter((c) => c.type === 'people' && Array.isArray(c.extra)).flatMap((c) => c.extra); } return _ext; };
-const peopleFor = (c) => { const ex = (c?.extra || []).filter((x) => !S.members.some((m) => m.email.toLowerCase() === x.email.toLowerCase())); return [...S.members, ...ex]; };
-const member = (e) => { const k = String(e).toLowerCase(); return S.members.find((m) => m.email.toLowerCase() === k) || extPeople().find((m) => m.email.toLowerCase() === k); };
+/* Quién se puede elegir en una columna de personas: usuarios con cuenta activa, el directorio de la organización
+   (personas con correo corporativo añadidas desde «＋ Añadir a alguien…») y los extra de la columna.
+   Lo ya elegido se mantiene aunque no esté en la lista. */
+const peopleFor = (c, sel = []) => {
+  const out = []; const seen = new Set();
+  const add = (m) => { const k = String(m.email).toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(m); } };
+  const selK = (sel || []).map((x) => String(x).toLowerCase());
+  S.members.filter((m) => m.activated !== false || selK.includes(m.email.toLowerCase())).forEach(add);
+  (S.directorio || []).forEach(add);
+  (c?.extra || []).forEach(add);
+  selK.forEach((k) => { if (!seen.has(k)) { const m = member(k); if (m) add(m); } });
+  return out.sort((a, z) => (a.name || '').localeCompare(z.name || '', 'es'));
+};
+const member = (e) => { const k = String(e).toLowerCase(); return S.members.find((m) => m.email.toLowerCase() === k) || (S.directorio || []).find((m) => m.email.toLowerCase() === k) || extPeople().find((m) => m.email.toLowerCase() === k); };
+/* Añadir a alguien de la organización (correo corporativo) al directorio y devolver su correo */
+async function addPerson() {
+  const doms = [...new Set(S.members.map((m) => m.email.split('@')[1]?.toLowerCase()).filter(Boolean))];
+  const v = await formModal('Añadir a alguien de la organización', `<label class="field"><span>Nombre y apellidos</span><input name="name" required placeholder="p. ej. José Pardo"></label>
+    <label class="field"><span>Correo corporativo</span><input name="email" type="email" required placeholder="nombre@${esc(doms[0] || 'empresa.com')}"></label>
+    <p class="sub" style="margin:0;color:var(--muted);font-size:12.5px">Solo correos de la organización (${esc(doms.map((d) => '@' + d).join(', '))}). No le da acceso a Synqalia: solo se podrá elegir en columnas como «Pedido por».</p>`, 'Añadir');
+  if (!v) return null;
+  const email = String(v.email || '').trim().toLowerCase(); const name = String(v.name || '').trim();
+  if (!name || !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(email)) { toast('Escribe el nombre y un correo válido'); return null; }
+  if (!doms.includes(email.split('@')[1])) { toast(`Solo correos corporativos (${doms.map((d) => '@' + d).join(', ')})`); return null; }
+  const ya = member(email); if (ya && !String(ya.email).startsWith('ext:')) return ya.email.toLowerCase();
+  const color = PALETTE[(S.directorio || []).length % PALETTE.length];
+  const { data, error } = await sb.from('directorio').insert({ email, name, color }).select('email,name,color').single();
+  if (error) { err(error); return null; }
+  (S.directorio ||= []).push(data); _extK = null;
+  toast(`${name} añadido`);
+  return email;
+}
 const topItems = (bid) => S.items.filter((i) => i.board_id === bid && !i.parent_id);
 const subsOf = (iid) => S.items.filter((i) => i.parent_id === iid).sort((a,b) => a.position - b.position);
 const groupOf = (b, gid) => b.groups.find((g) => g.id === gid);
@@ -2083,7 +2114,7 @@ function fieldInput(c, it, prefix = '') {
     case 'number': inp = `<input type="number" step="any" inputmode="decimal" ${attrs} value="${v ?? ''}" ${c.readonly ? 'disabled title="Se rellena con la aprobación"' : ''}>`; break;
     case 'salon': inp = `<select ${attrs}>${OB.salonOptions(v)}</select>`; break;
     case 'calc': inp = `<span class="calcv" id="${id}">${OB.cellHtml(c, null, it) || '—'}</span>`; break;
-    case 'people': inp = `<select ${attrs}><option value="">—</option>${peopleFor(c).map((m) => `<option value="${esc(m.email)}" ${(v || []).map((x) => x.toLowerCase()).includes(m.email.toLowerCase()) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`; break;
+    case 'people': inp = `<select ${attrs}><option value="">—</option>${peopleFor(c, v).map((m) => `<option value="${esc(m.email)}" ${(v || []).map((x) => x.toLowerCase()).includes(m.email.toLowerCase()) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}<option value="__add">＋ Añadir a alguien de la organización…</option></select>`; break;
     case 'files': inp = `<textarea ${attrs} placeholder="Un enlace por línea (SharePoint, Drive…)">${esc((v || []).join('\n'))}</textarea>${(v || []).length ? `<div class="files">${v.map((u) => FS.isRef(u) ? `<a href="#" data-sq="${esc(u)}">📎 ${esc(FS.refName(u))}</a>` : /^https?:/.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(decodeURIComponent(u.split('/').pop().split('?')[0]) || u)}</a>` : `<span>${esc(u)}</span>`).join('')}</div>` : ''}`; break;
     case 'long_text': inp = `<textarea ${attrs}>${esc(v || '')}</textarea>`; break;
     case 'link': { const t = v ? S.items.find((i) => i.id === +v) : null; inp = `<span class="lkf"><button type="button" class="lkpick" data-lkpick="${it.id}" data-lkk="${esc(c.key)}" id="${id}">${t ? esc(t.name) : (v ? '(borrado)' : 'Elegir…')}</button>${t ? `<button type="button" class="lkgo" data-lkgo="${t.id}" title="Abrir su ficha">↗</button>` : ''}</span>`; break; }
@@ -2145,6 +2176,7 @@ function renderDrawer() {
   root.querySelectorAll('[data-lkgo]').forEach((bt) => bt.onclick = () => openItem(+bt.dataset.lkgo));
   root.querySelectorAll('[data-k]').forEach((inp) => inp.onchange = () => {
     const t = inp.dataset.t; let v = inp.value;
+    if (t === 'people' && v === '__add') return addPerson().then((e) => e ? setField(+inp.dataset.id, inp.dataset.k, [e]) : renderDrawer());
     if (t === 'status' && v === '__new') { const sub = +inp.dataset.id !== it.id; return newLabel(b, inp.dataset.k, sub).then((lab) => lab ? setField(+inp.dataset.id, inp.dataset.k, lab) : renderDrawer()); }
     if (t === 'number') v = v === '' ? null : Number(v);
     else if (t === 'salon') v = v ? +v : null;
@@ -2304,7 +2336,7 @@ function editCell(b, td) {
   if (c.readonly) { toast(`«${c.title}» se rellena con la aprobación`); return; }
   const v = it.data[key];
   td.classList.add('editing'); S.cellEdit = true;
-  if (c.type === 'people') td.innerHTML = `<select><option value="">—</option>${peopleFor(c).map((m) => `<option value="${esc(m.email)}" ${(v || []).map((x) => x.toLowerCase()).includes(m.email.toLowerCase()) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`;
+  if (c.type === 'people') td.innerHTML = `<select><option value="">—</option>${peopleFor(c, v).map((m) => `<option value="${esc(m.email)}" ${(v || []).map((x) => x.toLowerCase()).includes(m.email.toLowerCase()) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}<option value="__add">＋ Añadir a alguien de la organización…</option></select>`;
   else if (c.type === 'date') td.innerHTML = `<input type="date" value="${esc(v || '')}">`;
   else if (c.type === 'number') td.innerHTML = `<input inputmode="decimal" value="${v ?? ''}" placeholder="0">`;
   else if (c.type === 'salon') td.innerHTML = `<select>${OB.salonOptions(v)}</select>`;
@@ -2317,7 +2349,7 @@ function editCell(b, td) {
     if (save) {
       let nv = inp.value;
       if (c.type === 'number') { nv = parseNum(nv); if (Number.isNaN(nv)) { toast('Eso no es un número'); nv = undefined; } }
-      else if (c.type === 'people') nv = nv ? [nv] : null;
+      else if (c.type === 'people') { if (nv === '__add') { const e = await addPerson(); nv = e ? [e] : undefined; } else nv = nv ? [nv] : null; }
       else if (c.type === 'salon') nv = nv ? +nv : null;
       else nv = nv.trim();
       if (nv !== undefined) await setField(id, key, nv);
