@@ -477,6 +477,12 @@
   th:hover .rz::after, body.resizing th .rz::after { background:var(--accent); }
   body.resizing, body.resizing * { cursor:col-resize !important; user-select:none !important; }
   th.addcol { text-align:center; padding:4px; }
+  .colmenu.ppick { width:280px; gap:6px; } .ppick .pl { display:grid; gap:1px; max-height:300px; overflow:auto; }
+  .ppick .pl button { display:flex; align-items:center; gap:8px; border:0; background:transparent; color:inherit; text-align:left; padding:6px 8px; border-radius:8px; font:inherit; font-size:13px; cursor:pointer; }
+  .ppick .pl button.on, .ppick .pl button:hover { background:var(--accent-soft, rgba(0,115,234,.1)); }
+  .ppick .pl button small { display:block; color:var(--muted); font-size:11.5px; } .ppick .pl button em { margin-left:auto; font-style:normal; color:var(--accent); font-weight:700; }
+  .ppick .pl button.add { color:var(--accent); font-weight:700; border-top:1px solid var(--line); border-radius:0 0 8px 8px; } .ppick .pl button.muted { color:var(--muted); }
+  .ppbtn { text-align:left; cursor:pointer; display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-height:36px; }
   .colmenu { position:fixed; z-index:80; background:var(--panel); border:1px solid var(--line); border-radius:12px; box-shadow:0 12px 40px rgba(13,27,51,.18); padding:6px; display:grid; width:220px; }
   .colmenu .cm-t { font-weight:800; font-size:13px; padding:6px 10px 8px; border-bottom:1px solid var(--line); margin-bottom:4px; }
   .colmenu .cm-t span { display:block; font-weight:500; font-size:11.5px; color:var(--muted); }
@@ -945,10 +951,60 @@ const peopleFor = (c, sel = []) => {
   return out.sort((a, z) => first(a) - first(z) || (a.name || '').localeCompare(z.name || '', 'es'));
 };
 const member = (e) => { const k = String(e).toLowerCase(); return S.members.find((m) => m.email.toLowerCase() === k) || (S.directorio || []).find((m) => m.email.toLowerCase() === k) || extPeople().find((m) => m.email.toLowerCase() === k); };
+/* Buscador de personas: escribes y se filtra la lista (nombre o correo). Intro elige la primera; flechas para moverse.
+   Al final, «＋ Añadir "texto"» para dar de alta a alguien de la organización con su correo corporativo. */
+function peoplePicker(c, it, anchor, onDone) {
+  document.querySelector('.colmenu')?.remove();
+  const cur = (it.data[c.key] || []).map((x) => String(x).toLowerCase());
+  const all = peopleFor(c, it.data[c.key]);
+  const m = document.createElement('div'); m.className = 'colmenu ppick';
+  m.innerHTML = `<input class="input" placeholder="Escribe un nombre…" autocomplete="off"><div class="pl"></div>`;
+  const inp = m.querySelector('input'), list = m.querySelector('.pl');
+  let sel = 0, opts = [];
+  const norm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const salonName = it.data.salon ? OB.salonName(it.data.salon) : '';
+  const label = (o) => String(o.email).toLowerCase() === 'ext:salon' ? `🏪 Salón${salonName ? ' · ' + salonName : ''}` : o.name;
+  const paint = () => {
+    const q = norm(inp.value.trim());
+    const hit = all.filter((o) => !q || norm(o.name).split(/\s+/).some((w) => w.startsWith(q)) || norm(o.name).includes(q) || (!String(o.email).startsWith('ext:') && norm(o.email).startsWith(q)) || (String(o.email) === 'ext:salon' && norm('salon ' + salonName).includes(q)));
+    opts = [...hit.map((o) => ({ t: 'p', o })), ...(cur.length && !q ? [{ t: 'clear' }] : []), { t: 'add' }];
+    sel = Math.min(sel, opts.length - 1);
+    list.innerHTML = opts.map((x, i) => x.t === 'p'
+      ? `<button type="button" data-i="${i}" class="${i === sel ? 'on' : ''}">${String(x.o.email) === 'ext:salon' ? '<span class="av" style="background:#0f766e">🏪</span>' : avatar(x.o.email)}<span><b>${esc(label(x.o))}</b>${String(x.o.email).startsWith('ext:') ? '' : `<small>${esc(x.o.email)}</small>`}</span>${cur.includes(String(x.o.email).toLowerCase()) ? '<em>✓</em>' : ''}</button>`
+      : x.t === 'clear' ? `<button type="button" data-i="${i}" class="${i === sel ? 'on' : ''} muted">— Quitar</button>`
+      : `<button type="button" data-i="${i}" class="${i === sel ? 'on' : ''} add">＋ Añadir ${inp.value.trim() ? `«${esc(inp.value.trim())}»` : 'a alguien de la organización'}…</button>`).join('');
+    list.querySelectorAll('[data-i]').forEach((b) => b.onmousedown = (e) => { e.preventDefault(); pick(+b.dataset.i); });
+    list.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+  };
+  let closed = false;
+  const close = () => { if (closed) return; closed = true; m.remove(); document.removeEventListener('mousedown', outside); };
+  const outside = (e) => { if (!m.contains(e.target)) { close(); onDone(undefined); } };
+  const pick = async (i) => {
+    const x = opts[i]; if (!x) return;
+    const typed = inp.value.trim(); close();
+    if (x.t === 'p') onDone([x.o.email]);
+    else if (x.t === 'clear') onDone(null);
+    else { const e = await addPerson(typed); onDone(e ? [e] : undefined); }
+  };
+  inp.oninput = () => { sel = 0; paint(); };
+  inp.onkeydown = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); sel = (sel + 1) % opts.length; paint(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); sel = (sel - 1 + opts.length) % opts.length; paint(); }
+    else if (e.key === 'Enter') { e.preventDefault(); pick(sel); }
+    else if (e.key === 'Escape') { e.preventDefault(); close(); onDone(undefined); }
+  };
+  paint();
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - 290)) + 'px';
+  const below = r.bottom + 4, h = m.offsetHeight;
+  m.style.top = (below + h > innerHeight - 8 ? Math.max(8, r.top - h - 4) : below) + 'px';
+  setTimeout(() => { document.addEventListener('mousedown', outside); inp.focus(); });
+}
 /* Añadir a alguien de la organización (correo corporativo) al directorio y devolver su correo */
-async function addPerson() {
+async function addPerson(pref = '') {
   const doms = [...new Set(S.members.map((m) => m.email.split('@')[1]?.toLowerCase()).filter(Boolean))];
-  const v = await formModal('Añadir a alguien de la organización', `<label class="field"><span>Nombre y apellidos</span><input name="name" required placeholder="p. ej. José Pardo"></label>
+  const v = await formModal('Añadir a alguien de la organización', `<label class="field"><span>Nombre y apellidos</span><input name="name" required placeholder="p. ej. José Pardo" value="${esc(pref)}"></label>
     <label class="field"><span>Correo corporativo</span><input name="email" type="email" required placeholder="nombre@${esc(doms[0] || 'empresa.com')}"></label>
     <p class="sub" style="margin:0;color:var(--muted);font-size:12.5px">Solo correos de la organización (${esc(doms.map((d) => '@' + d).join(', '))}). No le da acceso a Synqalia: solo se podrá elegir en columnas como «Pedido por».</p>`, 'Añadir');
   if (!v) return null;
@@ -2115,7 +2171,7 @@ function fieldInput(c, it, prefix = '') {
     case 'number': inp = `<input type="number" step="any" inputmode="decimal" ${attrs} value="${v ?? ''}" ${c.readonly ? 'disabled title="Se rellena con la aprobación"' : ''}>`; break;
     case 'salon': inp = `<select ${attrs}>${OB.salonOptions(v)}</select>`; break;
     case 'calc': inp = `<span class="calcv" id="${id}">${OB.cellHtml(c, null, it) || '—'}</span>`; break;
-    case 'people': inp = `<select ${attrs}><option value="">—</option>${peopleFor(c, v).map((m) => `<option value="${esc(m.email)}" ${(v || []).map((x) => x.toLowerCase()).includes(m.email.toLowerCase()) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}<option value="__add">＋ Añadir a alguien de la organización…</option></select>`; break;
+    case 'people': inp = `<button type="button" class="input ppbtn" ${attrs}>${(v || []).length ? (v || []).map((e) => String(e).toLowerCase() === 'ext:salon' ? `🏪 Salón${it.data.salon ? ' · ' + esc(OB.salonName(it.data.salon)) : ''}` : `${avatar(e)} ${esc(member(e)?.name || e)}`).join(' ') : '<span style="color:var(--muted)">Elegir…</span>'}</button>`; break;
     case 'files': inp = `<textarea ${attrs} placeholder="Un enlace por línea (SharePoint, Drive…)">${esc((v || []).join('\n'))}</textarea>${(v || []).length ? `<div class="files">${v.map((u) => FS.isRef(u) ? `<a href="#" data-sq="${esc(u)}">📎 ${esc(FS.refName(u))}</a>` : /^https?:/.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(decodeURIComponent(u.split('/').pop().split('?')[0]) || u)}</a>` : `<span>${esc(u)}</span>`).join('')}</div>` : ''}`; break;
     case 'long_text': inp = `<textarea ${attrs}>${esc(v || '')}</textarea>`; break;
     case 'link': { const t = v ? S.items.find((i) => i.id === +v) : null; inp = `<span class="lkf"><button type="button" class="lkpick" data-lkpick="${it.id}" data-lkk="${esc(c.key)}" id="${id}">${t ? esc(t.name) : (v ? '(borrado)' : 'Elegir…')}</button>${t ? `<button type="button" class="lkgo" data-lkgo="${t.id}" title="Abrir su ficha">↗</button>` : ''}</span>`; break; }
@@ -2175,7 +2231,12 @@ function renderDrawer() {
   if (tab === 'com') UP.bindTab(root, it, b);
   root.querySelectorAll('[data-lkpick]').forEach((bt) => bt.onclick = () => { const c = b.columns.find((x) => x.key === bt.dataset.lkk); if (c) linkPicker(c, +bt.dataset.lkpick); });
   root.querySelectorAll('[data-lkgo]').forEach((bt) => bt.onclick = () => openItem(+bt.dataset.lkgo));
-  root.querySelectorAll('[data-k]').forEach((inp) => inp.onchange = () => {
+  root.querySelectorAll('.ppbtn[data-k]').forEach((bt) => bt.onclick = () => {
+    const tgt = S.items.find((x) => x.id === +bt.dataset.id); if (!tgt) return;
+    const cc = (tgt.parent_id ? b.sub_columns : b.columns).find((x) => x.key === bt.dataset.k); if (!cc) return;
+    peoplePicker(cc, tgt, bt, async (nv) => { if (nv !== undefined) await setField(tgt.id, cc.key, nv); renderDrawer(); });
+  });
+  root.querySelectorAll('[data-k]:not(.ppbtn)').forEach((inp) => inp.onchange = () => {
     const t = inp.dataset.t; let v = inp.value;
     if (t === 'people' && v === '__add') return addPerson().then((e) => e ? setField(+inp.dataset.id, inp.dataset.k, [e]) : renderDrawer());
     if (t === 'status' && v === '__new') { const sub = +inp.dataset.id !== it.id; return newLabel(b, inp.dataset.k, sub).then((lab) => lab ? setField(+inp.dataset.id, inp.dataset.k, lab) : renderDrawer()); }
@@ -2336,8 +2397,9 @@ function editCell(b, td) {
   if (c.type === 'calc') { toast(`«${c.title}» se calcula sola`); return; }
   if (c.readonly) { toast(`«${c.title}» se rellena con la aprobación`); return; }
   const v = it.data[key];
+  if (c.type === 'people') { S.cellEdit = true; peoplePicker(c, it, td, async (nv) => { S.cellEdit = false; if (nv !== undefined) await setField(id, key, nv); S.renderPending = false; renderMain(); }); return; }
   td.classList.add('editing'); S.cellEdit = true;
-  if (c.type === 'people') td.innerHTML = `<select><option value="">—</option>${peopleFor(c, v).map((m) => `<option value="${esc(m.email)}" ${(v || []).map((x) => x.toLowerCase()).includes(m.email.toLowerCase()) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}<option value="__add">＋ Añadir a alguien de la organización…</option></select>`;
+  if (false) td.innerHTML = `<select><option value="">—</option>${peopleFor(c, v).map((m) => `<option value="${esc(m.email)}" ${(v || []).map((x) => x.toLowerCase()).includes(m.email.toLowerCase()) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}<option value="__add">＋ Añadir a alguien de la organización…</option></select>`;
   else if (c.type === 'date') td.innerHTML = `<input type="date" value="${esc(v || '')}">`;
   else if (c.type === 'number') td.innerHTML = `<input inputmode="decimal" value="${v ?? ''}" placeholder="0">`;
   else if (c.type === 'salon') td.innerHTML = `<select>${OB.salonOptions(v)}</select>`;
