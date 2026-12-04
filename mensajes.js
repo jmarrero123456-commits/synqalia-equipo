@@ -406,6 +406,15 @@
     paint();
   }
 
+  // Al enviar (Enter o botón), la conversación baja hasta tu último mensaje (04/12/2026): también si habías subido a leer,
+  // al abrirse el teclado del móvil/tablet o al terminar de cargar una imagen.
+  const recienEnviado = () => st.bajar && Date.now() - st.bajar < 4000;
+  function bajarAlFinal() {
+    const th = root.querySelector('.sqm-thread') || (overlay && overlay.querySelector('.sqm-thread')); if (!th) return;
+    th.scrollTop = th.scrollHeight;
+    const bs = th.querySelectorAll('.sqm-b'), last = bs[bs.length - 1];
+    if (last && last.scrollIntoView) last.scrollIntoView({ block: 'nearest' });
+  }
   function paintConv() {
     const host = convHost(); if (!host) return;
     // al repintar (mensaje enviado, mensaje nuevo…) la caja de texto se crea de nuevo: si estabas escribiendo, el cursor sigue en ella
@@ -414,6 +423,7 @@
     st.refocus = null;
     if (st.canal === 'teams') paintTeamsConv(host);
     else if (st.canal === 'synqalia') paintSynqConv(host);
+    if (recienEnviado()) { bajarAlFinal(); requestAnimationFrame(bajarAlFinal); setTimeout(bajarAlFinal, 350); }
     if (escribiendo) {
       const ta = document.getElementById('sqm-in');
       if (ta && document.activeElement !== ta && !ta.disabled) { ta.focus({ preventScroll: true }); try { ta.setSelectionRange(Math.min(pos[0], ta.value.length), Math.min(pos[1], ta.value.length)); } catch {} }
@@ -996,7 +1006,7 @@
     if (msgs && msgs.length) html += sinRespuesta(c, msgs);
     const prevIn = host.querySelector('#sqm-in')?.value || (st.draft && st.draft.id === st.open ? st.draft.v : ''); st.draft = null;
     const thPrev = host.querySelector('.sqm-thread');
-    const alFinal = !thPrev || host.dataset.cid !== id || thPrev.scrollHeight - thPrev.scrollTop - thPrev.clientHeight < 120;
+    const alFinal = recienEnviado() || !thPrev || host.dataset.cid !== id || thPrev.scrollHeight - thPrev.scrollTop - thPrev.clientHeight < 120;
     const pos = thPrev ? thPrev.scrollTop : 0;
     host.dataset.cid = id;
     host.innerHTML = `<div class="sqm-conv sqm-dropok">
@@ -1311,6 +1321,7 @@ ${hist}`;
       return;
     }
     if (f.dataset.act === 'teams-send' || f.dataset.act === 'synq-send') {
+      st.bajar = Date.now();
       const id = st.open, pend = st.att.get(id) || [];
       if ((!body && !pend.length) || !id) return;
       ta.value = ''; grow(ta);
@@ -1384,6 +1395,11 @@ ${hist}`;
   const guardar = () => { try { localStorage.setItem('sqm-donde', JSON.stringify({ me, nivel: st.nivel, canal: st.canal, tipo: st.tipo, open: st.open })); } catch {} };
   addEventListener('pagehide', guardar);
   document.addEventListener('visibilitychange', () => { if (document.hidden) guardar(); });
+  // teclado del móvil/tablet: si estabas al final de la conversación, sigues viendo el último mensaje
+  if (window.visualViewport) visualViewport.addEventListener('resize', () => {
+    const th = (overlay && !overlay.hidden && overlay.querySelector('.sqm-thread')) || root.querySelector('.sqm-thread'); if (!th) return;
+    if (recienEnviado() || th.scrollHeight - th.scrollTop - th.clientHeight < 160) bajarAlFinal();
+  });
   let wasWide = wide();
   addEventListener('resize', () => { if (wide() !== wasWide) { wasWide = wide(); if (st.open) paint(); } });
 
