@@ -454,7 +454,7 @@
   .fpop .fr { display:flex; min-width:0; align-items:center; gap:4px; border-radius:8px; } .fpop .fr:hover { background:var(--soft); }
   .fpop .fr a, .fpop .fr > span { flex:1; min-width:0; display:flex; gap:8px; align-items:center; padding:7px 10px; color:var(--ink); text-decoration:none; font-size:13px; font-weight:600; }
   .fpop .fr a span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .fpop .fr a:hover { color:var(--accent); }
-  .fpop .fr button { flex:none; width:28px !important; padding:6px 0 !important; text-align:center !important; color:var(--muted); } .fpop .fr button:hover { color:var(--bad) !important; }
+  .fpop .fr button { flex:none; width:28px !important; padding:6px 0 !important; text-align:center !important; color:var(--muted); margin-left:10px; opacity:.55; } .fpop .fr:hover button { opacity:1; } .fpop .fr button:hover { color:var(--bad) !important; }
   .fpop .fup { display:inline-flex; align-items:center; justify-content:center; width:100%; height:32px; border:1px dashed var(--line); border-radius:8px; font-size:13px; font-weight:700; color:var(--muted); cursor:pointer; } .fpop .fup:hover { border-color:var(--accent); color:var(--accent); }
   .fpop .fmon { display:block; margin-top:6px; width:100%; text-align:center !important; border:1px solid var(--warn) !important; color:var(--warn); border-radius:8px; padding:6px !important; }
   .fpop .fe { padding:8px 10px; color:var(--muted); font-size:13px; } .fpop .fw { padding:6px 10px; font-size:11.5px; color:var(--warn); }
@@ -2253,7 +2253,7 @@ function filesPop(b, c, id, td) {
     const inp = m.querySelector('#fu');
     const add = async () => { const u = inp.value.trim(); if (!u) return inp.focus(); if (!/^https?:\/\//.test(u)) { toast('Pega un enlace que empiece por https://'); return; } list.push(u); await setField(id, c.key, [...list]); draw(); m.querySelector('#fu').focus(); };
     m.querySelector('#fa').onclick = add; inp.onkeydown = (e) => { if (e.key === 'Enter') add(); if (e.key === 'Escape') done(); };
-    m.querySelectorAll('[data-del]').forEach((x) => x.onclick = async () => { const [u] = list.splice(+x.dataset.del, 1); await setField(id, c.key, [...list]); draw(); if (FS.isRef(u) && !S.items.some((i) => JSON.stringify(i.data).includes(u))) FS.teamStorage(sb).remove(u).catch(() => {}); });
+    m.querySelectorAll('[data-del]').forEach((x) => x.onclick = async (e) => { e.preventDefault(); e.stopPropagation(); const u0 = list[+x.dataset.del]; if (!(await confirmBox('¿Quitar este archivo de la ficha?', `«${fileName(u0)}» dejará de estar enlazado en «${c.title}». El archivo original no se borra de SharePoint.`))) return; const [u] = list.splice(+x.dataset.del, 1); await setField(id, c.key, [...list]); draw(); if (FS.isRef(u) && !S.items.some((i) => JSON.stringify(i.data).includes(u))) FS.teamStorage(sb).remove(u).catch(() => {}); });
     m.querySelector('#ff').onchange = async (e) => {
       const files = [...e.target.files]; if (!files.length) return;
       const lab = m.querySelector('.fup'); lab.firstChild.textContent = `Subiendo ${files.length}…`;
