@@ -226,8 +226,27 @@ function leadsCard(b) {
   const open = its.filter((i) => stageOf(b, i.group_id).type === 'open');
   const order = b.groups.filter((g) => stageOf(b, g.id).type === 'open');
   const max = Math.max(1, ...order.map((g) => its.filter((i) => i.group_id === g.id).length));
-  return `<div class="card" style="align-content:start"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><div><h3>Captación · ${esc(b.name)}</h3><p class="sub">${nuevos.length} leads nuevos en 30 días · ${open.length} vivos · ${won.length} firmados</p></div><button class="btn sm" data-stages="${b.id}">Ajustar etapas</button></div>
+  return `<div class="card" style="align-content:start"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><div><h3>Captación · ${esc(b.name)}</h3><p class="sub">${nuevos.length} leads nuevos en 30 días · ${open.length} vivos · ${won.length} firmados${b.columns.some((c) => c.key === 'nota') ? ' · Nota: ' + ['A', 'B', 'C'].map((n) => n + ' ' + open.filter((i) => String(i.data?.nota || '').startsWith(n)).length).join(' · ') + ' · sin nota ' + open.filter((i) => !i.data?.nota).length : ''}</p></div><button class="btn sm" data-stages="${b.id}">Ajustar etapas</button></div>
     <div class="bars">${order.map((g) => { const n = its.filter((i) => i.group_id === g.id).length; return `<div class="bar" data-b="${b.id}" data-g="${esc(g.id)}"><span>${esc(g.title)} <span class="sub">· ${stageOf(b, g.id).prob} %</span></span><div class="track"><div class="fill" style="width:${(n / max) * 100}%;background:${esc(g.color || '#579bfc')}"></div></div><span class="v">${n}</span></div>`; }).join('')}</div></div>`;
+}
+/* Plan de acción: fichas vivas con la próxima acción vencida o para hoy (tableros con settings.plan) */
+function planCard(sid) {
+  const hoy = new Date().toISOString().slice(0, 10);
+  const rows = [];
+  for (const b of C.S.boards.filter((x) => x.space_id === sid && x.settings?.plan?.fecha)) {
+    const pc = b.settings.plan;
+    for (const it of C.topItems(b.id)) {
+      const st = stageOf(b, it.group_id); if (st.type !== 'open') continue;
+      const f = it.data?.[pc.fecha]; if (!f || f > hoy) continue;
+      const days = Math.round((new Date(hoy) - new Date(f)) / DAY);
+      const quien = pc.responsable && Array.isArray(it.data?.[pc.responsable]) ? (C.S.members.find((m) => m.email.toLowerCase() === String(it.data[pc.responsable][0]).toLowerCase())?.name || '').split(' ')[0] : '';
+      rows.push({ it, b, days, quien, acc: it.data?.[pc.accion] || '', g: C.groupOf(b, it.group_id)?.title || '' });
+    }
+  }
+  if (!rows.length) return '';
+  rows.sort((a, z) => z.days - a.days);
+  return `<div class="card" style="align-content:start"><h3>Plan de acción · pendiente</h3><p class="sub">${rows.length} fichas con la próxima acción vencida o para hoy</p>
+    <div class="rows">${rows.slice(0, 15).map((a) => `<div class="r" data-open="${a.it.id}"><span class="t">${esc(a.it.name)} <span class="tag muted">${esc(a.g)}</span></span><span class="tag ${a.days > 0 ? 'late' : 'muted'}">${a.days > 0 ? a.days + ' d' : 'hoy'}</span><span class="d">${esc([a.acc, a.quien].filter(Boolean).join(' · '))}</span></div>`).join('')}</div>${rows.length > 15 ? `<p class="sub">Y ${rows.length - 15} más.</p>` : ''}</div>`;
 }
 function attentionCard(sid) {
   const rows = [];
@@ -288,7 +307,7 @@ export async function renderResumen(el, sid, ctx) {
   } else {
     h += `<div class="rs-empty"><p>Este grupo de trabajo aún no tiene objetivos. Pon uno (por ejemplo, canon firmado del año o nº de aperturas) y verás aquí objetivo, firmado y previsión.</p><button class="btn primary" id="rs-goals2">+ Añadir objetivo</button></div>`;
   }
-  const cards = [...pipeBoards.map((b) => stagesCard(b, goals.find((g) => (g.board_ids || []).map(Number).includes(b.id)))), ...leadBoards.map(leadsCard), attentionCard(sid), `<div class="card" style="align-content:start"><h3>Esta semana</h3><p class="sub">Lo que se ha movido en los últimos 7 días</p><div id="rs-week"><div class="empty">Cargando…</div></div></div>`].filter(Boolean);
+  const cards = [...pipeBoards.map((b) => stagesCard(b, goals.find((g) => (g.board_ids || []).map(Number).includes(b.id)))), ...leadBoards.map(leadsCard), planCard(sid), attentionCard(sid), `<div class="card" style="align-content:start"><h3>Esta semana</h3><p class="sub">Lo que se ha movido en los últimos 7 días</p><div id="rs-week"><div class="empty">Cargando…</div></div></div>`].filter(Boolean);
   if (cards.length) h += `<div class="rs-sec">Cómo va la cartera</div><div class="grid2">${cards.join('')}</div>`;
   h += `<div class="rs-sec">Detalle de los tableros</div><div id="rs-detail"></div></div>`;
   el.innerHTML = h;

@@ -454,7 +454,7 @@
   .fpop .fr { display:flex; min-width:0; align-items:center; gap:4px; border-radius:8px; } .fpop .fr:hover { background:var(--soft); }
   .fpop .fr a, .fpop .fr > span { flex:1; min-width:0; display:flex; gap:8px; align-items:center; padding:7px 10px; color:var(--ink); text-decoration:none; font-size:13px; font-weight:600; }
   .fpop .fr a span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .fpop .fr a:hover { color:var(--accent); }
-  .fpop .fr button { flex:none; width:28px !important; padding:6px 0 !important; text-align:center !important; color:var(--muted); } .fpop .fr button:hover { color:var(--bad) !important; }
+  .fpop .fr button { flex:none; width:28px !important; padding:6px 0 !important; text-align:center !important; color:var(--muted); margin-left:10px; opacity:.55; } .fpop .fr:hover button { opacity:1; } .fpop .fr button:hover { color:var(--bad) !important; }
   .fpop .fup { display:inline-flex; align-items:center; justify-content:center; width:100%; height:32px; border:1px dashed var(--line); border-radius:8px; font-size:13px; font-weight:700; color:var(--muted); cursor:pointer; } .fpop .fup:hover { border-color:var(--accent); color:var(--accent); }
   .fpop .fmon { display:block; margin-top:6px; width:100%; text-align:center !important; border:1px solid var(--warn) !important; color:var(--warn); border-radius:8px; padding:6px !important; }
   .fpop .fe { padding:8px 10px; color:var(--muted); font-size:13px; } .fpop .fw { padding:6px 10px; font-size:11.5px; color:var(--warn); }
@@ -538,6 +538,20 @@
   input.addinp:focus { outline:0; border:1px solid var(--accent); background:var(--panel); }
   input.addinp::placeholder { color:var(--muted); }
   .hrow { display:flex; align-items:center; gap:6px; margin:0 0 6px; }
+  /* Tableros: cabecera compacta para dar más alto a la tabla */
+  .pg-board { gap:10px; }
+  .pg-board .band { padding-top:8px; padding-bottom:8px; }
+  .pg-board .band .head { align-items:center; }
+  .pg-board .band .head .grow { display:flex; align-items:baseline; gap:12px; min-width:0; }
+  .pg-board .band .head h2 { font-size:20px; white-space:nowrap; }
+  .pg-board .band .head p { margin:0; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .pg-board .band .head .btn { padding-top:6px; padding-bottom:6px; }
+  .pg-board .toolbar.tb-main .input, .pg-board .toolbar.tb-main .btn, .pg-board .tb-seg button { min-height:36px; height:36px; padding-top:0; padding-bottom:0; }
+  .tb-count { flex:none; font-size:13px; color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .tb-count small { font-size:12px; } .tb-count a { color:var(--accent); }
+  @media (max-width:560px) { .tb-count small { display:none; } }
+  /* con ratón la tabla ya tiene su barra de desplazamiento: la de arriba sobra */
+  @media (pointer:fine) { .pg-board .hrow { display:none !important; } }
   .hrow[hidden] { display:none; }
   .hbar { flex:1; position:relative; height:14px; border-radius:8px; background:var(--soft); border:1px solid var(--line); cursor:pointer; touch-action:none; }
   .hbar .th { position:absolute; top:1px; bottom:1px; left:0; min-width:40px; border-radius:7px; background:#aab2c4; cursor:grab; }
@@ -672,7 +686,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import * as RS from './resumen.js?v=4';
+import * as RS from './resumen.js?v=5';
 import * as FS from './storage.js?v=1';
 import * as OB from './obras.js?v=6';
 import * as UP from './actualizaciones.js?v=1';
@@ -1284,12 +1298,15 @@ function sortItems(b, list, own) {
 const sortArrow = (b, key) => { const so = boardSort(b); return so && so.key === key ? `<span class="sarr" title="Ordenado ${so.dir === 'desc' ? 'de mayor a menor (Z→A)' : 'de menor a mayor (A→Z)'}">${so.dir === 'desc' ? '↓' : '↑'}</span>` : ''; };
 const DEFW = { status: 150, date: 115, number: 125, text: 190, long_text: 240, files: 100, people: 100, link: 160 };
 const colW = (c) => c.width || DEFW[c.type] || 170;
+/* Tableros donde lo finalizado se ve siempre (grupos cerrados plegados, como en Monday): Works o settings.ver_cerrados */
+const verCerr = (b) => !!(b?.settings?.tipo || b?.settings?.ver_cerrados);
+const grpCollapsed = (b, g) => S.collapsed[b.id + ':' + g.id] ?? !!(g.closed && verCerr(b));
 function filteredItems(b) {
   const f = boardFilter(b); const q = f.q.trim().toLowerCase();
   const st = statusCol(b.columns);
   return topItems(b.id).filter((i) => {
     if (f.group && i.group_id !== f.group) return false;
-    if (!f.closed && !f.group && isClosed(b, i)) return false;
+    if (!f.closed && !verCerr(b) && !f.group && isClosed(b, i)) return false;
     if (f.status && !Object.values(i.data).includes(f.status) && !subsOf(i.id).some((s) => Object.values(s.data).includes(f.status))) return false;
     if (f.late) { const late = overdueOf(b, i, b.columns) || subsOf(i.id).some((s) => overdueOf(b, s, b.sub_columns)); if (!late) return false; }
     if (f.person) { const has = JSON.stringify(i.data).includes(f.person) || subsOf(i.id).some((s) => JSON.stringify(s.data).includes(f.person)); if (!has) return false; }
@@ -1318,9 +1335,11 @@ function renderBoard(el, b) {
   const people = [...new Set(S.items.filter((i) => i.board_id === b.id).flatMap((i) => Object.values(i.data).filter(Array.isArray).flat().filter((x) => String(x).includes('@'))))];
   const closedN = topItems(b.id).filter((i) => isClosed(b, i)).length;
   const nAct = [f.group, f.status, f.person, f.late, f.closed].filter(Boolean).length;
-  let h = `<div class="page">${headHtml(b.name, `${esc(space(b.space_id)?.name)} · ${esc(b.description || '')}`, `<span class="undo-g"><button class="btn" id="undo" title="${esc(undoTitle('undo'))}" ${S.hist.undo.length ? '' : 'disabled'}>↶</button><button class="btn" id="redo" title="${esc(undoTitle('redo'))}" ${S.hist.redo.length ? '' : 'disabled'}>↷</button></span><button class="btn" id="bmenu" title="Opciones del tablero">⋯ Tablero</button><button class="btn primary" id="new">+ Nuevo</button>`)}
+  const filt = f.group || f.status || f.q || f.late || f.person;
+  let h = `<div class="page pg-board">${headHtml(b.name, `${esc(space(b.space_id)?.name)} · ${esc(b.description || '')}`, `<span class="undo-g"><button class="btn" id="undo" title="${esc(undoTitle('undo'))}" ${S.hist.undo.length ? '' : 'disabled'}>↶</button><button class="btn" id="redo" title="${esc(undoTitle('redo'))}" ${S.hist.redo.length ? '' : 'disabled'}>↷</button></span><button class="btn" id="bmenu" title="Opciones del tablero">⋯ Tablero</button><button class="btn primary" id="new">+ Nuevo</button>`)}
     <div class="toolbar tb-main">
       <input class="input" id="q" type="search" placeholder="Buscar en ${esc(b.name.toLowerCase())}…" value="${esc(f.q)}">
+      <span class="tb-count" title="${its.length} de ${total} elementos">${its.length === total ? total : `${its.length} de ${total}`} <small>elementos</small>${filt ? ' · <a href="#" id="clr">quitar filtros</a>' : ''}</span>
       <button class="btn tb-ftog" id="ftog" aria-expanded="${!!S.fOpen}" aria-controls="tb-more">Filtros${nAct ? ` <span class="tb-n">${nAct}</span>` : ''} <span class="tb-car">${S.fOpen ? '▴' : '▾'}</span></button>
       <div class="seg tb-seg" style="width:auto"><button data-mode="table" aria-selected="${f.mode === 'table'}">Tabla</button><button data-mode="kanban" aria-selected="${f.mode === 'kanban'}">Kanban</button></div>
     </div>
@@ -1330,13 +1349,13 @@ function renderBoard(el, b) {
       ${people.length ? `<select class="input" id="fp"><option value="">Cualquier responsable</option>${people.map((p) => `<option value="${esc(p)}" ${f.person === p ? 'selected' : ''}>${esc(member(p)?.name || p)}</option>`).join('')}</select>` : ''}
       <div class="chips">
         ${dateCols([...b.columns, ...b.sub_columns]).length ? `<button class="chip" id="fl" aria-pressed="${f.late}">Vencidos</button>` : ''}
-        ${closedN ? `<button class="chip" id="fc" aria-pressed="${f.closed}">Ver cerrados (${closedN})</button>` : ''}
+        ${closedN && !verCerr(b) ? `<button class="chip" id="fc" aria-pressed="${f.closed}">Ver cerrados (${closedN})</button>` : ''}
       </div>
       <span style="flex:1"></span>
       <div class="seg tb-seg-more" style="width:auto"><button data-mode="table" aria-selected="${f.mode === 'table'}">Tabla</button><button data-mode="kanban" aria-selected="${f.mode === 'kanban'}">Kanban</button></div>
       <button class="btn" id="cols" title="Mostrar, ocultar o añadir columnas">Columnas</button>
     </div>
-    <div class="msg">${its.length} de ${total} elementos${f.group || f.status || f.q || f.late || f.person ? ' · <a href="#" id="clr">quitar filtros</a>' : ''}</div>`;
+`;
   h += f.mode === 'kanban' ? kanbanHtml(b, its) : tableHtml(b, its, cols);
   h += '</div>';
   el.innerHTML = h;
@@ -1388,7 +1407,7 @@ function renderBoard(el, b) {
   if (S.addFocus) { const [bid, g] = S.addFocus.split(':'); if (+bid === b.id) { const inp = el.querySelector(`input.addinp[data-g="${CSS.escape(g)}"]`); if (inp) { inp.focus(); } } S.addFocus = null; }
   el.querySelector('#undo').onclick = () => undo();
   el.querySelector('#redo').onclick = () => redo();
-  el.querySelectorAll('[data-tg]').forEach((g) => g.onclick = () => { const k = b.id + ':' + g.dataset.tg; S.collapsed[k] = !S.collapsed[k]; renderMain(); });
+  el.querySelectorAll('[data-tg]').forEach((g) => g.onclick = () => { const k = b.id + ':' + g.dataset.tg; const gr = groupOf(b, g.dataset.tg); S.collapsed[k] = !(gr ? grpCollapsed(b, gr) : S.collapsed[k]); renderMain(); });
   el.querySelectorAll('button.addin').forEach((x) => x.onclick = () => newItem(b, x.dataset.g));
   el.querySelectorAll('select.kst').forEach((s) => { s.onclick = (e) => e.stopPropagation(); s.onchange = () => statusChosen(b, s.dataset.k, +s.dataset.id, s.value, s); });
   // kanban drag & drop
@@ -1839,7 +1858,7 @@ function tableHtml(b, its, cols) {
   for (const g of groups) {
     const all = its.filter((i) => i.group_id === g.id);
     const gi = groupItems(b, all, g.id);
-    const col = S.collapsed[b.id + ':' + g.id];
+    const col = grpCollapsed(b, g);
     const pr = grpPref(b, g.id);
     const sc = pr.sort ? colOf(b, pr.sort.key) : null;
     const gctl = (key, label) => {
@@ -1885,7 +1904,7 @@ function subRowsHtml(b, it, subs, span, color) {
 }
 function kanbanHtml(b, its) {
   const f = boardFilter(b);
-  const groups = b.groups.filter((g) => f.closed || !g.closed || f.group === g.id || its.some((i) => i.group_id === g.id));
+  const groups = b.groups.filter((g) => f.closed || verCerr(b) || !g.closed || f.group === g.id || its.some((i) => i.group_id === g.id));
   const cols = visibleCols(b); const st = statusCol(b.columns);
   return `<div class="kanban">${groups.map((g) => {
     const gi = groupItems(b, its.filter((i) => i.group_id === g.id), g.id);
@@ -1914,12 +1933,24 @@ async function updateItem(id, patch, opts = {}) {
 /* Tableros agrupados por una columna (settings.grupo_por: Proyectos por «Tipo de operación», Operaciones por «Fase»):
    cambiar el valor mueve la ficha a su grupo y moverla a un grupo pone el valor. Los grupos sin «opcion»
    (Sin clasificar, Otros temas, Descartados) no cambian el valor, y lo descartado no se mueve solo. */
+/* Plan de acción por grupo: al entrar en un grupo con g.plan = {accion, dias}, se pone la próxima acción y su fecha
+   (columnas indicadas en b.settings.plan = {accion:'clave', fecha:'clave'}). No pisa una fecha posterior ya puesta. */
+function planData(b, g, data) {
+  const pc = b?.settings?.plan; if (!pc || !g?.plan) return data;
+  const d = { ...data };
+  if (g.plan.accion && pc.accion) d[pc.accion] = g.plan.accion;
+  if (pc.fecha) {
+    if (g.plan.dias == null) delete d[pc.fecha];
+    else { const f = new Date(Date.now() + g.plan.dias * 864e5).toISOString().slice(0, 10); if (!(d[pc.fecha] > f)) d[pc.fecha] = f; }
+  }
+  return d;
+}
 function syncGrupo(b, it, patch) {
   const key = b?.settings?.grupo_por; if (!key || it.parent_id) return patch;
   const gOf = (id) => b.groups.find((g) => g.id === id);
   if (patch.group_id && patch.group_id !== it.group_id) {
     const g = gOf(patch.group_id);
-    if (g?.opcion) return { ...patch, data: { ...(patch.data || it.data), [key]: g.opcion } };
+    if (g?.opcion) return { ...patch, data: planData(b, g, { ...(patch.data || it.data), [key]: g.opcion }) };
     return patch;
   }
   const cur = gOf(it.group_id);
@@ -1928,7 +1959,7 @@ function syncGrupo(b, it, patch) {
     if (g && g.id !== it.group_id) {
       // sube arriba del todo del grupo nuevo
       const top = Math.min(0, ...topItems(b.id).filter((x) => x.group_id === g.id).map((x) => x.position ?? 0));
-      return { ...patch, group_id: g.id, position: top - 1 };
+      return { ...patch, data: planData(b, g, patch.data), group_id: g.id, position: top - 1 };
     }
   }
   return patch;
@@ -2124,7 +2155,9 @@ function renderDrawer() {
     e.preventDefault(); const body = e.target.body.value.trim(); if (!body) return;
     const { data, error } = await sb.from('comments').insert({ item_id: it.id, author_email: S.me.email.toLowerCase(), body }).select().single();
     if (error) return err(error);
-    (S.comments[it.id] ||= []).push(data); renderDrawer();
+    (S.comments[it.id] ||= []).push(data);
+    const uc = b.settings?.ultimo_contacto; if (uc && !it.parent_id) await setField(it.id, uc, new Date().toISOString().slice(0, 10));
+    renderDrawer();
   });
   if (tab === 'hist') loadHist(it);
   if (focusId) { const f = document.getElementById(focusId); if (f) f.focus(); }
@@ -2237,7 +2270,7 @@ function filesPop(b, c, id, td) {
     const inp = m.querySelector('#fu');
     const add = async () => { const u = inp.value.trim(); if (!u) return inp.focus(); if (!/^https?:\/\//.test(u)) { toast('Pega un enlace que empiece por https://'); return; } list.push(u); await setField(id, c.key, [...list]); draw(); m.querySelector('#fu').focus(); };
     m.querySelector('#fa').onclick = add; inp.onkeydown = (e) => { if (e.key === 'Enter') add(); if (e.key === 'Escape') done(); };
-    m.querySelectorAll('[data-del]').forEach((x) => x.onclick = async () => { const [u] = list.splice(+x.dataset.del, 1); await setField(id, c.key, [...list]); draw(); if (FS.isRef(u) && !S.items.some((i) => JSON.stringify(i.data).includes(u))) FS.teamStorage(sb).remove(u).catch(() => {}); });
+    m.querySelectorAll('[data-del]').forEach((x) => x.onclick = async (e) => { e.preventDefault(); e.stopPropagation(); const u0 = list[+x.dataset.del]; if (!(await confirmBox('¿Quitar este archivo de la ficha?', `«${fileName(u0)}» dejará de estar enlazado en «${c.title}». El archivo original no se borra de SharePoint.`))) return; const [u] = list.splice(+x.dataset.del, 1); await setField(id, c.key, [...list]); draw(); if (FS.isRef(u) && !S.items.some((i) => JSON.stringify(i.data).includes(u))) FS.teamStorage(sb).remove(u).catch(() => {}); });
     m.querySelector('#ff').onchange = async (e) => {
       const files = [...e.target.files]; if (!files.length) return;
       const lab = m.querySelector('.fup'); lab.firstChild.textContent = `Subiendo ${files.length}…`;
@@ -2339,6 +2372,7 @@ async function createItem(b, groupId, name, extra = {}) {
   const pos = extra.position ?? (Math.max(0, ...sibs.map((s) => s.position || 0)) + 1);
   const row = { board_id: b.id, group_id: groupId, parent_id: null, name, data: extra.data || {}, position: pos };
   const gop = b.settings?.grupo_por && b.groups.find((g) => g.id === groupId)?.opcion; if (gop && !row.data[b.settings.grupo_por]) row.data = { ...row.data, [b.settings.grupo_por]: gop };
+  if (b.settings?.grupo_por) row.data = planData(b, b.groups.find((g) => g.id === groupId), row.data);
   const { data, error } = await sb.from('items').insert(row).select().single();
   if (error) { err(error); return null; }
   if (!S.items.find((i) => i.id === data.id)) S.items.push(data);
