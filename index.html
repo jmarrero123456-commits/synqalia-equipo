@@ -925,7 +925,12 @@ let rT; function scheduleRender() { clearTimeout(rT); rT = setTimeout(() => { if
 
 const board = (id) => S.boards.find((b) => b.id === id);
 const space = (id) => S.spaces.find((s) => s.id === id);
-const member = (e) => S.members.find((m) => m.email.toLowerCase() === String(e).toLowerCase());
+/* Personas de fuera del equipo que se pueden elegir en una columna de personas (column.extra = [{email:'ext:…', name, color}]),
+   p. ej. «Pedido por» en Works. No son usuarios de Synqalia: solo un nombre para elegir. */
+let _extK = null, _ext = [];
+const extPeople = () => { if (_extK !== S.boards) { _extK = S.boards; _ext = (S.boards || []).flatMap((b) => [...(b.columns || []), ...(b.sub_columns || [])]).filter((c) => c.type === 'people' && Array.isArray(c.extra)).flatMap((c) => c.extra); } return _ext; };
+const peopleFor = (c) => { const ex = (c?.extra || []).filter((x) => !S.members.some((m) => m.email.toLowerCase() === x.email.toLowerCase())); return [...S.members, ...ex]; };
+const member = (e) => { const k = String(e).toLowerCase(); return S.members.find((m) => m.email.toLowerCase() === k) || extPeople().find((m) => m.email.toLowerCase() === k); };
 const topItems = (bid) => S.items.filter((i) => i.board_id === bid && !i.parent_id);
 const subsOf = (iid) => S.items.filter((i) => i.parent_id === iid).sort((a,b) => a.position - b.position);
 const groupOf = (b, gid) => b.groups.find((g) => g.id === gid);
@@ -1249,7 +1254,7 @@ function grpColMenu(b, gid, key, x, y) {
   const dn = c.type === 'number' ? 'De mayor a menor' : c.type === 'date' ? 'Más recientes primero' : c.type === 'status' ? 'Por etiqueta (al revés)' : 'Z → A';
   let filt = '';
   if (c.type === 'status') filt = (c.options || []).map((o) => `<button data-f="${esc(o.label)}" class="${fl?.value === o.label ? 'on' : ''}"><span class="sw" style="background:${esc(o.color || '#9aa3b5')}"></span>${esc(o.label)}</button>`).join('');
-  else if (c.type === 'people') filt = S.members.map((mm) => `<button data-f="${esc(mm.email)}" class="${fl?.value === mm.email ? 'on' : ''}">${esc(mm.name)}</button>`).join('');
+  else if (c.type === 'people') filt = peopleFor(c).map((mm) => `<button data-f="${esc(mm.email)}" class="${fl?.value === mm.email ? 'on' : ''}">${esc(mm.name)}</button>`).join('');
   else filt = `<button data-f="__has" class="${fl?.value === '__has' ? 'on' : ''}">Con valor</button><div class="gin"><input id="gq" placeholder="Contiene…" value="${fl && !fl.value.startsWith('__') ? esc(fl.value) : ''}"></div>`;
   const m = document.createElement('div'); m.className = 'colmenu gmenu';
   m.innerHTML = `<div class="cm-t">${esc(c.title)} <span>Solo «${esc(g.title)}»</span></div>
@@ -2078,7 +2083,7 @@ function fieldInput(c, it, prefix = '') {
     case 'number': inp = `<input type="number" step="any" inputmode="decimal" ${attrs} value="${v ?? ''}" ${c.readonly ? 'disabled title="Se rellena con la aprobación"' : ''}>`; break;
     case 'salon': inp = `<select ${attrs}>${OB.salonOptions(v)}</select>`; break;
     case 'calc': inp = `<span class="calcv" id="${id}">${OB.cellHtml(c, null, it) || '—'}</span>`; break;
-    case 'people': inp = `<select ${attrs}><option value="">—</option>${S.members.map((m) => `<option value="${esc(m.email)}" ${(v || []).map((x) => x.toLowerCase()).includes(m.email.toLowerCase()) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`; break;
+    case 'people': inp = `<select ${attrs}><option value="">—</option>${peopleFor(c).map((m) => `<option value="${esc(m.email)}" ${(v || []).map((x) => x.toLowerCase()).includes(m.email.toLowerCase()) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`; break;
     case 'files': inp = `<textarea ${attrs} placeholder="Un enlace por línea (SharePoint, Drive…)">${esc((v || []).join('\n'))}</textarea>${(v || []).length ? `<div class="files">${v.map((u) => FS.isRef(u) ? `<a href="#" data-sq="${esc(u)}">📎 ${esc(FS.refName(u))}</a>` : /^https?:/.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(decodeURIComponent(u.split('/').pop().split('?')[0]) || u)}</a>` : `<span>${esc(u)}</span>`).join('')}</div>` : ''}`; break;
     case 'long_text': inp = `<textarea ${attrs}>${esc(v || '')}</textarea>`; break;
     case 'link': { const t = v ? S.items.find((i) => i.id === +v) : null; inp = `<span class="lkf"><button type="button" class="lkpick" data-lkpick="${it.id}" data-lkk="${esc(c.key)}" id="${id}">${t ? esc(t.name) : (v ? '(borrado)' : 'Elegir…')}</button>${t ? `<button type="button" class="lkgo" data-lkgo="${t.id}" title="Abrir su ficha">↗</button>` : ''}</span>`; break; }
@@ -2299,7 +2304,7 @@ function editCell(b, td) {
   if (c.readonly) { toast(`«${c.title}» se rellena con la aprobación`); return; }
   const v = it.data[key];
   td.classList.add('editing'); S.cellEdit = true;
-  if (c.type === 'people') td.innerHTML = `<select><option value="">—</option>${S.members.map((m) => `<option value="${esc(m.email)}" ${(v || []).map((x) => x.toLowerCase()).includes(m.email.toLowerCase()) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`;
+  if (c.type === 'people') td.innerHTML = `<select><option value="">—</option>${peopleFor(c).map((m) => `<option value="${esc(m.email)}" ${(v || []).map((x) => x.toLowerCase()).includes(m.email.toLowerCase()) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`;
   else if (c.type === 'date') td.innerHTML = `<input type="date" value="${esc(v || '')}">`;
   else if (c.type === 'number') td.innerHTML = `<input inputmode="decimal" value="${v ?? ''}" placeholder="0">`;
   else if (c.type === 'salon') td.innerHTML = `<select>${OB.salonOptions(v)}</select>`;
