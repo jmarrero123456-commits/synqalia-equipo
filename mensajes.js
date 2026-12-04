@@ -1394,6 +1394,13 @@ ${hist}`;
   let wasWide = wide();
   addEventListener('resize', () => { if (wide() !== wasWide) { wasWide = wide(); if (st.open) paint(); } });
 
+  // Red de seguridad (04/12/2026): con un chat de Teams abierto y la app a la vista, se comprueba el hilo cada 30 s
+  // por si un aviso de Microsoft se retrasa o se pierde (lo normal es que el mensaje llegue en segundos por el aviso).
+  setInterval(() => {
+    if (document.hidden || view.hidden || st.canal !== 'teams' || !st.open) return;
+    const d = st.teams.get(st.open); if (d) pullThread(st.open, d, false);
+  }, 30000);
+
   /* ---------- tiempo real ---------- */
   sb.channel('sq-mensajes-' + uid).on('postgres_changes', { event: '*', schema: 'public', table: 'personal_docs', filter: 'owner=eq.' + uid }, (p) => {
     const row = p.eventType === 'DELETE' ? p.old : p.new;
