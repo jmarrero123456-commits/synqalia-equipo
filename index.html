@@ -686,7 +686,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import * as RS from './resumen.js?v=4';
+import * as RS from './resumen.js?v=5';
 import * as FS from './storage.js?v=1';
 import * as OB from './obras.js?v=6';
 import * as UP from './actualizaciones.js?v=1';
@@ -1933,12 +1933,24 @@ async function updateItem(id, patch, opts = {}) {
 /* Tableros agrupados por una columna (settings.grupo_por: Proyectos por «Tipo de operación», Operaciones por «Fase»):
    cambiar el valor mueve la ficha a su grupo y moverla a un grupo pone el valor. Los grupos sin «opcion»
    (Sin clasificar, Otros temas, Descartados) no cambian el valor, y lo descartado no se mueve solo. */
+/* Plan de acción por grupo: al entrar en un grupo con g.plan = {accion, dias}, se pone la próxima acción y su fecha
+   (columnas indicadas en b.settings.plan = {accion:'clave', fecha:'clave'}). No pisa una fecha posterior ya puesta. */
+function planData(b, g, data) {
+  const pc = b?.settings?.plan; if (!pc || !g?.plan) return data;
+  const d = { ...data };
+  if (g.plan.accion && pc.accion) d[pc.accion] = g.plan.accion;
+  if (pc.fecha) {
+    if (g.plan.dias == null) delete d[pc.fecha];
+    else { const f = new Date(Date.now() + g.plan.dias * 864e5).toISOString().slice(0, 10); if (!(d[pc.fecha] > f)) d[pc.fecha] = f; }
+  }
+  return d;
+}
 function syncGrupo(b, it, patch) {
   const key = b?.settings?.grupo_por; if (!key || it.parent_id) return patch;
   const gOf = (id) => b.groups.find((g) => g.id === id);
   if (patch.group_id && patch.group_id !== it.group_id) {
     const g = gOf(patch.group_id);
-    if (g?.opcion) return { ...patch, data: { ...(patch.data || it.data), [key]: g.opcion } };
+    if (g?.opcion) return { ...patch, data: planData(b, g, { ...(patch.data || it.data), [key]: g.opcion }) };
     return patch;
   }
   const cur = gOf(it.group_id);
@@ -1947,7 +1959,7 @@ function syncGrupo(b, it, patch) {
     if (g && g.id !== it.group_id) {
       // sube arriba del todo del grupo nuevo
       const top = Math.min(0, ...topItems(b.id).filter((x) => x.group_id === g.id).map((x) => x.position ?? 0));
-      return { ...patch, group_id: g.id, position: top - 1 };
+      return { ...patch, data: planData(b, g, patch.data), group_id: g.id, position: top - 1 };
     }
   }
   return patch;
@@ -2143,7 +2155,9 @@ function renderDrawer() {
     e.preventDefault(); const body = e.target.body.value.trim(); if (!body) return;
     const { data, error } = await sb.from('comments').insert({ item_id: it.id, author_email: S.me.email.toLowerCase(), body }).select().single();
     if (error) return err(error);
-    (S.comments[it.id] ||= []).push(data); renderDrawer();
+    (S.comments[it.id] ||= []).push(data);
+    const uc = b.settings?.ultimo_contacto; if (uc && !it.parent_id) await setField(it.id, uc, new Date().toISOString().slice(0, 10));
+    renderDrawer();
   });
   if (tab === 'hist') loadHist(it);
   if (focusId) { const f = document.getElementById(focusId); if (f) f.focus(); }
@@ -2358,6 +2372,7 @@ async function createItem(b, groupId, name, extra = {}) {
   const pos = extra.position ?? (Math.max(0, ...sibs.map((s) => s.position || 0)) + 1);
   const row = { board_id: b.id, group_id: groupId, parent_id: null, name, data: extra.data || {}, position: pos };
   const gop = b.settings?.grupo_por && b.groups.find((g) => g.id === groupId)?.opcion; if (gop && !row.data[b.settings.grupo_por]) row.data = { ...row.data, [b.settings.grupo_por]: gop };
+  if (b.settings?.grupo_por) row.data = planData(b, b.groups.find((g) => g.id === groupId), row.data);
   const { data, error } = await sb.from('items').insert(row).select().single();
   if (error) { err(error); return null; }
   if (!S.items.find((i) => i.id === data.id)) S.items.push(data);
