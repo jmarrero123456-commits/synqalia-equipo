@@ -1298,12 +1298,15 @@ function sortItems(b, list, own) {
 const sortArrow = (b, key) => { const so = boardSort(b); return so && so.key === key ? `<span class="sarr" title="Ordenado ${so.dir === 'desc' ? 'de mayor a menor (Z→A)' : 'de menor a mayor (A→Z)'}">${so.dir === 'desc' ? '↓' : '↑'}</span>` : ''; };
 const DEFW = { status: 150, date: 115, number: 125, text: 190, long_text: 240, files: 100, people: 100, link: 160 };
 const colW = (c) => c.width || DEFW[c.type] || 170;
+/* Tableros donde lo finalizado se ve siempre (grupos cerrados plegados, como en Monday): Works o settings.ver_cerrados */
+const verCerr = (b) => !!(b?.settings?.tipo || b?.settings?.ver_cerrados);
+const grpCollapsed = (b, g) => S.collapsed[b.id + ':' + g.id] ?? !!(g.closed && verCerr(b));
 function filteredItems(b) {
   const f = boardFilter(b); const q = f.q.trim().toLowerCase();
   const st = statusCol(b.columns);
   return topItems(b.id).filter((i) => {
     if (f.group && i.group_id !== f.group) return false;
-    if (!f.closed && !f.group && isClosed(b, i)) return false;
+    if (!f.closed && !verCerr(b) && !f.group && isClosed(b, i)) return false;
     if (f.status && !Object.values(i.data).includes(f.status) && !subsOf(i.id).some((s) => Object.values(s.data).includes(f.status))) return false;
     if (f.late) { const late = overdueOf(b, i, b.columns) || subsOf(i.id).some((s) => overdueOf(b, s, b.sub_columns)); if (!late) return false; }
     if (f.person) { const has = JSON.stringify(i.data).includes(f.person) || subsOf(i.id).some((s) => JSON.stringify(s.data).includes(f.person)); if (!has) return false; }
@@ -1346,7 +1349,7 @@ function renderBoard(el, b) {
       ${people.length ? `<select class="input" id="fp"><option value="">Cualquier responsable</option>${people.map((p) => `<option value="${esc(p)}" ${f.person === p ? 'selected' : ''}>${esc(member(p)?.name || p)}</option>`).join('')}</select>` : ''}
       <div class="chips">
         ${dateCols([...b.columns, ...b.sub_columns]).length ? `<button class="chip" id="fl" aria-pressed="${f.late}">Vencidos</button>` : ''}
-        ${closedN ? `<button class="chip" id="fc" aria-pressed="${f.closed}">Ver cerrados (${closedN})</button>` : ''}
+        ${closedN && !verCerr(b) ? `<button class="chip" id="fc" aria-pressed="${f.closed}">Ver cerrados (${closedN})</button>` : ''}
       </div>
       <span style="flex:1"></span>
       <div class="seg tb-seg-more" style="width:auto"><button data-mode="table" aria-selected="${f.mode === 'table'}">Tabla</button><button data-mode="kanban" aria-selected="${f.mode === 'kanban'}">Kanban</button></div>
@@ -1404,7 +1407,7 @@ function renderBoard(el, b) {
   if (S.addFocus) { const [bid, g] = S.addFocus.split(':'); if (+bid === b.id) { const inp = el.querySelector(`input.addinp[data-g="${CSS.escape(g)}"]`); if (inp) { inp.focus(); } } S.addFocus = null; }
   el.querySelector('#undo').onclick = () => undo();
   el.querySelector('#redo').onclick = () => redo();
-  el.querySelectorAll('[data-tg]').forEach((g) => g.onclick = () => { const k = b.id + ':' + g.dataset.tg; S.collapsed[k] = !S.collapsed[k]; renderMain(); });
+  el.querySelectorAll('[data-tg]').forEach((g) => g.onclick = () => { const k = b.id + ':' + g.dataset.tg; const gr = groupOf(b, g.dataset.tg); S.collapsed[k] = !(gr ? grpCollapsed(b, gr) : S.collapsed[k]); renderMain(); });
   el.querySelectorAll('button.addin').forEach((x) => x.onclick = () => newItem(b, x.dataset.g));
   el.querySelectorAll('select.kst').forEach((s) => { s.onclick = (e) => e.stopPropagation(); s.onchange = () => statusChosen(b, s.dataset.k, +s.dataset.id, s.value, s); });
   // kanban drag & drop
@@ -1855,7 +1858,7 @@ function tableHtml(b, its, cols) {
   for (const g of groups) {
     const all = its.filter((i) => i.group_id === g.id);
     const gi = groupItems(b, all, g.id);
-    const col = S.collapsed[b.id + ':' + g.id];
+    const col = grpCollapsed(b, g);
     const pr = grpPref(b, g.id);
     const sc = pr.sort ? colOf(b, pr.sort.key) : null;
     const gctl = (key, label) => {
@@ -1901,7 +1904,7 @@ function subRowsHtml(b, it, subs, span, color) {
 }
 function kanbanHtml(b, its) {
   const f = boardFilter(b);
-  const groups = b.groups.filter((g) => f.closed || !g.closed || f.group === g.id || its.some((i) => i.group_id === g.id));
+  const groups = b.groups.filter((g) => f.closed || verCerr(b) || !g.closed || f.group === g.id || its.some((i) => i.group_id === g.id));
   const cols = visibleCols(b); const st = statusCol(b.columns);
   return `<div class="kanban">${groups.map((g) => {
     const gi = groupItems(b, its.filter((i) => i.group_id === g.id), g.id);
