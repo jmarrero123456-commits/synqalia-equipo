@@ -538,6 +538,20 @@
   input.addinp:focus { outline:0; border:1px solid var(--accent); background:var(--panel); }
   input.addinp::placeholder { color:var(--muted); }
   .hrow { display:flex; align-items:center; gap:6px; margin:0 0 6px; }
+  /* Tableros: cabecera compacta para dar más alto a la tabla */
+  .pg-board { gap:10px; }
+  .pg-board .band { padding-top:8px; padding-bottom:8px; }
+  .pg-board .band .head { align-items:center; }
+  .pg-board .band .head .grow { display:flex; align-items:baseline; gap:12px; min-width:0; }
+  .pg-board .band .head h2 { font-size:20px; white-space:nowrap; }
+  .pg-board .band .head p { margin:0; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .pg-board .band .head .btn { padding-top:6px; padding-bottom:6px; }
+  .pg-board .toolbar.tb-main .input, .pg-board .toolbar.tb-main .btn, .pg-board .tb-seg button { min-height:36px; height:36px; padding-top:0; padding-bottom:0; }
+  .tb-count { flex:none; font-size:13px; color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .tb-count small { font-size:12px; } .tb-count a { color:var(--accent); }
+  @media (max-width:560px) { .tb-count small { display:none; } }
+  /* con ratón la tabla ya tiene su barra de desplazamiento: la de arriba sobra */
+  @media (pointer:fine) { .pg-board .hrow { display:none !important; } }
   .hrow[hidden] { display:none; }
   .hbar { flex:1; position:relative; height:14px; border-radius:8px; background:var(--soft); border:1px solid var(--line); cursor:pointer; touch-action:none; }
   .hbar .th { position:absolute; top:1px; bottom:1px; left:0; min-width:40px; border-radius:7px; background:#aab2c4; cursor:grab; }
@@ -1318,9 +1332,11 @@ function renderBoard(el, b) {
   const people = [...new Set(S.items.filter((i) => i.board_id === b.id).flatMap((i) => Object.values(i.data).filter(Array.isArray).flat().filter((x) => String(x).includes('@'))))];
   const closedN = topItems(b.id).filter((i) => isClosed(b, i)).length;
   const nAct = [f.group, f.status, f.person, f.late, f.closed].filter(Boolean).length;
-  let h = `<div class="page">${headHtml(b.name, `${esc(space(b.space_id)?.name)} · ${esc(b.description || '')}`, `<span class="undo-g"><button class="btn" id="undo" title="${esc(undoTitle('undo'))}" ${S.hist.undo.length ? '' : 'disabled'}>↶</button><button class="btn" id="redo" title="${esc(undoTitle('redo'))}" ${S.hist.redo.length ? '' : 'disabled'}>↷</button></span><button class="btn" id="bmenu" title="Opciones del tablero">⋯ Tablero</button><button class="btn primary" id="new">+ Nuevo</button>`)}
+  const filt = f.group || f.status || f.q || f.late || f.person;
+  let h = `<div class="page pg-board">${headHtml(b.name, `${esc(space(b.space_id)?.name)} · ${esc(b.description || '')}`, `<span class="undo-g"><button class="btn" id="undo" title="${esc(undoTitle('undo'))}" ${S.hist.undo.length ? '' : 'disabled'}>↶</button><button class="btn" id="redo" title="${esc(undoTitle('redo'))}" ${S.hist.redo.length ? '' : 'disabled'}>↷</button></span><button class="btn" id="bmenu" title="Opciones del tablero">⋯ Tablero</button><button class="btn primary" id="new">+ Nuevo</button>`)}
     <div class="toolbar tb-main">
       <input class="input" id="q" type="search" placeholder="Buscar en ${esc(b.name.toLowerCase())}…" value="${esc(f.q)}">
+      <span class="tb-count" title="${its.length} de ${total} elementos">${its.length === total ? total : `${its.length} de ${total}`} <small>elementos</small>${filt ? ' · <a href="#" id="clr">quitar filtros</a>' : ''}</span>
       <button class="btn tb-ftog" id="ftog" aria-expanded="${!!S.fOpen}" aria-controls="tb-more">Filtros${nAct ? ` <span class="tb-n">${nAct}</span>` : ''} <span class="tb-car">${S.fOpen ? '▴' : '▾'}</span></button>
       <div class="seg tb-seg" style="width:auto"><button data-mode="table" aria-selected="${f.mode === 'table'}">Tabla</button><button data-mode="kanban" aria-selected="${f.mode === 'kanban'}">Kanban</button></div>
     </div>
@@ -1336,7 +1352,7 @@ function renderBoard(el, b) {
       <div class="seg tb-seg-more" style="width:auto"><button data-mode="table" aria-selected="${f.mode === 'table'}">Tabla</button><button data-mode="kanban" aria-selected="${f.mode === 'kanban'}">Kanban</button></div>
       <button class="btn" id="cols" title="Mostrar, ocultar o añadir columnas">Columnas</button>
     </div>
-    <div class="msg">${its.length} de ${total} elementos${f.group || f.status || f.q || f.late || f.person ? ' · <a href="#" id="clr">quitar filtros</a>' : ''}</div>`;
+`;
   h += f.mode === 'kanban' ? kanbanHtml(b, its) : tableHtml(b, its, cols);
   h += '</div>';
   el.innerHTML = h;
