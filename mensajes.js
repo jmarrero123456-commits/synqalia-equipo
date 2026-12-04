@@ -449,7 +449,11 @@
   function teamsThread(msgs, gid) {
     st.view = [];
     const ok = (m) => m.fecha && !isNaN(new Date(m.fecha));
-    const list = msgs.every(ok) ? [...msgs].sort((a, b) => new Date(a.fecha) - new Date(b.fecha)) : msgs;
+    // lo que estás enviando va siempre al final (04/12/2026): su hora es la de tu dispositivo, que puede no coincidir con
+    // la de Microsoft, y antes se colaba por encima del último mensaje recibido
+    const tmp = (m) => String(m.id || '').startsWith('tmp');
+    const reales = msgs.filter((m) => !tmp(m)), enviando = msgs.filter(tmp);
+    const list = [...(reales.every(ok) ? reales.sort((a, b) => new Date(a.fecha) - new Date(b.fecha)) : reales), ...enviando];
     let html = '', lastDay = '', lastFrom = '';
     list.forEach((m, i) => {
       if (ok(m)) {
@@ -667,7 +671,12 @@
     const keepTxt = host.querySelector('#sqm-in')?.value || (st.draft && st.draft.id === st.open ? st.draft.v : ''); st.draft = null;
     const url = safeUrl(d.enlace);
     // mensajes que acabas de enviar: se ven al momento («Enviando…») hasta que el hilo de Teams los trae
-    const enCurso = (st.envio.get(id) || []).filter((t) => t.enviando || t.error || !(d.hilo_at && new Date(d.hilo_at) >= new Date(t.fecha)));
+    // un mensaje enviado deja de mostrarse aparte en cuanto Teams lo trae en el hilo (mismo texto, mío), sin depender del reloj
+    const usados = new Set();
+    const yaLlego = (t) => { const k = String(t.texto || '').trim(); if (!k) return !!(d.hilo_at && new Date(d.hilo_at) >= new Date(t.fecha));
+      const m = (Array.isArray(d.mensajes) ? d.mensajes : []).find((x) => x.mio && !usados.has(x.id) && !(t.prevIds && t.prevIds.has(x.id)) && String(x.texto || '').trim() === k);
+      if (m) { usados.add(m.id); return true; } return false; };
+    const enCurso = (st.envio.get(id) || []).filter((t) => t.enviando || t.error || !yaLlego(t));
     const msgs = Array.isArray(d.mensajes) || enCurso.length ? [...(Array.isArray(d.mensajes) ? d.mensajes : []), ...enCurso] : null;
     const bubbles = msgs && msgs.length
       ? teamsThread(msgs, d.gid)
@@ -1347,7 +1356,8 @@ ${hist}`;
   async function sendTeams(id, body, pend, resumen) {
     const nImg = pend.filter((a) => /^image\//.test(a.file.type)).length, nDoc = pend.length - nImg;
     const extra = resumen || [nImg ? `📷 ${nImg > 1 ? nImg + ' imágenes' : 'Imagen'}` : '', nDoc ? `📎 ${pend.filter((a) => !/^image\//.test(a.file.type)).map((a) => a.file.name).join(', ')}` : ''].filter(Boolean).join(' · ');
-    const temp = { id: 'tmp' + Date.now(), mio: true, de: '', texto: [body, extra].filter(Boolean).join('\n'), fecha: new Date().toISOString(), enviando: true };
+    const prevIds = new Set(((st.teams.get(id) || {}).mensajes || []).map((m) => m.id)); // lo que ya había al enviar
+    const temp = { id: 'tmp' + Date.now(), mio: true, de: '', texto: [body, extra].filter(Boolean).join('\n'), fecha: new Date().toISOString(), enviando: true, prevIds };
     st.envio.set(id, [...(st.envio.get(id) || []), temp]);
     if (st.open === id) paintConv();
     const quitar = () => st.envio.set(id, (st.envio.get(id) || []).filter((x) => x !== temp));
