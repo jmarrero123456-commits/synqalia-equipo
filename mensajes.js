@@ -235,8 +235,12 @@
   }
 
   /* ---------- pintar ---------- */
+  // Sin Teams sincronizado (p. ej. quien no ha conectado Microsoft 365): Mensajes abre directamente el chat de Synqalia,
+  // sin tarjetas ni selector. En cuanto tenga algún chat de Teams, vuelven las tarjetas y el selector Teams/Synqalia.
+  const soloSynq = () => !st.teams.size;
   function paint() {
     paintCounts();
+    if (soloSynq()) { st.canal = 'synqalia'; if (st.nivel === 'hub') st.nivel = 'canal'; }
     if (st.nivel === 'hub') { paintHub(); fitSplit(); return; }
     paintCanal();
   }
@@ -309,8 +313,8 @@
       <div class="sqm-side">
         <div class="sqm-stick sqm-cmp">
         <div class="sqm-head">
-          <button type="button" class="sqm-ib sqm-ib-s" data-act="hub" aria-label="Volver a Mensajes">${ICON.back}</button>
-          <div class="sqm-switch" role="group" aria-label="Cambiar de mensajería">${sw}</div>
+          ${soloSynq() ? `<h2 class="sqm-solo">${chIcon('synqalia')}Mensajes</h2>` : `<button type="button" class="sqm-ib sqm-ib-s" data-act="hub" aria-label="Volver a Mensajes">${ICON.back}</button>
+          <div class="sqm-switch" role="group" aria-label="Cambiar de mensajería">${sw}</div>`}
           ${k === 'synqalia' ? `<button type="button" class="sqm-ib sqm-ib-s sqm-newi" data-act="nuevo" aria-label="Nuevo chat" title="Nuevo chat">${ICON.pen}</button>` : ''}
         </div>
         <div class="sqm-sbox">
