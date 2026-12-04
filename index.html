@@ -941,7 +941,8 @@ const peopleFor = (c, sel = []) => {
   (S.directorio || []).forEach(add);
   (c?.extra || []).forEach(add);
   selK.forEach((k) => { if (!seen.has(k)) { const m = member(k); if (m) add(m); } });
-  return out.sort((a, z) => (a.name || '').localeCompare(z.name || '', 'es'));
+  const first = (m) => (String(m.email).toLowerCase() === 'ext:salon' ? 0 : 1);
+  return out.sort((a, z) => first(a) - first(z) || (a.name || '').localeCompare(z.name || '', 'es'));
 };
 const member = (e) => { const k = String(e).toLowerCase(); return S.members.find((m) => m.email.toLowerCase() === k) || (S.directorio || []).find((m) => m.email.toLowerCase() === k) || extPeople().find((m) => m.email.toLowerCase() === k); };
 /* Añadir a alguien de la organización (correo corporativo) al directorio y devolver su correo */
@@ -1357,7 +1358,7 @@ function cellHtml(c, v, it) {
     case 'status': return pill(c, v);
     case 'date': return `<span class="${v < today() ? '' : ''}">${fmtD(v)}</span>`;
     case 'number': return /presupuesto|pendiente|canon|deuda/.test(c.key) ? fmtE(v) : fmtN(v);
-    case 'people': return `<span class="avs">${(v || []).map(avatar).join('')}</span>`;
+    case 'people': return `<span class="avs">${(v || []).map((e) => String(e).toLowerCase() === 'ext:salon' ? `<span class="tag" title="Lo pide el salón" style="background:#0f766e;color:#fff;margin-right:4px">🏪 ${esc(it?.data?.salon ? OB.salonName(it.data.salon) : 'Salón')}</span>` : avatar(e)).join('')}</span>`;
     case 'files': return c.key === 'carpeta' ? `<span class="fchip" title="${esc(fileName(v[0] || ''))}">📁 Carpeta</span>` : `<span class="fchip" title="${esc(v.map(fileName).join('\n'))}">📎 ${v.length}</span>`;
     case 'link': { const t = S.items.find((i) => i.id === +v); return t ? `<span class="lk">${esc(t.name)}</span>` : '<span class="lk off">(borrado)</span>'; }
     default: return esc(v);
