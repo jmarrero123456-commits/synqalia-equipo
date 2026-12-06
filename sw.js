@@ -2,8 +2,10 @@
 // - Páginas y archivos propios: primero la red (para recibir siempre la última versión); sin red, la copia guardada.
 // - Librerías y tipografías externas: la copia guardada al momento y se refresca en segundo plano.
 // - Nunca guarda datos ni llamadas a Supabase (las notas offline viven en IndexedDB, dentro de la app).
-const CACHE = 'sq-app-v154';
+const CACHE = 'sq-app-v155';
 const LIBS = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'];
+// Páginas que se guardan al instalar (06/12: faltaba esta lista y la instalación fallaba con «SHELL is not defined»)
+const SHELL = ['/mi.html', '/index.html'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
@@ -83,6 +85,6 @@ self.addEventListener('notificationclick', (e) => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const c = all.find((w) => /\/mi\.html/.test(new URL(w.url).pathname)) || all[0];
     if (c) { await c.focus(); if (key) c.postMessage({ type: 'sq-meet', key }); return; }
-    await self.clients.openWindow('/mi.html#reuniones');
+    await self.clients.openWindow('/mi.html?aviso=reunion#reuniones'); // con parámetro: el arranque desde cero lo respeta y no va al Inicio
   })());
 });
