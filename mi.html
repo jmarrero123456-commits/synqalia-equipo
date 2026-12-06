@@ -1643,11 +1643,11 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
         <div id="in-teams-slot"></div>
       </div>
 
-      <aside class="in-ask" id="in-ask" aria-label="Pregúntame">
-        <div class="in-h"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.8 4.7 4.7 1.8-4.7 1.8L12 16.5l-1.8-4.7L5.5 10l4.7-1.8z"/></svg> Pregúntame</h2><button type="button" class="in-link" id="in-ask-full" hidden>Seguir en Asistente ›</button></div>
+      <aside class="in-ask" id="in-ask" aria-label="Vera, tu asistente">
+        <div class="in-h"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.8 4.7 4.7 1.8-4.7 1.8L12 16.5l-1.8-4.7L5.5 10l4.7-1.8z"/></svg> <span class="in-ag-n">Vera</span></h2><button type="button" class="in-link" id="in-ask-full" hidden>Seguir en Asistente ›</button></div>
         <div class="in-ask-thread" id="in-ask-thread"></div>
         <div class="in-ask-chips" id="in-ask-chips"></div>
-        <form class="in-ask-form" id="in-ask-form"><input type="text" id="in-ask-q" placeholder="Pregúntame lo que sea…" aria-label="Pregunta al asistente" autocomplete="off"><button type="button" class="in-ask-mic" id="in-ask-mic" aria-label="Preguntar dictando" title="Dictar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button><button type="submit" class="in-ask-send" aria-label="Preguntar" title="Preguntar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-6 16-2.5-6.5z"/></svg></button></form>
+        <form class="in-ask-form" id="in-ask-form"><input type="text" id="in-ask-q" placeholder="Pídele lo que sea a Vera…" aria-label="Pídele algo a Vera" autocomplete="off"><button type="button" class="in-ask-mic" id="in-ask-mic" aria-label="Preguntar dictando" title="Dictar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button><button type="submit" class="in-ask-send" aria-label="Preguntar" title="Preguntar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-6 16-2.5-6.5z"/></svg></button></form>
       </aside>
     </div>
 
@@ -2191,8 +2191,14 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   if (POS.tareas) { Object.assign(state, POS.tareas); try { $('#tk-q').value = state.taskQ || ''; $('#tk-estado').value = state.taskF || 'abiertas'; $('#tk-who').value = state.taskW || ''; $('#tk-prio').value = state.taskPr || ''; } catch (e) {} }
   ['#tk-q', '#tk-person', '#tk-emp', '#tk-estado', '#tk-who', '#tk-prio'].forEach((s) => { const n = $(s); if (n) { n.addEventListener('change', () => setTimeout(posGuarda, 200)); n.addEventListener('input', () => setTimeout(posGuarda, 300)); } });
   $('#tk-quick') && $('#tk-quick').addEventListener('click', () => setTimeout(posGuarda, 200));
-  // Abre donde lo dejaste (si la dirección no pide otra cosa)
-  show(location.hash.slice(1) || (POS.view && VIEWS.includes(POS.view) ? POS.view : (navigator.onLine ? 'hoy' : 'notas')));
+  // Abre donde lo dejaste (si la dirección no pide otra cosa).
+  // 06/12/2026: al abrir la app desde cero (no al volver a ella ni al pasar por Equipo o Xima en la misma sesión) va siempre al Inicio.
+  // «Desde cero» = primera carga de esta pestaña o ventana (sessionStorage vacío). Se respeta la dirección solo si la trae un enlace
+  // con parámetros (vuelta de Gmail, aviso de reunión…) o al compartir o importar.
+  const arranqueEnFrio = (() => { try { if (sessionStorage.getItem('sq-sesion')) return false; sessionStorage.setItem('sq-sesion', '1'); return true; } catch (e) { return false; } })();
+  const hashPedido = location.hash.slice(1);
+  if (arranqueEnFrio && !location.search && !['compartir', 'importar'].includes(hashPedido.split('?')[0])) { POS.y.hoy = 0; show(navigator.onLine ? 'hoy' : 'notas'); }
+  else show(hashPedido || (POS.view && VIEWS.includes(POS.view) ? POS.view : (navigator.onLine ? 'hoy' : 'notas')));
 
   // ---------- helpers ----------
   const sortTasks = (a, b) => (PRIO[a.prioridad] ?? 1) - (PRIO[b.prioridad] ?? 1) || String(a.vence || '9999').localeCompare(String(b.vence || '9999')) || String(b.creada || '').localeCompare(String(a.creada || ''));
@@ -5611,9 +5617,12 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 
   /* ---------- Inicio · Pregúntame (el Asistente en la portada) ---------- */
   function inAskChips() {
-    const box = $('#in-ask-chips'); if (!box || box.dataset.done === todayISO + (IN.ask.chat ? 'c' : '')) return;
-    box.dataset.done = todayISO + (IN.ask.chat ? 'c' : ''); box.replaceChildren();
+    const box = $('#in-ask-chips'); if (!box || box.dataset.done === todayISO + (IN.ask.chat ? 'c' : '') + (window.__sqVoz ? 'v' : '')) return;
+    box.dataset.done = todayISO + (IN.ask.chat ? 'c' : '') + (window.__sqVoz ? 'v' : ''); box.replaceChildren();
     const qs = IN.ask.chat ? ['Prepárame un correo con esto', '¿Algo más que deba saber?'] : ['¿Qué es lo más importante hoy?', '¿Qué me falta por responder?', 'Prepárame la próxima reunión', '¿Cuándo tengo un hueco esta semana?'];
+    // 06/12: lo que Vera hace hablando (bandeja en directo de Outlook y Gmail, lo que le has pedido): abre la conversación por voz
+    const voz = IN.ask.chat || !window.__sqVoz || !window.__sqVoz.disponible ? [] : ['Revísame el correo', '¿Qué te he pedido últimamente?'];
+    voz.forEach((q) => box.appendChild(inBtn('🎙 ' + q, 'chip', () => window.__sqVoz.open(q))));
     qs.forEach((q) => box.appendChild(inBtn(q, 'chip', () => inAsk(q))));
   }
   const askPhone = () => $('#view-hoy').offsetWidth < 820; // móvil y Fold abierto: la respuesta, en el Asistente a pantalla completa
@@ -5692,7 +5701,9 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 
   // El micro de «Pregúntame» abre la conversación por voz (voz.js): escucha, contesta hablando, busca huecos y convoca reuniones.
   $('#in-ask-mic').addEventListener('click', () => { if (window.__sqVoz) window.__sqVoz.open(); });
-  $('#in-ask-mic').setAttribute('aria-label', 'Hablar con el asistente'); $('#in-ask-mic').title = 'Hablar con el asistente';
+  { const ag = (window.SQ_AGENTE && window.SQ_AGENTE.nombre) || window.SQ_AGENTE_NOMBRE || 'Vera';
+    $('#in-ask-mic').setAttribute('aria-label', 'Hablar con ' + ag); $('#in-ask-mic').title = 'Hablar con ' + ag;
+    $$('.in-ag-n').forEach((n) => { n.textContent = ag; }); $('#in-ask-q').placeholder = 'Pídele lo que sea a ' + ag + '…'; }
 
 
   // ---------- catch-ups ----------
@@ -7182,7 +7193,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <script src="buzon.js?v=20261203a2" defer></script>
 <script src="asistente.js?v=20261125a" defer></script>
 <script src="ia-saldo.js?v=20261128b" defer></script>
-<script src="voz.js?v=20261202a" defer></script>
+<script src="voz.js?v=20261206a" defer></script>
 <script src="compartir.js?v=20261128a" defer></script>
 <script src="obras-aprobar.js?v=20261201a" defer></script>
 <script src="avisos-inicio.js?v=20261201a" defer></script>
