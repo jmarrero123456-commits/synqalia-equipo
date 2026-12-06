@@ -1500,6 +1500,11 @@ body:has(.login) .sq-bar { display: none; }
   .sq-switch-bar { flex: 0 0 auto; width: auto; }
   .sq-switch-bar a { padding: 6px 10px; font-size: 12.5px; }
 }
+@media (max-width: 420px) {
+  .sq-bar { gap: 8px; padding-left: 12px; padding-right: 8px; }
+  .sq-switch-bar { grid-auto-columns: auto; } /* cada zona, su ancho: deja sitio al nombre de la sección */
+  .sq-switch-bar a { padding: 6px 7px; font-size: 12px; }
+}
 @media print { .sq-bar { display: none; } body.sq-has-bar { padding-top: 0; } }
 
 /* ---------- Permisos por módulo: lo que la persona no tiene, no se ve (el servidor lo vuelve a comprobar) ---------- */
@@ -1541,14 +1546,14 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 @media (max-width: 699px) { .sq-vc-b span { display: none; } .sq-vc-b { padding: 0 9px; } .sq-vc.on .sq-vc-b span { display: inline; max-width: 90px; overflow: hidden; text-overflow: ellipsis; } }
 @media print { .sq-vc { display: none; } }
 </style>
-<link rel="stylesheet" href="synqalia.css?v=20261201a">
+<link rel="stylesheet" href="synqalia.css?v=20261206a">
 <link rel="stylesheet" href="compartir.css?v=20261128a">
 <link rel="stylesheet" href="mensajes.css?v=20261204b">
 <link rel="stylesheet" href="llamada.css?v=20261130a">
 <link rel="stylesheet" href="buzon.css?v=20261203a2">
 <link rel="stylesheet" href="asistente.css?v=20261118c">
 <link rel="stylesheet" href="ia-saldo.css?v=20261128b">
-<link rel="stylesheet" href="inicio.css?v=20261202a">
+<link rel="stylesheet" href="inicio.css?v=20261206a">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#121821">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -7223,6 +7228,27 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <script src="xima-nav.js?v=20261130b" defer></script>
 <script src="sq-vercomo.js?v=20261201b" defer></script>
 <script>window.SQ_AGENTE_NOMBRE = 'Vera'; /* nombre de la asistente: cambiarlo aquí (y AGENTE_NOMBRE en el servidor) */</script>
-<script src="vera.js?v=20261202b" defer></script>
+<script src="vera.js?v=20261206a" defer></script>
+<script>
+/* 06/12/2026 · Móvil: el nombre de la sección (franja de arriba) deja exactamente el hueco que ocupa el selector
+   Mi trabajo | Equipo | Xima (y «Ver como»), para que no se monte encima cuando aparece Xima o la pantalla es estrecha. */
+(() => {
+  const mide = () => {
+    const bar = document.querySelector('.sq-bar'); if (!bar) return;
+    const ls = [...bar.querySelectorAll(':scope > .sq-switch-bar, :scope > .sq-vc')].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().left).filter((x) => x > 0);
+    if (!ls.length) return;
+    document.documentElement.style.setProperty('--sq-top-r', Math.max(0, Math.ceil(document.documentElement.clientWidth - Math.min(...ls) + 10)) + 'px');
+  };
+  const arranca = () => {
+    mide();
+    const bar = document.querySelector('.sq-bar');
+    if (bar && window.ResizeObserver) { const ro = new ResizeObserver(mide); [...bar.children].forEach((c) => ro.observe(c)); new MutationObserver(() => { [...bar.children].forEach((c) => ro.observe(c)); mide(); }).observe(bar, { childList: true }); }
+    new MutationObserver(mide).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    addEventListener('resize', mide);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(mide);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arranca); else arranca();
+})();
+</script>
 </body>
 </html>

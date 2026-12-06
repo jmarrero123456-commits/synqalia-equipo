@@ -39,7 +39,7 @@
   // ---------- estilos ----------
   const css = el('style'); css.textContent = `
   .vr-box{margin-top:12px;border-top:1px solid color-mix(in srgb,currentColor 12%,transparent);padding-top:10px}
-  .vr-h{display:flex;align-items:center;gap:8px;font:700 12px/1.2 Manrope,system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;opacity:.75}
+  .vr-h{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font:700 12px/1.2 Manrope,system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;opacity:.75}
   .vr-av{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#5fe0cf,#8b7cf6);color:#062b27;font:800 12px/1 Manrope,system-ui,sans-serif;flex:none;letter-spacing:0;text-transform:none}
   .vr-h .vr-sp{flex:1}
   .vr-h button{border:0;background:none;color:inherit;font:700 12px/1 Manrope,system-ui,sans-serif;cursor:pointer;padding:6px 8px;border-radius:8px;opacity:.9;text-transform:none;letter-spacing:0}

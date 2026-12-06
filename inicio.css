@@ -219,6 +219,7 @@
   .in-next-top, .in-next-t, .in-next-s { grid-column: 1; }
   .in-next-t { font-size: 15px; } .in-next-s { font-size: 12.5px; }
   .in-next .in-acts { grid-column: 2; grid-row: 1 / span 3; flex-direction: column; margin: 0; }
+  .in-next > .vr-box { grid-column: 1 / -1; } /* 06/12: antes caía en la columna de los botones y se montaba sobre el título */
   .in-next .in-b { min-height: 36px; }
   /* Apuntar: micro · texto · ✓ en una fila; tipo y Mega debajo */
   .in-cap { grid-template-areas: "mic txt save" "opts opts opts"; padding: 10px 10px 10px 12px; row-gap: 8px; column-gap: 8px; border-radius: 14px; }
