@@ -247,7 +247,7 @@ async function vistaAdmin(db: Db, u: Usuario) {
     .filter((x) => x.usos > 0).sort((a, b) => b.importe - a.importe);
   const { data: sols } = await db.from('ia_solicitudes').select('*').eq('company_id', u.companyId).order('created_at', { ascending: false }).limit(20);
   const { data: movs } = await db.from('ia_movimientos').select('*').eq('company_id', u.companyId).order('created_at', { ascending: false }).limit(20);
-  const recargasMes = suma((movs || []).filter((m: any) => m.tipo !== 'bolsa_mensual' && new Date(m.created_at) >= new Date(st.inicio)), 'importe_eur');
+  const recargasMes = suma((movs || []).filter((m: any) => m.tipo === 'recarga' && new Date(m.created_at) >= new Date(st.inicio)), 'importe_eur');
   const historial = [
     ...(sols || []).filter((x: any) => x.estado === 'pendiente' || x.estado === 'rechazada' || x.estado === 'cancelada').map((x: any) => ({ id: x.id, fecha: x.created_at, tipo: x.tipo, importe: num(x.importe_eur), estado: x.estado })),
     ...(movs || []).map((m: any) => ({ fecha: m.created_at, tipo: m.tipo, importe: num(m.importe_eur), estado: m.tipo === 'bolsa_mensual' ? 'incluido' : 'abonado', motivo: m.motivo })),
