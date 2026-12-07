@@ -699,7 +699,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import * as RS from './resumen.js?v=5';
 import * as FS from './storage.js?v=1';
-import * as OB from './obras.js?v=6';
+import * as OB from './obras.js?v=7';
 import * as UP from './actualizaciones.js?v=1';
 { const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
 
@@ -2582,7 +2582,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* ---------------- grupos de trabajo ---------------- */
-function CTX() { return { S, sb, esc, fmtE, fmtD, ago, board, space, member, topItems, groupOf, optColor, pill, avatar, headHtml, go, openItem, toast, err, saveBoard, renderMain, renderHomeInto, updateItem, setField, ask, confirmBox, renderDrawer }; }
+function CTX() { return { S, sb, esc, fmtE, fmtD, ago, board, space, member, topItems, groupOf, optColor, pill, avatar, headHtml, go, openItem, toast, err, saveBoard, renderMain, renderHomeInto, updateItem, setField, createItem, ask, confirmBox, renderDrawer }; }
 const MARCAS = [{ label: 'OMC', color: '#ff007f' }, { label: 'JLD', color: '#ffcb00' }, { label: 'LLONGUERAS', color: '#037f4c' }, { label: 'FP', color: '#007eb5' }, { label: 'TBC', color: '#cab641' }];
 const SPACE_TEMPLATES = {
   expansion: { label: 'Expansión (leads + proyectos con canon y objetivo)', boards: [

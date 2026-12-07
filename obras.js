@@ -23,6 +23,7 @@ const hoy = () => new Date().toISOString().slice(0, 10);
 const fd = (d) => (d ? C.fmtD(String(d).slice(0, 10)) : '');
 const quien = (e) => (e ? C.member(e)?.name || e : '');
 const uid = () => Math.random().toString(36).slice(2, 10);
+import { teamStorage, isRef, refName } from './storage.js?v=1';
 
 const TIPOS = ['obras', 'mantenimiento', 'clima'];
 export const isWorksBoard = (b) => TIPOS.includes(b?.settings?.tipo);
@@ -170,6 +171,7 @@ function css() {
   .ob-fac .imp { font-variant-numeric:tabular-nums; } .sc { color:var(--muted); font-size:11.5px; font-weight:500; }
   .ob-fac .ev { list-style:none; margin:0; padding:0 0 0 2px; display:grid; gap:2px; font-size:12px; color:var(--muted); border-left:2px solid var(--line); padding-left:8px; }
   .ob-fac .ev span { font-weight:700; margin-right:6px; color:var(--ink); }
+  .ob-fdocs { display:flex; flex-wrap:wrap; gap:6px 12px; font-size:12.5px; } .ob-fdocs a { color:var(--accent, #0f766e); text-decoration:none; }
   .ob-fe { display:inline-block; border-radius:999px; padding:2px 9px; font-size:11.5px; font-weight:700; white-space:nowrap; background:var(--soft); border:1px solid var(--line); }
   .ob-fe.sv { color:var(--warn); } .ob-fe.val { color:var(--accent); } .ob-fe.env { color:#a25ddc; } .ob-fe.ok { background:var(--ok); border-color:var(--ok); color:#fff; }
   table.ob-t td.dt { white-space:nowrap; }
@@ -527,10 +529,12 @@ function facturasBlock(it) {
   return `<div class="ob-ap ob-facs"><h4>Proveedores y facturas</h4>
     ${fs.map((f) => { const [el2, cls] = estadoFac(f); return `<div class="ob-fac" data-fid="${esc(f.id)}"><div class="top"><div><b>${esc(f.proveedor || 'Proveedor')}</b> <span class="sc">${esc(f.tipo === 'presupuesto' ? 'Presupuesto' : 'Factura')}${f.concepto ? ' · ' + esc(f.concepto) : ''}</span></div><b class="imp">${eur(num(f.importe))}</b><span class="ob-fe ${cls}">${el2}</span></div>
       <div class="acts">${!f.validada_at ? '<button class="btn sm primary" data-fa="validar">Validar</button>' : ''}${f.validada_at && !f.pagada_at ? `<button class="btn sm" data-fa="enviar">${(f.enviada || []).length ? 'Reenviar a financiero' : 'Enviar a financiero'}</button><button class="btn sm" data-fa="reclama">El proveedor reclama</button><button class="btn sm" data-fa="pagada">Pagada</button>` : ''}${!f.validada_at ? '<button class="btn sm" data-fa="editar">Editar</button><button class="btn sm danger" data-fa="borrar">Quitar</button>' : ''}</div>
+      ${(f.archivos || []).length ? `<div class="ob-fdocs">${f.archivos.map((u) => isRef(u) ? `<a href="#" data-sq="${esc(u)}">📎 ${esc(refName(u))}</a>` : `<a href="${esc(u)}" target="_blank" rel="noopener">📎 ${esc(decodeURIComponent(String(u).split('/').pop().split('?')[0]) || u)}</a>`).join('')}</div>` : ''}
       <ul class="ev">${eventos(f).map(([d, t]) => `<li><span>${esc(fd(d))}</span>${esc(t)}</li>`).join('')}</ul></div>`; }).join('') || '<div class="msg" style="margin:0">Sin presupuestos ni facturas de proveedor todavía.</div>'}
     <div class="acts"><button class="btn sm" data-fa="nueva">+ Añadir presupuesto o factura</button></div></div>`;
 }
 export function drawerBlock(b, it) {
+  css(); // la ficha puede abrirse sin pasar por el Resumen: sin esto, «Proveedores y facturas» salía sin estilos
   if (!it.parent_id && pideObras(b) && C.space(b.space_id)) return peticionesBlock(it);
   if (it.parent_id || !isWorksBoard(b)) return '';
   if (!C.space(b.space_id)) return petOrigen(it); // quien pidió desde Expansión: solo ve su petición
@@ -556,17 +560,33 @@ export function drawerBlock(b, it) {
   h += petOrigen(it);
   return h + (C.space(b.space_id) ? facturasBlock(it) : '');
 }
-async function facForm(f, title) {
+/* Empresas de la Agenda (tablero enlazado en «Proveedor (agenda)») para elegir el proveedor de una factura. */
+const agendaBoard = (b) => C.board(b?.columns?.find((c) => c.key === 'proveedor_ag')?.link?.board);
+const normP = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '');
+const empresas = (b) => { const ag = agendaBoard(b); return ag ? C.topItems(ag.id) : []; };
+/* Busca el proveedor en la Agenda por nombre y, si no está, lo da de alta como «Proveedor de obra».
+   Devuelve el id de la empresa (o null si no hay Agenda o falla). */
+async function empresaDe(b, nombre) {
+  const ag = agendaBoard(b); const k = normP(nombre);
+  if (!ag || !k || k === 'sinindicar') return null;
+  const ya = C.topItems(ag.id).find((e) => normP(e.name) === k); if (ya) return ya.id;
+  const g = ag.groups.find((x) => x.opcion === 'Proveedor de obra') || ag.groups.find((x) => /proveedor/i.test(x.title)) || ag.groups[0];
+  const n = await C.createItem(ag, g.id, String(nombre).trim(), { data: { tipo: 'Proveedor de obra', notas: 'Creada al apuntar una factura o presupuesto en Works' } });
+  return n?.id || null;
+}
+async function facForm(f, title, b) {
   const r = document.getElementById('modal-root');
+  const emps = empresas(b);
   return new Promise((res) => {
     r.innerHTML = `<div class="modal"><form class="box" style="width:min(460px,100%)"><h3>${esc(title)}</h3>
       <label class="fl">Tipo<select class="input" name="tipo"><option value="factura" ${f.tipo !== 'presupuesto' ? 'selected' : ''}>Factura</option><option value="presupuesto" ${f.tipo === 'presupuesto' ? 'selected' : ''}>Presupuesto</option></select></label>
-      <label class="fl">Proveedor<input class="input" name="proveedor" required value="${esc(f.proveedor || '')}"></label>
+      <label class="fl">Proveedor<input class="input" name="proveedor" required list="ob-emps" autocomplete="off" value="${esc(f.proveedor || '')}"><datalist id="ob-emps">${emps.map((e) => `<option value="${esc(e.name)}">`).join('')}</datalist><span class="sc">Si no está en la Agenda, se añade como proveedor de obra.</span></label>
       <label class="fl">Concepto o nº de factura<input class="input" name="concepto" value="${esc(f.concepto || '')}"></label>
       <label class="fl">Importe (€)<input class="input" name="importe" inputmode="decimal" required value="${f.importe ?? ''}"></label>
+      <label class="fl">Adjuntar ${f.tipo === 'presupuesto' ? 'el presupuesto' : 'la factura'} (PDF, imagen…)<input class="input" type="file" name="archivo" multiple>${(f.archivos || []).length ? `<span class="sc">Ya adjuntos: ${f.archivos.map((u) => esc(isRef(u) ? refName(u) : u)).join(', ')}</span>` : ''}</label>
       <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="cx">Cancelar</button><button class="btn primary">Guardar</button></div></form></div>`;
     r.querySelector('#cx').onclick = () => { r.innerHTML = ''; res(null); };
-    r.querySelector('form').onsubmit = (e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const n = Number(String(d.importe).replace(/\./g, '').replace(',', '.')); if (!Number.isFinite(n)) return C.toast('Importe no válido'); r.innerHTML = ''; res({ ...f, tipo: d.tipo, proveedor: d.proveedor.trim(), concepto: d.concepto.trim(), importe: n }); };
+    r.querySelector('form').onsubmit = (e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const n = Number(String(d.importe).replace(/\./g, '').replace(',', '.')); if (!Number.isFinite(n)) return C.toast('Importe no válido'); const files = [...(e.target.querySelector('[name=archivo]').files || [])]; r.innerHTML = ''; res({ ...f, tipo: d.tipo, proveedor: d.proveedor.trim(), concepto: d.concepto.trim(), importe: n, _files: files }); };
     r.querySelector('[name=proveedor]').focus();
   });
 }
@@ -610,12 +630,22 @@ export function bindDrawer(root, b, it, rerender) {
   });
   const me = () => C.S.me.email.toLowerCase(); const now = () => new Date().toISOString();
   const saveF = async (list, msg) => { await C.setField(it.id, 'facturas', list); if (msg) C.toast(msg); rerender(); };
+  /* Tras guardar una línea: sube sus archivos (lib/storage, enlaces firmados) y enlaza el proveedor con la Agenda. */
+  const completar = async (n) => {
+    const files = n._files || []; delete n._files;
+    for (const fl of files) {
+      if (fl.size > 50 * 1024 * 1024) { C.toast(`«${fl.name}» pasa de 50 MB`); continue; }
+      try { n.archivos = [...(n.archivos || []), await teamStorage(C.sb).upload(b.id, it.id, fl)]; } catch (er) { C.err(er); }
+    }
+    try { const eid = await empresaDe(b, n.proveedor); if (eid) { n.proveedor_id = eid; const cur = C.S.items.find((x) => x.id === it.id); if (cur && !cur.data.proveedor_ag) await C.setField(it.id, 'proveedor_ag', eid, { noHist: true }); } } catch (er) { C.err(er); }
+    return n;
+  };
   root.querySelectorAll('.ob-facs [data-fa]').forEach((btn) => btn.onclick = async () => {
     const a = btn.dataset.fa; const list = facturas(it).map((x) => ({ ...x }));
     const fid = btn.closest('[data-fid]')?.dataset.fid; const f = list.find((x) => x.id === fid);
-    if (a === 'nueva') { const n = await facForm({ tipo: 'factura' }, 'Añadir presupuesto o factura'); if (n) await saveF([...list, { ...n, id: uid(), creada_at: now(), creada_por: me() }], 'Añadida'); return; }
+    if (a === 'nueva') { const n = await facForm({ tipo: 'factura' }, 'Añadir presupuesto o factura', b); if (n) { await completar(n); await saveF([...list, { ...n, id: uid(), creada_at: now(), creada_por: me() }], 'Añadida'); } return; }
     if (!f) return;
-    if (a === 'editar') { const n = await facForm(f, 'Editar'); if (n) { Object.assign(f, n); await saveF(list); } return; }
+    if (a === 'editar') { const n = await facForm(f, 'Editar', b); if (n) { await completar(n); Object.assign(f, n); await saveF(list, 'Guardada'); } return; }
     if (a === 'borrar') { if (await C.confirmBox('Quitar', `¿Quitar ${f.proveedor || 'esta línea'} (${eur(num(f.importe))})?`)) await saveF(list.filter((x) => x.id !== fid), 'Quitada'); return; }
     if (a === 'validar') { if (!(await C.confirmBox('Validar', `Obras da el visto bueno a ${f.proveedor || 'esta factura'} por ${eur(num(f.importe))}. Después se puede enviar a financiero.`))) return; Object.assign(f, { validada_at: now(), validada_por: me() }); await saveF(list, 'Validada'); return; }
     if (a === 'enviar') { const re = (f.enviada || []).length; Object.assign(f, { enviada: [...(f.enviada || []), { at: now(), por: me(), nota: re ? 'Reenvío' : '' }] }); await saveF(list, re ? 'Reenviada a financiero' : 'Enviada a financiero'); mailFinanciero(b.space_id, it, f, re ? 'Os reenvío esta factura, validada por Obras, que sigue pendiente de pago.' : 'Os envío esta factura con el visto bueno de Obras para su pago.'); return; }
