@@ -27,7 +27,8 @@ const propietarios = () => (env('IA_PROPIETARIOS') || 'j.marrero@correo-provalli
 export const FUNCIONES: Record<string, string> = {
   sugerida: 'Respuestas sugeridas', resumen: 'Resúmenes de correo', perfeccionar: 'Revisar y perfeccionar', asistente: 'Asistente',
   asistente_voz: 'Asistente por voz', reuniones: 'Resúmenes de reuniones', dictado: 'Dictado', notas: 'Notas', tareas: 'Tareas',
-  listas: 'Listas', mensajes: 'Mensajes', chat: 'Chat libre', general: 'Otros',
+  listas: 'Listas', mensajes: 'Mensajes', chat: 'Chat libre', vera: 'Vera',
+  correo: 'Clasificar el correo (automático)', teams: 'Clasificar Teams (automático)', general: 'Otros',
 };
 
 function importe(v: unknown, { nulo = true, max = 100000 } = {}): number | null | undefined {
