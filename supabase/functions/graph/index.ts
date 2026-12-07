@@ -18,6 +18,7 @@
 // ia_consumo (pantalla IA y saldo) y respeta el saldo. Los correos que la IA descarta se recuerdan (col «correos_descartados»)
 // para no volver a mandarlos a la IA en cada sincronización; solo se reclasifican si llega un mensaje nuevo en esa conversación.
 // Si la IA falla, se deja de clasificar en esa pasada (antes se seguía lote tras lote).
+// IA por persona (07/12/2026): a quien no tiene la IA activada (código «sin_ia») sus correos le entran sin clasificar.
 // Teams como en la app (24/11/2026): se guardan todos los chats (leídos, de grupo y de reuniones, campo «tipo») y el hilo trae hasta 200 mensajes.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { preguntar, textoDe } from "../_shared/ia/motor.ts";
@@ -104,7 +105,7 @@ async function tokenRequest(params: Record<string, string>) {
   if (!r.ok) throw new Error(j.error_description?.split("\r\n")[0] || j.error || "token");
   return j;
 }
-type Ctx = { owner: string; token: string; me: any; deadline: number; log: string[]; perfil: Perfil };
+type Ctx = { owner: string; token: string; me: any; deadline: number; log: string[]; perfil: Perfil; sinIA?: boolean };
 async function g(ctx: Ctx, path: string, init: RequestInit & { prefer?: string[] } = {}) {
   const headers: Record<string, string> = { Authorization: `Bearer ${ctx.token}`, "Content-Type": "application/json" };
   if (init.prefer?.length) headers.Prefer = init.prefer.join(", ");
@@ -156,7 +157,11 @@ Hilos:
 ${JSON.stringify(items)}`;
   let out: any;
   try { out = await claude(ctx, "correo", prompt); }
-  catch (e) { ctx.log.push("IA correo: " + ((e as any)?.codigo || (e as Error).message)); return null; }
+  catch (e) {
+    // persona sin IA activada: sus correos entran igual, sin clasificar (y sin descartar boletines)
+    if ((e as any)?.codigo === "sin_ia") { ctx.sinIA = true; return {}; }
+    ctx.log.push("IA correo: " + ((e as any)?.codigo || (e as Error).message)); return null;
+  }
   const map: Record<string, any> = {};
   for (const o of Array.isArray(out) ? out : []) map[o.k] = o;
   return map;
@@ -167,7 +172,7 @@ async function classifyChats(ctx: Ctx, items: any[]) {
 Para cada chat de Teams sin leer, devuelve SOLO un array JSON {"k":…, "pide":bool (pide algo a ${ctx.perfil.corto}: aprobar, autorizar un pago, enviar info, responder), "accion":"1 frase"}.
 Chats:
 ${JSON.stringify(items)}`;
-  const out = await claude(ctx, "teams", prompt, 2000).catch((e) => { ctx.log.push("IA Teams: " + ((e as any)?.codigo || (e as Error).message)); return null; });
+  const out = await claude(ctx, "teams", prompt, 2000).catch((e) => { if ((e as any)?.codigo !== "sin_ia") ctx.log.push("IA Teams: " + ((e as any)?.codigo || (e as Error).message)); return null; });
   const map: Record<string, any> = {};
   for (const o of Array.isArray(out) ? out : []) map[o.k] = o;
   return map;
@@ -461,7 +466,7 @@ async function stepMail(ctx: Ctx) {
     const cls = await classifyMails(ctx, full.map((n, j) => ({ k: String(j), de: n.m.from?.emailAddress?.name, asunto: n.m.subject, para: paraText(n.m), leido: n.leido, texto: n.th.cuerpo.slice(0, 2500) })));
     if (!cls) { sinIA = true; break; } // IA no disponible: se reintenta en la próxima pasada, sin gastar más ahora
     for (let j = 0; j < full.length; j++) {
-      const n = full[j], c = cls[String(j)];
+      const n = full[j], c = cls[String(j)] || (ctx.sinIA ? {} : null);
       if (!c) continue;
       if (c.skip) { await setDoc(ctx.owner, "correos_descartados", n.conv, { conv: n.conv, fecha: n.fecha, asunto: String(n.m.subject || "").slice(0, 200), de: n.m.from?.emailAddress?.address || "", cuando: iso() }); descartados++; continue; }
       const [date, time] = n.fecha.split("T");
