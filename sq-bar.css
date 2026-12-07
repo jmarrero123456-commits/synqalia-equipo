@@ -44,6 +44,11 @@ body:has(.login) .sq-bar { display: none; }
   .sq-switch-bar { flex: 0 0 auto; width: auto; }
   .sq-switch-bar a { padding: 6px 10px; font-size: 12.5px; }
 }
+@media (max-width: 420px) {
+  .sq-bar { gap: 8px; padding-left: 12px; padding-right: 8px; }
+  .sq-switch-bar { grid-auto-columns: auto; } /* cada zona, su ancho: deja sitio al nombre de la sección */
+  .sq-switch-bar a { padding: 6px 7px; font-size: 12px; }
+}
 @media print { .sq-bar { display: none; } body.sq-has-bar { padding-top: 0; } }
 
 /* ---------- Permisos por módulo: lo que la persona no tiene, no se ve (el servidor lo vuelve a comprobar) ---------- */

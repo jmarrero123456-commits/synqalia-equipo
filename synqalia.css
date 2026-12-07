@@ -563,10 +563,11 @@
    ===================================================================== */
 @media (max-width: 560px) {
   /* Franja de arriba: solo la «q», el nombre de la sección y Mi trabajo | Equipo */
-  .sq-has-bar .app > .top { view-transition-name: sq-titulo; position: fixed !important; top: env(safe-area-inset-top, 0px); left: 52px; right: 190px; height: var(--sq-bar); z-index: 61;
+  /* right: lo calcula mi.html (--sq-top-r) con el ancho real del selector de zona; 190px si aún no lo ha medido (06/12) */
+  .sq-has-bar .app > .top { view-transition-name: sq-titulo; position: fixed !important; top: env(safe-area-inset-top, 0px); left: 52px; right: var(--sq-top-r, 190px); height: var(--sq-bar); z-index: 61;
     margin: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; box-shadow: none !important; border-radius: 0 !important;
     display: flex !important; align-items: center; min-width: 0; pointer-events: none; }
-  html.sq-admin .sq-has-bar .app > .top { right: 236px; } /* deja sitio al botón «Ver como» (solo administradores) */
+  html.sq-admin .sq-has-bar .app > .top { right: var(--sq-top-r, 236px); } /* deja sitio al botón «Ver como» (solo administradores) */
   .sq-has-bar .app > .top::before, .sq-has-bar .app > .top::after { display: none !important; }
   .sq-has-bar .app > .top > :not(.vt) { display: none !important; }
   .sq-has-bar .top .vt { display: block !important; min-width: 0; }
