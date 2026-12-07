@@ -13,9 +13,12 @@ export interface PeticionModelo {
   tools?: any[];
   tool_choice?: any;
   max_tokens: number;
+  // Búsqueda en internet (07/12/2026). Genérica: cada proveedor la traduce a su herramienta. Si el proveedor no la tiene
+  // (hoy Bedrock), el motor la quita y la IA responde sin buscar.
+  busqueda_web?: { max_usos?: number };
 }
 
-export interface Uso { entrada: number; salida: number; cache_lectura: number; cache_escritura: number }
+export interface Uso { entrada: number; salida: number; cache_lectura: number; cache_escritura: number; busquedas_web?: number }
 
 export interface RespuestaModelo {
   content: any[];
@@ -24,11 +27,19 @@ export interface RespuestaModelo {
   modelo: string;
 }
 
+// Lo que se va recibiendo mientras el modelo escribe (respuesta en directo).
+export type EventoModelo =
+  | { tipo: 'texto'; texto: string }
+  | { tipo: 'busqueda'; consulta: string };
+
 export interface Proveedor {
   nombre: string; // 'anthropic' | 'bedrock'
   configurado(): boolean;
   modelo(nivel: Nivel): string;
   llamar(modelo: string, peticion: PeticionModelo): Promise<RespuestaModelo>;
+  // Opcionales: respuesta en directo y búsqueda en internet.
+  llamarEnDirecto?(modelo: string, peticion: PeticionModelo, alEvento: (e: EventoModelo) => void): Promise<RespuestaModelo>;
+  busquedaWeb?(): boolean;
 }
 
 // Acceso a la base de datos que necesita el motor: solo llamadas a funciones SQL (ia_reservar, ia_liquidar).

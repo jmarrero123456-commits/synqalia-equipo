@@ -51,6 +51,9 @@ export const bedrock: Proveedor = {
   modelo(nivel: Nivel) {
     return nivel === 'avanzado' ? (env('IA_BEDROCK_MODELO_AVANZADO') || env('IA_BEDROCK_MODELO_BASICO') || '') : (env('IA_BEDROCK_MODELO_BASICO') || '');
   },
+  // Bedrock no trae búsqueda en internet: el motor la quita y la IA responde sin buscar. Para tenerla aquí habría que
+  // conectar un buscador propio como herramienta del Asistente (ver _shared/ia/README.md).
+  busquedaWeb: () => false,
   async llamar(modelo: string, p: PeticionModelo): Promise<RespuestaModelo> {
     const ak = env('AWS_ACCESS_KEY_ID'), sk = env('AWS_SECRET_ACCESS_KEY');
     if (!ak || !sk || !modelo) throw new ErrorIA('configuracion', 'faltan credenciales o modelo de Bedrock');
