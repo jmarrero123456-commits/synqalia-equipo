@@ -97,7 +97,7 @@ async function miembros(db: Db, company: string | null) {
 // ---------- registro de cambios legible ----------
 const eur = (v: unknown) => v == null ? 'sin límite' : `${Number(v).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' } as any)} €`;
 const CAMPOS: Record<string, (v: any) => string> = {
-  nivel: (v) => `nivel ${v === 'avanzado' ? 'avanzada' : 'básica'}`, limite_eur: (v) => `límite ${eur(v)}`,
+  nivel: (v) => (v === 'ninguno' ? 'sin IA' : `nivel ${v === 'avanzado' ? 'avanzada' : 'básica'}`), nivel_defecto: (v) => `personas nuevas: ${v === 'basico' ? 'IA básica' : 'sin IA'}`, limite_eur: (v) => `límite ${eur(v)}`,
   al_tope: (v) => `al 100 %: ${v === 'pausar' ? 'pausar la IA' : 'modo ahorro'}`, aviso_80: (v) => `aviso 80 % ${v ? 'sí' : 'no'}`, aviso_100: (v) => `aviso 100 % ${v ? 'sí' : 'no'}`,
   aviso_saldo_usd: (v) => `aviso de saldo de Anthropic ${v} US$`, gasto_disparado_pct: (v) => `gasto disparado ${v} %`, margen_min_pct: (v) => `margen mínimo ${v} %`,
   anthropic_saldo_usd: (v) => `saldo de Anthropic apuntado ${v} US$`, anthropic_recarga_auto: (v) => `recarga automática ${v ? 'sí' : 'no'}`,
@@ -223,7 +223,7 @@ async function vistaUsuario(db: Db, u: Usuario, rol: { admin: boolean; propietar
   }).filter((x) => x.usos > 0).sort((a, b) => b.pct - a.pct);
   const { data: av } = await db.from('ia_avisos').select('umbral').eq('company_id', u.companyId).eq('periodo', st.s?.periodo);
   return {
-    activa: true, nivel: pe?.nivel || 'basico', pide_avanzado: pe?.pide_avanzado || null, plan_avanzado: !!st.p.avanzado,
+    activa: true, nivel: pe?.nivel || st.s?.nivel_defecto || 'ninguno', pide_avanzado: pe?.pide_avanzado || null, plan_avanzado: !!st.p.avanzado,
     pct: Math.min(Math.round(pct * 10) / 10, 100), queda_pct: Math.max(Math.round((100 - pct) * 10) / 10, 0),
     tiene_limite_propio: limite != null, al_tope: pausar ? 'pausar' : 'ahorro', agotado: restante <= 0, renueva: siguienteMes(st.inicio),
     usos_aprox: usos, por_funcion: porFuncion, aviso_80: st.s?.aviso_80 !== false, aviso_100: st.s?.aviso_100 !== false,
@@ -241,7 +241,7 @@ async function vistaAdmin(db: Db, u: Usuario) {
     const e = g.email.toLowerCase(), cfg = (pers || []).find((x: any) => x.email === e);
     const usado = suma(st.mes.filter((r: any) => r.usuario === e), 'importe_eur');
     const limite = cfg?.limite_eur != null ? num(cfg.limite_eur) : limDef;
-    return { email: e, nombre: g.name || e, nivel: cfg?.nivel || 'basico', limite_propio: cfg?.limite_eur != null ? num(cfg.limite_eur) : null, limite, usado: r2(usado), pct: limite ? Math.round((usado / limite) * 1000) / 10 : null, pide_avanzado: cfg?.pide_avanzado || null };
+    return { email: e, nombre: g.name || e, nivel: cfg?.nivel || st.s?.nivel_defecto || 'ninguno', limite_propio: cfg?.limite_eur != null ? num(cfg.limite_eur) : null, limite, usado: r2(usado), pct: limite ? Math.round((usado / limite) * 1000) / 10 : null, pide_avanzado: cfg?.pide_avanzado || null };
   }).sort((a, b) => b.usado - a.usado);
   const porFuncion = Object.keys(FUNCIONES).map((f) => { const rows = st.mes.filter((r: any) => r.funcion === f); return { funcion: f, nombre: FUNCIONES[f], importe: r2(suma(rows, 'importe_eur')), usos: suma(rows, 'usos') }; })
     .filter((x) => x.usos > 0).sort((a, b) => b.importe - a.importe);
@@ -256,8 +256,8 @@ async function vistaAdmin(db: Db, u: Usuario) {
   return {
     activa: !!st.e.activa, empresa: st.e.nombre, renueva: siguienteMes(st.inicio), plan_avanzado: !!st.p.avanzado,
     saldo: { mensual: r2(st.bolsaMes), por_usuario: num(st.p.bolsa_por_usuario_eur), activos: st.activos, consumido: r2(st.consumido), disponible: r2(st.disponible), extra: r2(num(st.s?.extra_eur)), exceso: r2(num(st.s?.exceso_mes_eur)), recargas_mes: r2(recargasMes), pct: Math.round(st.pct * 10) / 10, fin_estimado: finEstimado(st.consumido, st.disponible, st.inicio), tope: st.p.tope_seguridad_eur != null ? num(st.p.tope_seguridad_eur) : null },
-    config: { limite_mensual: st.limMes, limite_persona: limDef, aviso_80: st.s?.aviso_80 !== false, aviso_100: st.s?.aviso_100 !== false, al_tope: st.s?.al_tope === 'pausar' ? 'pausar' : 'ahorro' },
-    personas, avanzada: personas.filter((x) => x.nivel === 'avanzado').length, por_funcion: porFuncion,
+    config: { limite_mensual: st.limMes, limite_persona: limDef, aviso_80: st.s?.aviso_80 !== false, aviso_100: st.s?.aviso_100 !== false, al_tope: st.s?.al_tope === 'pausar' ? 'pausar' : 'ahorro', nivel_defecto: st.s?.nivel_defecto === 'basico' ? 'basico' : 'ninguno' },
+    personas, avanzada: personas.filter((x) => x.nivel === 'avanzado').length, con_ia: personas.filter((x) => x.nivel !== 'ninguno').length, por_funcion: porFuncion,
     historial, registro: await registro(db, u.companyId), tarjeta: !!env('STRIPE_SECRET_KEY'), iva: IVA(),
   };
 }
@@ -345,6 +345,7 @@ Deno.serve(async (req) => {
         if ('limite_persona' in c) { const v = importe(c.limite_persona); if (v === undefined) return json({ error: 'Límite por persona no válido' }, 400); f.limite_usuario_eur = v; }
         for (const k of ['aviso_80', 'aviso_100']) if (k in c) f[k] = !!c[k];
         if ('al_tope' in c) { if (!['ahorro', 'pausar'].includes(c.al_tope)) return json({ error: 'Opción no válida' }, 400); f.al_tope = c.al_tope; }
+        if ('nivel_defecto' in c) { if (!['ninguno', 'basico'].includes(c.nivel_defecto)) return json({ error: 'Opción no válida' }, 400); f.nivel_defecto = c.nivel_defecto; }
         await rpc(db, 'ia_renovar_mes', { p_company: u.companyId });
         const { error } = await db.from('ia_saldo').update({ ...f, updated_by: u.email }).eq('company_id', u.companyId);
         if (error) throw error;
@@ -357,7 +358,7 @@ Deno.serve(async (req) => {
         const { data: m } = await db.from('members').select('email').eq('company_id', u.companyId).ilike('email', e).maybeSingle();
         if (!m) return json({ error: 'Esa persona no es de tu empresa' }, 404);
         const fila: Record<string, unknown> = { company_id: u.companyId, email: e, updated_by: u.email, updated_at: ahora };
-        if ('nivel' in body) { if (!['basico', 'avanzado'].includes(body.nivel)) return json({ error: 'Nivel no válido' }, 400); fila.nivel = body.nivel; fila.pide_avanzado = null; }
+        if ('nivel' in body) { if (!['ninguno', 'basico', 'avanzado'].includes(body.nivel)) return json({ error: 'Nivel no válido' }, 400); fila.nivel = body.nivel; fila.pide_avanzado = null; }
         if ('limite' in body) { const v = importe(body.limite); if (v === undefined) return json({ error: 'Límite no válido' }, 400); fila.limite_eur = v; }
         const { error } = await db.from('ia_personas').upsert(fila, { onConflict: 'company_id,email' });
         if (error) throw error;

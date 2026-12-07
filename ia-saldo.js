@@ -75,6 +75,7 @@
   const AHORRO = 'la IA avanzada pasa a básica y la básica sigue funcionando';
   function vYo(d) {
     if (!d.activa) return `<section class="iax-card"><h3>IA de Synqalia</h3><p>Tu empresa todavía no tiene activada la IA de Synqalia. Habla con tu administrador.</p></section>`;
+    if (d.nivel === 'ninguno') return `<section class="iax-card"><h3>IA de Synqalia</h3><p>No tienes la IA de Synqalia activada. Si la necesitas, pídesela a tu administrador.</p></section>`;
     const u = d.usos_aprox || {};
     const usos = [u.sugerida != null && `<b>${u.sugerida} respuestas sugeridas</b>`, u.resumen != null && `<b>${u.resumen} resúmenes</b>`, u.asistente != null && `<b>${u.asistente} preguntas al Asistente</b>`].filter(Boolean);
     const de = d.tiene_limite_propio ? 'tu límite' : 'el saldo de tu empresa';
@@ -123,11 +124,11 @@
       const abierta = S.edit === p.email;
       const est = p.pct == null ? '<span class="iax-muted">sin límite</span>' : p.pct >= 100 ? `<span class="iax-chip bad">${pausa ? 'Pausada' : 'Al 100 %'}</span>` : p.pct >= 80 ? `<span class="iax-chip warn">${pc(p.pct)}</span>` : `<span class="iax-muted">${pc(p.pct)}</span>`;
       return `<div class="iax-p${abierta ? ' on' : ''}">
-        <div class="iax-p-main"><b>${esc(p.nombre)}</b> <small>· ${p.nivel === 'avanzado' ? 'avanzada' : 'básica'}${p.pide_avanzado && p.nivel !== 'avanzado' ? ' · pide avanzada' : ''}</small>${p.limite ? bar(p.pct) : ''}</div>
+        <div class="iax-p-main"><b>${esc(p.nombre)}</b> <small>· ${p.nivel === 'ninguno' ? 'sin IA' : p.nivel === 'avanzado' ? 'avanzada' : 'básica'}${p.pide_avanzado && p.nivel !== 'avanzado' ? ' · pide avanzada' : ''}</small>${p.limite ? bar(p.pct) : ''}</div>
         <div class="iax-p-num">${eur(p.usado)}${p.limite ? ' / ' + eur(p.limite) : ''}<br>${est}</div>
         <button type="button" class="btn" data-a="editp" data-e="${esc(p.email)}" aria-expanded="${abierta}" aria-label="Editar nivel y límite de ${esc(p.nombre)}">${abierta ? 'Cerrar' : 'Editar'}</button>
         ${abierta ? `<form class="iax-pform" data-f="persona" data-e="${esc(p.email)}">
-          <label>Nivel<select name="nivel"><option value="basico"${p.nivel !== 'avanzado' ? ' selected' : ''}>IA básica</option><option value="avanzado"${p.nivel === 'avanzado' ? ' selected' : ''}${d.plan_avanzado ? '' : ' disabled'}>IA avanzada</option></select></label>
+          <label>Nivel<select name="nivel"><option value="ninguno"${p.nivel === 'ninguno' ? ' selected' : ''}>Sin IA</option><option value="basico"${p.nivel === 'basico' ? ' selected' : ''}>IA básica</option><option value="avanzado"${p.nivel === 'avanzado' ? ' selected' : ''}${d.plan_avanzado ? '' : ' disabled'}>IA avanzada</option></select></label>
           <label>Límite al mes (€)<input name="limite" inputmode="decimal" value="${p.limite_propio ?? ''}" placeholder="${c.limite_persona != null ? 'El de la empresa: ' + eur(c.limite_persona) : 'Sin límite'}"></label>
           <button type="submit" class="btn primary">Guardar</button></form>` : ''}
       </div>`;
@@ -140,7 +141,7 @@
       <div class="iax-kpi"><small>Saldo disponible</small><strong>${eur(s.disponible)}</strong><span>${eur(s.mensual)} este mes${s.por_usuario ? ' (' + eur(s.por_usuario) + ' × ' + s.activos + (s.activos === 1 ? ' usuario' : ' usuarios') + ')' : ''}${s.extra ? ' · ' + eur(s.extra) + ' de recargas' : ''}</span></div>
       <div class="iax-kpi"><small>Consumido este mes</small><strong class="${tono(s.pct)}">${eur(s.consumido)}</strong><span>${pc(s.pct)}${s.fin_estimado ? ' · a este ritmo se acaba el ' + esc(fDia(s.fin_estimado)) : ''}${s.exceso ? ' · exceso ' + eur(s.exceso) : ''}</span></div>
       <div class="iax-kpi"><small>Recargas extra</small><strong>${eur(s.recargas_mes)}</strong><span>este mes</span></div>
-      <div class="iax-kpi"><small>IA avanzada</small><strong>${d.avanzada} de ${d.personas.length}</strong><span>${d.plan_avanzado ? 'personas' : 'no incluida en tu plan'}</span></div>
+      <div class="iax-kpi"><small>Personas con IA</small><strong>${d.con_ia} de ${d.personas.length}</strong><span>${d.plan_avanzado ? d.avanzada + ' con IA avanzada' : 'IA avanzada no incluida en tu plan'}</span></div>
     </div>
     ${piden.length ? `<section class="iax-card iax-ask"><h3>Piden la IA avanzada</h3>${piden.map((p) => `<div class="iax-line"><span><b>${esc(p.nombre)}</b> · lo pidió el ${esc(fDia(p.pide_avanzado))}</span><span class="iax-btns"><button type="button" class="btn primary" data-a="avz" data-e="${esc(p.email)}" data-n="avanzado"${d.plan_avanzado ? '' : ' disabled'}>Activar</button><button type="button" class="btn" data-a="avz" data-e="${esc(p.email)}" data-n="basico">Dejar en básica</button></span></div>`).join('')}</section>` : ''}
     <div class="iax-grid iax-g3">
@@ -158,6 +159,7 @@
             <label><input type="checkbox" name="aviso_80"${c.aviso_80 ? ' checked' : ''}>Avisar al 80 %</label>
             <label><input type="checkbox" name="aviso_100"${c.aviso_100 ? ' checked' : ''}>Avisar al 100 %</label>
           </div>
+          <label>Personas nuevas<select name="nivel_defecto"><option value="ninguno"${c.nivel_defecto !== 'basico' ? ' selected' : ''}>Sin IA hasta que se la active</option><option value="basico"${c.nivel_defecto === 'basico' ? ' selected' : ''}>Con IA básica</option></select></label>
           <fieldset><legend>Al llegar al 100 % (o a un límite)</legend>
             <label><input type="radio" name="al_tope" value="ahorro"${!pausa ? ' checked' : ''}>Modo ahorro: ${AHORRO}</label>
             <label><input type="radio" name="al_tope" value="pausar"${pausa ? ' checked' : ''}>Pausar la IA hasta el mes siguiente o hasta recargar</label>
@@ -307,7 +309,7 @@
       const lim = num(E.limite.value); if (bad(lim)) return toast('Límite no válido', true);
       if (await act('guardar_persona', { email: f.dataset.e, nivel: E.nivel.value, limite: lim }, 'Guardado')) { S.edit = null; refresh('empresa'); }
     } else if (k === 'empresa') {
-      const cfg = { limite_mensual: num(E.limite_mensual.value), limite_persona: num(E.limite_persona.value), aviso_80: E.aviso_80.checked, aviso_100: E.aviso_100.checked, al_tope: (f.querySelector('[name="al_tope"]:checked') || {}).value || 'ahorro' };
+      const cfg = { limite_mensual: num(E.limite_mensual.value), limite_persona: num(E.limite_persona.value), aviso_80: E.aviso_80.checked, aviso_100: E.aviso_100.checked, al_tope: (f.querySelector('[name="al_tope"]:checked') || {}).value || 'ahorro', nivel_defecto: E.nivel_defecto.value };
       if ([cfg.limite_mensual, cfg.limite_persona].some(bad)) return toast('Revisa los importes', true);
       if (await act('guardar_empresa', { config: cfg }, 'Cambios guardados')) refresh('empresa');
     } else if (k === 'empplan') {
