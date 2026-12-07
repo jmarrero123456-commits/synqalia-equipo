@@ -219,6 +219,12 @@
       body: JSON.stringify({ ...body, stream: true }),
     });
     if (!r.ok || !r.body) { const j = await r.json().catch(() => ({})); const e = new Error(j.error || ('Error ' + r.status)); e.code = j.code; throw e; }
+    // Servidor sin respuesta en directo (versión anterior de la función): llega todo de una vez en JSON.
+    if (!/event-stream/.test(r.headers.get('content-type') || '')) {
+      const j = await r.json().catch(() => ({}));
+      if (j.error) { const e = new Error(j.error); e.code = j.code; throw e; }
+      alEvento('texto', { t: j.answer || '' }); alEvento('fin', j); return;
+    }
     const lector = r.body.pipeThrough(new TextDecoderStream()).getReader();
     let buf = '';
     for (;;) {
