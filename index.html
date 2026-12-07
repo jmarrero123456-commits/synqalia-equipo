@@ -941,14 +941,15 @@ const space = (id) => S.spaces.find((s) => s.id === id);
    p. ej. «Pedido por» en Works. No son usuarios de Synqalia: solo un nombre para elegir. */
 let _extK = null, _ext = [];
 const extPeople = () => { if (_extK !== S.boards) { _extK = S.boards; _ext = (S.boards || []).flatMap((b) => [...(b.columns || []), ...(b.sub_columns || [])]).filter((c) => c.type === 'people' && Array.isArray(c.extra)).flatMap((c) => c.extra); } return _ext; };
-/* Quién se puede elegir en una columna de personas: usuarios con cuenta activa, el directorio de la organización
-   (personas con correo corporativo añadidas desde «＋ Añadir a alguien…») y los extra de la columna.
+/* Quién se puede elegir en una columna de personas: todos los usuarios dados de alta (aunque aún no hayan entrado
+   nunca; antes solo salían los activados y había que «volver a añadirlos» en cada ficha), el directorio de la
+   organización (personas con correo corporativo añadidas desde «＋ Añadir a alguien…») y los extra de la columna.
    Lo ya elegido se mantiene aunque no esté en la lista. */
 const peopleFor = (c, sel = []) => {
   const out = []; const seen = new Set();
   const add = (m) => { const k = String(m.email).toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(m); } };
   const selK = (sel || []).map((x) => String(x).toLowerCase());
-  S.members.filter((m) => m.activated !== false || selK.includes(m.email.toLowerCase())).forEach(add);
+  (S.members || []).forEach(add);
   (S.directorio || []).forEach(add);
   (c?.extra || []).forEach(add);
   selK.forEach((k) => { if (!seen.has(k)) { const m = member(k); if (m) add(m); } });
