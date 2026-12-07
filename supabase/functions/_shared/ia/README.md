@@ -28,3 +28,8 @@ Dar de alta las variables de AWS y `IA_BEDROCK_MODELO_*` y poner `IA_PROVEEDOR=b
 
 ## Códigos de error
 `no_autorizado`, `sin_plan`, `tope`, `saturada`, `demasiadas_peticiones`, `servicio_no_disponible` (incluye «el proveedor se ha quedado sin crédito», que queda en `ia_consumo.codigo_error = 'proveedor_sin_saldo'`), `configuracion`, `modelo`, `formato`, `peticion`, `interno`. La respuesta de error es `{ error: <texto para la pantalla>, code }`.
+
+## Búsqueda en internet y respuesta en directo (07/12/2026)
+- `peticion.busqueda_web = { max_usos }` pide que la IA pueda buscar en internet. Con Anthropic se traduce a la herramienta de servidor `web_search` (`IA_BUSQUEDA_WEB_TIPO`, por defecto `web_search_20250305`; `IA_BUSQUEDA_WEB=no` la apaga). Cada búsqueda se cobra aparte en `ia_liquidar` (`p_busquedas`, tarifa `ia_tarifas.usd_por_busqueda_web`, por defecto 0,01 $) y queda en `ia_consumo.busquedas_web`.
+- **Bedrock no tiene búsqueda en internet**: el motor la quita y la IA responde sin buscar. Para tenerla en AWS habría que añadir al Asistente una herramienta propia que llame a un buscador (API de búsqueda externa) con la misma forma; el resto no cambia.
+- `alEvento` en `preguntar()` recibe el texto según se escribe (y las búsquedas). Con Anthropic usa SSE (`llamarEnDirecto`); con un proveedor sin directo, llega todo de una vez al final. Si falla a mitad de respuesta no se reintenta (ya se ha enseñado texto).

@@ -104,3 +104,31 @@
   .app .tabs #tab-asistente { display: none !important; }
 }
 .sqa-ans th { overflow-wrap: normal; white-space: nowrap; }
+
+/* Asistente ampliado (07/12/2026): adjuntos, nivel de IA, respuesta en directo, páginas de internet */
+.sqa-ask { flex-direction: column; align-items: stretch; gap: 4px; }
+.sqa-ask textarea { flex: none; width: 100%; box-sizing: border-box; }
+.sqa-tools { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sqa-sp { flex: 1; }
+.sqa-clip { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+.sqa-clip:hover { background: var(--bg); }
+.sqa-nivel select { height: 34px; max-width: 150px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: inherit; font: 600 13px var(--font-body); padding: 0 8px; cursor: pointer; }
+.sqa-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.sqa-adjs { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 4px 0; }
+.sqa-adjs[hidden] { display: none; }
+.sqa-msg.user .sqa-adjs { justify-content: flex-end; padding: 0 0 6px; }
+.sqa-adj { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; padding: 4px 6px 4px 4px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); font-size: 12.5px; }
+.sqa-adj b { flex: none; font-size: 10px; letter-spacing: .04em; color: var(--accent); background: var(--accent-soft); border-radius: 5px; padding: 3px 5px; }
+.sqa-adj span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sqa-adj button { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted); cursor: pointer; border-radius: 6px; }
+.sqa-adj button svg { width: 14px; height: 14px; }
+.sqa-wait svg { width: 15px; height: 15px; }
+.sqa-wait.mini { margin-top: 6px; opacity: .8; }
+.sqa-caret { display: inline-block; width: 7px; height: 15px; margin-left: 2px; vertical-align: -2px; border-radius: 1px; background: var(--accent); animation: sqa-caret 1s steps(2) infinite; }
+@keyframes sqa-caret { 50% { opacity: 0; } }
+.sqa-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
+.sqa-meta svg { width: 14px; height: 14px; }
+.sqa-meta.aviso { color: var(--warn, #9a6100); }
+a.sqa-src { text-decoration: none; }
+.sqa-src.web .k { color: var(--accent); }
+@media (max-width: 560px) { .sqa-nivel select { max-width: 120px; } }
