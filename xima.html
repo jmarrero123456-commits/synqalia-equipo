@@ -2180,7 +2180,8 @@ async function renderObra(){
    En «Sólo obra», Inversión puede ir por partidas (plantilla) o por subcontratas: por capítulo, proveedor, importe,
    PDF del presupuesto y plan de pagos. Varias ofertas por capítulo; solo la elegida suma. Datos en obra_subcontratas;
    cada alta, cambio y baja queda en obra_registro (lo escribe el servidor). */
-const XSUB={};let xsubCh=null;
+const XSUB={},XAPR={};let xsubCh=null,XAPN=null;
+const apNom=e=>{const p=(XAPN?.personas||[]).find(x=>x.email===String(e||'').toLowerCase());return p?p.nombre:(e||'')};
 const subsMode=()=>P.modo==='inversion'&&P.inversion?.fuente==='subcontratas';
 const xsStore=()=>import('./storage.js?v=2').then(m=>({st:m.obrasStorage(window.__sb),isRef:m.isObraRef}));
 function fuenteSeg(){return`<div class="ubicseg" style="margin-bottom:14px"><span>Presupuesto de obra</span><div class="seg" role="group" aria-label="Cómo se presupuesta">${[['partidas','Por partidas (plantilla)'],['subcontratas','Por subcontratas']].map(([k,n])=>`<button data-fuente="${k}" aria-pressed="${(P.inversion.fuente||'partidas')===k}">${n}</button>`).join('')}</div></div>`}
@@ -2188,6 +2189,8 @@ async function xsubLoad(id){
  const sb=window.__sb;if(!sb)return[];
  const{data,error}=await sb.from('obra_subcontratas').select('*').eq('xima_id',id).order('capitulo').order('id');
  if(error)throw error;XSUB[id]=data||[];
+ const{data:ap}=await sb.from('obra_aprobaciones').select('id,alcance,subcontratas,importe,aprobador,pedida_por,estado,created_at').eq('xima_id',id).order('id',{ascending:false});XAPR[id]=ap||[];
+ if(!XAPN){try{const{data:pp}=await sb.rpc('obra_aprobadores');XAPN=pp||{personas:[]}}catch(e){XAPN={personas:[]}}}
  if(!xsubCh)xsubCh=sb.channel('obra-sub').on('postgres_changes',{event:'*',schema:'public',table:'obra_subcontratas'},pl=>{const r=pl.new&&pl.new.xima_id?pl.new:pl.old;if(r&&r.xima_id&&XSUB[r.xima_id])xsubLoad(r.xima_id).then(()=>{if(P.id===r.xima_id&&tab==='inversion'&&subsMode())renderSubs()})}).subscribe();
  return XSUB[id];
 }
@@ -2200,14 +2203,15 @@ async function renderSubs(){
  const el=rows.filter(r=>r.elegida);const tot=el.reduce((a,r)=>a+N(r.importe),0);
  const ST={borrador:['Sin pedir',''],pedida:['Aprobación pedida','#b5600a'],aprobada:['Aprobada','#13806f'],otra_oferta:['Pedir otra oferta','#b5600a'],rechazada:['Rechazada','#d83a52']};
  const usados=caps.filter(c=>rows.some(r=>r.capitulo===c));const vacios=caps.filter(c=>!usados.includes(c));
- const fila=r=>{const[st,col]=ST[r.estado]||[r.estado,''];return`<tr style="${r.elegida?'':'opacity:.6'}"><td>${r.elegida?'<b>':''}${esc(r.proveedor)}${r.elegida?'</b>':''}${r.elegida?'':' <span class="note">(otra oferta)</span>'}${r.notas?`<div class="note">${esc(r.notas)}</div>`:''}</td><td>${(r.archivos||[]).map((a,i)=>`<a href="#" data-xsfile="${r.id}:${i}">📄 ${esc(decodeURIComponent(a.split('/').pop()).replace(/^\d+-/,''))}</a>`).join('<br>')||'<span class="note">sin PDF</span>'}</td><td class="n"><b>${eur(N(r.importe))}</b></td><td class="note">${(r.plan||[]).map(h=>eur(N(h.importe))+(h.fecha?' · '+h.fecha.split('-').reverse().join('/'):'')).join('<br>')}</td><td>${col?`<span class="xo-pill" style="color:${col}">${st}</span>`:`<span class="note">${st}</span>`}</td><td class="n"><button class="btn small" data-xsedit="${r.id}">Editar</button></td></tr>`};
+ const fila=r=>{const[st,col]=ST[r.estado]||[r.estado,''];return`<tr style="${r.elegida?'':'opacity:.6'}"><td>${r.elegida?'<b>':''}${esc(r.proveedor)}${r.elegida?'</b>':''}${r.elegida?'':' <span class="note">(otra oferta)</span>'}${r.notas?`<div class="note">${esc(r.notas)}</div>`:''}</td><td>${(r.archivos||[]).map((a,i)=>`<a href="#" data-xsfile="${r.id}:${i}">📄 ${esc(decodeURIComponent(a.split('/').pop()).replace(/^\d+-/,''))}</a>`).join('<br>')||'<span class="note">sin PDF</span>'}</td><td class="n"><b>${eur(N(r.importe))}</b></td><td class="note">${(r.plan||[]).map(h=>eur(N(h.importe))+(h.fecha?' · '+h.fecha.split('-').reverse().join('/'):'')).join('<br>')}</td><td>${col?`<span class="xo-pill" style="color:${col}">${st}</span>`:`<span class="note">${st}</span>`}${(()=>{const a=(XAPR[P.id]||[]).find(x=>(x.subcontratas||[]).includes(r.id));return a&&['pedida','aprobada','otra_oferta','rechazada'].includes(r.estado)&&r.estado!=='borrador'?`<div class="note">${r.estado==='pedida'?'a ':''}${esc(apNom(a.aprobador))}</div>`:''})()}${['borrador','otra_oferta','rechazada'].includes(r.estado)&&r.elegida?`<div><button class="btn small" data-xsped="${r.id}" style="margin-top:4px">Pedir aprobación</button></div>`:''}</td><td class="n"><button class="btn small" data-xsedit="${r.id}">Editar</button></td></tr>`};
  main.innerHTML=fuenteSeg()+`<div class="card" style="margin-bottom:16px"><h2>Presupuesto de obra por subcontratas <small>sin IVA</small></h2>
-  <div class="xo-kpis">${[['Presupuestado',eur(tot),el.length+' subcontratas elegidas'],['Aprobado',eur(el.filter(r=>r.estado==='aprobada').reduce((a,r)=>a+N(r.importe),0)),'se aprueba en la parte 2'],['Ofertas',String(rows.length),usados.length+' capítulos']].map(([l,v,x])=>`<div><span>${l}</span><b>${v}</b><small>${x}</small></div>`).join('')}</div>
-  <div class="row" style="align-items:flex-end;gap:10px;flex-wrap:wrap"><label class="fld" style="flex:1 1 320px"><span>Carpeta del local (SharePoint)</span><input id="xsCarpeta" type="url" placeholder="https://…sharepoint.com/…/LL Brañas" value="${esc(P.carpeta||'')}"></label>${P.carpeta?`<a class="btn" href="${esc(P.carpeta)}" target="_blank" rel="noopener">Abrir carpeta ↗</a>`:''}<button class="btn primary" data-xsadd="">+ Añadir subcontrata</button></div></div>
+  <div class="xo-kpis">${[['Presupuestado',eur(tot),el.length+' subcontratas elegidas'],['Aprobado',eur(el.filter(r=>r.estado==='aprobada').reduce((a,r)=>a+N(r.importe),0)),el.filter(r=>r.estado==='pedida').length?eur(el.filter(r=>r.estado==='pedida').reduce((a,r)=>a+N(r.importe),0))+' pendiente de aprobar':'de lo presupuestado'],['Ofertas',String(rows.length),usados.length+' capítulos']].map(([l,v,x])=>`<div><span>${l}</span><b>${v}</b><small>${x}</small></div>`).join('')}</div>
+  <div class="row" style="align-items:flex-end;gap:10px;flex-wrap:wrap"><label class="fld" style="flex:1 1 320px"><span>Carpeta del local (SharePoint)</span><input id="xsCarpeta" type="url" placeholder="https://…sharepoint.com/…/LL Brañas" value="${esc(P.carpeta||'')}"></label>${P.carpeta?`<a class="btn" href="${esc(P.carpeta)}" target="_blank" rel="noopener">Abrir carpeta ↗</a>`:''}${el.some(r=>['borrador','otra_oferta','rechazada'].includes(r.estado))?'<button class="btn" data-xsped="obra">Pedir aprobación de la obra completa</button>':''}<button class="btn primary" data-xsadd="">+ Añadir subcontrata</button></div></div>
   ${usados.map(c=>{const rs=rows.filter(r=>r.capitulo===c);const t=rs.filter(r=>r.elegida).reduce((a,r)=>a+N(r.importe),0);return`<div class="card" style="margin-bottom:12px"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${esc(c)} <small>${eur(t)}</small></h2><button class="btn small" data-xsadd="${esc(c)}">+ Otra oferta</button></div>
    <table class="xo-t" style="margin-top:8px"><thead><tr><th>Subcontrata</th><th>Presupuesto</th><th class="n">Importe</th><th>Plan de pagos</th><th>Aprobación</th><th></th></tr></thead><tbody>${rs.map(fila).join('')}</tbody></table></div>`}).join('')||'<div class="card"><p class="note">Todavía no hay subcontratas. Pulsa «+ Añadir subcontrata» y elige el capítulo.</p></div>'}
   ${vacios.length&&usados.length?`<p class="note">Capítulos sin subcontrata: ${vacios.map(esc).join(' · ')}</p>`:''}`;
  const cp=$('#xsCarpeta');if(cp)cp.onchange=()=>{const v=cp.value.trim();if(v&&!/^https:\/\//.test(v))return toast('Pega el enlace completo (https://…)');P.carpeta=v;markDirty();xsSync();toast('Carpeta apuntada: pulsa Guardar')};
+ main.querySelectorAll('[data-xsped]').forEach(b=>b.onclick=()=>xsPedirForm(b.dataset.xsped==='obra'?null:rows.find(x=>String(x.id)===b.dataset.xsped),rows));
  main.querySelectorAll('[data-xsadd]').forEach(b=>b.onclick=()=>xsubForm({capitulo:b.dataset.xsadd||'',elegida:!rows.some(r=>r.capitulo===b.dataset.xsadd&&r.elegida)},caps));
  main.querySelectorAll('[data-xsedit]').forEach(b=>b.onclick=()=>{const r=rows.find(x=>String(x.id)===b.dataset.xsedit);if(r)xsubForm(r,caps)});
  main.querySelectorAll('[data-xsfile]').forEach(a=>a.onclick=async e=>{e.preventDefault();const[id,i]=a.dataset.xsfile.split(':');const r=rows.find(x=>String(x.id)===id);const ref=r?.archivos?.[+i];if(!ref)return;try{const{st}=await xsStore();window.open(await st.url(ref),'_blank','noopener')}catch(er){toast('No se pudo abrir el archivo')}});
@@ -2249,9 +2253,33 @@ function xsubForm(r,caps){
   }catch(er){btn.disabled=false;btn.textContent='Guardar';toast('No se pudo guardar: '+(er.message||er))}
  };
 }
+
+function xsPedirForm(r,rows){
+ let d=$('#xsPedDlg');if(!d){d=document.createElement('div');d.id='xsPedDlg';d.className='xs-dlg';document.body.appendChild(d)}
+ const pend=r?[r]:rows.filter(x=>x.elegida&&['borrador','otra_oferta','rechazada'].includes(x.estado));const imp=pend.reduce((a,x)=>a+N(x.importe),0);
+ const sup=XAPN?.supervisor||'';const ps=XAPN?.personas||[];
+ d.innerHTML=`<div class="card" role="dialog" aria-modal="true" aria-labelledby="xsPedT" style="max-width:480px"><h2 id="xsPedT">Pedir aprobación</h2>
+  <p class="note" style="margin:0 0 10px">${r?`<b>${esc(r.capitulo)}</b> · ${esc(r.proveedor)}`:'<b>Obra completa</b> · '+pend.length+' subcontratas'} · <b>${eur(imp)}</b></p>
+  <div class="fields" style="grid-template-columns:1fr">
+   <label class="fld"><span>Quién lo aprueba</span><select name="apr">${!sup?'<option value="">Elige…</option>':''}${ps.map(p=>`<option value="${esc(p.email)}" ${p.email===sup?'selected':''}>${esc(p.nombre)}${p.email===sup?' · tu supervisor':''}</option>`).join('')}</select><small class="note">Por defecto, tu supervisor. Puedes pedírselo a otra persona si te lo indican.</small></label>
+   <label class="fld"><span>Comentario</span><textarea name="com" rows="3"></textarea></label>
+  </div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" type="button" data-x="no">Cancelar</button><button class="btn primary" type="button" data-x="ok">Pedir aprobación</button></div></div>`;
+ d.hidden=false;
+ d.onclick=async e=>{
+  if(e.target===d||e.target.dataset.x==='no'){d.hidden=true;return}
+  if(e.target.dataset.x!=='ok')return;
+  const apr=d.querySelector('[name=apr]').value;if(!apr)return toast('Elige quién lo aprueba');
+  e.target.disabled=true;
+  const{error}=await window.__sb.rpc('obra_pedir_aprobacion',{p_xima:P.id,p_sub:r?r.id:null,p_aprobador:apr,p_comentario:d.querySelector('[name=com]').value||null});
+  if(error){e.target.disabled=false;return toast('No se pudo pedir: '+error.message)}
+  d.hidden=true;toast('Aprobación pedida a '+apNom(apr));await xsubLoad(P.id);renderSubs();
+ };
+}
 /* Tras cambiar subcontratas, el total del proyecto (data.inv) se actualiza solo para que Works y Control de obra lo vean. */
 async function xsSaveInv(){if(!store.db||!P.saved)return;const pr=PROJECTS.find(x=>x.id===P.id);if(!pr)return;const inv=invSummary(P);P.inv=inv;try{await store.db.doc('projects/'+P.id).set({...clone(pr),inv})}catch(e){}}
-const REG_TXT={'subcontrata.alta':'Subcontrata añadida','subcontrata.cambio':'Subcontrata cambiada','subcontrata.baja':'Subcontrata quitada','nota':'Nota'};
+const REG_TXT={'subcontrata.alta':'Subcontrata añadida','subcontrata.cambio':'Subcontrata cambiada','subcontrata.baja':'Subcontrata quitada','nota':'Nota','aprobacion.pedida':'Aprobación pedida','aprobacion.aprobada':'Aprobada','aprobacion.otra_oferta':'Piden otra oferta','aprobacion.rechazada':'Rechazada','aprobacion.pasada':'Aprobación pasada a otra persona'};
+const regExtra=d=>[d.que,d.aprobador_nombre?'a '+d.aprobador_nombre:'',d.de&&d.a?d.de+' → '+d.a:'',d.importe!=null&&!d.cambios?eur(N(d.importe)):'',d.comentario?'«'+d.comentario+'»':'',d.nota?'«'+d.nota+'»':''].filter(Boolean).join(' · ');
 async function renderRegistro(){
  const main=$('#main');
  if(!P.saved){main.innerHTML=`<div class="card"><h2>Registro</h2><p class="note">Guarda el proyecto para empezar el registro de la obra.</p></div>`;return}
@@ -2261,9 +2289,9 @@ async function renderRegistro(){
  if(error){main.innerHTML=`<div class="card"><h2>Registro</h2><p class="note">No se puede leer el registro (${esc(error.message)}).</p></div>`;return}
  const cam=c=>Object.entries(c||{}).map(([k,[a,b]])=>k==='importe'?`importe ${eur(N(a))} → ${eur(N(b))}`:k==='elegida'?(b?'marcada como elegida':'pasa a otra oferta'):k==='archivos'?`PDF ${a} → ${b}`:k==='plan'?'plan de pagos cambiado':k==='estado'?`estado ${a} → ${b}`:`${k} «${a}» → «${b}»`).join(' · ');
  const when=t=>new Date(t).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'});
- const csv=()=>{const q=x=>'"'+String(x??'').replace(/"/g,'""')+'"';return'﻿'+[['Fecha','Acción','Quién','Capítulo','Proveedor','Importe','Detalle'],...data.map(r=>[when(r.created_at),REG_TXT[r.accion]||r.accion,r.actor,r.detalle?.capitulo,r.detalle?.proveedor,r.detalle?.importe,cam(r.detalle?.cambios)||r.detalle?.texto||''])].map(r=>r.map(q).join(';')).join('\r\n')};
+ const csv=()=>{const q=x=>'"'+String(x??'').replace(/"/g,'""')+'"';return'﻿'+[['Fecha','Acción','Quién','Capítulo','Proveedor','Importe','Detalle'],...data.map(r=>[when(r.created_at),REG_TXT[r.accion]||r.accion,r.actor,r.detalle?.capitulo,r.detalle?.proveedor,r.detalle?.importe,cam(r.detalle?.cambios)||r.detalle?.texto||(r.accion.startsWith('aprobacion.')?regExtra(r.detalle||{}):'')])].map(r=>r.map(q).join(';')).join('\r\n')};
  main.innerHTML=`<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Registro de la obra <small>${data.length} apuntes</small></h2><span class="row"><button class="btn" id="xrNota">+ Nota</button><button class="btn" id="xrCsv">Descargar (Excel)</button></span></div>
-  ${data.length?`<table class="xo-t" style="margin-top:10px"><tbody>${data.map(r=>`<tr><td class="note" style="white-space:nowrap">${when(r.created_at)}</td><td><b>${esc(REG_TXT[r.accion]||r.accion)}</b>${r.detalle?.capitulo?' · '+esc(r.detalle.capitulo):''}${r.detalle?.proveedor?' · '+esc(r.detalle.proveedor):''}${r.detalle?.importe!=null&&r.accion!=='subcontrata.cambio'?' · '+eur(N(r.detalle.importe)):''}${r.detalle?.cambios?`<div class="note">${esc(cam(r.detalle.cambios))}</div>`:''}${r.detalle?.texto?`<div>${esc(r.detalle.texto)}</div>`:''}</td><td class="note">${esc(r.actor||'')}</td></tr>`).join('')}</tbody></table>`:'<p class="note">Aún no hay nada apuntado. Cada subcontrata que se añade, cambia o quita queda aquí con fecha y persona.</p>'}</div>`;
+  ${data.length?`<table class="xo-t" style="margin-top:10px"><tbody>${data.map(r=>`<tr><td class="note" style="white-space:nowrap">${when(r.created_at)}</td><td><b>${esc(REG_TXT[r.accion]||r.accion)}</b>${r.detalle?.capitulo?' · '+esc(r.detalle.capitulo):''}${r.detalle?.proveedor?' · '+esc(r.detalle.proveedor):''}${r.accion.startsWith('aprobacion.')?' · '+esc(regExtra(r.detalle||{})):r.detalle?.importe!=null&&r.accion!=='subcontrata.cambio'?' · '+eur(N(r.detalle.importe)):''}${r.detalle?.cambios?`<div class="note">${esc(cam(r.detalle.cambios))}</div>`:''}${r.detalle?.texto?`<div>${esc(r.detalle.texto)}</div>`:''}</td><td class="note">${esc(r.actor||'')}</td></tr>`).join('')}</tbody></table>`:'<p class="note">Aún no hay nada apuntado. Cada subcontrata que se añade, cambia o quita queda aquí con fecha y persona.</p>'}</div>`;
  $('#xrCsv').onclick=async()=>{(await xoOC()).descargar('registro-'+String(P.nombre||'obra').replace(/[^\w\-]+/g,'-')+'.csv',csv())};
  $('#xrNota').onclick=async()=>{const t=prompt('Nota para el registro de la obra');if(!t||!t.trim())return;const{error:e}=await window.__sb.from('obra_registro').insert({xima_id:P.id,accion:'nota',detalle:{texto:t.trim()}});if(e)return toast('No se pudo apuntar: '+e.message);renderRegistro()};
 }
