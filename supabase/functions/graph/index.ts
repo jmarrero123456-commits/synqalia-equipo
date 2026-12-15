@@ -19,7 +19,6 @@
 // para no volver a mandarlos a la IA en cada sincronización; solo se reclasifican si llega un mensaje nuevo en esa conversación.
 // Si la IA falla, se deja de clasificar en esa pasada (antes se seguía lote tras lote).
 // IA por persona (07/12/2026): a quien no tiene la IA activada (código «sin_ia») sus correos le entran sin clasificar.
-// Borradores con adjuntos (16/12/2026): acciones draftNew y draftStatus (solicitud de pago de obra en Xima; Mail.ReadWrite).
 // Teams como en la app (24/11/2026): se guardan todos los chats (leídos, de grupo y de reuniones, campo «tipo») y el hilo trae hasta 200 mensajes.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { preguntar, textoDe } from "../_shared/ia/motor.ts";
@@ -690,62 +689,6 @@ async function sendNew(ctx: Ctx, b: any) {
   return { enviada: true, para: to.length, cc: cc.length };
 }
 
-// Borrador en Outlook con adjuntos (16/12/2026 · solicitud de pago de obra en Xima): se crea en Borradores con id inmutable
-// (Prefer IdType="ImmutableId", así sigue siendo el mismo al enviarse) y la persona lo revisa y envía desde Outlook.
-// Los adjuntos se leen de lib/storage con la sesión de quien lo pide (mismas reglas de acceso que en la app, sin rol de servicio).
-// Hasta 3 MB van directos; los mayores, por sesión de subida (máx. 25 MB por archivo, el resto queda como aviso).
-const IMMUTABLE = ['IdType="ImmutableId"'];
-const B64 = (u: Uint8Array) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
-async function draftNew(ctx: Ctx, b: any, userToken: string) {
-  const list = (s: string) => String(s || "").split(/[;,\s]+/).map((x) => x.trim()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)).map((address) => ({ emailAddress: { address } }));
-  const to = list(b.para), cc = list(b.cc);
-  if (!to.length) throw new Error("Falta un destinatario válido en «Para»");
-  const texto = String(b.texto || "").replace(firmaRe(ctx), "").trimEnd();
-  const firma = await firmaDe(ctx);
-  const draft: any = await g(ctx, "/me/messages", { method: "POST", prefer: IMMUTABLE, body: JSON.stringify({ subject: String(b.asunto || "").trim(), body: { contentType: "HTML", content: `<html><body>${toHtml(texto)}${firma ? "<br>" + firma : ""}</body></html>` }, toRecipients: to, ccRecipients: cc }) });
-  const refs: string[] = (Array.isArray(b.adjuntos) ? b.adjuntos : []).filter((r: unknown) => typeof r === "string" && r.startsWith("sq:obras/")).slice(0, 10);
-  const sinAdjuntar: string[] = [];
-  if (refs.length) {
-    const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-    const usr = createClient(SB_URL, anon, { auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${userToken}` } } });
-    for (const ref of refs) {
-      const path = ref.slice("sq:obras/".length);
-      const name = decodeURIComponent(path.split("/").pop() || "archivo").replace(/^\d+-/, "");
-      try {
-        const { data: blob, error } = await usr.storage.from("obras").download(path);
-        if (error || !blob) throw new Error("sin acceso");
-        const buf = new Uint8Array(await blob.arrayBuffer());
-        const contentType = blob.type || "application/pdf";
-        const base = `/me/messages/${encodeURIComponent(draft.id)}/attachments`;
-        if (buf.length <= 3 * 1024 * 1024) {
-          await g(ctx, base, { method: "POST", prefer: IMMUTABLE, body: JSON.stringify({ "@odata.type": "#microsoft.graph.fileAttachment", name, contentType, contentBytes: B64(buf) }) });
-        } else if (buf.length <= 25 * 1024 * 1024) {
-          const ses: any = await g(ctx, base + "/createUploadSession", { method: "POST", prefer: IMMUTABLE, body: JSON.stringify({ AttachmentItem: { attachmentType: "file", name, size: buf.length, contentType } }) });
-          const CH = 320 * 1024 * 12; // ~3,75 MB, múltiplo de 320 KB
-          for (let i = 0; i < buf.length; i += CH) {
-            const part = buf.subarray(i, Math.min(i + CH, buf.length));
-            const r = await fetch(ses.uploadUrl, { method: "PUT", headers: { "Content-Length": String(part.length), "Content-Range": `bytes ${i}-${i + part.length - 1}/${buf.length}`, "Content-Type": "application/octet-stream" }, body: part });
-            if (!r.ok && r.status !== 201) throw new Error("subida " + r.status);
-          }
-        } else sinAdjuntar.push(name + " (pasa de 25 MB)");
-      } catch (e) { sinAdjuntar.push(name); ctx.log.push("adjunto: " + (e as Error).message); }
-    }
-  }
-  const m: any = await g(ctx, `/me/messages/${encodeURIComponent(draft.id)}?$select=id,webLink`, { prefer: IMMUTABLE });
-  return { id: draft.id, webLink: m?.webLink || draft.webLink || "", sinAdjuntar };
-}
-// ¿Se ha enviado ya ese borrador? (id inmutable: tras enviarse sigue existiendo en Enviados con isDraft=false)
-async function draftStatus(ctx: Ctx, id: string) {
-  if (!id) throw new Error("Falta el borrador");
-  try {
-    const m: any = await g(ctx, `/me/messages/${encodeURIComponent(id)}?$select=isDraft,sentDateTime,webLink`, { prefer: IMMUTABLE });
-    return { existe: true, enviado: m.isDraft === false, fecha: m.sentDateTime || null, webLink: m.webLink || "" };
-  } catch (e) {
-    if ((e as any).status === 404) return { existe: false, enviado: false };
-    throw e;
-  }
-}
-
 // Teams: hilo reciente de un chat y responder en él.
 // Imágenes (24/11/2026): las pegadas en el chat (hostedContents) se descargan con el token y se guardan en Storage
 // (cubo «personal», <owner>/teams/<id>.<ext>); los archivos compartidos van como enlace (adjuntos).
@@ -1140,15 +1083,13 @@ Deno.serve(async (req) => {
     return json({ conectado: true, ...(await syncAccount(a, 45000, ["reuniones", "agenda"], false)) });
   }
   // enviar desde synqalia: responder correo, correo nuevo, hilo de Teams y responder en Teams
-  if (["send", "sendNew", "draftNew", "draftStatus", "teamsThread", "teamsSend", "teamsRead", "teamsEdit", "firma"].includes(body.action)) {
+  if (["send", "sendNew", "teamsThread", "teamsSend", "teamsRead", "teamsEdit", "firma"].includes(body.action)) {
     const { data: a } = await db.from("graph_accounts").select("*").eq("owner", user.id).maybeSingle();
     if (!a) return json({ error: "Microsoft 365 no está conectado" }, 400);
     try {
       const ctx = await ctxFor(a);
       if (body.action === "send") return json(await sendReply(ctx, String(body.mail || ""), { todos: body.todos }));
       if (body.action === "sendNew") return json(await sendNew(ctx, body));
-      if (body.action === "draftNew") return json(await draftNew(ctx, body, (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "")));
-      if (body.action === "draftStatus") return json(await draftStatus(ctx, String(body.id || "")));
       if (body.action === "teamsThread") return json(await teamsThread(ctx, String(body.id || "")));
       if (body.action === "teamsSend") return json(await teamsSend(ctx, String(body.id || ""), body.texto, body.adjuntos));
       if (body.action === "teamsRead") return json(await teamsRead(ctx, String(body.id || "")));
