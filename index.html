@@ -1400,8 +1400,14 @@ const colW = (c) => c.width || DEFW[c.type] || 170;
 /* Tableros donde lo finalizado se ve siempre (grupos cerrados plegados, como en Monday): Works o settings.ver_cerrados */
 const verCerr = (b) => !!(b?.settings?.tipo || b?.settings?.ver_cerrados);
 const grpCollapsed = (b, g) => S.collapsed[b.id + ':' + g.id] ?? !!(g.closed && verCerr(b));
+/* Texto en el que busca el buscador del tablero: nombre + valores, con el nombre del salón (no su id) y el de los elementos enlazados; sin acentos */
+const qNorm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function itemHay(cols, it) {
+  const extra = (cols || []).map((c) => { const v = it.data?.[c.key]; if (v == null || v === '') return ''; if (c.type === 'salon') return OB.salonName(v); if (c.type === 'link') return (Array.isArray(v) ? v : [v]).map((x) => S.items.find((i) => i.id === +x)?.name || '').join(' '); return ''; });
+  return it.name + ' ' + Object.values(it.data || {}).map((v) => Array.isArray(v) ? v.join(' ') : typeof v === 'object' && v ? JSON.stringify(v) : v).join(' ') + ' ' + extra.join(' ');
+}
 function filteredItems(b) {
-  const f = boardFilter(b); const q = f.q.trim().toLowerCase();
+  const f = boardFilter(b); const q = qNorm(f.q.trim());
   const st = statusCol(b.columns);
   return topItems(b.id).filter((i) => {
     if (f.group && i.group_id !== f.group) return false;
@@ -1409,7 +1415,7 @@ function filteredItems(b) {
     if (f.status && !Object.values(i.data).includes(f.status) && !subsOf(i.id).some((s) => Object.values(s.data).includes(f.status))) return false;
     if (f.late) { const late = overdueOf(b, i, b.columns) || subsOf(i.id).some((s) => overdueOf(b, s, b.sub_columns)); if (!late) return false; }
     if (f.person) { const has = JSON.stringify(i.data).includes(f.person) || subsOf(i.id).some((s) => JSON.stringify(s.data).includes(f.person)); if (!has) return false; }
-    if (q) { const hay = (i.name + ' ' + Object.values(i.data).join(' ') + ' ' + subsOf(i.id).map((s) => s.name + ' ' + Object.values(s.data).join(' ')).join(' ')).toLowerCase(); if (!hay.includes(q)) return false; }
+    if (q) { const hay = qNorm(itemHay(b.columns, i) + ' ' + subsOf(i.id).map((s) => itemHay(b.sub_columns, s)).join(' ')); if (!hay.includes(q)) return false; }
     return true;
   });
 }
