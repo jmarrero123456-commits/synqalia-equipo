@@ -1,7 +1,9 @@
-/* Synqalia · Inicio: «Menciones y respuestas»
-   Lista de las actualizaciones del equipo en las que te han mencionado (@persona o @tablero) o han respondido
-   a algo tuyo. Pulsar te lleva a la ficha (o subelemento) con la pestaña de Actualizaciones abierta.
-   Los avisos los crea el servidor (disparador comments_avisos); aquí solo se leen y se marcan como leídos. */
+/* Synqalia · Inicio: «Avisos»
+   - Decisiones sobre lo que has pedido (obra aprobada o rechazada, presupuesto devuelto, saldo de IA…)
+     y peticiones que te llegan para aprobar (desde el 15/12/2026; disparadores de 20261215100000_avisos_decisiones.sql).
+   - Actualizaciones del equipo en las que te han mencionado (@persona o @tablero) o han respondido a algo tuyo.
+   Pulsar te lleva a la ficha (o a la pantalla de la decisión). Los avisos los crea el servidor; aquí solo se
+   leen y se marcan como leídos. La campana de arriba (campana.js) enseña los mismos avisos. */
 (function () {
   'use strict';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -32,7 +34,7 @@
     if (card) return card;
     const day = document.querySelector('.in-day'); if (!day) return null;
     card = document.createElement('section'); card.className = 'in-card'; card.id = 'av-card'; card.hidden = true;
-    card.setAttribute('aria-label', 'Menciones y respuestas');
+    card.setAttribute('aria-label', 'Avisos');
     const next = document.getElementById('in-next');
     if (next && next.parentNode === day) next.after(card); else day.prepend(card);
     return card;
@@ -45,7 +47,7 @@
     try {
       if (!members) { const r = await sb.from('members').select('email,name,color'); members = {}; (r.data || []).forEach((m) => { members[m.email.toLowerCase()] = m; }); }
       if (!boards) { const r = await sb.from('boards').select('id,name'); boards = {}; (r.data || []).forEach((b) => { boards[b.id] = b.name; }); }
-      let q = sb.from('avisos').select('id,tipo,item_id,board_id,actor_email,created_at,read_at,comment:comments(body),item:items(name,parent_id)').order('created_at', { ascending: false }).limit(verTodo ? 60 : 30);
+      let q = sb.from('avisos').select('id,tipo,titulo,texto,enlace,item_id,board_id,actor_email,created_at,read_at,comment:comments(body),item:items(name,parent_id)').order('created_at', { ascending: false }).limit(verTodo ? 60 : 30);
       if (!verTodo) q = q.is('read_at', null);
       const { data, error } = await q;
       if (error) return;
@@ -60,16 +62,24 @@
     css();
     card.hidden = !list.length && !verTodo;
     if (card.hidden) { card.replaceChildren(); return; }
-    card.innerHTML = `<div class="in-h"><h2>Menciones y respuestas${sinLeer ? `<span class="av-n">${sinLeer}</span>` : ''}</h2>
+    card.innerHTML = `<div class="in-h"><h2>Avisos${sinLeer ? `<span class="av-n">${sinLeer}</span>` : ''}</h2>
       <span class="av-tools"><button type="button" data-av="pend" class="${verTodo ? '' : 'on'}">Sin leer</button><button type="button" data-av="todo" class="${verTodo ? 'on' : ''}">Todas</button>${sinLeer ? '<button type="button" data-av="leer">Marcar todo leído</button>' : ''}</span></div>
       <div class="av-list">${list.map((a) => {
+        if (a.titulo) {
+          const A = window.SQAvisos; const c = A ? A.tono(a) : ['•', '#8891aa'];
+          return `<a class="av-r${a.read_at ? '' : ' nl'}" data-aid="${a.id}" href="${esc(a.enlace || (a.item_id ? `./?z=equipo&item=${a.item_id}#board-${a.board_id}` : 'mi.html'))}">
+          <span class="ic" style="background:${esc(c[1])};font-size:14px">${esc(c[0])}</span>
+          <span><span class="h"><b>${esc(a.titulo)}</b></span>
+          <span class="x" style="display:block">${esc(a.texto || '')}</span></span>
+          <span class="t">${ago(a.created_at)}</span></a>`;
+        }
         const m = members[(a.actor_email || '').toLowerCase()] || {}; const nm = m.name || a.actor_email;
         return `<a class="av-r${a.read_at ? '' : ' nl'}" data-aid="${a.id}" href="./?z=equipo&item=${a.item_id}&com=1#board-${a.board_id}">
           <span class="ic" style="background:${esc(m.color || '#8891aa')}">${esc(ini(nm))}</span>
           <span><span class="h"><b>${esc(nm.split(' ')[0])}</b> ${TIPO[a.tipo] || ''}</span>
           <span class="w" style="display:block">${esc(boards[a.board_id] || '')} · ${a.item?.parent_id ? '↳ ' : ''}${esc(a.item?.name || '')}</span>
           <span class="x" style="display:block">${esc(a.comment?.body || '')}</span></span>
-          <span class="t">${ago(a.created_at)}</span></a>`; }).join('') || '<p style="margin:4px 2px;font-size:13px;opacity:.7">No tienes menciones pendientes.</p>'}</div>`;
+          <span class="t">${ago(a.created_at)}</span></a>`; }).join('') || '<p style="margin:4px 2px;font-size:13px;opacity:.7">No tienes avisos pendientes.</p>'}</div>`;
   }
   function suscribir(sb) {
     if (chan) return;
@@ -79,13 +89,21 @@
     const t = e.target.closest('#av-card [data-av]');
     if (t) {
       e.preventDefault();
-      if (t.dataset.av === 'leer') { await window.__sb.from('avisos').update({ read_at: new Date().toISOString() }).is('read_at', null); }
+      if (t.dataset.av === 'leer') { await window.__sb.from('avisos').update({ read_at: new Date().toISOString() }).is('read_at', null); leidos(); }
       else verTodo = t.dataset.av === 'todo';
       cargar(); return;
     }
     const a = e.target.closest('#av-card [data-aid]');
-    if (a) { window.__sb.from('avisos').update({ read_at: new Date().toISOString() }).eq('id', Number(a.dataset.aid)).is('read_at', null); }
+    if (a) {
+      // Se marca leído antes de salir de la página (si no, el navegador corta la petición)
+      e.preventDefault(); const go = a.getAttribute('href');
+      try { await window.__sb.from('avisos').update({ read_at: new Date().toISOString() }).eq('id', Number(a.dataset.aid)).is('read_at', null); } catch (er) {}
+      leidos(); location.href = go;
+    }
   });
+  // La campana y esta tarjeta se avisan entre sí al marcar como leído
+  function leidos() { try { window.dispatchEvent(new CustomEvent('sq-avisos-leidos')); } catch (e) {} }
+  window.addEventListener('sq-avisos', () => { clearTimeout(timer && timer._t); if (timer) timer._t = setTimeout(cargar, 600); });
   function arranca() {
     if (!window.__sb || !document.querySelector('.in-day')) { setTimeout(arranca, 1500); return; }
     timer = {};

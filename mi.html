@@ -7202,7 +7202,8 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <script src="voz.js?v=20261206a" defer></script>
 <script src="compartir.js?v=20261128a" defer></script>
 <script src="obras-aprobar.js?v=20261201a" defer></script>
-<script src="avisos-inicio.js?v=20261201a" defer></script>
+<script src="avisos-inicio.js?v=20261215a" defer></script>
+<script src="campana.js?v=20261215a" defer></script>
 <script>/* Fold abierto y pantallas medianas (561–699 px): la barra de secciones va abajo, igual que en el móvil.
    Copia en tiempo de carga las reglas del móvil (max-width: 560px) de la barra de abajo, «Más» y la franja de arriba. */
 (function () {
@@ -7236,7 +7237,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 (() => {
   const mide = () => {
     const bar = document.querySelector('.sq-bar'); if (!bar) return;
-    const ls = [...bar.querySelectorAll(':scope > .sq-switch-bar, :scope > .sq-vc')].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().left).filter((x) => x > 0);
+    const ls = [...bar.querySelectorAll(':scope > .sq-switch-bar, :scope > .sq-vc, :scope > .sq-bell')].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().left).filter((x) => x > 0);
     if (!ls.length) return;
     document.documentElement.style.setProperty('--sq-top-r', Math.max(0, Math.ceil(document.documentElement.clientWidth - Math.min(...ls) + 10)) + 'px');
   };
