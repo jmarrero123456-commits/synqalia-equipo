@@ -23,3 +23,28 @@ export function teamStorage(sb) {
     async remove(ref) { if (isRef(ref)) await sb.storage.from(BUCKET).remove([ref.slice(PREFIX.length)]); },
   };
 }
+
+/* Archivos de obra de Xima (presupuestos de subcontratas, facturas…). Bucket privado «obras»,
+   ruta <empresa>/<proyecto>/<marca de tiempo>-<nombre>. Referencia «sq:obras/…»; se abren con enlace firmado que caduca.
+   (Parte 4: además se copiarán a la carpeta del local en SharePoint; este módulo es el único sitio que cambia.) */
+const OB_BUCKET = 'obras';
+const OB_PREFIX = 'sq:' + OB_BUCKET + '/';
+export const isObraRef = (v) => typeof v === 'string' && v.startsWith(OB_PREFIX);
+export function obrasStorage(sb) {
+  let emp = null;
+  const empresa = async () => { if (!emp) { const { data, error } = await sb.rpc('app_empresa_actual'); if (error || !data) throw error || new Error('sin empresa'); emp = data; } return emp; };
+  return {
+    async upload(ximaId, file) {
+      const path = `${await empresa()}/${safe(String(ximaId))}/${Date.now()}-${safe(file.name)}`;
+      const { error } = await sb.storage.from(OB_BUCKET).upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false });
+      if (error) throw error;
+      return OB_PREFIX + path;
+    },
+    async url(ref, seconds = 600) {
+      const { data, error } = await sb.storage.from(OB_BUCKET).createSignedUrl(ref.slice(OB_PREFIX.length), seconds);
+      if (error) throw error;
+      return data.signedUrl;
+    },
+    async remove(ref) { if (isObraRef(ref)) await sb.storage.from(OB_BUCKET).remove([ref.slice(OB_PREFIX.length)]); },
+  };
+}
