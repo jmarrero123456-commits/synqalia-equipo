@@ -614,9 +614,10 @@ body.xs-dragging{cursor:grabbing;user-select:none}
 <div id="xsNew" class="xs-dlg" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="xsNewT">
   <h2 id="xsNewT">Nuevo proyecto</h2>
   <div class="fields" style="grid-template-columns:1fr">
+    <label class="fld" for="xsNewM"><span>Tipo de estudio</span><select id="xsNewM"><option value="completo">Estudio completo (inversión y viabilidad)</option><option value="inversion">Sólo obra (coste de obra o reforma)</option></select></label>
     <label class="fld" for="xsNewB"><span>Marca</span><select id="xsNewB"></select></label>
     <label class="fld" for="xsNewU"><span>Ubicación</span><select id="xsNewU"></select></label>
-    <label class="fld" for="xsNewM"><span>Tipo de estudio</span><select id="xsNewM"><option value="completo">Estudio completo (inversión y viabilidad)</option><option value="inversion">Solo cálculo de inversión (obras y reformas)</option></select></label>
+    
     <label class="fld" for="xsNewT2"><span>Proyecto para</span><select id="xsNewT2"><option value="franquicia">Franquiciado</option><option value="propio">Salón propio</option></select></label>
   </div>
   <p class="note">Se carga la plantilla de la marca desde Configuración (partidas, mobiliario, pedido de introducción y parámetros). Después puedes cambiar lo que quieras dentro del proyecto.</p>
@@ -1330,7 +1331,7 @@ function renderUbicacion(){
  if(!P.loc)P.loc=locDef(P.marca);const L=P.loc;
  $('#main').innerHTML=`<div class="grid2"><div class="stack">
   <div class="card"><h2>Local y marca</h2>
-  <div class="ubicseg" style="margin-bottom:12px"><span>Estudio</span><div class="seg" role="group" aria-label="Tipo de estudio">${[['completo','Completo'],['inversion','Solo inversión']].map(([k,n])=>`<button data-modo="${k}" aria-pressed="${(P.modo||'completo')===k}">${n}</button>`).join('')}</div></div>
+  <div class="ubicseg" style="margin-bottom:12px"><span>Estudio</span><div class="seg" role="group" aria-label="Tipo de estudio">${[['completo','Completo'],['inversion','Sólo obra']].map(([k,n])=>`<button data-modo="${k}" aria-pressed="${(P.modo||'completo')===k}">${n}</button>`).join('')}</div></div>
   <div class="ubicseg" style="margin-bottom:12px"><span>Proyecto para</span><div class="seg" role="group" aria-label="Proyecto para">${[['franquicia','Franquiciado'],['propio','Salón propio']].map(([k,n])=>`<button data-tipo="${k}" aria-pressed="${(P.tipo||'franquicia')===k}">${n}</button>`).join('')}</div></div>
   <div class="brandpick" role="group" aria-label="Marca">${Object.keys(BRANDS).map(k=>`<button class="bp" data-brand="${k}" aria-pressed="${P.marca===k}" title="${esc(BRANDS[k].nombre)}">${logo(k,k==='OMC'?40:k==='TBC'?38:k==='JLD'?18:26)}</button>`).join('')}</div>
   <div class="ubicseg"><span>Ubicación</span><div class="seg" role="group" aria-label="Ubicación">${[['calle','Calle'],['cc','Centro comercial'],['galeria','Galería comercial']].map(([k,n])=>`<button data-ubic="${k}" aria-pressed="${P.ctx.ubicacion===k}">${n}</button>`).join('')}</div></div>
@@ -2047,7 +2048,7 @@ document.addEventListener('click',e=>{
  if(t.dataset.add){P.inversion.lines.push(L(t.dataset.add,'Nueva partida','fijo',1,0));markDirty();renderInversion();renderKPIs();return}
  if(t.dataset.del!=null){P.inversion.lines.splice(+t.dataset.del,1);markDirty();renderInversion();renderKPIs();return}
  if(t.dataset.ubic){setUbic(t.dataset.ubic);show(tab);return}
- if(t.dataset.modo){P.modo=t.dataset.modo==='inversion'?'inversion':'completo';markDirty();xsSync();show(tab);toast(P.modo==='inversion'?'Solo cálculo de inversión: sin viabilidad, informe ni rentabilidad de marca':'Estudio completo');return}
+ if(t.dataset.modo){P.modo=t.dataset.modo==='inversion'?'inversion':'completo';markDirty();xsSync();show(tab);toast(P.modo==='inversion'?'Sólo obra: solo el coste de la obra, sin viabilidad, informe ni rentabilidad de marca':'Estudio completo');return}
  if(t.dataset.tipo){P.tipo=t.dataset.tipo;markDirty();show(tab);toast(P.tipo==='propio'?'Salón propio: sin canon, royalties ni cooperación':'Proyecto para franquiciado');return}
  if(t.id==='cntStart'){if(!CNT.on){CNT={...CNT,on:true,start:Date.now(),n:0,franja:$('#cntFranja').value};renderUbicacion()}else{const min=(Date.now()-CNT.start)/60000;CNT.on=false;clearInterval(CNT.timer);if(min>=1){P.loc.mediciones.push({franja:CNT.franja,t:CNT.start,min:Math.round(min*10)/10,n:CNT.n});markDirty();toast('Medición guardada')}else toast('Medición demasiado corta: mínimo 1 minuto');CNT.n=0;renderUbicacion();renderKPIs()}return}
  if(t.id==='cntPlus'){CNT.n++;$('#cntN').textContent=CNT.n;try{navigator.vibrate&&navigator.vibrate(15)}catch{}return}

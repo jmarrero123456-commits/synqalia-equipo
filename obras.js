@@ -770,9 +770,9 @@ export async function bindPresupuestoTab(root, b, it, rerender) {
   const nuevo = `xima.html?nuevo=inversion&obra=${it.id}&nombre=${encodeURIComponent(it.name)}`;
   if (!pr) {
     el.innerHTML = `<div class="ob-ap"><h4>Presupuesto de la obra en Xima</h4>
-      ${it.data.xima_id ? '<div class="msg" style="margin:0">El proyecto de Xima enlazado ya no existe.</div>' : '<div>Esta obra aún no tiene presupuesto en Xima. Crea un cálculo de inversión o enlaza uno que ya exista.</div>'}
-      ${puede ? `<div class="acts"><a class="btn sm primary" href="${esc(nuevo)}">+ Crear presupuesto en Xima (solo inversión)</a></div>
-      <div class="acts" style="align-items:center"><select class="input" id="ob-xsel" style="max-width:340px"><option value="">Enlazar un proyecto de Xima…</option>${(projs || []).sort((a, z) => String(a.nombre).localeCompare(String(z.nombre))).map((p) => `<option value="${esc(p.id)}">${esc(p.nombre || 'Sin nombre')}${p.modo === 'inversion' ? ' · solo inversión' : ''}</option>`).join('')}</select><button class="btn sm" id="ob-xlink">Enlazar</button></div>` : ''}</div>`;
+      ${it.data.xima_id ? '<div class="msg" style="margin:0">El proyecto de Xima enlazado ya no existe.</div>' : '<div>Esta obra aún no tiene presupuesto en Xima. Crea uno «Sólo obra» o enlaza uno que ya exista.</div>'}
+      ${puede ? `<div class="acts"><a class="btn sm primary" href="${esc(nuevo)}">+ Crear presupuesto en Xima (sólo obra)</a></div>
+      <div class="acts" style="align-items:center"><select class="input" id="ob-xsel" style="max-width:340px"><option value="">Enlazar un proyecto de Xima…</option>${(projs || []).sort((a, z) => String(a.nombre).localeCompare(String(z.nombre))).map((p) => `<option value="${esc(p.id)}">${esc(p.nombre || 'Sin nombre')}${p.modo === 'inversion' ? ' · sólo obra' : ''}</option>`).join('')}</select><button class="btn sm" id="ob-xlink">Enlazar</button></div>` : ''}</div>`;
     el.querySelector('#ob-xlink')?.addEventListener('click', async () => { const v = el.querySelector('#ob-xsel').value; if (!v) return C.toast('Elige un proyecto'); await C.setField(it.id, 'xima_id', v); C.toast('Obra enlazada con Xima'); rerender(); });
     return;
   }
