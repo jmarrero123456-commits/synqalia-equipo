@@ -7,3 +7,4 @@ Se cargan solo al previsualizar un adjunto en el Correo (buzon.js).
 - `mammoth.browser.min.js` — mammoth 1.8.0 (BSD-2-Clause): Word (.docx).
 
 - `autofirma/autoscript.js` — cliente JavaScript de @firma / AutoFirma 1.10.1 (Gobierno de España, CTT; licencia GPL 2+ / EUPL 1.1; https://github.com/ctt-gob-es/clienteafirma). Se carga solo al pulsar «Firmar» en un PDF (firma.js) y habla con AutoFirma en el propio ordenador.
+- `pdf-lib.esm.min.js` — pdf-lib 1.17.1 (MIT): sello «Visto bueno» en las facturas y certificaciones de obra (Xima), en el propio navegador.

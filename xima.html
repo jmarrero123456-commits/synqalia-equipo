@@ -2180,7 +2180,7 @@ async function renderObra(){
    En «Sólo obra», Inversión puede ir por partidas (plantilla) o por subcontratas: por capítulo, proveedor, importe,
    PDF del presupuesto y plan de pagos. Varias ofertas por capítulo; solo la elegida suma. Datos en obra_subcontratas;
    cada alta, cambio y baja queda en obra_registro (lo escribe el servidor). */
-const XSUB={},XAPR={},XPAG={};let xsubCh=null,XAPN=null;
+const XSUB={},XAPR={},XPAG={},XFAC={};let xsubCh=null,XAPN=null;
 const apNom=e=>{const p=(XAPN?.personas||[]).find(x=>x.email===String(e||'').toLowerCase());return p?p.nombre:(e||'')};
 const subsMode=()=>P.modo==='inversion'&&P.inversion?.fuente==='subcontratas';
 const xsStore=()=>import('./storage.js?v=2').then(m=>({st:m.obrasStorage(window.__sb),isRef:m.isObraRef}));
@@ -2190,6 +2190,7 @@ async function xsubLoad(id){
  const{data,error}=await sb.from('obra_subcontratas').select('*').eq('xima_id',id).order('capitulo').order('id');
  if(error)throw error;XSUB[id]=data||[];
  const{data:ap}=await sb.from('obra_aprobaciones').select('id,alcance,subcontratas,importe,aprobador,pedida_por,estado,created_at').eq('xima_id',id).order('id',{ascending:false});XAPR[id]=ap||[];
+ {const{data:fc}=await sb.from('obra_facturas').select('*').eq('xima_id',id).order('fecha_pago').order('id');XFAC[id]=fc||[]}
  {const{data:pg}=await sb.from('obra_solicitudes_pago').select('*').eq('xima_id',id).order('id',{ascending:false});XPAG[id]=pg||[]}
  if(!XAPN){try{const{data:pp}=await sb.rpc('obra_aprobadores');XAPN=pp||{personas:[]}}catch(e){XAPN={personas:[]}}}
  if(!xsubCh)xsubCh=sb.channel('obra-sub').on('postgres_changes',{event:'*',schema:'public',table:'obra_subcontratas'},pl=>{const r=pl.new&&pl.new.xima_id?pl.new:pl.old;if(r&&r.xima_id&&XSUB[r.xima_id])xsubLoad(r.xima_id).then(()=>{if(P.id===r.xima_id&&tab==='inversion'&&subsMode())renderSubs()})}).subscribe();
@@ -2210,10 +2211,10 @@ async function renderSubs(){
   <div class="row" style="align-items:flex-end;gap:10px;flex-wrap:wrap"><label class="fld" style="flex:1 1 320px"><span>Carpeta del local (SharePoint)</span><input id="xsCarpeta" type="url" placeholder="https://…sharepoint.com/…/LL Brañas" value="${esc(P.carpeta||'')}"></label>${P.carpeta?`<a class="btn" href="${esc(P.carpeta)}" target="_blank" rel="noopener">Abrir carpeta ↗</a>`:''}${el.some(r=>['borrador','otra_oferta','rechazada'].includes(r.estado))?'<button class="btn" data-xsped="obra">Pedir aprobación de la obra completa</button>':''}<button class="btn primary" data-xsadd="">+ Añadir subcontrata</button></div></div>
   ${usados.map(c=>{const rs=rows.filter(r=>r.capitulo===c);const t=rs.filter(r=>r.elegida).reduce((a,r)=>a+N(r.importe),0);return`<div class="card" style="margin-bottom:12px"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${esc(c)} <small>${eur(t)}</small></h2><button class="btn small" data-xsadd="${esc(c)}">+ Otra oferta</button></div>
    <table class="xo-t" style="margin-top:8px"><thead><tr><th>Subcontrata</th><th>Presupuesto</th><th class="n">Importe</th><th>Plan de pagos</th><th>Aprobación</th><th></th></tr></thead><tbody>${rs.map(fila).join('')}</tbody></table></div>`}).join('')||'<div class="card"><p class="note">Todavía no hay subcontratas. Pulsa «+ Añadir subcontrata» y elige el capítulo.</p></div>'}
-  ${vacios.length&&usados.length?`<p class="note">Capítulos sin subcontrata: ${vacios.map(esc).join(' · ')}</p>`:''}${xsPagosCard()}`;
+  ${vacios.length&&usados.length?`<p class="note">Capítulos sin subcontrata: ${vacios.map(esc).join(' · ')}</p>`:''}${xsFacturasCard(rows)}${xsPagosCard()}`;
  const cp=$('#xsCarpeta');if(cp)cp.onchange=()=>{const v=cp.value.trim();if(v&&!/^https:\/\//.test(v))return toast('Pega el enlace completo (https://…)');P.carpeta=v;markDirty();xsSync();toast('Carpeta apuntada: pulsa Guardar')};
  main.querySelectorAll('[data-xspago]').forEach(b=>b.onclick=()=>{const r=rows.find(x=>String(x.id)===b.dataset.xspago);if(r)xsPagoForm(r)});
- xsPagosBind(main);xsPagosComprobar();
+ xsPagosBind(main);xsFacBind(main,rows);xsPagosComprobar();
  main.querySelectorAll('[data-xsped]').forEach(b=>b.onclick=()=>xsPedirForm(b.dataset.xsped==='obra'?null:rows.find(x=>String(x.id)===b.dataset.xsped),rows));
  main.querySelectorAll('[data-xsadd]').forEach(b=>b.onclick=()=>xsubForm({capitulo:b.dataset.xsadd||'',elegida:!rows.some(r=>r.capitulo===b.dataset.xsadd&&r.elegida)},caps));
  main.querySelectorAll('[data-xsedit]').forEach(b=>b.onclick=()=>{const r=rows.find(x=>String(x.id)===b.dataset.xsedit);if(r)xsubForm(r,caps)});
@@ -2367,20 +2368,147 @@ function xsReenviarForm(s){
  d.onclick=async e=>{const x=e.target.dataset?.x;if(e.target===d||x==='no'){d.hidden=true;return}if(x!=='ok')return;e.target.disabled=true;
   try{await xsPagoBorrador({...s,para:q('para').value,cc:q('cc').value},'reenvio',q('texto').value,q('asunto').value);d.hidden=true;await xsubLoad(P.id);renderSubs()}catch(er){e.target.disabled=false}};
 }
+/* ============ Facturas y certificaciones con visto bueno (fase 2, parte 4 · 16/12/2026) ============
+   Se arrastra el PDF (o foto) a la obra con su fecha de pago acordada. «Visto bueno y pasar a pago» crea en el navegador
+   un PDF nuevo sellado («…_validado.pdf», el original queda igual), lo guarda en lib/storage y prepara el borrador de
+   Outlook para facturas@ con ese PDF. Reenviar = reclamación. Para SharePoint: descargar el validado y arrastrarlo a la
+   carpeta del local (sin permisos nuevos de TI); se apunta cuándo. Todo queda en el registro. */
+const FAC_EST={recibida:['Pendiente de visto bueno','#b5600a'],validada:['Visto bueno · sin enviar a pago','#13806f'],enviada:['Enviada a pago','#13806f'],pagada:['Pagada','#1f6feb']};
+const facNum=x=>{const t=String(x).replace(/\s|€/g,'');if(/,\d{1,2}$/.test(t))return Number(t.replace(/\./g,'').replace(',','.'));if(/^\d{1,3}(\.\d{3})+$/.test(t))return Number(t.replace(/\./g,''));return Number(t.replace(/,/g,''))};
+const hoyISO=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+function xsFacturasCard(rows){
+ const ls=XFAC[P.id]||[];const hoy=hoyISO();
+ const tot=ls.reduce((a,f)=>a+N(f.importe),0),pag=ls.filter(f=>f.estado==='pagada').reduce((a,f)=>a+N(f.importe),0);
+ const venc=ls.filter(f=>f.estado!=='pagada'&&f.fecha_pago<hoy);
+ const fila=f=>{const[st,col]=FAC_EST[f.estado]||[f.estado,''];const rec=(f.envios||[]).filter(e=>e.enviado&&e.tipo==='reenvio').length;const pend=(f.envios||[]).filter(e=>e.draft&&!e.enviado).pop();const v=f.estado!=='pagada'&&f.fecha_pago<hoy;
+  return`<tr class="${v?'bad':''}"><td><b>${esc(f.proveedor)}</b><div class="note">${f.tipo==='certificacion'?'Certificación':'Factura'}${f.numero?' nº '+esc(f.numero):''}${f.fecha_factura?' · '+fDMY(f.fecha_factura):''}</div><div class="note"><a href="#" data-xffile="${f.id}:archivo">📄 original</a>${f.validado?` · <a href="#" data-xffile="${f.id}:validado">✅ validado</a>`:''}</div></td><td class="n"><b>${eur(N(f.importe))}</b></td><td>${fDMY(f.fecha_pago)}${(f.fecha_pago_cambios||[]).length?`<div class="note">cambiada ${f.fecha_pago_cambios.length} ${f.fecha_pago_cambios.length>1?'veces':'vez'}</div>`:''}${v?'<div class="note" style="color:#d83a52">vencida</div>':''}</td><td><span class="xo-pill" style="color:${col}">${esc(st)}</span>${f.validada_por?`<div class="note">VB ${esc(apNom(f.validada_por))} · ${fDMY(f.validada_at)}</div>`:''}${f.enviada_at?`<div class="note">a pago el ${fDMY(f.enviada_at)}</div>`:''}${rec?`<div class="note">reclamada ${rec} ${rec>1?'veces':'vez'}</div>`:''}${f.validado?`<div class="note">${f.sharepoint_at?'SharePoint ✓ '+fDMY(f.sharepoint_at):'<span style="color:#b5600a">falta en SharePoint</span>'}</div>`:''}</td>
+  <td class="n" style="white-space:nowrap">${f.estado==='recibida'?`<button class="btn small primary" data-xfvb="${f.id}">Visto bueno y pasar a pago</button><br>`:''}${pend?.weblink?`<a class="btn small" href="${esc(pend.weblink)}" target="_blank" rel="noopener">Abrir borrador ↗</a> `:''}${f.estado==='validada'&&!pend?`<button class="btn small" data-xfdraft="${f.id}">Borrador a facturas@</button> `:''}${f.estado==='validada'||pend?`<button class="btn small" data-xfenv="${f.id}">Marcar como enviada</button> `:''}${f.estado==='enviada'?`<button class="btn small" data-xfre="${f.id}">Reenviar (reclamación)</button> <button class="btn small" data-xfpag="${f.id}">Pagada</button>`:''}${f.validado?`<br><button class="btn small" data-xfdl="${f.id}" style="margin-top:4px">Descargar validado</button>${P.carpeta?` <a class="btn small" href="${esc(P.carpeta)}" target="_blank" rel="noopener" style="margin-top:4px">Carpeta ↗</a>`:''}${f.sharepoint_at?'':` <button class="btn small" data-xfsp="${f.id}" style="margin-top:4px">Ya está en SharePoint</button>`}`:''}<br><button class="btn small" data-xfedit="${f.id}" style="margin-top:4px">Editar</button></td></tr>`};
+ return`<div class="card" style="margin-top:12px"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Facturas y certificaciones <small>${eur(tot)} · pagado ${eur(pag)}${venc.length?` · <span style="color:#d83a52">${venc.length} vencidas</span>`:''}</small></h2><button class="btn primary" data-xfadd="">+ Subir factura</button></div>
+  <div id="xfDrop" class="note" style="margin:10px 0;border:2px dashed var(--line,#d0d5dd);border-radius:10px;padding:14px;text-align:center">Arrastra aquí el PDF de la factura o certificación (o una foto)</div>
+  ${ls.length?`<table class="xo-t"><thead><tr><th>Proveedor</th><th class="n">Importe</th><th>Pago acordado</th><th>Estado</th><th></th></tr></thead><tbody>${ls.map(fila).join('')}</tbody></table>`:'<p class="note">Todavía no hay facturas en esta obra.</p>'}</div>`;
+}
+function xsFacBind(main,rows){
+ const get=id=>(XFAC[P.id]||[]).find(x=>String(x.id)===String(id));
+ const dz=main.querySelector('#xfDrop');
+ if(dz){dz.ondragover=e=>{e.preventDefault();dz.style.background='rgba(19,128,111,.08)'};dz.ondragleave=()=>{dz.style.background=''};dz.ondrop=e=>{e.preventDefault();dz.style.background='';const f=e.dataTransfer.files?.[0];if(f)xsFacForm(null,rows,f)};dz.onclick=()=>xsFacForm(null,rows)}
+ main.querySelectorAll('[data-xfadd]').forEach(b=>b.onclick=()=>xsFacForm(null,rows));
+ main.querySelectorAll('[data-xfedit]').forEach(b=>b.onclick=()=>{const f=get(b.dataset.xfedit);if(f)xsFacForm(f,rows)});
+ main.querySelectorAll('[data-xffile]').forEach(a=>a.onclick=async e=>{e.preventDefault();const[id,k]=a.dataset.xffile.split(':');const f=get(id);if(!f?.[k])return;try{const{st}=await xsStore();window.open(await st.url(f[k]),'_blank','noopener')}catch(er){toast('No se pudo abrir el archivo')}});
+ main.querySelectorAll('[data-xfdl]').forEach(b=>b.onclick=async()=>{const f=get(b.dataset.xfdl);if(!f?.validado)return;try{const{st}=await xsStore();const r=await fetch(await st.url(f.validado));const bl=await r.blob();const a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download=xsRefName(f.validado);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);if(P.carpeta)toast('Arrástralo a la carpeta del local y pulsa «Ya está en SharePoint»')}catch(er){toast('No se pudo descargar')}});
+ main.querySelectorAll('[data-xfsp]').forEach(b=>b.onclick=async()=>{const{error}=await window.__sb.rpc('obra_fac_marcar',{p_id:+b.dataset.xfsp,p_que:'sharepoint'});if(error)return toast(error.message);await xsubLoad(P.id);renderSubs()});
+ main.querySelectorAll('[data-xfpag]').forEach(b=>b.onclick=async()=>{const d=prompt('Fecha de pago (dd/mm/aaaa)',hoyISO().split('-').reverse().join('/'));if(!d)return;const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(d.trim());if(!m)return toast('Fecha no válida');const{error}=await window.__sb.rpc('obra_fac_marcar',{p_id:+b.dataset.xfpag,p_que:'pagada',p_fecha:`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`});if(error)return toast(error.message);await xsubLoad(P.id);renderSubs()});
+ main.querySelectorAll('[data-xfvb]').forEach(b=>b.onclick=()=>{const f=get(b.dataset.xfvb);if(f)xsFacVB(f,b)});
+ main.querySelectorAll('[data-xfdraft]').forEach(b=>b.onclick=()=>{const f=get(b.dataset.xfdraft);if(f)xsFacMail(f,'envio')});
+ main.querySelectorAll('[data-xfre]').forEach(b=>b.onclick=()=>{const f=get(b.dataset.xfre);if(f)xsFacMail(f,'reenvio')});
+ main.querySelectorAll('[data-xfenv]').forEach(b=>b.onclick=async()=>{const f=get(b.dataset.xfenv);if(!f||!confirm('¿Apuntar que la factura se ha enviado a facturas@ hoy?'))return;const pend=(f.envios||[]).filter(e=>e.draft&&!e.enviado).pop();const{error}=await window.__sb.rpc('obra_fac_enviada',{p_id:f.id,p_draft:pend?.draft||null,p_fecha:new Date().toISOString(),p_tipo:pend?.tipo||null});if(error)return toast(error.message);await xsubLoad(P.id);renderSubs()});
+}
+function xsFacForm(f,rows,file){
+ const el=(rows||[]).filter(r=>r.elegida);const nuevo=!f;f=f||{tipo:'factura'};
+ const plan=r=>(r?.plan||[]).map(h=>h.fecha).filter(x=>x&&x>=hoyISO()).sort()[0]||'';
+ const bloqueado=!nuevo&&f.estado!=='recibida';
+ const d=xsDlg('xsFacDlg',`<h2>${nuevo?'Subir factura o certificación':'Editar factura'}</h2>
+  <div class="fields" style="grid-template-columns:1fr">
+   <label class="fld"><span>Subcontrata</span><select name="sub" ${bloqueado?'disabled':''}><option value="">Otro proveedor…</option>${el.map(r=>`<option value="${r.id}" ${f.subcontrata_id===r.id?'selected':''}>${esc(r.capitulo)} · ${esc(r.proveedor)}</option>`).join('')}</select></label>
+   <label class="fld"><span>Proveedor</span><input name="prov" value="${esc(f.proveedor||'')}" ${bloqueado?'disabled':''}></label>
+   <div class="fld"><span>Tipo</span><div class="seg" role="group">${[['factura','Factura'],['certificacion','Certificación']].map(([k,n])=>`<button type="button" data-tipo="${k}" aria-pressed="${f.tipo===k}" ${bloqueado?'disabled':''}>${n}</button>`).join('')}</div></div>
+   <label class="fld"><span>Nº de factura</span><input name="num" value="${esc(f.numero||'')}" ${bloqueado?'disabled':''}></label>
+   <label class="fld"><span>Fecha de la factura</span><input name="ff" type="date" value="${esc(f.fecha_factura||'')}"></label>
+   <label class="fld"><span>Importe total a pagar (€)</span><input name="imp" inputmode="decimal" value="${f.importe??''}" ${bloqueado?'disabled':''}></label>
+   <label class="fld"><span>Fecha de pago acordada (obligatoria)</span><input name="fp" type="date" value="${esc(f.fecha_pago||'')}" required></label>
+   ${nuevo?'':`<label class="fld"><span>Motivo si cambias la fecha de pago</span><input name="mot" placeholder="p. ej. el proveedor pide adelantarla"></label>`}
+   ${nuevo?`<label class="fld"><span>PDF de la factura (o foto)</span><input name="file" type="file" accept=".pdf,image/jpeg,image/png"><small class="note" id="xfFileN">${file?esc(file.name):''}</small></label>`:''}
+   <label class="fld"><span>Notas</span><input name="notas" value="${esc(f.notas||'')}"></label>
+  </div>
+  <div class="row" style="justify-content:space-between;margin-top:12px">${!nuevo&&f.estado==='recibida'?'<button class="btn" type="button" data-x="del" style="color:#b4233a">Quitar</button>':'<span></span>'}<span class="row"><button class="btn" type="button" data-x="no">Cancelar</button><button class="btn primary" type="button" data-x="ok">Guardar</button></span></div>`,520);
+ const q=n=>d.querySelector(`[name=${n}]`);let tipo=f.tipo;
+ d.querySelectorAll('[data-tipo]').forEach(b=>b.onclick=()=>{tipo=b.dataset.tipo;d.querySelectorAll('[data-tipo]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+ q('sub').onchange=()=>{const r=el.find(x=>String(x.id)===q('sub').value);if(r){q('prov').value=r.proveedor;if(!q('fp').value)q('fp').value=plan(r)}};
+ if(nuevo&&el.length===1&&!f.subcontrata_id){q('sub').value=String(el[0].id);q('sub').onchange()}
+ if(q('file'))q('file').onchange=()=>{file=q('file').files[0]||null;$('#xfFileN').textContent=file?file.name:''};
+ d.onclick=async e=>{
+  const x=e.target.dataset?.x;if(e.target===d||x==='no'){d.hidden=true;return}
+  const sb=window.__sb;
+  if(x==='del'){if(!confirm('¿Quitar esta factura? Queda apuntado en el registro.'))return;const{error}=await sb.from('obra_facturas').delete().eq('id',f.id).eq('xima_id',P.id);if(error)return toast(error.message);d.hidden=true;await xsubLoad(P.id);renderSubs();return}
+  if(x!=='ok')return;
+  const imp=facNum(q('imp').value);const prov=q('prov').value.trim();
+  if(!prov)return toast('Pon el proveedor');if(!Number.isFinite(imp)||imp<=0)return toast('Importe no válido');if(!q('fp').value)return toast('La fecha de pago acordada es obligatoria');
+  if(nuevo&&!file)return toast('Elige el PDF de la factura');
+  if(file&&file.size>50*1024*1024)return toast('El archivo pasa de 50 MB');
+  e.target.disabled=true;e.target.textContent='Guardando…';
+  try{
+   const row={subcontrata_id:q('sub').value?+q('sub').value:null,proveedor:prov,tipo,numero:q('num').value.trim()||null,fecha_factura:q('ff').value||null,importe:imp,notas:q('notas').value.trim()||null};
+   if(nuevo){const{st}=await xsStore();const archivo=await st.upload(P.id,file);const{error}=await sb.from('obra_facturas').insert({...row,xima_id:P.id,fecha_pago:q('fp').value,archivo});if(error)throw error}
+   else{
+    if(bloqueado){delete row.subcontrata_id;delete row.proveedor;delete row.tipo;delete row.numero;delete row.importe}
+    const{error}=await sb.from('obra_facturas').update(row).eq('id',f.id).eq('xima_id',P.id);if(error)throw error;
+    if(q('fp').value!==f.fecha_pago){const{error:e2}=await sb.rpc('obra_fac_fecha_pago',{p_id:f.id,p_fecha:q('fp').value,p_motivo:q('mot')?.value||null});if(e2)throw e2}
+   }
+   d.hidden=true;await xsubLoad(P.id);renderSubs();toast(nuevo?'Factura subida':'Factura guardada');
+  }catch(er){e.target.disabled=false;e.target.textContent='Guardar';toast('No se pudo guardar: '+(er.message||er))}
+ };
+}
+async function xsFacVB(f,btn){
+ if(!confirm(`¿Dar el visto bueno a ${f.tipo==='certificacion'?'la certificación':'la factura'} de ${f.proveedor} (${eur(N(f.importe))}) y pasarla a pago?\n\nSe crea un PDF nuevo con el sello «Visto bueno»; el original no se toca.`))return;
+ btn.disabled=true;btn.textContent='Sellando…';
+ try{
+  const sb=window.__sb;const{st}=await xsStore();
+  const{data:yo}=await sb.rpc('app_usuario_actual');
+  const r=await fetch(await st.url(f.archivo));if(!r.ok)throw new Error('no se pudo leer el PDF');
+  const tipo=(r.headers.get('content-type')||'').split(';')[0]||(/\.pdf$/i.test(f.archivo)?'application/pdf':'');
+  const S=await import('./obra-sello.js?v=1');
+  const ahora=new Date();
+  const bytes=await S.sellar(new Uint8Array(await r.arrayBuffer()),tipo,{nombre:apNom(yo)||yo||'',fecha:ahora.toLocaleDateString('es-ES')+' '+ahora.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}),detalle:`${f.tipo==='certificacion'?'Certificación':'Factura'}${f.numero?' '+f.numero:''} · ${eur(N(f.importe))}`,obra:P.nombre||''});
+  const ref=await st.upload(P.id,new File([bytes],S.nombreValidado(xsRefName(f.archivo)),{type:'application/pdf'}));
+  const{error}=await sb.rpc('obra_fac_validar',{p_id:f.id,p_validado:ref});if(error)throw error;
+  await xsubLoad(P.id);renderSubs();toast('Visto bueno dado: PDF validado creado');
+  const nf=(XFAC[P.id]||[]).find(x=>x.id===f.id);if(nf)xsFacMail(nf,'envio');
+ }catch(er){btn.disabled=false;btn.textContent='Visto bueno y pasar a pago';toast('No se pudo dar el visto bueno: '+(er.message||er))}
+}
+function xsFacMail(f,tipo){
+ const ap=f.subcontrata_id&&(XAPR[P.id]||[]).find(x=>x.estado==='aprobada'&&(x.subcontratas||[]).includes(f.subcontrata_id));
+ const doc=(f.tipo==='certificacion'?'la certificación':'la factura')+(f.numero?' nº '+f.numero:'');
+ const env=(f.envios||[]).filter(e=>e.enviado);
+ const asunto=(tipo==='reenvio'?'RECORDATORIO · ':'')+`Pago ${f.tipo==='certificacion'?'certificación':'factura'}${f.numero?' '+f.numero:''} · ${f.proveedor} · ${P.nombre||''}`;
+ const texto=tipo==='reenvio'
+  ?`Hola,\n\nOs recuerdo ${doc} de ${f.proveedor} (${eur(N(f.importe))}, obra «${P.nombre||''}») que os envié el ${fDMY(f.enviada_at)} con el visto bueno de Obras. La fecha de pago acordada era el ${fDMY(f.fecha_pago)} y el proveedor nos reclama el pago.\n\n¿Me confirmáis cuándo se paga?\n\nGracias.`
+  :`Hola,\n\nOs envío con el visto bueno de Obras ${doc} de ${f.proveedor}, de la obra «${P.nombre||''}»:\n\n· Importe: ${eur(N(f.importe))}\n· Fecha de pago acordada: ${fDMY(f.fecha_pago)}${f.notas?'\n· Notas: '+f.notas:''}\n\nAdjunto el PDF validado.\n\nGracias.`;
+ const d=xsDlg('xsFacMailDlg',`<h2>${tipo==='reenvio'?'Reenviar a facturas@ (reclamación)':'Enviar a facturas@ para su pago'} <small>${esc(f.proveedor)}</small></h2>
+  ${tipo==='reenvio'?`<p class="note">Enviada ${env.length} ${env.length>1?'veces':'vez'}. Queda apuntado como reclamación de pago.</p>`:''}
+  <div class="fields" style="grid-template-columns:1fr">
+   <label class="fld"><span>Para</span><input name="para" value="${esc(f.para||XS_FACTURAS)}"></label>
+   <label class="fld"><span>CC</span><input name="cc" value="${esc(f.cc||ap?.aprobador||'')}"></label>
+   <label class="fld"><span>Asunto</span><input name="asunto" value="${esc(asunto)}"></label>
+   <label class="fld"><span>Texto</span><textarea name="texto" rows="9">${esc(texto)}</textarea></label>
+   <p class="note" style="margin:0">Adjunto: ✅ ${esc(xsRefName(f.validado||''))}</p>
+  </div>
+  <div class="row" style="justify-content:space-between;margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-x="mailto" title="Sin Microsoft 365 (el PDF se adjunta a mano)">Abrir en mi correo</button><span class="row"><button class="btn" type="button" data-x="no">Ahora no</button><button class="btn primary" type="button" data-x="ok">Preparar borrador en Outlook</button></span></div>`,540);
+ const q=k=>d.querySelector(`[name=${k}]`);
+ d.onclick=async e=>{const x=e.target.dataset?.x;if(e.target===d||x==='no'){d.hidden=true;return}
+  if(x==='mailto'){const a=document.createElement('a');a.href='mailto:'+encodeURIComponent(q('para').value)+'?cc='+encodeURIComponent(q('cc').value)+'&subject='+encodeURIComponent(q('asunto').value)+'&body='+encodeURIComponent(q('texto').value);a.click();d.hidden=true;toast('Adjunta el PDF validado («Descargar validado») y, al enviarlo, pulsa «Marcar como enviada»');return}
+  if(x!=='ok')return;e.target.disabled=true;
+  const w=window.open('about:blank','_blank');
+  try{
+   const res=await xsGraph({action:'draftNew',para:q('para').value,cc:q('cc').value,asunto:q('asunto').value,texto:q('texto').value,adjuntos:[f.validado]});
+   const{error}=await window.__sb.rpc('obra_fac_borrador',{p_id:f.id,p_tipo:tipo,p_draft:res.id,p_weblink:res.webLink||null,p_para:q('para').value,p_cc:q('cc').value});if(error)throw error;
+   if(w&&res.webLink)w.location=res.webLink;else if(w)w.close();
+   d.hidden=true;toast(res.sinAdjuntar?.length?'Borrador listo; no se pudo adjuntar: '+res.sinAdjuntar.join(', '):'Borrador listo en Outlook: revísalo y envíalo desde allí');
+   await xsubLoad(P.id);renderSubs();
+  }catch(er){if(w)w.close();e.target.disabled=false;toast('No se pudo crear el borrador ('+(er.message||er)+'). Puedes usar «Abrir en mi correo».')}};
+}
 /* Al volver a Xima (o al abrir Inversión) se mira en Outlook si los borradores pendientes ya salieron. */
 let xsPagChk=0;
 async function xsPagosComprobar(){
  if(Date.now()-xsPagChk<20000)return;xsPagChk=Date.now();
- const pend=(XPAG[P.id]||[]).flatMap(s=>(s.envios||[]).filter(e=>e.draft&&!e.enviado).map(e=>({s,e})));if(!pend.length)return;
+ const pend=[...(XPAG[P.id]||[]).flatMap(s=>(s.envios||[]).filter(e=>e.draft&&!e.enviado).map(e=>({s,e,fn:'obra_pago_enviado'}))),...(XFAC[P.id]||[]).flatMap(s=>(s.envios||[]).filter(e=>e.draft&&!e.enviado).map(e=>({s,e,fn:'obra_fac_enviada'})))];if(!pend.length)return;
  let cambio=false;
- for(const{s,e}of pend){try{const st=await xsGraph({action:'draftStatus',id:e.draft});if(st.enviado){const{error}=await window.__sb.rpc('obra_pago_enviado',{p_id:s.id,p_draft:e.draft,p_fecha:st.fecha,p_tipo:e.tipo});if(!error)cambio=true}}catch(er){}}
- if(cambio){toast('Solicitud de pago enviada: apuntada en el registro');await xsubLoad(P.id);if(tab==='inversion'&&subsMode())renderSubs()}
+ for(const{s,e,fn}of pend){try{const st=await xsGraph({action:'draftStatus',id:e.draft});if(st.enviado){const{error}=await window.__sb.rpc(fn,{p_id:s.id,p_draft:e.draft,p_fecha:st.fecha,p_tipo:e.tipo});if(!error)cambio=true}}catch(er){}}
+ if(cambio){toast('Correo enviado: apuntado en el registro');await xsubLoad(P.id);if(tab==='inversion'&&subsMode())renderSubs()}
 }
 addEventListener('focus',()=>{if(P&&P.id&&tab==='inversion'&&subsMode())xsPagosComprobar()});
 /* Tras cambiar subcontratas, el total del proyecto (data.inv) se actualiza solo para que Works y Control de obra lo vean. */
 async function xsSaveInv(){if(!store.db||!P.saved)return;const pr=PROJECTS.find(x=>x.id===P.id);if(!pr)return;const inv=invSummary(P);P.inv=inv;try{await store.db.doc('projects/'+P.id).set({...clone(pr),inv})}catch(e){}}
-const REG_TXT={'subcontrata.alta':'Subcontrata añadida','subcontrata.cambio':'Subcontrata cambiada','subcontrata.baja':'Subcontrata quitada','nota':'Nota','aprobacion.pedida':'Aprobación pedida','aprobacion.aprobada':'Aprobada','aprobacion.otra_oferta':'Piden otra oferta','aprobacion.rechazada':'Rechazada','aprobacion.pasada':'Aprobación pasada a otra persona','pago.solicitud':'Solicitud de pago preparada','pago.borrador':'Borrador de solicitud en Outlook','pago.enviada':'Solicitud de pago enviada a financiero','pago.reenvio_preparado':'Recordatorio de pago preparado','pago.reenviada':'Solicitud de pago reenviada (reclamación)'};
-const regExtra=d=>[d.que,d.aprobador_nombre?'a '+d.aprobador_nombre:'',d.forma||'',d.para?'a '+d.para:'',d.manual?'apuntada a mano':'',d.de&&d.a?d.de+' → '+d.a:'',d.importe!=null&&!d.cambios?eur(N(d.importe)):'',d.comentario?'«'+d.comentario+'»':'',d.nota?'«'+d.nota+'»':''].filter(Boolean).join(' · ');
+const REG_TXT={'subcontrata.alta':'Subcontrata añadida','subcontrata.cambio':'Subcontrata cambiada','subcontrata.baja':'Subcontrata quitada','nota':'Nota','aprobacion.pedida':'Aprobación pedida','aprobacion.aprobada':'Aprobada','aprobacion.otra_oferta':'Piden otra oferta','aprobacion.rechazada':'Rechazada','aprobacion.pasada':'Aprobación pasada a otra persona','pago.solicitud':'Solicitud de pago preparada','pago.borrador':'Borrador de solicitud en Outlook','pago.enviada':'Solicitud de pago enviada a financiero','pago.reenvio_preparado':'Recordatorio de pago preparado','pago.reenviada':'Solicitud de pago reenviada (reclamación)','factura.alta':'Factura subida','factura.cambio':'Factura cambiada','factura.baja':'Factura quitada','factura.fecha_pago':'Fecha de pago cambiada','factura.visto_bueno':'Visto bueno (PDF validado)','factura.borrador':'Borrador a facturas@ en Outlook','factura.enviada':'Enviada a facturas@ para pago','factura.reenvio_preparado':'Recordatorio de pago preparado','factura.reenviada':'Reenviada a facturas@ (reclamación)','factura.pagada':'Pagada','factura.sharepoint':'Copiada en SharePoint'};
+const regExtra=d=>[d.que,d.numero?'nº '+d.numero:'',d.motivo?'«'+d.motivo+'»':'',d.aprobador_nombre?'a '+d.aprobador_nombre:'',d.forma||'',d.para?'a '+d.para:'',d.manual?'apuntada a mano':'',d.de&&d.a?(/^\d{4}-\d\d-\d\d$/.test(d.de)?fDMY(d.de)+' → '+fDMY(d.a):d.de+' → '+d.a):'',d.importe!=null&&!d.cambios?eur(N(d.importe)):'',d.comentario?'«'+d.comentario+'»':'',d.nota?'«'+d.nota+'»':''].filter(Boolean).join(' · ');
 async function renderRegistro(){
  const main=$('#main');
  if(!P.saved){main.innerHTML=`<div class="card"><h2>Registro</h2><p class="note">Guarda el proyecto para empezar el registro de la obra.</p></div>`;return}
@@ -2390,9 +2518,9 @@ async function renderRegistro(){
  if(error){main.innerHTML=`<div class="card"><h2>Registro</h2><p class="note">No se puede leer el registro (${esc(error.message)}).</p></div>`;return}
  const cam=c=>Object.entries(c||{}).map(([k,[a,b]])=>k==='importe'?`importe ${eur(N(a))} → ${eur(N(b))}`:k==='elegida'?(b?'marcada como elegida':'pasa a otra oferta'):k==='archivos'?`PDF ${a} → ${b}`:k==='plan'?'plan de pagos cambiado':k==='estado'?`estado ${a} → ${b}`:`${k} «${a}» → «${b}»`).join(' · ');
  const when=t=>new Date(t).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'});
- const csv=()=>{const q=x=>'"'+String(x??'').replace(/"/g,'""')+'"';return'﻿'+[['Fecha','Acción','Quién','Capítulo','Proveedor','Importe','Detalle'],...data.map(r=>[when(r.created_at),REG_TXT[r.accion]||r.accion,r.actor,r.detalle?.capitulo,r.detalle?.proveedor,r.detalle?.importe,cam(r.detalle?.cambios)||r.detalle?.texto||(/^(aprobacion|pago)\./.test(r.accion)?regExtra(r.detalle||{}):'')])].map(r=>r.map(q).join(';')).join('\r\n')};
+ const csv=()=>{const q=x=>'"'+String(x??'').replace(/"/g,'""')+'"';return'﻿'+[['Fecha','Acción','Quién','Capítulo','Proveedor','Importe','Detalle'],...data.map(r=>[when(r.created_at),REG_TXT[r.accion]||r.accion,r.actor,r.detalle?.capitulo,r.detalle?.proveedor,r.detalle?.importe,cam(r.detalle?.cambios)||r.detalle?.texto||(/^(aprobacion|pago|factura)\./.test(r.accion)?regExtra(r.detalle||{}):'')])].map(r=>r.map(q).join(';')).join('\r\n')};
  main.innerHTML=`<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Registro de la obra <small>${data.length} apuntes</small></h2><span class="row"><button class="btn" id="xrNota">+ Nota</button><button class="btn" id="xrCsv">Descargar (Excel)</button></span></div>
-  ${data.length?`<table class="xo-t" style="margin-top:10px"><tbody>${data.map(r=>`<tr><td class="note" style="white-space:nowrap">${when(r.created_at)}</td><td><b>${esc(REG_TXT[r.accion]||r.accion)}</b>${r.detalle?.capitulo?' · '+esc(r.detalle.capitulo):''}${r.detalle?.proveedor?' · '+esc(r.detalle.proveedor):''}${/^(aprobacion|pago)\./.test(r.accion)?' · '+esc(regExtra(r.detalle||{})):r.detalle?.importe!=null&&r.accion!=='subcontrata.cambio'?' · '+eur(N(r.detalle.importe)):''}${r.detalle?.cambios?`<div class="note">${esc(cam(r.detalle.cambios))}</div>`:''}${r.detalle?.texto?`<div>${esc(r.detalle.texto)}</div>`:''}</td><td class="note">${esc(r.actor||'')}</td></tr>`).join('')}</tbody></table>`:'<p class="note">Aún no hay nada apuntado. Cada subcontrata que se añade, cambia o quita queda aquí con fecha y persona.</p>'}</div>`;
+  ${data.length?`<table class="xo-t" style="margin-top:10px"><tbody>${data.map(r=>`<tr><td class="note" style="white-space:nowrap">${when(r.created_at)}</td><td><b>${esc(REG_TXT[r.accion]||r.accion)}</b>${r.detalle?.capitulo?' · '+esc(r.detalle.capitulo):''}${r.detalle?.proveedor?' · '+esc(r.detalle.proveedor):''}${/^(aprobacion|pago|factura)\./.test(r.accion)?' · '+esc(regExtra(r.detalle||{})):r.detalle?.importe!=null&&r.accion!=='subcontrata.cambio'?' · '+eur(N(r.detalle.importe)):''}${r.detalle?.cambios?`<div class="note">${esc(cam(r.detalle.cambios))}</div>`:''}${r.detalle?.texto?`<div>${esc(r.detalle.texto)}</div>`:''}</td><td class="note">${esc(r.actor||'')}</td></tr>`).join('')}</tbody></table>`:'<p class="note">Aún no hay nada apuntado. Cada subcontrata que se añade, cambia o quita queda aquí con fecha y persona.</p>'}</div>`;
  $('#xrCsv').onclick=async()=>{(await xoOC()).descargar('registro-'+String(P.nombre||'obra').replace(/[^\w\-]+/g,'-')+'.csv',csv())};
  $('#xrNota').onclick=async()=>{const t=prompt('Nota para el registro de la obra');if(!t||!t.trim())return;const{error:e}=await window.__sb.from('obra_registro').insert({xima_id:P.id,accion:'nota',detalle:{texto:t.trim()}});if(e)return toast('No se pudo apuntar: '+e.message);renderRegistro()};
 }
