@@ -2325,10 +2325,11 @@ function renderModulos(box, data) {
   const gente = data.filter((m) => m.role !== 'admin');
   box.innerHTML = `<h3>Qué puede usar cada persona</h3>
   <p class="sub">Mi trabajo y Xima. Los grupos de trabajo de Equipo se marcan en la tabla de arriba. Correo, Agenda, Reuniones y Grabaciones necesitan conectar Microsoft 365 (ampliación). Los administradores lo tienen todo.</p>
-  <div class="tablewrap" style="border:0"><table class="grid" style="white-space:nowrap"><thead><tr><th>Persona</th>${MODS_MI.map(([, n, up]) => `<th${up ? ' title="Necesita Microsoft 365"' : ''}>${n}${up ? ' <span class="muted">★</span>' : ''}</th>`).join('')}<th>Xima</th></tr></thead><tbody>
+  <div class="tablewrap" style="border:0"><table class="grid" style="white-space:nowrap"><thead><tr><th>Persona</th>${MODS_MI.map(([, n, up]) => `<th${up ? ' title="Necesita Microsoft 365"' : ''}>${n}${up ? ' <span class="muted">★</span>' : ''}</th>`).join('')}<th>Xima</th><th title="A quién se piden por defecto sus aprobaciones de obra">Supervisor</th></tr></thead><tbody>
   ${gente.map((m) => { const md = modsDe(m); return `<tr><td><span style="display:flex;gap:8px;align-items:center">${avatar(m.email)} <b>${esc(m.name)}</b></span></td>
     ${MODS_MI.map(([k]) => `<td><input type="checkbox" data-mod="${k}" data-em="${esc(m.email)}" ${md.mi.includes(k) ? 'checked' : ''}></td>`).join('')}
-    <td><input type="checkbox" data-mod="xima" data-em="${esc(m.email)}" ${md.xima ? 'checked' : ''}></td></tr>`; }).join('')}
+    <td><input type="checkbox" data-mod="xima" data-em="${esc(m.email)}" ${md.xima ? 'checked' : ''}></td>
+    <td><select class="input" data-sup="${esc(m.email)}" style="width:auto;padding:3px 6px;font-size:12.5px" title="Recibe por defecto sus peticiones de aprobación (obras en Xima)"><option value="">—</option>${data.filter((x) => x.email !== m.email).map((x) => `<option value="${esc(x.email)}" ${String(m.supervisor || '').toLowerCase() === x.email.toLowerCase() ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></td></tr>`; }).join('')}
   </tbody></table></div><p class="sub" style="margin-top:8px">★ Ampliación: necesita Microsoft 365 conectado.</p>`;
   box.querySelectorAll('[data-mod]').forEach((c) => c.onchange = async () => {
     const m = gente.find((x) => x.email === c.dataset.em); if (!m) return;
@@ -2338,6 +2339,12 @@ function renderModulos(box, data) {
     const { error } = await sb.from('members').update({ modulos: md }).eq('email', m.email);
     if (error) { c.checked = !c.checked; return err(error); }
     m.modulos = md; toast('Permisos de ' + m.name.split(' ')[0] + ' actualizados');
+  });
+  box.querySelectorAll('[data-sup]').forEach((c) => c.onchange = async () => {
+    const m = gente.find((x) => x.email === c.dataset.sup); if (!m) return;
+    const { error } = await sb.from('members').update({ supervisor: c.value || null }).eq('email', m.email);
+    if (error) return err(error);
+    m.supervisor = c.value || null; toast(c.value ? 'Supervisor de ' + m.name.split(' ')[0] + ' guardado' : 'Supervisor quitado');
   });
 }
 async function addMember() {
