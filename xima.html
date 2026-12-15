@@ -495,6 +495,8 @@ header.top{display:none}
 .xs-plus{width:18px;height:18px;flex:none;border-radius:5px;background:var(--gold-2);color:#062b27;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800}
 .xs-card{margin:12px 0 8px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px}
 body:not(.xs-has) .xs-card,body:not(.xs-has) .xs-psec{display:none!important}
+body.xs-solo-inv .xs-psec[data-tab=viabilidad],body.xs-solo-inv .xs-psec[data-tab=informe],body.xs-solo-inv .xs-psec[data-tab=marca]{display:none!important}
+.xo-kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-bottom:16px}.xo-kpis>div{border:1px solid var(--line,#e3e6ea);border-radius:12px;padding:12px 14px;display:grid;gap:2px}.xo-kpis span{font-size:12px;opacity:.7}.xo-kpis b{font-size:20px}.xo-kpis small{font-size:11.5px;opacity:.65}.xo-kpis .bad b{color:#d83a52}.xo-t{width:100%;border-collapse:collapse;font-size:13px}.xo-t th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.04em;opacity:.65;padding:6px;border-bottom:1px solid var(--line,#e3e6ea)}.xo-t td{padding:6px;border-bottom:1px solid var(--line,#e3e6ea);vertical-align:top}.xo-t .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.xo-t tr.bad td{color:#d83a52;font-weight:700}.xo-pill{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11.5px;font-weight:700;border:1px solid currentColor;white-space:nowrap}
 .xs-cinfo{display:flex;align-items:center;gap:8px;min-width:0}
 .xs-clogo{width:34px;height:34px;flex:none;border-radius:7px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:3px;box-sizing:border-box}
 .xs-clogo img{max-width:100%;max-height:100%;height:auto!important}
@@ -582,6 +584,7 @@ body.xs-dragging{cursor:grabbing;user-select:none}
     <button role="tab" class="xs-psec" data-tab="viabilidad" data-sub="analisis"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/></svg></span><span class="tlab">Viabilidad</span></button>
     <button role="tab" class="xs-psec" data-tab="informe"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4M10 12h5M10 15.5h5"/></svg></span><span class="tlab">Informe</span></button>
     <button role="tab" class="xs-psec" data-tab="marca"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M14.6 9.2c-.6-.8-1.5-1.2-2.6-1.2-1.6 0-2.6.8-2.6 2s1.1 1.6 2.6 2 2.6.8 2.6 2-1 2-2.6 2c-1.1 0-2.1-.5-2.7-1.3M12 6.5v11"/></svg></span><span class="tlab">Rentabilidad (Provalliance)</span></button>
+    <button role="tab" class="xs-psec" data-tab="obra"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18"/><path d="M5 20V9l7-5 7 5v11"/><path d="M9 20v-6h6v6"/></svg></span><span class="tlab">Control de obra</span></button>
     <span class="xs-sep" role="presentation"></span>
     <button role="tab" data-tab="adquisiciones"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></span><span class="tlab">Adquisiciones</span><span class="count">Pronto</span></button>
     <button role="tab" data-tab="config"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg></span><span class="tlab">Configuración</span></button>
@@ -613,6 +616,7 @@ body.xs-dragging{cursor:grabbing;user-select:none}
   <div class="fields" style="grid-template-columns:1fr">
     <label class="fld" for="xsNewB"><span>Marca</span><select id="xsNewB"></select></label>
     <label class="fld" for="xsNewU"><span>Ubicación</span><select id="xsNewU"></select></label>
+    <label class="fld" for="xsNewM"><span>Tipo de estudio</span><select id="xsNewM"><option value="completo">Estudio completo (inversión y viabilidad)</option><option value="inversion">Solo cálculo de inversión (obras y reformas)</option></select></label>
     <label class="fld" for="xsNewT2"><span>Proyecto para</span><select id="xsNewT2"><option value="franquicia">Franquiciado</option><option value="propio">Salón propio</option></select></label>
   </div>
   <p class="note">Se carga la plantilla de la marca desde Configuración (partidas, mobiliario, pedido de introducción y parámetros). Después puedes cambiar lo que quieras dentro del proyecto.</p>
@@ -1085,7 +1089,7 @@ function updateInversion(){
   <div class="tile"><span>Por m²</span><b>${eur(k.invM2)}</b></div>
  </div>
  <p class="note">Ayudas, carencias y fianza se ajustan en la pestaña Viabilidad. Importes de ejemplo: sustituye las tarifas reales de cada marca en Configuración.</p>
- <div class="row"><button class="btn" id="bDoc">Ver presupuesto total</button><button class="btn primary" data-goto="viabilidad">Continuar a viabilidad →</button></div>`;
+ <div class="row"><button class="btn" id="bDoc">Ver presupuesto total</button>${P.modo==='inversion'?'<button class="btn primary" data-goto="obra">Control de obra →</button>':'<button class="btn primary" data-goto="viabilidad">Continuar a viabilidad →</button>'}</div>`;
 }
 
 /* ============ pestaña 2: viabilidad ============ */
@@ -1326,6 +1330,7 @@ function renderUbicacion(){
  if(!P.loc)P.loc=locDef(P.marca);const L=P.loc;
  $('#main').innerHTML=`<div class="grid2"><div class="stack">
   <div class="card"><h2>Local y marca</h2>
+  <div class="ubicseg" style="margin-bottom:12px"><span>Estudio</span><div class="seg" role="group" aria-label="Tipo de estudio">${[['completo','Completo'],['inversion','Solo inversión']].map(([k,n])=>`<button data-modo="${k}" aria-pressed="${(P.modo||'completo')===k}">${n}</button>`).join('')}</div></div>
   <div class="ubicseg" style="margin-bottom:12px"><span>Proyecto para</span><div class="seg" role="group" aria-label="Proyecto para">${[['franquicia','Franquiciado'],['propio','Salón propio']].map(([k,n])=>`<button data-tipo="${k}" aria-pressed="${(P.tipo||'franquicia')===k}">${n}</button>`).join('')}</div></div>
   <div class="brandpick" role="group" aria-label="Marca">${Object.keys(BRANDS).map(k=>`<button class="bp" data-brand="${k}" aria-pressed="${P.marca===k}" title="${esc(BRANDS[k].nombre)}">${logo(k,k==='OMC'?40:k==='TBC'?38:k==='JLD'?18:26)}</button>`).join('')}</div>
   <div class="ubicseg"><span>Ubicación</span><div class="seg" role="group" aria-label="Ubicación">${[['calle','Calle'],['cc','Centro comercial'],['galeria','Galería comercial']].map(([k,n])=>`<button data-ubic="${k}" aria-pressed="${P.ctx.ubicacion===k}">${n}</button>`).join('')}</div></div>
@@ -1860,16 +1865,18 @@ function renderConfig(){
 
 /* ============ persistencia ============ */
 const store={db:null,canEdit:true};
+function invSummary(p){const k=compute(p);return{bruta:k.bruta,neta:k.neta,cont:k.cont,partidas:[...CAPS.filter(([c])=>k.caps[c]).map(([c])=>[capLabel(c,p),k.caps[c]]),...(k.cont?[['Contingencia ('+pct(N(p.inversion.contingenciaPct),0)+')',k.cont]]:[])],at:Date.now()}}
 function kpiSummary(){const k=compute(P),ev=evaluate(P,k);return{neta:k.neta,tasa:k.tasa,roi:k.roi,payback:k.payback,ebitda:k.est.ebitda,score:ev.score,veredicto:ev.veredicto}}
 async function saveProject(){
  if(!locName()){toast(P.ctx.ubicacion==='calle'?'Indica la calle del local: el nombre del proyecto se forma con la marca y la calle':'Indica el nombre del centro o galería comercial');if(tab!=='ubicacion')show('ubicacion');setTimeout(()=>{const f=$('#f_direccion')&&P.ctx.ubicacion==='calle'?$('#f_direccion'):$('#f_centroNombre');if(f){f.closest('.fld').classList.add('missing');f.focus()}},60);return}
  if(!needResp())return;
- P.saved=true;P.updatedAt=Date.now();P.kpis=kpiSummary();
+ P.saved=true;P.updatedAt=Date.now();P.kpis=kpiSummary();P.inv=invSummary(P);const obraPend=P.obraPend;delete P.obraPend;
  const doc=clone(P);
  try{
   if(store.db){await store.db.doc('projects/'+P.id).set(doc)}
   else{const i=PROJECTS.findIndex(x=>x.id===P.id);if(i>=0)PROJECTS[i]=doc;else PROJECTS.push(doc);lsSet('sa.projects',PROJECTS)}
   dirty=false;toast('Proyecto guardado');
+  if(obraPend)xoEnlazar(obraPend,P.id).then(ok=>{if(ok)toast('Proyecto guardado y enlazado con la obra de Works')});
  }catch(e){P.saved=false;toast(e?.code==='invalid_argument'?'No tienes permiso para guardar en este espacio.':e?.code==='quota_exceeded'?'Espacio lleno: elimina proyectos antiguos.':'No se pudo guardar. Inténtalo de nuevo.')}
  renderKPIs();if(tab==='proyectos')renderProyectos();xsSync();
 }
@@ -1902,7 +1909,7 @@ function loadLocal(){
 /* ============ navegación y eventos ============ */
 function show(t){
  tab=t;document.body.dataset.xsTab=t;document.querySelectorAll('#tabs button').forEach(b=>{const on=b.dataset.tab===t||(b.dataset.sub||'').split(' ').includes(t);b.setAttribute('aria-selected',on);if(on&&innerWidth<700)try{b.scrollIntoView({inline:'nearest',block:'nearest'})}catch(e){}});
- ({informe:renderInforme,adquisiciones:renderAdquisiciones,inversion:renderInversion,presupuesto:renderDoc,viabilidad:renderViabilidad,analisis:renderAnalisis,proyectos:renderProyectos,marca:renderMarca,ubicacion:renderUbicacion,config:renderConfig})[t]();
+ ({obra:renderObra,informe:renderInforme,adquisiciones:renderAdquisiciones,inversion:renderInversion,presupuesto:renderDoc,viabilidad:renderViabilidad,analisis:renderAnalisis,proyectos:renderProyectos,marca:renderMarca,ubicacion:renderUbicacion,config:renderConfig})[t]();
  renderKPIs();
  if(location.hash!=='#'+t)history.replaceState(null,'','#'+t);
 }
@@ -1913,7 +1920,7 @@ function applyBrand(m){const b=BRANDS[m];if(!b)return;P.marca=m;P.inversion.line
 
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b)show(b.dataset.tab)});
 /* ============ Xima · Mis proyectos, proyectos abiertos y tarjeta del proyecto ============ */
-const XS_SECS=['ubicacion','inversion','presupuesto','viabilidad','analisis','informe','marca'];
+const XS_SECS=['ubicacion','inversion','presupuesto','viabilidad','analisis','informe','marca','obra'];
 let OPENS=[];let xsQ='';let xsView=(()=>{try{return localStorage.getItem('xs-view')||'board'}catch(e){return'board'}})();
 function xsName(p){if(!p)return'Nuevo proyecto';if(!p.saved&&!String(p.direccion||p.centroNombre||'').trim())return'Nuevo · '+(BRANDS[p.marca]?.nombre||p.marca);return p.nombre||'Nuevo proyecto'}
 function xsDirty(o){return o.p===P?dirty:o.dirty}
@@ -1939,6 +1946,8 @@ function xsTabs(){
 }
 function xsSync(){
  const c=$('#xsCount');if(c)c.textContent=PROJECTS.length||'';
+ document.body.classList.toggle('xs-solo-inv',document.body.classList.contains('xs-has')&&P.modo==='inversion');
+ if(P.modo==='inversion'&&['viabilidad','analisis','informe','marca'].includes(tab)&&document.body.classList.contains('xs-has'))setTimeout(()=>show('inversion'));
  if(document.body.classList.contains('xs-has')){
   $('#xsCName').textContent=xsName(P);
   $('#xsCLogo').innerHTML=logo(P.marca,P.marca==='OMC'?26:P.marca==='TBC'?24:12);
@@ -1949,7 +1958,7 @@ function xsSync(){
 function xsNewOpen(){
  $('#xsNewB').innerHTML=brandOpts().map(([k,n])=>`<option value="${k}" ${k===P.marca?'selected':''}>${esc(n)}</option>`).join('');
  $('#xsNewU').innerHTML=UBIC.map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join('');
- $('#xsNew').hidden=false;$('#xsNewB').focus();
+ $('#xsNewM').value='completo';$('#xsNewT2').value='franquicia';$('#xsNew').hidden=false;$('#xsNewB').focus();
 }
 function xsNewClose(){$('#xsNew').hidden=true}
 document.addEventListener('click',e=>{
@@ -1963,10 +1972,11 @@ document.addEventListener('click',e=>{
 },true);
 document.addEventListener('input',e=>{if(e.target.id==='xsQ'){xsQ=e.target.value;xsPlFill()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#xsNew').hidden)xsNewClose()});
-$('#xsNewX').onclick=xsNewClose;
+$('#xsNewX').onclick=()=>{xoObraNueva=null;xsNewClose()};
+$('#xsNewM').onchange=e=>{if(e.target.value==='inversion')$('#xsNewT2').value='propio'};
 $('#xsNew').addEventListener('click',e=>{if(e.target.id==='xsNew')xsNewClose()});
 $('#xsNewOk').onclick=()=>{const m=$('#xsNewB').value,u=$('#xsNewU').value;xsNewClose();xsStash();
- const p=newProject(m);p.tipo=$('#xsNewT2').value||'franquicia';P=p;dirty=true;if(u&&u!=='calle')setUbic(u);
+ const p=newProject(m);p.tipo=$('#xsNewT2').value||'franquicia';p.modo=$('#xsNewM').value==='inversion'?'inversion':'completo';if(xoObraNueva){p.obraPend=xoObraNueva;xoObraNueva=null}P=p;dirty=true;if(u&&u!=='calle')setUbic(u);
  const o={p,dirty:true,tab:'ubicacion'};OPENS.push(o);xsActivate(o,'ubicacion');toast('Proyecto nuevo de '+(BRANDS[m]?.nombre||m)+' con su plantilla')};
 
 /* arrastrar tarjetas entre columnas de estado (ratón, tablet y móvil) */
@@ -2037,6 +2047,7 @@ document.addEventListener('click',e=>{
  if(t.dataset.add){P.inversion.lines.push(L(t.dataset.add,'Nueva partida','fijo',1,0));markDirty();renderInversion();renderKPIs();return}
  if(t.dataset.del!=null){P.inversion.lines.splice(+t.dataset.del,1);markDirty();renderInversion();renderKPIs();return}
  if(t.dataset.ubic){setUbic(t.dataset.ubic);show(tab);return}
+ if(t.dataset.modo){P.modo=t.dataset.modo==='inversion'?'inversion':'completo';markDirty();xsSync();show(tab);toast(P.modo==='inversion'?'Solo cálculo de inversión: sin viabilidad, informe ni rentabilidad de marca':'Estudio completo');return}
  if(t.dataset.tipo){P.tipo=t.dataset.tipo;markDirty();show(tab);toast(P.tipo==='propio'?'Salón propio: sin canon, royalties ni cooperación':'Proyecto para franquiciado');return}
  if(t.id==='cntStart'){if(!CNT.on){CNT={...CNT,on:true,start:Date.now(),n:0,franja:$('#cntFranja').value};renderUbicacion()}else{const min=(Date.now()-CNT.start)/60000;CNT.on=false;clearInterval(CNT.timer);if(min>=1){P.loc.mediciones.push({franja:CNT.franja,t:CNT.start,min:Math.round(min*10)/10,n:CNT.n});markDirty();toast('Medición guardada')}else toast('Medición demasiado corta: mínimo 1 minuto');CNT.n=0;renderUbicacion();renderKPIs()}return}
  if(t.id==='cntPlus'){CNT.n++;$('#cntN').textContent=CNT.n;try{navigator.vibrate&&navigator.vibrate(15)}catch{}return}
@@ -2105,6 +2116,63 @@ function xsRestaura(){const r=xsPendRestore;if(!r)return;xsPendRestore=null;
  const o=r.cur&&OPENS.find(o=>o.p.id===r.cur);
  if(o)xsActivate(o,o.tab);else{xsSetHas(false);show(['proyectos','config'].includes(r.tab)?r.tab:'proyectos')}
  xsSync()}
+
+/* ============ Control de obra (12/2026): Xima ↔ Works ============
+   La obra de Works se enlaza con este proyecto (items.data.xima_id). Aquí se ve el coste total de la obra frente al
+   presupuesto de inversión: comprometido, facturado/certificado, pagado, desvío, pagos previstos por fecha acordada,
+   aviso a financiero e informe de reclamaciones. Las facturas se apuntan en la ficha de la obra (un solo sitio). */
+let xoObraNueva=null;let XO=null;
+const xoOC=()=>import('./obra-coste.js?v=20261215a');
+const xoTipos=['obras','mantenimiento','clima'];
+async function xoDatos(){
+ const sb=window.__sb;if(!sb)throw new Error('sin conexión');
+ const{data:bs,error:e1}=await sb.from('boards').select('id,name,space_id,settings');if(e1)throw e1;
+ const wb=(bs||[]).filter(b=>xoTipos.includes(b.settings?.tipo));const ids=wb.map(b=>b.id);
+ if(!ids.length)return{wb,obras:[],todas:[],mail:''};
+ const{data:its,error:e2}=await sb.from('items').select('id,name,board_id,group_id,data,updated_at').in('board_id',ids).is('parent_id',null);if(e2)throw e2;
+ const{data:sp}=await sb.from('spaces').select('id,settings').in('id',[...new Set(wb.map(b=>b.space_id))]);
+ return{wb,todas:its||[],obras:(its||[]).filter(i=>i.data?.xima_id===P.id),mail:(sp||[]).map(x=>x.settings?.email_financiero).find(Boolean)||''};
+}
+async function xoEnlazar(itemId,ximaId){
+ const sb=window.__sb;if(!sb)return false;
+ const{data:it,error}=await sb.from('items').select('id,data').eq('id',+itemId).maybeSingle();
+ if(error||!it){toast('No se pudo enlazar la obra (sin permiso en Works).');return false}
+ const data={...(it.data||{})};if(ximaId)data.xima_id=ximaId;else delete data.xima_id;
+ const{error:e2}=await sb.from('items').update({data}).eq('id',it.id);
+ if(e2){toast('No se pudo enlazar la obra (sin permiso en Works).');return false}
+ return true;
+}
+async function renderObra(){
+ const main=$('#main');
+ if(!P.saved){main.innerHTML=`<div class="card"><h2>Control de obra</h2><p class="note">Guarda el proyecto para poder enlazarlo con las obras de Works.</p></div>`;return}
+ main.innerHTML=`<div class="card"><h2>Control de obra</h2><p class="note">Cargando obras de Works…</p></div>`;
+ let d,OC;try{[d,OC]=await Promise.all([xoDatos(),xoOC()])}catch(e){if(tab==='obra')main.innerHTML=`<div class="card"><h2>Control de obra</h2><p class="note">No se pueden leer las obras de Works. Esta sección es para el equipo de Works y los administradores.</p></div>`;return}
+ if(tab!=='obra')return;XO=d;
+ const inv=invSummary(P);const r=OC.resumen(d.obras,inv.bruta);const pv=OC.prevision(d.obras);
+ const bn=id=>d.wb.find(b=>b.id===id)?.name||'Works';
+ const k=(l,v,s,bad)=>`<div class="${bad?'bad':''}"><span>${l}</span><b>${v}</b><small>${s||''}</small></div>`;
+ const libres=d.todas.filter(i=>!i.data?.xima_id).sort((a,z)=>String(a.name).localeCompare(String(z.name)));
+ const lineas=d.obras.flatMap(o=>OC.lineas(o).map(f=>({o,f})));
+ main.innerHTML=`<div class="card"><h2>Control de obra <small>${esc(P.nombre||'')}</small></h2>
+  <div class="xo-kpis">${k('Presupuesto de inversión',eur(r.presupuesto),'sin IVA, de Inversión')}${k('Comprometido',eur(r.comprometido),'presupuestos de proveedor aceptados')}${k('Desvío',r.desvio==null?'—':(r.desvio>0?'+':'')+eur(r.desvio),r.desvio==null?'':pct(r.desvioPct)+' sobre lo previsto',r.desvio>0)}${k('Facturado y certificado',eur(r.facturado),r.sinVB?eur(r.sinVB)+' sin visto bueno':'')}${k('Pagado',eur(r.pagado),'pendiente '+eur(r.pendiente))}${k('Vencido sin pagar',eur(r.vencido),r.reclamaciones+' reclamaciones'+(r.sinFecha?' · '+r.sinFecha+' sin fecha acordada':''),r.vencido>0)}</div>
+  <div class="row"><button class="btn primary" id="xoMail">Avisar a financiero de la previsión</button><button class="btn" id="xoRec">Informe de reclamaciones</button></div></div>
+ <div class="card" style="margin-bottom:16px"><h2>Seguimiento por categoría</h2><div style="overflow:auto">${OC.tablaSeguimiento(OC.porCategoria(d.obras,inv.partidas),{eur,esc,fecha:x=>x.split('-').reverse().join('/'),cls:'xo-t'})||'<p class="note">Añade en la ficha de la obra los presupuestos de proveedor con su categoría y su plan de pagos.</p>'}</div></div>
+ <div class="grid2"><div class="stack">
+  <div class="card"><h2>Obras enlazadas</h2>${d.obras.length?`<table class="xo-t"><tbody>${d.obras.map(o=>{const ro=OC.resumen([o]);return`<tr><td><b>${esc(o.name)}</b><div class="note">${esc(bn(o.board_id))}</div></td><td class="n">${eur(ro.facturado)}<div class="note">pagado ${eur(ro.pagado)}</div></td><td class="n"><a class="btn small" href="./?z=equipo&item=${o.id}">Abrir ficha ↗</a> <button class="btn small" data-xounlink="${o.id}" title="Quitar el enlace">×</button></td></tr>`}).join('')}</tbody></table>`:'<p class="note">Todavía no hay obras de Works enlazadas con este proyecto.</p>'}
+   <div class="row" style="margin-top:10px"><select id="xoSel" style="flex:1;min-width:0"><option value="">Enlazar una obra de Works…</option>${libres.map(i=>`<option value="${i.id}">${esc(i.name)} · ${esc(bn(i.board_id))}</option>`).join('')}</select><button class="btn" id="xoLink">Enlazar</button></div></div>
+  <div class="card"><h2>Pagos previstos <small>por fecha de pago acordada</small></h2>${pv.length?`<table class="xo-t"><tbody>${pv.map(m=>`<tr class="${m.mes==='vencido'?'bad':''}"><td>${esc(OC.mesLabel(m.mes))}<div class="note">${m.lineas.map(({f})=>esc((f.proveedor||'Proveedor')+' · '+eur(OC.num(f.importe))+(f.tipo==='plan'?' (plan, sin factura)':''))).join(' · ')}</div></td><td class="n">${eur(m.importe)}</td></tr>`).join('')}</tbody></table>`:'<p class="note">No hay pagos pendientes.</p>'}</div>
+ </div><div class="stack">
+  <div class="card"><h2>Certificaciones y facturas</h2>${lineas.length?`<table class="xo-t"><thead><tr><th>Proveedor</th><th class="n">Importe</th><th>Pago acordado</th><th>Estado</th></tr></thead><tbody>${lineas.map(({o,f})=>{const[e]=OC.estado(f);return`<tr class="${OC.vencida(f)?'bad':''}"><td>${esc(f.proveedor||'')}<div class="note">${esc(OC.TIPO_LABEL[f.tipo||'factura'])}${f.concepto?' · '+esc(f.concepto):''}${d.obras.length>1?' · '+esc(o.name):''}${(f.reclamaciones||[]).length?' · reclamada '+f.reclamaciones.length+' '+(f.reclamaciones.length>1?'veces':'vez'):''}</div></td><td class="n">${eur(OC.num(f.importe))}</td><td>${f.fecha_pago?esc(f.fecha_pago.split('-').reverse().join('/')):OC.esCobro(f)?'<span class="note">falta</span>':''}</td><td><span class="xo-pill">${esc(e)}</span></td></tr>`}).join('')}</tbody></table>`:'<p class="note">Sin presupuestos, certificaciones ni facturas. Se apuntan en la ficha de la obra (Works), con su fecha de pago acordada; Obras da el visto bueno y las pasa a financiero para su pago.</p>'}</div>
+ </div></div>`;
+ $('#xoLink').onclick=async()=>{const v=$('#xoSel').value;if(!v)return toast('Elige una obra');if(await xoEnlazar(v,P.id)){toast('Obra enlazada');renderObra()}};
+ main.querySelectorAll('[data-xounlink]').forEach(b=>b.onclick=async()=>{if(!confirm('¿Quitar el enlace de esta obra con el proyecto? No se borra nada.'))return;if(await xoEnlazar(b.dataset.xounlink,null)){toast('Enlace quitado');renderObra()}});
+ $('#xoRec').onclick=()=>{if(!r.reclamaciones)return toast('No hay reclamaciones apuntadas');OC.descargar('reclamaciones-'+String(P.nombre||'obra').replace(/[^\w\-]+/g,'-')+'.csv',OC.reclamacionesCSV(d.obras))};
+ $('#xoMail').onclick=()=>{const a=document.createElement('a');a.href='mailto:'+encodeURIComponent(d.mail)+'?subject='+encodeURIComponent('Previsión de coste y pagos · '+(P.nombre||''))+'&body='+encodeURIComponent(OC.avisoFinanciero(P.nombre||'la obra',d.obras,inv.bruta,eur));a.click()};
+}
+/* Desde la ficha de una obra en Works: «Crear presupuesto en Xima» abre aquí el diálogo con «Solo cálculo de inversión». */
+{const q=new URLSearchParams(location.search);if(q.get('nuevo')==='inversion'){xoObraNueva=q.get('obra')||null;history.replaceState(null,'',location.pathname+'#proyectos');
+ const abre=()=>{xsNewOpen();$('#xsNewM').value='inversion';$('#xsNewT2').value='propio';const nm=q.get('nombre');if(nm)toast('Presupuesto para la obra «'+nm+'»: elige marca y ubicación');};
+ claude.use('db').then(()=>setTimeout(abre,300),()=>{})}}
 initCaps();
 </script>
 </body>

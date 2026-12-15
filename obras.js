@@ -24,6 +24,7 @@ const fd = (d) => (d ? C.fmtD(String(d).slice(0, 10)) : '');
 const quien = (e) => (e ? C.member(e)?.name || e : '');
 const uid = () => Math.random().toString(36).slice(2, 10);
 import { teamStorage, isRef, refName } from './storage.js?v=1';
+import * as OC from './obra-coste.js?v=20261215a';
 
 const TIPOS = ['obras', 'mantenimiento', 'clima'];
 export const isWorksBoard = (b) => TIPOS.includes(b?.settings?.tipo);
@@ -77,7 +78,7 @@ const coste = (it) => num(it.data.coste_real) ?? num(it.data.importe_aprobado) ?
 const importePedido = (it) => num(it.data.aprobacion?.importe) ?? num(it.data.presupuesto_total);
 const comprometida = (it) => it.data.aprobacion?.estado === 'aprobada' || it.group_id === 'en_proceso' || isFin(it.group_id);
 const facturas = (it) => (Array.isArray(it.data?.facturas) ? it.data.facturas : []);
-const pagable = (f) => f.validada_at && !f.pagada_at;
+const pagable = (f) => OC.esCobro(f) && f.validada_at && !f.pagada_at;
 export const pendientePago = (it) => (facturas(it).length ? sum(facturas(it).filter(pagable), (f) => num(f.importe)) : num(it.data?.pendiente_de_pago) || 0);
 const ultimoEnvio = (f) => (f.enviada || []).slice(-1)[0]?.at || null;
 const dias = (d) => (d ? Math.floor((Date.now() - new Date(d).getTime()) / DAY) : null);
@@ -173,9 +174,10 @@ function css() {
   .ob-fac .ev span { font-weight:700; margin-right:6px; color:var(--ink); }
   .ob-fdocs { display:flex; flex-wrap:wrap; gap:6px 12px; font-size:12.5px; } .ob-fdocs a { color:var(--accent, #0f766e); text-decoration:none; }
   .ob-fe { display:inline-block; border-radius:999px; padding:2px 9px; font-size:11.5px; font-weight:700; white-space:nowrap; background:var(--soft); border:1px solid var(--line); }
-  .ob-fe.sv { color:var(--warn); } .ob-fe.val { color:var(--accent); } .ob-fe.env { color:#a25ddc; } .ob-fe.ok { background:var(--ok); border-color:var(--ok); color:#fff; }
+  .ob-fe.bad { color:var(--bad); border-color:var(--bad); } .ob-fe.sv { color:var(--warn); } .ob-fe.val { color:var(--accent); } .ob-fe.env { color:#a25ddc; } .ob-fe.ok { background:var(--ok); border-color:var(--ok); color:#fff; }
   table.ob-t td.dt { white-space:nowrap; }
-  label.fl { display:grid; gap:4px; font-size:12.5px; color:var(--muted); font-weight:600; }
+  label.fl, div.fl { display:grid; gap:4px; font-size:12.5px; color:var(--muted); font-weight:600; }
+  .fl[hidden] { display:none !important; }
   @media (max-width:1100px) { .ob-lay { grid-template-columns:1fr; } .ob-side { position:static; } .ob-kpis { grid-template-columns:repeat(3,minmax(0,1fr)); } }
   @media (max-width:640px) { .ob-kpis { grid-template-columns:1fr 1fr; } .ob-steps { grid-template-columns:1fr 1fr; } .ob-dec .r { grid-template-columns:1fr; } .ob-dec .r .acts { grid-row:auto; grid-column:1; justify-content:flex-start; } }
   `;
@@ -480,12 +482,12 @@ async function traerPendiente(sid, pres, again) {
 
 
 /* ---------- facturas y pagos: informe de retrasos y reclamaciones ---------- */
-const estadoFac = (f) => (f.pagada_at ? ['Pagada', 'ok'] : (f.enviada || []).length ? ['Enviada a financiero', 'env'] : f.validada_at ? ['Validada', 'val'] : ['Sin validar', 'sv']);
+const estadoFac = OC.estado;
 export function renderPagos(el, sid, ctx) {
   C = ctx || C; css();
   const tab = C.S.facTab || 'sinpagar';
   const rows = worksBoards(sid).flatMap((b) => C.topItems(b.id).flatMap((it) => facturas(it).map((f) => ({ b, it, f })))).filter(({ it }) => inScope(it));
-  const vis = rows.filter(({ f }) => tab === 'todas' || (tab === 'sinpagar' ? pagable(f) : tab === 'sinvalidar' ? !f.validada_at : (f.reclamaciones || []).length))
+  const vis = rows.filter(({ f }) => tab === 'todas' || (tab === 'sinpagar' ? pagable(f) : tab === 'vencidas' ? OC.vencida(f) : tab === 'sinvalidar' ? !f.validada_at : (f.reclamaciones || []).length))
     .sort((a, z) => (dias(ultimoEnvio(z.f) || z.f.validada_at) || 0) - (dias(ultimoEnvio(a.f) || a.f.validada_at) || 0));
   const sp = rows.filter(({ f }) => pagable(f)); const tot = sum(sp, ({ f }) => num(f.importe));
   const v60 = sp.filter(({ f }) => (dias(ultimoEnvio(f)) || 0) > 60);
@@ -493,23 +495,27 @@ export function renderPagos(el, sid, ctx) {
   const rec90 = recs.filter(({ r }) => (dias(r.at) || 0) <= 90);
   const porProv = {}; for (const { f } of recs) porProv[f.proveedor || '—'] = (porProv[f.proveedor || '—'] || 0) + 1;
   const top = Object.entries(porProv).sort((a, z) => z[1] - a[1]).slice(0, 6);
-  let h = `<div class="page">${C.headHtml(titulo(sid, 'pagos'), 'Presupuestos y facturas de proveedor de todas las fichas: validadas por Obras, enviadas a financiero, pagadas y reclamaciones.', `<button class="btn sm" data-obgo="space">← Resumen</button>`)}
+  const venc = rows.filter(({ f }) => OC.vencida(f));
+  const itemsSc = [...new Set(rows.map(({ it }) => it))]; const prev = OC.prevision(itemsSc).slice(0, 7);
+  let h = `<div class="page">${C.headHtml(titulo(sid, 'pagos'), 'Presupuestos y facturas de proveedor de todas las fichas: validadas por Obras, enviadas a financiero, pagadas y reclamaciones.', `<button class="btn sm" id="ob-reccsv" title="Cada vez que un proveedor ha reclamado un pago, con fechas y retraso">⬇ Informe de reclamaciones</button><button class="btn sm" data-obgo="space">← Resumen</button>`)}
     <div class="ob-tb">${scopeTabs()}</div>
-    <div class="ob-kpis" style="grid-template-columns:repeat(4,minmax(0,1fr))"><div class="${tot ? 'bad' : ''}"><span>Validadas sin pagar</span><b>${eur(tot)}</b><small>${sp.length} facturas</small></div>
+    <div class="ob-kpis" style="grid-template-columns:repeat(5,minmax(0,1fr))"><div class="${venc.length ? 'bad' : ''}"><span>Vencidas según fecha acordada</span><b>${eur(sum(venc, ({ f }) => num(f.importe)))}</b><small>${venc.length} sin pagar</small></div><div class="${tot ? 'bad' : ''}"><span>Validadas sin pagar</span><b>${eur(tot)}</b><small>${sp.length} facturas</small></div>
       <div class="${v60.length ? 'bad' : ''}"><span>Enviadas hace más de 60 días</span><b>${eur(sum(v60, ({ f }) => num(f.importe)))}</b><small>${v60.length} facturas</small></div>
       <div class="${rec90.length ? 'warn' : ''}"><span>Reclamaciones (90 días)</span><b>${rec90.length}</b><small>${recs.length} en total</small></div>
       <div><span>Sin validar</span><b>${rows.filter(({ f }) => !f.validada_at).length}</b><small>pendientes del visto bueno de Obras</small></div></div>
-    <div class="ob-tabs" role="tablist" style="margin-top:2px">${[['sinpagar', 'Sin pagar'], ['reclamadas', 'Con reclamaciones'], ['sinvalidar', 'Sin validar'], ['todas', 'Todas']].map(([k, l]) => `<button data-ft="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>
-    <div class="ob-lay"><div class="card" style="padding:0;overflow:auto"><table class="ob-t"><thead><tr><th>Ficha</th><th>Proveedor</th><th class="n">Importe</th><th>Estado</th><th>Validada</th><th>Enviada</th><th class="n">Días</th><th>Reclamaciones</th></tr></thead><tbody>
+    <div class="ob-tabs" role="tablist" style="margin-top:2px">${[['sinpagar', 'Sin pagar'], ['vencidas', 'Vencidas'], ['reclamadas', 'Con reclamaciones'], ['sinvalidar', 'Sin validar'], ['todas', 'Todas']].map(([k, l]) => `<button data-ft="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>
+    <div class="ob-lay"><div class="card" style="padding:0;overflow:auto"><table class="ob-t"><thead><tr><th>Ficha</th><th>Proveedor</th><th class="n">Importe</th><th>Estado</th><th>Pago acordado</th><th>Visto bueno</th><th>Enviada</th><th class="n">Días</th><th>Reclamaciones</th></tr></thead><tbody>
     ${vis.map(({ b, it, f }) => { const [el2, cls] = estadoFac(f); const env = ultimoEnvio(f); const d = dias(env); const rc = f.reclamaciones || [];
-      return `<tr data-open="${it.id}"><td><b>${esc(it.name)}</b><div class="sc">${esc(b.name)}${it.data.salon ? ' · ' + esc(salonName(it.data.salon)) : ''}</div></td><td>${esc(f.proveedor || '')}<div class="sc">${esc(f.concepto || '')}</div></td><td class="n"><b>${eur(num(f.importe))}</b></td><td><span class="ob-fe ${cls}">${el2}</span></td><td class="dt">${f.validada_at ? esc(fd(f.validada_at)) : ''}</td><td class="dt">${env ? esc(fd(env)) + ((f.enviada || []).length > 1 ? ` <span class="sc">(${f.enviada.length} envíos)</span>` : '') : ''}</td><td class="n" style="${!f.pagada_at && d > 60 ? 'color:var(--bad);font-weight:700' : ''}">${!f.pagada_at && d != null ? d : ''}</td><td>${rc.length ? `<b style="color:var(--bad)">${rc.length}</b> <span class="sc">última ${esc(fd(rc[rc.length - 1].at))}</span>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="8"><div class="empty">Nada en esta lista.</div></td></tr>'}
-    ${vis.length ? `<tr class="tot"><td colspan="2">Total</td><td class="n">${eur(sum(vis, ({ f }) => num(f.importe)))}</td><td colspan="5"></td></tr>` : ''}</tbody></table></div>
-    <div class="ob-side"><div class="card"><h3>Reclamaciones por proveedor</h3>${top.length ? top.map(([p, n]) => `<div style="display:flex;justify-content:space-between;font-size:13px"><span>${esc(p)}</span><b>${n}</b></div>`).join('') : '<p class="sub" style="margin:0">Ninguna.</p>'}</div>
+      return `<tr data-open="${it.id}"><td><b>${esc(it.name)}</b><div class="sc">${esc(b.name)}${it.data.salon ? ' · ' + esc(salonName(it.data.salon)) : ''}</div></td><td>${esc(f.proveedor || '')}<div class="sc">${esc(f.concepto || '')}</div></td><td class="n"><b>${eur(num(f.importe))}</b></td><td><span class="ob-fe ${cls}">${el2}</span></td><td class="dt" style="${OC.vencida(f) ? 'color:var(--bad);font-weight:700' : ''}">${f.fecha_pago ? esc(fd(f.fecha_pago)) : OC.esCobro(f) && !f.pagada_at ? '<span class="sc" style="color:var(--warn)">falta</span>' : ''}</td><td class="dt">${f.validada_at ? esc(fd(f.validada_at)) : ''}</td><td class="dt">${env ? esc(fd(env)) + ((f.enviada || []).length > 1 ? ` <span class="sc">(${f.enviada.length} envíos)</span>` : '') : ''}</td><td class="n" style="${!f.pagada_at && d > 60 ? 'color:var(--bad);font-weight:700' : ''}">${!f.pagada_at && d != null ? d : ''}</td><td>${rc.length ? `<b style="color:var(--bad)">${rc.length}</b> <span class="sc">última ${esc(fd(rc[rc.length - 1].at))}</span>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="9"><div class="empty">Nada en esta lista.</div></td></tr>'}
+    ${vis.length ? `<tr class="tot"><td colspan="2">Total</td><td class="n">${eur(sum(vis, ({ f }) => num(f.importe)))}</td><td colspan="6"></td></tr>` : ''}</tbody></table></div>
+    <div class="ob-side"><div class="card"><h3>Previsión de pagos</h3>${prev.length ? prev.map((m) => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px${m.mes === 'vencido' ? ';color:var(--bad);font-weight:700' : ''}"><span>${esc(OC.mesLabel(m.mes))} <span class="sc">(${m.n})</span></span><b>${eur(m.importe)}</b></div>`).join('') : '<p class="sub" style="margin:0">No hay pagos pendientes.</p>'}</div>
+      <div class="card"><h3>Reclamaciones por proveedor</h3>${top.length ? top.map(([p, n]) => `<div style="display:flex;justify-content:space-between;font-size:13px"><span>${esc(p)}</span><b>${n}</b></div>`).join('') : '<p class="sub" style="margin:0">Ninguna.</p>'}</div>
       <div class="card"><h3>Últimas reclamaciones</h3>${recs.sort((a, z) => String(z.r.at).localeCompare(String(a.r.at))).slice(0, 8).map(({ it, f, r }) => `<div style="font-size:12.5px;cursor:pointer" data-open="${it.id}"><b>${esc(fd(r.at))}</b> · ${esc(f.proveedor || '')} · ${esc(it.name)}${r.nota ? `<div class="sc">«${esc(r.nota)}»</div>` : ''}</div>`).join('') || '<p class="sub" style="margin:0">Ninguna.</p>'}</div>
-      <div class="card"><h3>Cómo funciona</h3><p class="sub" style="margin:0">Las facturas se apuntan en la ficha de cada obra, mantenimiento o clima: Obras las valida, las envía a financiero y apunta si el proveedor reclama. Nada va a pago sin la validación de Obras. Todo queda con fecha y persona.</p></div></div></div></div>`;
+      <div class="card"><h3>Cómo funciona</h3><p class="sub" style="margin:0">Las facturas se apuntan en la ficha de cada obra, mantenimiento o clima: cada una con su fecha de pago acordada. Obras da el visto bueno, la envía a financiero (contabilidad) y apunta si el proveedor reclama. Nada va a pago sin el visto bueno de Obras. Todo queda con fecha y persona.</p></div></div></div></div>`;
   el.innerHTML = h;
   bindScope(el, () => renderPagos(el, sid));
   el.querySelectorAll('[data-ft]').forEach((x) => x.onclick = () => { C.S.facTab = x.dataset.ft; renderPagos(el, sid); });
+  el.querySelector('#ob-reccsv').onclick = () => { if (!recs.length) return C.toast('No hay reclamaciones apuntadas'); OC.descargar(`reclamaciones-de-pago-${hoy()}.csv`, OC.reclamacionesCSV(itemsSc, quien)); };
   el.querySelector('[data-obgo="space"]').onclick = () => { C.S.view = { kind: 'space', id: sid }; location.hash = 'space-' + sid; };
   el.querySelectorAll('[data-open]').forEach((r) => r.onclick = () => C.openItem(+r.dataset.open));
 }
@@ -518,20 +524,21 @@ export function renderPagos(el, sid, ctx) {
 function eventos(f) {
   const ev = [];
   if (f.creada_at) ev.push([f.creada_at, `Añadida${f.creada_por ? ' por ' + quien(f.creada_por) : ''}`]);
-  if (f.validada_at) ev.push([f.validada_at, `Validada por ${quien(f.validada_por) || 'Obras'}`]);
-  (f.enviada || []).forEach((e, i) => ev.push([e.at, `${i ? 'Reenviada' : 'Enviada'} a financiero${e.por ? ' por ' + quien(e.por) : ''}${e.nota ? ' · «' + e.nota + '»' : ''}`]));
+  if (f.validada_at) ev.push([f.validada_at, f.tipo === 'presupuesto' ? `Aceptado por ${quien(f.validada_por) || 'Obras'}` : `Visto bueno de ${quien(f.validada_por) || 'Obras'}`]);
+  (f.fecha_pago_cambios || []).forEach((c) => ev.push([c.at, `Fecha de pago acordada: ${c.antes ? fd(c.antes) + ' → ' : ''}${fd(c.nueva)}${c.por ? ' (' + quien(c.por) + ')' : ''}${c.nota ? ' · «' + c.nota + '»' : ''}`]));
+  (f.enviada || []).forEach((e, i) => ev.push([e.at, `${i ? 'Reenviada' : 'Enviada'} a financiero (contabilidad)${e.por ? ' por ' + quien(e.por) : ''}${e.nota ? ' · «' + e.nota + '»' : ''}`]));
   (f.reclamaciones || []).forEach((r) => ev.push([r.at, `Reclama ${r.quien || 'el proveedor'}${r.nota ? ': «' + r.nota + '»' : ''}${r.por ? ' (apuntado por ' + quien(r.por) + ')' : ''}`]));
   if (f.pagada_at) ev.push([f.pagada_at, `Pagada${f.pagada_por ? ' (lo marca ' + quien(f.pagada_por) + ')' : ''}`]);
   return ev.sort((a, z) => String(a[0]).localeCompare(String(z[0])));
 }
 function facturasBlock(it) {
   const fs = facturas(it);
-  return `<div class="ob-ap ob-facs"><h4>Proveedores y facturas</h4>
-    ${fs.map((f) => { const [el2, cls] = estadoFac(f); return `<div class="ob-fac" data-fid="${esc(f.id)}"><div class="top"><div><b>${esc(f.proveedor || 'Proveedor')}</b> <span class="sc">${esc(f.tipo === 'presupuesto' ? 'Presupuesto' : 'Factura')}${f.concepto ? ' · ' + esc(f.concepto) : ''}</span></div><b class="imp">${eur(num(f.importe))}</b><span class="ob-fe ${cls}">${el2}</span></div>
-      <div class="acts">${!f.validada_at ? '<button class="btn sm primary" data-fa="validar">Validar</button>' : ''}${f.validada_at && !f.pagada_at ? `<button class="btn sm" data-fa="enviar">${(f.enviada || []).length ? 'Reenviar a financiero' : 'Enviar a financiero'}</button><button class="btn sm" data-fa="reclama">El proveedor reclama</button><button class="btn sm" data-fa="pagada">Pagada</button>` : ''}${!f.validada_at ? '<button class="btn sm" data-fa="editar">Editar</button><button class="btn sm danger" data-fa="borrar">Quitar</button>' : ''}</div>
+  return `<div class="ob-ap ob-facs"><h4>Proveedores, certificaciones y facturas</h4>
+    ${fs.map((f) => { const [el2, cls] = estadoFac(f); const cobro = OC.esCobro(f); return `<div class="ob-fac" data-fid="${esc(f.id)}"><div class="top"><div><b>${esc(f.proveedor || 'Proveedor')}</b> <span class="sc">${esc(OC.TIPO_LABEL[f.tipo || 'factura'])}${f.categoria ? ' · ' + esc(f.categoria) : ''}${f.concepto ? ' · ' + esc(f.concepto) : ''}</span>${f.tipo === 'presupuesto' && (f.plan || []).length ? `<div class="sc">Plan de pagos: ${f.plan.map((h, i) => `${i + 1}) ${eur(num(h.importe))}${h.fecha ? ' el ' + esc(fd(h.fecha)) : ''}`).join(' · ')}</div>` : ''}${cobro && !f.pagada_at ? `<div class="sc" style="${OC.vencida(f) ? 'color:var(--bad);font-weight:700' : !f.fecha_pago ? 'color:var(--warn)' : ''}">${f.fecha_pago ? 'Pago acordado el ' + esc(fd(f.fecha_pago)) + (OC.vencida(f) ? ` · vencida hace ${OC.diasRetraso(f)} días` : '') : 'Falta la fecha de pago acordada'}</div>` : ''}</div><b class="imp">${eur(num(f.importe))}</b><span class="ob-fe ${cls}">${el2}</span></div>
+      <div class="acts">${!f.validada_at ? `<button class="btn sm primary" data-fa="validar">${cobro ? 'Dar visto bueno' : 'Aceptar presupuesto'}</button>` : ''}${cobro && f.validada_at && !f.pagada_at ? `<button class="btn sm" data-fa="enviar" title="Pasa a contabilidad para su pago">${(f.enviada || []).length ? 'Reenviar a financiero' : 'Enviar a financiero'}</button><button class="btn sm" data-fa="reclama">El proveedor reclama</button><button class="btn sm" data-fa="pagada">Pagada</button>` : ''}${cobro && !f.pagada_at ? '<button class="btn sm" data-fa="fecha">Fecha de pago</button>' : ''}${!cobro && f.validada_at ? '<button class="btn sm" data-fa="editar">Plan de pagos y datos</button>' : ''}${!f.validada_at ? '<button class="btn sm" data-fa="editar">Editar</button><button class="btn sm danger" data-fa="borrar">Quitar</button>' : ''}</div>
       ${(f.archivos || []).length ? `<div class="ob-fdocs">${f.archivos.map((u) => isRef(u) ? `<a href="#" data-sq="${esc(u)}">📎 ${esc(refName(u))}</a>` : `<a href="${esc(u)}" target="_blank" rel="noopener">📎 ${esc(decodeURIComponent(String(u).split('/').pop().split('?')[0]) || u)}</a>`).join('')}</div>` : ''}
-      <ul class="ev">${eventos(f).map(([d, t]) => `<li><span>${esc(fd(d))}</span>${esc(t)}</li>`).join('')}</ul></div>`; }).join('') || '<div class="msg" style="margin:0">Sin presupuestos ni facturas de proveedor todavía.</div>'}
-    <div class="acts"><button class="btn sm" data-fa="nueva">+ Añadir presupuesto o factura</button></div></div>`;
+      <ul class="ev">${eventos(f).map(([d, t]) => `<li><span>${esc(fd(d))}</span>${esc(t)}</li>`).join('')}</ul></div>`; }).join('') || '<div class="msg" style="margin:0">Sin presupuestos, certificaciones ni facturas de proveedor todavía.</div>'}
+    <div class="acts"><button class="btn sm" data-fa="nueva">+ Añadir presupuesto, certificación o factura</button></div></div>`;
 }
 export function drawerBlock(b, it) {
   css(); // la ficha puede abrirse sin pasar por el Resumen: sin esto, «Proveedores y facturas» salía sin estilos
@@ -579,14 +586,19 @@ async function facForm(f, title, b) {
   const emps = empresas(b);
   return new Promise((res) => {
     r.innerHTML = `<div class="modal"><form class="box" style="width:min(460px,100%)"><h3>${esc(title)}</h3>
-      <label class="fl">Tipo<select class="input" name="tipo"><option value="factura" ${f.tipo !== 'presupuesto' ? 'selected' : ''}>Factura</option><option value="presupuesto" ${f.tipo === 'presupuesto' ? 'selected' : ''}>Presupuesto</option></select></label>
+      <label class="fl">Tipo<select class="input" name="tipo">${[['factura', 'Factura'], ['certificacion', 'Certificación de obra'], ['presupuesto', 'Presupuesto de proveedor']].map(([k, l]) => `<option value="${k}" ${(f.tipo || 'factura') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="fl">Proveedor<input class="input" name="proveedor" required list="ob-emps" autocomplete="off" value="${esc(f.proveedor || '')}"><datalist id="ob-emps">${emps.map((e) => `<option value="${esc(e.name)}">`).join('')}</datalist><span class="sc">Si no está en la Agenda, se añade como proveedor de obra.</span></label>
-      <label class="fl">Concepto o nº de factura<input class="input" name="concepto" value="${esc(f.concepto || '')}"></label>
+      <label class="fl">Categoría<input class="input" name="categoria" list="ob-cats" autocomplete="off" placeholder="Obra civil, Carpintería, Mobiliario…" value="${esc(f.categoria || '')}"><datalist id="ob-cats">${OC.CATEGORIAS.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
+      <label class="fl">Concepto, nº de factura o de certificación<input class="input" name="concepto" value="${esc(f.concepto || '')}"></label>
       <label class="fl">Importe (€)<input class="input" name="importe" inputmode="decimal" required value="${f.importe ?? ''}"></label>
+      <div class="fl" data-fplan><span>Plan de pagos acordado (opcional, hasta 4 pagos)</span>${[0, 1, 2, 3].map((i) => `<div style="display:grid;grid-template-columns:90px 1fr 1fr;gap:6px;align-items:center"><span class="sc">Pago ${i + 1}</span><input class="input" name="plan_imp_${i}" inputmode="decimal" placeholder="€ o %" value="${esc(f.plan?.[i]?.importe ?? '')}"><input class="input" type="date" name="plan_fecha_${i}" value="${esc(f.plan?.[i]?.fecha || '')}"></div>`).join('')}<span class="sc">Escribe el importe o un porcentaje del presupuesto (por ejemplo 50%). Sirve para la previsión de pagos mientras no llegan las facturas.</span></div>
+      <label class="fl" data-fpago>Fecha de pago acordada con el proveedor<input class="input" type="date" name="fecha_pago" value="${esc(f.fecha_pago || '')}"><span class="sc">Obligatoria en facturas y certificaciones: con ella se calcula la previsión de pagos y los retrasos.</span></label>
       <label class="fl">Adjuntar ${f.tipo === 'presupuesto' ? 'el presupuesto' : 'la factura'} (PDF, imagen…)<input class="input" type="file" name="archivo" multiple>${(f.archivos || []).length ? `<span class="sc">Ya adjuntos: ${f.archivos.map((u) => esc(isRef(u) ? refName(u) : u)).join(', ')}</span>` : ''}</label>
       <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="cx">Cancelar</button><button class="btn primary">Guardar</button></div></form></div>`;
     r.querySelector('#cx').onclick = () => { r.innerHTML = ''; res(null); };
-    r.querySelector('form').onsubmit = (e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const n = Number(String(d.importe).replace(/\./g, '').replace(',', '.')); if (!Number.isFinite(n)) return C.toast('Importe no válido'); const files = [...(e.target.querySelector('[name=archivo]').files || [])]; r.innerHTML = ''; res({ ...f, tipo: d.tipo, proveedor: d.proveedor.trim(), concepto: d.concepto.trim(), importe: n, _files: files }); };
+    r.querySelector('form').onsubmit = (e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const n = Number(String(d.importe).replace(/\./g, '').replace(',', '.')); if (!Number.isFinite(n)) return C.toast('Importe no válido'); const plan = d.tipo !== 'presupuesto' ? undefined : [0, 1, 2, 3].map((k) => { const raw = String(d['plan_imp_' + k] || '').trim(); if (!raw) return null; const pc = /%$/.test(raw); const v = Number(raw.replace('%', '').replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return Number.isFinite(v) ? { importe: Math.round((pc ? (n * v) / 100 : v) * 100) / 100, fecha: d['plan_fecha_' + k] || '' } : null; }).filter(Boolean); if (d.tipo !== 'presupuesto' && !d.fecha_pago) return C.toast('Pon la fecha de pago acordada'); const files = [...(e.target.querySelector('[name=archivo]').files || [])]; r.innerHTML = ''; res({ ...f, tipo: d.tipo, categoria: String(d.categoria || '').trim() || undefined, plan: plan && plan.length ? plan : undefined, fecha_pago: d.tipo === 'presupuesto' ? undefined : d.fecha_pago || undefined, proveedor: d.proveedor.trim(), concepto: d.concepto.trim(), importe: n, _files: files }); };
+    const syncT = () => { const pr = r.querySelector('[name=tipo]').value === 'presupuesto'; r.querySelector('[data-fpago]').hidden = pr; r.querySelector('[data-fplan]').hidden = !pr; r.querySelector('[name=fecha_pago]').required = !pr; };
+    r.querySelector('[name=tipo]').onchange = syncT; syncT();
     r.querySelector('[name=proveedor]').focus();
   });
 }
@@ -606,7 +618,7 @@ async function reclamaForm(f) {
 function mailFinanciero(sid, it, f, motivo) {
   const to = C.space(sid)?.settings?.email_financiero || '';
   const s = salon(it.data.salon);
-  const body = `Hola,\n\n${motivo}\n\nObra: ${it.name}${s ? '\nSalón: ' + s.nombre : ''}\nProveedor: ${f.proveedor || ''}\n${f.tipo === 'presupuesto' ? 'Presupuesto' : 'Factura'}: ${f.concepto || ''}\nImporte: ${eur(num(f.importe))}\nValidada por Obras el ${fd(f.validada_at)}${(f.enviada || []).length ? '\nPrimer envío a financiero: ' + fd(f.enviada[0].at) : ''}${(f.reclamaciones || []).length ? '\nReclamaciones del proveedor: ' + f.reclamaciones.map((r) => fd(r.at)).join(', ') : ''}\n`;
+  const body = `Hola,\n\n${motivo}\n\nObra: ${it.name}${s ? '\nSalón: ' + s.nombre : ''}\nProveedor: ${f.proveedor || ''}\n${OC.TIPO_LABEL[f.tipo || 'factura']}: ${f.concepto || ''}\nImporte: ${eur(num(f.importe))}${f.fecha_pago ? '\nFecha de pago acordada con el proveedor: ' + fd(f.fecha_pago) : ''}\nValidada por Obras el ${fd(f.validada_at)}${(f.enviada || []).length ? '\nPrimer envío a financiero: ' + fd(f.enviada[0].at) : ''}${(f.reclamaciones || []).length ? '\nReclamaciones del proveedor: ' + f.reclamaciones.map((r) => fd(r.at)).join(', ') : ''}\n`;
   const a = document.createElement('a');
   a.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent((f.reclamaciones || []).length ? 'Reclamación de pago · ' + (f.proveedor || '') : 'Factura validada por Obras · ' + (f.proveedor || ''))}&body=${encodeURIComponent(body)}`;
   a.click();
@@ -643,11 +655,12 @@ export function bindDrawer(root, b, it, rerender) {
   root.querySelectorAll('.ob-facs [data-fa]').forEach((btn) => btn.onclick = async () => {
     const a = btn.dataset.fa; const list = facturas(it).map((x) => ({ ...x }));
     const fid = btn.closest('[data-fid]')?.dataset.fid; const f = list.find((x) => x.id === fid);
-    if (a === 'nueva') { const n = await facForm({ tipo: 'factura' }, 'Añadir presupuesto o factura', b); if (n) { await completar(n); await saveF([...list, { ...n, id: uid(), creada_at: now(), creada_por: me() }], 'Añadida'); } return; }
+    if (a === 'nueva') { const n = await facForm({ tipo: 'factura' }, 'Añadir presupuesto, certificación o factura', b); if (n) { await completar(n); if (n.fecha_pago) n.fecha_pago_cambios = [{ at: now(), por: me(), nueva: n.fecha_pago }]; await saveF([...list, { ...n, id: uid(), creada_at: now(), creada_por: me() }], 'Añadida'); } return; }
     if (!f) return;
-    if (a === 'editar') { const n = await facForm(f, 'Editar', b); if (n) { await completar(n); Object.assign(f, n); await saveF(list, 'Guardada'); } return; }
+    if (a === 'editar') { const antes = f.fecha_pago; const n = await facForm(f, 'Editar', b); if (n) { await completar(n); if (n.fecha_pago && n.fecha_pago !== antes) n.fecha_pago_cambios = [...(f.fecha_pago_cambios || []), { at: now(), por: me(), antes: antes || null, nueva: n.fecha_pago }]; Object.assign(f, n); if (f.tipo === 'presupuesto') delete f.fecha_pago; await saveF(list, 'Guardada'); } return; }
+    if (a === 'fecha') { const d = await C.ask('Fecha de pago acordada', 'Fecha acordada con el proveedor (AAAA-MM-DD)', f.fecha_pago || hoy()); if (d == null) return; if (!/^\d{4}-\d{2}-\d{2}$/.test(d.trim())) return C.toast('Escribe la fecha como AAAA-MM-DD'); if (d.trim() === f.fecha_pago) return; f.fecha_pago_cambios = [...(f.fecha_pago_cambios || []), { at: now(), por: me(), antes: f.fecha_pago || null, nueva: d.trim() }]; f.fecha_pago = d.trim(); await saveF(list, 'Fecha de pago guardada'); return; }
     if (a === 'borrar') { if (await C.confirmBox('Quitar', `¿Quitar ${f.proveedor || 'esta línea'} (${eur(num(f.importe))})?`)) await saveF(list.filter((x) => x.id !== fid), 'Quitada'); return; }
-    if (a === 'validar') { if (!(await C.confirmBox('Validar', `Obras da el visto bueno a ${f.proveedor || 'esta factura'} por ${eur(num(f.importe))}. Después se puede enviar a financiero.`))) return; Object.assign(f, { validada_at: now(), validada_por: me() }); await saveF(list, 'Validada'); return; }
+    if (a === 'validar') { if (!(await C.confirmBox(f.tipo === 'presupuesto' ? 'Aceptar presupuesto' : 'Visto bueno', f.tipo === 'presupuesto' ? `Obras acepta el presupuesto de ${f.proveedor || 'este proveedor'} por ${eur(num(f.importe))}. Cuenta como coste comprometido de la obra.` : `Obras da el visto bueno a ${f.tipo === 'certificacion' ? 'la certificación' : 'la factura'} de ${f.proveedor || 'este proveedor'} por ${eur(num(f.importe))}. Después se puede enviar a financiero (contabilidad) para su pago.`))) return; Object.assign(f, { validada_at: now(), validada_por: me() }); await saveF(list, 'Validada'); return; }
     if (a === 'enviar') { const re = (f.enviada || []).length; Object.assign(f, { enviada: [...(f.enviada || []), { at: now(), por: me(), nota: re ? 'Reenvío' : '' }] }); await saveF(list, re ? 'Reenviada a financiero' : 'Enviada a financiero'); mailFinanciero(b.space_id, it, f, re ? 'Os reenvío esta factura, validada por Obras, que sigue pendiente de pago.' : 'Os envío esta factura con el visto bueno de Obras para su pago.'); return; }
     if (a === 'pagada') { const d = await C.ask('Pagada', 'Fecha del pago (AAAA-MM-DD)', hoy()); if (d == null) return; Object.assign(f, { pagada_at: /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : hoy(), pagada_por: me() }); await saveF(list, 'Marcada como pagada'); return; }
     if (a === 'reclama') {
@@ -730,4 +743,57 @@ export function renderPeticiones(el, sid, ctx) {
     </tbody></table></div><p class="msg">${abiertas.length} abiertas de ${list.length}.</p></div>`;
   el.innerHTML = h;
   el.querySelectorAll('[data-open]').forEach((r) => r.onclick = () => C.openItem(+r.dataset.open));
+}
+
+/* ---------- ficha de obra · pestaña «Presupuesto» (enlace con Xima) ----------
+   La obra se enlaza con su proyecto de Xima (items.data.xima_id). El presupuesto de inversión viene de Xima
+   (data.inv, que Xima guarda al pulsar Guardar) y el coste real de las líneas de la ficha (presupuestos, certificaciones, facturas). */
+export const presupuestoTabHtml = () => { css(); return '<div id="ob-presx"><div class="empty">Cargando el presupuesto…</div></div>'; };
+const ximaUrl = (id) => 'xima.html#proyecto-' + encodeURIComponent(id);
+function kpisCoste(r) {
+  const dv = r.desvio;
+  return `<div class="ob-kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+    <div><span>Presupuesto (Xima)</span><b>${eur(r.presupuesto)}</b><small>inversión sin IVA</small></div>
+    <div><span>Comprometido</span><b>${eur(r.comprometido)}</b><small>presupuestos aceptados</small></div>
+    <div class="${dv > 0 ? 'bad' : ''}"><span>Desvío</span><b>${dv == null ? '—' : (dv > 0 ? '+' : '') + eur(dv)}</b><small>${dv == null ? 'sin presupuesto en Xima' : r.desvioPct.toFixed(1).replace('.', ',') + ' % · sobre lo previsto'}</small></div>
+    <div><span>Facturado y certificado</span><b>${eur(r.facturado)}</b><small>${r.sinVB ? eur(r.sinVB) + ' sin visto bueno' : 'todo con visto bueno'}</small></div>
+    <div><span>Pagado</span><b>${eur(r.pagado)}</b><small>pendiente ${eur(r.pendiente)}</small></div>
+    <div class="${r.vencido ? 'bad' : r.reclamaciones ? 'warn' : ''}"><span>Vencido sin pagar</span><b>${eur(r.vencido)}</b><small>${r.reclamaciones} reclamaciones${r.sinFecha ? ` · ${r.sinFecha} sin fecha acordada` : ''}</small></div></div>`;
+}
+export async function bindPresupuestoTab(root, b, it, rerender) {
+  const el = root.querySelector('#ob-presx'); if (!el) return;
+  const puede = C.space(b.space_id);
+  const { data: projs, error } = await C.sb.from('xima_docs').select('id, nombre:data->>nombre, modo:data->>modo, inv:data->inv').eq('col', 'projects');
+  if (!root.contains(el)) return;
+  if (error) { el.innerHTML = `<div class="msg">No se puede leer Xima (${esc(error.message)}). Pide al administrador acceso a Xima.</div>`; return; }
+  const pr = (projs || []).find((p) => p.id === it.data.xima_id);
+  const nuevo = `xima.html?nuevo=inversion&obra=${it.id}&nombre=${encodeURIComponent(it.name)}`;
+  if (!pr) {
+    el.innerHTML = `<div class="ob-ap"><h4>Presupuesto de la obra en Xima</h4>
+      ${it.data.xima_id ? '<div class="msg" style="margin:0">El proyecto de Xima enlazado ya no existe.</div>' : '<div>Esta obra aún no tiene presupuesto en Xima. Crea un cálculo de inversión o enlaza uno que ya exista.</div>'}
+      ${puede ? `<div class="acts"><a class="btn sm primary" href="${esc(nuevo)}">+ Crear presupuesto en Xima (solo inversión)</a></div>
+      <div class="acts" style="align-items:center"><select class="input" id="ob-xsel" style="max-width:340px"><option value="">Enlazar un proyecto de Xima…</option>${(projs || []).sort((a, z) => String(a.nombre).localeCompare(String(z.nombre))).map((p) => `<option value="${esc(p.id)}">${esc(p.nombre || 'Sin nombre')}${p.modo === 'inversion' ? ' · solo inversión' : ''}</option>`).join('')}</select><button class="btn sm" id="ob-xlink">Enlazar</button></div>` : ''}</div>`;
+    el.querySelector('#ob-xlink')?.addEventListener('click', async () => { const v = el.querySelector('#ob-xsel').value; if (!v) return C.toast('Elige un proyecto'); await C.setField(it.id, 'xima_id', v); C.toast('Obra enlazada con Xima'); rerender(); });
+    return;
+  }
+  const obras = C.S.items.filter((x) => !x.parent_id && x.data?.xima_id === pr.id && isWorksBoard(C.board(x.board_id)));
+  if (!obras.some((x) => x.id === it.id)) obras.unshift(it);
+  const inv = pr.inv || null; const r = OC.resumen(obras, inv?.bruta); const pv = OC.prevision(obras);
+  el.innerHTML = `<div class="ob-ap"><h4>Presupuesto en Xima · ${esc(pr.nombre || 'proyecto')}</h4>
+      <div class="acts"><a class="btn sm primary" href="${esc(ximaUrl(pr.id))}">Abrir en Xima ↗</a>${puede ? '<button class="btn sm" id="ob-xmail">Avisar a financiero de la previsión</button><button class="btn sm" id="ob-xrec">⬇ Reclamaciones</button><button class="btn sm ghost" id="ob-xunlink">Quitar enlace</button>' : ''}</div>
+      ${!inv ? '<div class="msg" style="margin:0">Abre el proyecto en Xima y pulsa Guardar para traer aquí el presupuesto.</div>' : ''}
+      ${obras.length > 1 ? `<div class="sc">El proyecto tiene ${obras.length} obras enlazadas; las cifras suman todas: ${obras.map((o) => esc(o.name)).join(' · ')}</div>` : ''}</div>
+    ${kpisCoste(r)}
+    <div class="ob-ap"><h4>Seguimiento por categoría</h4><div style="overflow:auto">${OC.tablaSeguimiento(OC.porCategoria(obras, inv?.partidas), { eur, esc, fecha: fd }) || '<div class="msg" style="margin:0">Añade los presupuestos de proveedor con su categoría y plan de pagos.</div>'}</div>${inv?.at ? `<div class="sc">Presupuesto de Xima guardado el ${esc(fd(new Date(inv.at).toISOString()))}. El desvío por categoría compara lo aceptado o facturado con la partida de Xima del mismo nombre.</div>` : ''}</div>
+    <div class="ob-ap"><h4>Pagos previstos</h4>${pv.length ? `<table class="ob-t"><tbody>${pv.map((m) => `<tr style="${m.mes === 'vencido' ? 'color:var(--bad);font-weight:700' : ''}"><td>${esc(OC.mesLabel(m.mes))}<div class="sc">${m.lineas.map(({ f }) => esc((f.proveedor || 'Proveedor') + ' · ' + eur(num(f.importe)) + (f.tipo === 'plan' ? ' (plan, sin factura)' : ''))).join(' · ')}</div></td><td class="n">${eur(m.importe)}</td></tr>`).join('')}</tbody></table>` : '<div class="msg" style="margin:0">No hay pagos pendientes.</div>'}
+      <div class="sc">Las facturas y certificaciones se apuntan en «Datos › Proveedores, certificaciones y facturas», con su fecha de pago acordada.</div></div>`;
+  el.querySelector('#ob-xunlink')?.addEventListener('click', async () => { if (!(await C.confirmBox('Quitar enlace', `La obra deja de estar enlazada con «${pr.nombre || 'el proyecto'}» de Xima. No se borra nada.`))) return; await C.setField(it.id, 'xima_id', null); rerender(); });
+  el.querySelector('#ob-xrec')?.addEventListener('click', () => { if (!r.reclamaciones) return C.toast('No hay reclamaciones apuntadas'); OC.descargar(`reclamaciones-${(pr.nombre || 'obra').replace(/[^\w\-]+/g, '-')}.csv`, OC.reclamacionesCSV(obras, quien)); });
+  el.querySelector('#ob-xmail')?.addEventListener('click', () => {
+    const to = C.space(b.space_id)?.settings?.email_financiero || '';
+    const a = document.createElement('a');
+    a.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent('Previsión de coste y pagos · ' + (pr.nombre || it.name))}&body=${encodeURIComponent(OC.avisoFinanciero(pr.nombre || it.name, obras, inv?.bruta, eur))}`;
+    a.click();
+    C.setField(it.id, 'avisos_financiero', [...(it.data.avisos_financiero || []), { at: new Date().toISOString(), por: C.S.me.email.toLowerCase(), previsto: r.previsto, pendiente: r.pendiente }]);
+  });
 }

@@ -699,7 +699,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import * as RS from './resumen.js?v=5';
 import * as FS from './storage.js?v=1';
-import * as OB from './obras.js?v=7';
+import * as OB from './obras.js?v=8';
 import * as UP from './actualizaciones.js?v=1';
 { const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
 
@@ -2209,6 +2209,7 @@ function renderDrawer() {
         <button data-tab="subs" aria-selected="${tab === 'subs'}">Subtareas (${subs.length})</button>
         <button data-tab="com" aria-selected="${tab === 'com'}">Actualizaciones (${UP.count(it)})</button>
         <button data-tab="hist" aria-selected="${tab === 'hist'}">Historial</button>
+        ${OB.isWorksBoard(b) && !it.parent_id && space(b.space_id) ? `<button data-tab="pres" aria-selected="${tab === 'pres'}">Presupuesto</button>` : ''}
       </div>
     </div>
     <div class="db">
@@ -2220,6 +2221,7 @@ function renderDrawer() {
           ${!b.sub_columns.length ? '<p class="msg">Este tablero no tenía columnas en las subtareas; puedes usarlas como checklist.</p>' : ''}${space(b.space_id) ? `<div><button class="btn sm" data-scols="${b.id}">⚙ Columnas de las subtareas</button></div>` : ''}</div>` : ''}
       ${tab === 'com' ? UP.tabHtml(it, b, true) : ''}
       ${tab === 'hist' ? `<div class="rows feed" id="hist"><div class="empty">Cargando…</div></div>` : ''}
+      ${tab === 'pres' ? OB.presupuestoTabHtml() : ''}
     </div></aside>`;
   root.querySelector('#scrim').onclick = closeDrawer;
   root.querySelector('#close').onclick = closeDrawer;
@@ -2241,6 +2243,7 @@ function renderDrawer() {
   const ttl = root.querySelector('#ttl'); ttl.onchange = () => ttl.value.trim() && updateItem(it.id, { name: ttl.value.trim() });
   root.querySelectorAll('.tabs [data-tab]').forEach((t) => t.onclick = () => { S.drawerTab = t.dataset.tab; renderDrawer(); });
   if (tab === 'com') UP.bindTab(root, it, b);
+  if (tab === 'pres') OB.bindPresupuestoTab(root, b, it, () => { renderMain(); renderDrawer(); });
   root.querySelectorAll('[data-lkpick]').forEach((bt) => bt.onclick = () => { const c = b.columns.find((x) => x.key === bt.dataset.lkk); if (c) linkPicker(c, +bt.dataset.lkpick); });
   root.querySelectorAll('[data-lkgo]').forEach((bt) => bt.onclick = () => openItem(+bt.dataset.lkgo));
   root.querySelectorAll('.ppbtn[data-k]').forEach((bt) => bt.onclick = () => {
