@@ -166,7 +166,7 @@ begin
    where id = p_id and company_id = public.app_empresa_actual() and estado <> 'recibida'
   returning * into f;
   perform set_config('obra.decision', '', true);
-  if not found then raise exception 'Factura no encontrada o sin visto bueno'; end if;
+  if f.id is null then raise exception 'Factura no encontrada o sin visto bueno'; end if;  -- (FOUND lo cambia el perform)
   perform public.obra_fac_apuntar(f, case p_tipo when 'reenvio' then 'factura.reenvio_preparado' else 'factura.borrador' end);
 end $$;
 
@@ -219,7 +219,7 @@ begin
      where id = p_id and company_id = public.app_empresa_actual() and validado is not null returning * into f;
   end if;
   perform set_config('obra.decision', '', true);
-  if not found then raise exception 'Factura no encontrada o sin visto bueno'; end if;
+  if f.id is null then raise exception 'Factura no encontrada o sin visto bueno'; end if;  -- (FOUND lo cambia el perform)
   perform public.obra_fac_apuntar(f, 'factura.' || p_que, case when p_que = 'pagada' then jsonb_build_object('fecha', f.pagada_at) else '{}'::jsonb end);
 end $$;
 
