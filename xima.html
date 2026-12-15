@@ -2281,13 +2281,13 @@ function xsPedirForm(r,rows){
 }
 /* ============ Solicitud de pago a financiero (fase 2, parte 3 · 16/12/2026) ============
    Con la subcontrata aprobada: acuerdo de pago (forma, plazos, retención) y borrador en Outlook para facturas@ con los PDF
-   adjuntos (función graph, acción draftNew). Se envía desde Outlook; al volver, Xima ve que salió (draftStatus) y lo apunta.
+   adjuntos (función correo-borrador). Se envía desde Outlook; al volver, Xima ve que salió (draftStatus) y lo apunta.
    «Reenviar solicitud» prepara un recordatorio: cuenta como reclamación de pago. Todo queda en el registro. */
 const XS_FACTURAS='facturas@correo-provalliance.es';
 const PAG_EST={preparada:'Solicitud de pago preparada',en_outlook:'Borrador en Outlook, sin enviar',enviada:'Pago solicitado a financiero'};
 const PAG_FORMAS=['Transferencia','Confirming','Pagaré','Contado','Domiciliación','Mixto'];
 const fDMY=x=>x?String(x).slice(0,10).split('-').reverse().join('/'):'';
-async function xsGraph(body){const{data,error}=await window.__sb.functions.invoke('graph',{body});if(error){let t=error.message;try{t=(await error.context.json()).error||t}catch(e){}throw new Error(t)}if(data&&data.error)throw new Error(data.error);return data}
+async function xsGraph(body){const{data,error}=await window.__sb.functions.invoke('correo-borrador',{body});if(error){let t=error.message;try{t=(await error.context.json()).error||t}catch(e){}throw new Error(t)}if(data&&data.error)throw new Error(data.error);return data}
 const xsRefName=a=>decodeURIComponent(String(a).split('/').pop()).replace(/^\d+-/,'');
 function xsPagoTexto(r,ac){
  const pl=(ac.plazos||[]).map((h,i)=>`   ${i+1}. ${h.pct?h.pct+' % · ':''}${eur(N(h.importe))}${h.fecha?' · '+fDMY(h.fecha):''}${h.medio?' · '+h.medio:''}`).join('\n');
