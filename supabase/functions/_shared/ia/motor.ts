@@ -117,15 +117,24 @@ export async function preguntar(ctx: Contexto, o: Opciones): Promise<Resultado> 
 
   // 3) Liquidación (también de los fallos, con coste 0, para que quede el motivo)
   let liq: any = null;
+  const busquedas = respuesta?.uso.busquedas_web ?? 0;
+  const args: Record<string, unknown> = {
+    p_consumo: consumoId, p_company: ctx.companyId, p_estado: respuesta ? 'ok' : 'error',
+    p_codigo: fallo ? (fallo.detalle === 'proveedor_sin_saldo' ? 'proveedor_sin_saldo' : fallo.codigo) : null,
+    p_modelo: respuesta?.modelo ?? null,
+    p_in: respuesta?.uso.entrada ?? 0, p_out: respuesta?.uso.salida ?? 0,
+    p_cache_r: respuesta?.uso.cache_lectura ?? 0, p_cache_w: respuesta?.uso.cache_escritura ?? 0,
+    p_duracion: Date.now() - t0,
+  };
+  // p_busquedas solo cuando hay búsquedas: así el motor funciona también con la base de datos anterior a la
+  // migración 20261207170000 (si ia_liquidar aún no lo admite, se apunta sin las búsquedas y queda en el registro).
   try {
-    liq = await ctx.db.rpc('ia_liquidar', {
-      p_consumo: consumoId, p_company: ctx.companyId, p_estado: respuesta ? 'ok' : 'error',
-      p_codigo: fallo ? (fallo.detalle === 'proveedor_sin_saldo' ? 'proveedor_sin_saldo' : fallo.codigo) : null,
-      p_modelo: respuesta?.modelo ?? null,
-      p_in: respuesta?.uso.entrada ?? 0, p_out: respuesta?.uso.salida ?? 0,
-      p_cache_r: respuesta?.uso.cache_lectura ?? 0, p_cache_w: respuesta?.uso.cache_escritura ?? 0,
-      p_duracion: Date.now() - t0, p_busquedas: respuesta?.uso.busquedas_web ?? 0,
-    });
+    try { liq = await ctx.db.rpc('ia_liquidar', busquedas ? { ...args, p_busquedas: busquedas } : args); }
+    catch (e) {
+      if (!busquedas) throw e;
+      console.error('motor-ia: ia_liquidar sin p_busquedas (¿falta la migración?)', consumoId, busquedas);
+      liq = await ctx.db.rpc('ia_liquidar', args);
+    }
   } catch (e) {
     // No se castiga al usuario por un fallo al apuntar: queda en el registro y la reserva caduca sola.
     console.error('motor-ia: no se pudo liquidar', consumoId, String((e as Error)?.message || e));
