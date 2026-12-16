@@ -53,17 +53,23 @@
       if (error) return;
       let sinLeer = (data || []).filter((a) => !a.read_at).length;
       if (verTodo) { const r = await sb.from('avisos').select('id', { count: 'exact', head: true }).is('read_at', null); sinLeer = r.count || 0; }
-      pintar(data || [], sinLeer);
+      let pend = []; try { const pr = await sb.rpc('mis_pendientes'); if (!pr.error && Array.isArray(pr.data)) pend = pr.data; } catch (e) {}
+      pintar(data || [], sinLeer, pend);
       suscribir(sb);
     } finally { busy = false; }
   }
-  function pintar(list, sinLeer) {
+  function pintar(list, sinLeer, pend = []) {
     const card = slot(); if (!card) return;
     css();
-    card.hidden = !list.length && !verTodo;
+    card.hidden = !list.length && !pend.length && !verTodo;
     if (card.hidden) { card.replaceChildren(); return; }
     card.innerHTML = `<div class="in-h"><h2>Avisos${sinLeer ? `<span class="av-n">${sinLeer}</span>` : ''}</h2>
       <span class="av-tools"><button type="button" data-av="pend" class="${verTodo ? '' : 'on'}">Sin leer</button><button type="button" data-av="todo" class="${verTodo ? 'on' : ''}">Todas</button>${sinLeer ? '<button type="button" data-av="leer">Marcar todo leído</button>' : ''}</span></div>
+      ${pend.length ? `<div class="av-list" style="margin-bottom:8px">${pend.map((p) => `<a class="av-r nl" href="${esc(p.enlace)}" style="background:rgba(226,68,92,.06)">
+          <span class="ic" style="background:#e2445c;font-size:14px">!</span>
+          <span><span class="h"><b>Te toca decidir:</b> ${esc(p.titulo)}</span>
+          <span class="x" style="display:block">${esc(p.texto)}${p.de ? ' · pide ' + esc(p.de) : ''}</span></span>
+          <span class="t">${ago(p.desde)}</span></a>`).join('')}</div>` : ''}
       <div class="av-list">${list.map((a) => {
         if (a.titulo) {
           const A = window.SQAvisos; const c = A ? A.tono(a) : ['•', '#8891aa'];
