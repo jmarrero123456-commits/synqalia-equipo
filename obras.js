@@ -86,6 +86,7 @@ export function calcVal(c, it) {
   if (c.calc === 'diff') { const a = num(it.data[c.a]), b = num(it.data[c.b]); return a == null || b == null ? null : a - b; }
   if (c.calc === 'pendiente') { const n = pendientePago(it); return n || null; }
   if (c.calc === 'aprob') return it.data.aprobacion?.estado ? APROB[it.data.aprobacion.estado]?.[0] || it.data.aprobacion.estado : null;
+  if (c.calc === 'xima') return num(it.data.xima_presupuesto);  // presupuesto aprobado en Xima (lo mantiene la base de datos)
   return null;
 }
 
@@ -94,6 +95,11 @@ export function cellHtml(c, v, it) {
   if (c.type === 'salon') return v ? `<span class="ob-sal">${esc(salonName(v))}</span>` : '';
   if (c.type === 'calc') {
     if (c.calc === 'aprob') { const e = it?.data?.aprobacion?.estado; if (!e) return ''; const [l, col] = APROB[e] || [e, '#c4c4c4']; return `<span class="pill" style="background:${col}">${esc(l)}</span>`; }
+    if (c.calc === 'xima') {
+      const n = it ? calcVal(c, it) : v; const doc = (Array.isArray(it?.data?.presupuesto_doc) ? it.data.presupuesto_doc : []).length;
+      if (n != null) return `<span class="ob-xima" style="color:var(--accent,#2c5fd0);font-weight:700;text-decoration:underline" title="Abrir el presupuesto en Xima">${esc(eur(n))}</span>`;
+      return it?.data?.xima_id ? '<span class="muted" title="Proyecto de Xima sin presupuesto aprobado">Xima ↗</span>' : doc ? '<span title="Abrir el PDF del presupuesto">📄</span>' : '';
+    }
     const n = it ? calcVal(c, it) : v; if (n == null) return '';
     if (c.calc === 'pendiente') { const rec = facturas(it).some((f) => pagable(f) && (f.reclamaciones || []).length); return `<span class="ob-dv ${rec ? 'bad' : ''}" title="${rec ? 'Con reclamación del proveedor' : ''}">${esc(eur(n))}${rec ? ' ⚠' : ''}</span>`; }
     return `<span class="ob-dv ${n > 0 ? 'bad' : n < 0 ? 'ok' : ''}">${n > 0 ? '+' : ''}${esc(eur(n))}</span>`;

@@ -699,7 +699,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import * as RS from './resumen.js?v=5';
 import * as FS from './storage.js?v=1';
-import * as OB from './obras.js?v=8';
+import * as OB from './obras.js?v=9';
 import * as UP from './actualizaciones.js?v=1';
 { const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
 
@@ -2416,6 +2416,7 @@ function editCell(b, td) {
   if (c.type === 'files') { filesPop(b, c, id, td); return; }
   if (c.type === 'long_text') { openItem(id); return; }
   if (c.type === 'link') { const t = it.data[key] ? S.items.find((i) => i.id === +it.data[key]) : null; if (t) { openItem(t.id); return; } linkPicker(c, id); return; }
+  if (c.type === 'calc' && c.calc === 'xima') { if (it.data.xima_id) { location.href = 'xima.html#proyecto-' + encodeURIComponent(it.data.xima_id) + '/inversion'; return; } const d = Array.isArray(it.data.presupuesto_doc) ? it.data.presupuesto_doc : []; if (d.length) { const dc = b.columns.find((x) => x.key === 'presupuesto_doc'); if (dc) filesPop(b, dc, id, td); return; } toast('Esta obra no tiene proyecto en Xima'); return; }
   if (c.type === 'calc') { toast(`«${c.title}» se calcula sola`); return; }
   if (c.readonly) { toast(`«${c.title}» se rellena con la aprobación`); return; }
   const v = it.data[key];
