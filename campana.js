@@ -57,17 +57,24 @@
 .sq-bell-r .tm { font-size: 11.5px; opacity: .55; white-space: nowrap; }\
 .sq-bell-v { padding: 18px 14px; opacity: .65; text-align: center; }\
 @media (max-width: 699px) { .sq-bell-b { width: 34px; } .sq-bell-m { position: fixed; right: 10px; top: calc(var(--sq-bar, 52px) + env(safe-area-inset-top, 0px) + 6px); } }\
-@media print { .sq-bell { display: none; } }';
+.sq-bell-p{border-bottom:1px solid rgba(0,0,0,.08);background:rgba(226,68,92,.05)}.sq-bell-ph{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#c0392b;padding:8px 12px 2px}@media print { .sq-bell { display: none; } }';
     document.head.appendChild(s);
   }
 
-  function pinta(list, sinLeer) {
+  function pinta(list, sinLeer, pend) {
+    pend = pend || [];
     if (!box) return;
     var n = box.querySelector('.sq-bell-n');
-    n.hidden = !sinLeer; n.textContent = sinLeer > 99 ? '99+' : String(sinLeer);
-    box.querySelector('.sq-bell-b').setAttribute('aria-label', 'Avisos' + (sinLeer ? ' (' + sinLeer + ' sin leer)' : ''));
+    var tot = sinLeer + pend.length;
+    n.hidden = !tot; n.textContent = tot > 99 ? '99+' : String(tot);
+    box.querySelector('.sq-bell-b').setAttribute('aria-label', 'Avisos' + (sinLeer ? ' (' + sinLeer + ' sin leer)' : '') + (pend.length ? ' · ' + pend.length + ' por decidir' : ''));
     var m = box.querySelector('.sq-bell-m');
     m.innerHTML = '<div class="sq-bell-h"><b>Avisos</b>' + (sinLeer ? '<button type="button" data-leer>Marcar todo leído</button>' : '') + '</div>'
+      + (pend.length ? '<div class="sq-bell-p"><div class="sq-bell-ph">Te toca decidir · ' + pend.length + '</div>' + pend.map(function (p) {
+          return '<a class="sq-bell-r nl" href="' + esc(p.enlace) + '"><span class="ic" style="background:#e2445c">!</span>'
+            + '<span><span class="tt" style="display:block">' + esc(p.titulo) + '</span><span class="tx">' + esc(p.texto) + (p.de ? ' · pide ' + esc(p.de) : '') + '</span></span>'
+            + '<span class="tm">' + ago(p.desde) + '</span></a>';
+        }).join('') + '</div>' : '')
       + '<div class="sq-bell-l">' + (list.length ? list.map(function (a) {
         var c = tono(a), tit, tx;
         if (a.titulo) { tit = a.titulo; tx = a.texto || ''; }
@@ -90,7 +97,8 @@
       var q = await sb.from('avisos').select('id,tipo,titulo,texto,enlace,item_id,board_id,actor_email,created_at,read_at,comment:comments(body),item:items(name)').order('created_at', { ascending: false }).limit(25);
       if (q.error) return;
       var c = await sb.from('avisos').select('id', { count: 'exact', head: true }).is('read_at', null);
-      pinta(q.data || [], c.count || 0);
+      var pd = []; try { var pr = await sb.rpc('mis_pendientes'); if (!pr.error && Array.isArray(pr.data)) pd = pr.data; } catch (e) {}
+      pinta(q.data || [], c.count || 0, pd);
     } finally { busy = false; }
   }
   function avisa() { try { window.dispatchEvent(new CustomEvent('sq-avisos')); } catch (e) {} }
