@@ -127,3 +127,29 @@ export function tablaSeguimiento(rows, { eur, esc, fecha = (d) => d, cls = 'ob-t
     ${rows.map((r) => `<tr><td><b>${esc(r.categoria)}</b></td><td>${esc(r.proveedores.join(', '))}</td><td class="n">${r.presupuesto == null ? '' : eur(r.presupuesto)}</td><td class="n">${r.aceptado ? eur(r.aceptado) : ''}</td><td style="font-size:12px">${r.plan.map((h) => `${eur(num(h.importe))}${h.fecha ? ' · ' + esc(fecha(h.fecha)) : ''}`).join('<br>')}</td><td class="n">${r.facturado ? eur(r.facturado) : ''}</td><td class="n">${r.pagado ? eur(r.pagado) : ''}</td><td class="n">${dv(r.desvio)}</td></tr>`).join('')}
     <tr class="tot"><td colspan="2"><b>Total</b></td><td class="n"><b>${tp == null ? '' : eur(tp)}</b></td><td class="n"><b>${eur(t('aceptado'))}</b></td><td></td><td class="n"><b>${eur(t('facturado'))}</b></td><td class="n"><b>${eur(t('pagado'))}</b></td><td></td></tr></tbody></table>`;
 }
+
+/* Control de obra por subcontratas (Xima, 16/12/2026). Lo que pidió Jaime: lo certificado, lo pendiente de certificar
+   y las desviaciones frente al presupuesto. No se sigue si financiero paga (eso ya es de financiero).
+   subs: obra_subcontratas; facs: obra_facturas (facturas y certificaciones). Cálculo puro. */
+export function controlSubs(subs, facs) {
+  const n = (v) => num(v) || 0;
+  const vb = (f) => f.estado !== 'recibida';
+  const el = (subs || []).filter((s) => s.elegida);
+  const filas = el.map((s) => {
+    const fs = (facs || []).filter((f) => f.subcontrata_id === s.id);
+    const cert = sum(fs, (f) => n(f.importe)); const certVB = sum(fs.filter(vb), (f) => n(f.importe));
+    return { s, capitulo: s.capitulo, proveedor: s.proveedor, estado: s.estado, presupuesto: n(s.importe), certificado: cert, certVB, sinVB: cert - certVB,
+      pendiente: Math.max(0, n(s.importe) - cert), desvio: Math.max(0, cert - n(s.importe)), avance: n(s.importe) ? Math.min(999, (cert / n(s.importe)) * 100) : null, facturas: fs };
+  });
+  const ids = new Set(el.map((s) => s.id));
+  const sinPres = (facs || []).filter((f) => !f.subcontrata_id || !ids.has(f.subcontrata_id));
+  const t = (k) => sum(filas, (r) => r[k]);
+  const sp = sum(sinPres, (f) => n(f.importe)); const spVB = sum(sinPres.filter(vb), (f) => n(f.importe));
+  const presupuesto = t('presupuesto');
+  const aprobado = sum(filas.filter((r) => r.estado === 'aprobada'), (r) => r.presupuesto);
+  const certificado = t('certificado') + sp; const certVB = t('certVB') + spVB;
+  const desvio = t('desvio') + sp;
+  return { filas, sinPres, presupuesto, aprobado, porAprobar: presupuesto - aprobado, certificado, certVB, sinVB: certificado - certVB,
+    pendiente: t('pendiente'), desvio, desvioPct: presupuesto ? (desvio / presupuesto) * 100 : null, previsto: presupuesto + desvio,
+    avance: presupuesto ? (certificado / presupuesto) * 100 : null };
+}
