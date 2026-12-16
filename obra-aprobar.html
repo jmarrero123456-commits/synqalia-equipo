@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Synqalia · aprobar presupuesto de obra</title>
+<title>Synqalia · aprobación de obra</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <meta name="theme-color" content="#121821">
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192-r.png">
@@ -57,6 +57,7 @@ async function cargar() {
   const { data: a, error } = await sb.rpc('obra_aprobacion_ver', { p_id: id });
   if (error) return aviso('No se ha podido cargar: ' + esc(error.message));
   if (!a) return aviso('No existe o no te corresponde.');
+  if (a.alcance === 'factura') return verFactura(a);
   const [st, col] = ST[a.estado] || [a.estado, 'var(--muted)'];
   const tras = (+a.proyecto_aprobado || 0) + (a.estado === 'pedida' ? +a.importe : 0);
   main.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h1>${esc(a.proyecto || 'Obra')}</h1><span class="pill" style="color:${col}">${st}</span></div>
@@ -75,6 +76,44 @@ async function cargar() {
     e.preventDefault(); const [lid, i] = x.dataset.f.split(':'); const l = a.lineas.find((y) => String(y.id) === lid); const ref = l?.archivos?.[+i]; if (!ref) return;
     try { window.open(await obrasStorage(sb).url(ref), '_blank', 'noopener'); } catch (er) { alert('No se pudo abrir el archivo'); }
   });
+  main.querySelectorAll('[data-d]').forEach((b) => b.onclick = async () => {
+    const d = b.dataset.d; const pasa = $('#pasa')?.value || null;
+    if (d === 'pasar' && !pasa) return alert('Elige a quién se la pasas');
+    main.querySelectorAll('[data-d]').forEach((x) => { x.disabled = true; });
+    const { error: e2 } = await sb.rpc('obra_decidir_aprobacion', { p_id: id, p_decision: d, p_nota: $('#nota')?.value || null, p_pasar_a: pasa });
+    if (e2) { alert('No se pudo guardar: ' + e2.message); main.querySelectorAll('[data-d]').forEach((x) => { x.disabled = false; }); return; }
+    cargar();
+  });
+}
+
+// visto bueno de una factura o certificación (16/12/2026)
+const FST = { pedida: ['Pendiente de tu visto bueno', 'var(--warn)'], aprobada: ['Visto bueno dado', 'var(--ok)'], rechazada: ['Visto bueno denegado', 'var(--bad)'], otra_oferta: ['Visto bueno denegado', 'var(--bad)'] };
+function verFactura(a) {
+  const f = a.factura || {};
+  const [st, col] = FST[a.estado] || [a.estado, 'var(--muted)'];
+  const doc = (f.tipo === 'certificacion' ? 'Certificación' : 'Factura') + (f.numero ? ' nº ' + f.numero : '');
+  const tras = (+f.facturado_antes || 0) + (+f.importe || 0);
+  const exceso = f.presupuesto != null ? tras - +f.presupuesto : null;
+  main.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h1>${esc(a.proyecto || 'Obra')}</h1><span class="pill" style="color:${col}">${st}</span></div>
+    <p class="sub"><b>${esc(a.pedida_por_nombre)}</b> pide tu visto bueno de una ${f.tipo === 'certificacion' ? 'certificación' : 'factura'} el ${fd(a.created_at)} · decide <b>${esc(a.aprobador_nombre)}</b></p>
+    ${a.comentario ? `<p style="font-style:italic;margin:10px 0 0">«${esc(a.comentario)}»</p>` : ''}
+    <div class="kp"><div>${f.presupuesto != null ? 'Presupuesto ' + esc(f.capitulo || 'partida') : 'Presupuesto de la obra'}<b>${eur(f.presupuesto != null ? f.presupuesto : a.proyecto_total)}</b></div><div>${f.presupuesto != null ? 'Facturado con esta' : 'Facturado en la obra'}<b>${eur(f.presupuesto != null ? tras : a.proyecto_facturado)}</b></div><div>${exceso != null ? (exceso > 0 ? 'Se pasa en' : 'Queda') : 'Importe'}<b style="color:${exceso > 0 ? 'var(--bad)' : 'inherit'}">${eur(exceso != null ? Math.abs(exceso) : f.importe)}</b></div></div></div>
+    <div class="card"><table><tbody>
+      <tr><th>Proveedor</th><td><b>${esc(f.proveedor || '')}</b></td></tr>
+      <tr><th>Documento</th><td>${esc(doc)}${f.fecha_factura ? ' · ' + fd(f.fecha_factura) : ''}</td></tr>
+      <tr><th>Importe</th><td><b>${eur(f.importe)}</b></td></tr>
+      <tr><th>Pago acordado</th><td>${fd(f.fecha_pago)}</td></tr>
+      ${f.notas ? `<tr><th>Notas</th><td>${esc(f.notas)}</td></tr>` : ''}
+      <tr><th>PDF</th><td>${f.archivo ? '<a href="#" id="pdf">📄 Abrir la ' + (f.tipo === 'certificacion' ? 'certificación' : 'factura') + '</a>' : '<span class="msg">sin PDF</span>'}</td></tr>
+    </tbody></table></div>
+    ${a.estado !== 'pedida' ? `<div class="card"><p class="msg">Decidida por ${esc(a.decidida_por_nombre || a.decidida_por || '')} el ${fd(a.decidida_at)}${a.nota ? ' · «' + esc(a.nota) + '»' : ''}.</p></div>` : a.puedo_decidir ? `<div class="card" style="display:flex;flex-direction:column;gap:12px">
+      <label>Comentario (opcional; le llega a ${esc(a.pedida_por_nombre)})<textarea id="nota" rows="2"></textarea></label>
+      <div class="row"><button class="ok" data-d="aprobada">Dar visto bueno</button><button class="bad" data-d="rechazada">No doy el visto bueno</button></div>
+      <p class="msg" style="margin:0;font-size:12.5px">Con tu visto bueno, ${esc(a.pedida_por_nombre)} la pasa a pago y el sello del PDF lleva tu nombre.</p>
+      <div class="row" style="border-top:1px solid #eef1f5;padding-top:12px"><label style="flex:1;min-width:220px">Pasar a otra persona<select id="pasa"><option value="">Elige…</option>${(a.personas || []).filter((p) => p.email !== String(a.aprobador).toLowerCase()).map((p) => `<option value="${esc(p.email)}">${esc(p.nombre)}</option>`).join('')}</select></label><button data-d="pasar" style="align-self:flex-end">Pasar</button></div></div>`
+      : `<div class="card"><p class="msg">Esperando el visto bueno de ${esc(a.aprobador_nombre)}.</p></div>`}`;
+  const pdf = $('#pdf');
+  if (pdf) pdf.onclick = async (e) => { e.preventDefault(); try { window.open(await obrasStorage(sb).url(f.archivo), '_blank', 'noopener'); } catch (er) { alert('No se pudo abrir el archivo'); } };
   main.querySelectorAll('[data-d]').forEach((b) => b.onclick = async () => {
     const d = b.dataset.d; const pasa = $('#pasa')?.value || null;
     if (d === 'pasar' && !pasa) return alert('Elige a quién se la pasas');
