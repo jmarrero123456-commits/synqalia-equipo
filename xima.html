@@ -2311,11 +2311,11 @@ function xsubForm(r,caps){
 function xsPedirForm(r,rows){
  let d=$('#xsPedDlg');if(!d){d=document.createElement('div');d.id='xsPedDlg';d.className='xs-dlg';document.body.appendChild(d)}
  const pend=r?[r]:rows.filter(x=>x.elegida&&['borrador','otra_oferta','rechazada'].includes(x.estado));const imp=pend.reduce((a,x)=>a+N(x.importe),0);
- const sup=XAPN?.supervisor||'';const ps=XAPN?.personas||[];
+ const sup=XAPN?.supervisor||(XAPN?.yo&&(XAPN.personas||[]).some(p=>p.email===XAPN.yo)?XAPN.yo:'');const ps=XAPN?.personas||[];
  d.innerHTML=`<div class="card" role="dialog" aria-modal="true" aria-labelledby="xsPedT" style="max-width:480px"><h2 id="xsPedT">Pedir aprobación</h2>
   <p class="note" style="margin:0 0 10px">${r?`<b>${esc(r.capitulo)}</b> · ${esc(r.proveedor)}`:'<b>Obra completa</b> · '+pend.length+' subcontratas'} · <b>${eur(imp)}</b></p>
   <div class="fields" style="grid-template-columns:1fr">
-   <label class="fld"><span>Quién lo aprueba</span><select name="apr">${!sup?'<option value="">Elige…</option>':''}${ps.map(p=>`<option value="${esc(p.email)}" ${p.email===sup?'selected':''}>${esc(p.nombre)}${p.email===sup?' · tu supervisor':''}</option>`).join('')}</select><small class="note">Por defecto, tu supervisor. Puedes pedírselo a otra persona si te lo indican.</small></label>
+   <label class="fld"><span>Quién lo aprueba</span><select name="apr">${!sup?'<option value="">Elige…</option>':''}${ps.map(p=>`<option value="${esc(p.email)}" ${p.email===sup?'selected':''}>${esc(p.nombre)}${p.email===XAPN?.yo?' · tú':p.email===sup?' · tu supervisor':''}</option>`).join('')}</select><small class="note">Por defecto, tu supervisor. Puedes pedírselo a otra persona si te lo indican.</small></label>
    <label class="fld"><span>Comentario</span><textarea name="com" rows="3"></textarea></label>
   </div>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" type="button" data-x="no">Cancelar</button><button class="btn primary" type="button" data-x="ok">Pedir aprobación</button></div></div>`;
