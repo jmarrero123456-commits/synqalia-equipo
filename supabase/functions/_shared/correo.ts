@@ -4,15 +4,19 @@
 //   CORREO_REMITENTE = obrasprovalliance@synqalia.com (por defecto SMTP_USER)      CORREO_NOMBRE = Obras Provalliance
 //   smtp:     SMTP_HOST, SMTP_PORT (465, SSL), SMTP_USER, SMTP_PASS
 //   scaleway: SCW_SECRET_KEY, SCW_PROJECT_ID, SCW_REGION (fr-par)
+//   sin buzón de sistema: el correo sale desde el Outlook de la persona de Synqalia indicada en «desde» (su Microsoft
+//   365 conectado, Graph delegado con Mail.Send; correo-graph.ts). Así lo pidió Jaime (18/12): desde el correo de Olga.
 // Portable: en un servidor Node propio se usa tal cual (nodemailer y fetch).
 import { env } from './env.ts';
+import { enviarCorreo as enviarGraph } from './correo-graph.ts';
 
-export interface Correo { para: string; asunto: string; texto: string; responderA?: string | null; nombre?: string }
+export interface Correo { para: string; asunto: string; texto: string; responderA?: string | null; nombre?: string; desde?: string | null }
 
 const adaptador = () => env('CORREO_ADAPTADOR') || (env('SMTP_HOST') ? 'smtp' : undefined);
 const remitente = () => env('CORREO_REMITENTE') || (adaptador() === 'smtp' ? env('SMTP_USER') : undefined);
 
-export function correoConfigurado(): boolean {
+// Buzón de sistema (SMTP o Scaleway) configurado.
+export function correoSistema(): boolean {
   const a = adaptador();
   if (!remitente()) return false;
   if (a === 'smtp') return !!(env('SMTP_HOST') && env('SMTP_USER') && env('SMTP_PASS'));
@@ -42,7 +46,12 @@ async function smtp() {
 
 export async function enviarCorreo(c: Correo): Promise<void> {
   const a = adaptador();
-  if (!correoConfigurado()) throw new Error('El correo de salida no está configurado');
+  if (!correoSistema()) {
+    if (!c.desde) throw new Error('El correo de salida no está configurado');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.para)) throw new Error('Destinatario no válido');
+    await enviarGraph(c.desde, { para: [c.para], asunto: c.asunto, html: html(c.texto) });
+    return;
+  }
   const de = remitente()!, nombre = env('CORREO_NOMBRE') || c.nombre || 'Synqalia';
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.para)) throw new Error('Destinatario no válido');
   if (a === 'smtp') {
