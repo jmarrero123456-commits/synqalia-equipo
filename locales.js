@@ -1,0 +1,243 @@
+/* Synqalia · Red · Ficha única del local
+   Cada local físico tiene un DNI fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
+   titular y quién lo lleva), códigos en otros sistemas, interacciones y fichas enlazadas (obras, Expansión).
+   Quién ve cada local lo decide el servidor (local_ve) y qué sección puede tocar cada perfil, red_permisos. */
+
+let C;
+const esc = (s) => C.esc(s);
+const EMPRESA = () => C.S.me?.company_id || 'provalliance';
+const isAdmin = () => C.S.me?.role === 'admin';
+const fd = (d) => (d ? C.fmtD(String(d).slice(0, 10)) : '');
+const hoy = () => new Date().toISOString().slice(0, 10);
+const RED = ['agenda', 'franquicias', 'propios'];
+export const isRed = (sid) => RED.includes(sid);
+const ESTADO = { explotacion: ['En explotación', '#00c875'], estudio: ['En estudio', '#579bfc'], apertura: ['En apertura', '#a25ddc'], cerrado: ['Cerrado', '#7f8794'], descartado: ['Descartado', '#c4c4c4'] };
+const TIPO_EV = { visita: 'Visita', llamada: 'Llamada', comentario: 'Comentario', acuerdo: 'Acuerdo', cambio: 'Cambio' };
+const SISTEMA = { cco_x3: 'Contabilidad · CCO X3 (salón)', tercero_pedido: 'Contabilidad · tercero X3 pedido (salón)', codigo_cliente: 'Código cliente (maestro)', loreal: "L'Oréal · SoldTo", wella: 'Wella · ship-to', ghd: 'GHD', maxneo: 'Maxneo', central_compras: 'Central de compras', otro: 'Otro' };
+const SECCIONES = ['datos', 'etapas', 'codigos', 'historial', 'obras', 'expedientes', 'deuda', 'compras', 'mantenimiento'];
+const SEC_TXT = { datos: 'Datos del local', etapas: 'Etapas (marca, modelo, titular, quién lo lleva)', codigos: 'Códigos de otros sistemas', historial: 'Historial (visitas, llamadas, acuerdos)', obras: 'Obras', expedientes: 'Expedientes de Expansión', deuda: 'Deuda', compras: 'Compras y objetivos', mantenimiento: 'Presupuestos de mantenimiento' };
+
+function css() {
+  if (document.getElementById('lc-css')) return;
+  const s = document.createElement('style'); s.id = 'lc-css';
+  s.textContent = `
+  .lc-bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  .lc-bar .input { max-width:280px; }
+  .lc-chips { display:flex; gap:4px; flex-wrap:wrap; }
+  .lc-chips button { border:1px solid var(--line); background:var(--panel); border-radius:999px; padding:4px 11px; font:inherit; font-size:12.5px; cursor:pointer; color:var(--muted); }
+  .lc-chips button[aria-pressed="true"] { background:var(--ink); color:var(--panel); border-color:var(--ink); }
+  .lc-wrap { overflow:auto; max-height:calc(100vh - 250px); border:1px solid var(--line); border-radius:14px; background:var(--panel); }
+  table.lc-t { width:100%; border-collapse:collapse; font-size:13px; }
+  table.lc-t th { text-align:left; font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); font-weight:700; padding:8px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--panel); z-index:1; }
+  table.lc-t td { padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  table.lc-t tr[data-l] { cursor:pointer; } table.lc-t tr[data-l]:hover td { background:var(--soft); }
+  .lc-dni { font-family:ui-monospace,Menlo,monospace; font-size:12px; color:var(--muted); white-space:nowrap; }
+  .lc-st { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; white-space:nowrap; } .lc-st i { width:8px; height:8px; border-radius:50%; display:inline-block; }
+  .lc-rev { color:var(--warn); font-weight:700; font-size:12px; }
+  .lc-head { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:-4px 0 14px; color:var(--muted); font-size:13.5px; }
+  .lc-tabs { display:flex; gap:4px; background:var(--soft); border:1px solid var(--line); border-radius:10px; padding:3px; width:max-content; max-width:100%; flex-wrap:wrap; margin-bottom:14px; }
+  .lc-tabs button { border:0; background:none; padding:6px 12px; border-radius:8px; font:inherit; font-size:13.5px; cursor:pointer; color:var(--muted); }
+  .lc-tabs button[aria-selected="true"] { background:var(--panel); color:var(--ink); font-weight:700; box-shadow:0 1px 2px rgba(0,0,0,.08); }
+  .lc-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:10px 14px; }
+  .lc-grid label { display:grid; gap:3px; font-size:12px; color:var(--muted); }
+  .lc-grid .v { font-size:14px; color:var(--ink); min-height:20px; }
+  .lc-tl { display:grid; gap:0; border-left:2px solid var(--line); margin-left:6px; }
+  .lc-tl .e { position:relative; padding:4px 0 14px 16px; }
+  .lc-tl .e:before { content:''; position:absolute; left:-7px; top:8px; width:12px; height:12px; border-radius:50%; background:var(--panel); border:2px solid var(--accent); }
+  .lc-tl .e.on:before { background:var(--accent); }
+  .lc-tl .e b { display:block; } .lc-tl .e span { color:var(--muted); font-size:12.5px; }
+  .lc-ev { display:grid; gap:8px; }
+  .lc-ev .r { border:1px solid var(--line); border-radius:12px; padding:10px 12px; background:var(--panel); display:grid; gap:4px; }
+  .lc-ev .r .m { color:var(--muted); font-size:12px; display:flex; gap:8px; flex-wrap:wrap; }
+  .lc-ev .r .x { white-space:pre-wrap; }
+  .lc-form { display:grid; gap:8px; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); align-items:end; }
+  .lc-form textarea { grid-column:1 / -1; min-height:70px; }
+  .lc-note { background:#fff6e5; border:1px solid #f5d08a; color:#7a4b00; border-radius:12px; padding:10px 12px; font-size:13px; display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-bottom:12px; }
+  .lc-perm td, .lc-perm th { text-align:center; } .lc-perm td:first-child, .lc-perm th:first-child { text-align:left; }
+  `;
+  document.head.appendChild(s);
+}
+
+/* ---------- navegación ---------- */
+export function sideButtons(sid, cur) {
+  if (!isRed(sid)) return '';
+  const lbl = sid === 'agenda' ? 'Locales' : 'Mis salones';
+  let h = `<button data-lcv="locales" aria-current="${cur('locales', sid)}">${lbl}</button>`;
+  if (sid === 'agenda' && isAdmin()) h += `<button data-lcv="redpermisos" aria-current="${cur('redpermisos', sid)}">Permisos de la ficha</button>`;
+  return h;
+}
+export function goView(kind, sid) { C.S.view = { kind, id: sid }; location.hash = kind + '-' + sid; }
+export function goLocal(id) { location.hash = 'local-' + id; }
+
+/* ---------- datos ---------- */
+async function loadLocales() {
+  const { data, error } = await C.sb.from('locales')
+    .select('id,dni,nombre,marca,propio,estado,ciudad,provincia,franquiciado,sociedad,responsable,responsable_email,revisar,revisar_nota,centro_comercial')
+    .eq('company_id', EMPRESA()).order('nombre').limit(5000);
+  if (error) { C.err(error); return []; }
+  C.S.locales = data || [];
+  return C.S.locales;
+}
+
+/* ---------- lista ---------- */
+export async function renderLista(el, sid, ctx) {
+  C = ctx || C; css();
+  const sp = C.space(sid);
+  el.innerHTML = `<div class="page">${C.headHtml(sid === 'agenda' ? 'Locales' : 'Mis salones', 'Cargando…')}</div>`;
+  const all = await loadLocales();
+  const F = (C.S.lcF ||= {});
+  const fijo = sid === 'propios' ? 'propio' : sid === 'franquicias' ? 'franquicia' : null;
+  const modelo = fijo || F.modelo || 'todos';
+  const est = F.estado || 'vivos';
+  const me = C.S.me.email.toLowerCase();
+  const draw = () => {
+    const q = (F.q || '').trim().toLowerCase();
+    const list = all.filter((l) => (modelo === 'todos' || (modelo === 'propio') === !!l.propio)
+      && (est === 'todos' || (est === 'vivos' ? ['explotacion', 'apertura'].includes(l.estado) : est === 'revisar' ? l.revisar : l.estado === est))
+      && (!F.mios || (l.responsable_email || '').toLowerCase() === me)
+      && (!q || [l.nombre, l.dni, l.ciudad, l.provincia, l.franquiciado, l.responsable, l.marca].some((x) => (x || '').toLowerCase().includes(q))));
+    const cnt = (f) => all.filter((l) => (modelo === 'todos' || (modelo === 'propio') === !!l.propio) && f(l)).length;
+    const chip = (k, v, l) => `<button data-f="${k}" data-v="${v}" aria-pressed="${(k === 'estado' ? est : modelo) === v}">${l}</button>`;
+    const sub = `${all.length} locales que puedes ver · cada uno con su DNI y su historial`;
+    el.innerHTML = `<div class="page">${C.headHtml(sid === 'agenda' ? 'Locales' : (sp?.name || '') + ' · Mis salones', esc(sub), isAdmin() || C.S.spaceMembers?.some((m) => ['works', 'expansion'].includes(m.space_id) && m.email.toLowerCase() === me) ? '<button class="btn primary" id="lc-new">+ Nuevo local</button>' : '')}
+      <div class="lc-bar"><input class="input" id="lc-q" placeholder="Buscar nombre, DNI, ciudad, franquiciado…" value="${esc(F.q || '')}">
+        ${fijo ? '' : `<div class="lc-chips">${chip('modelo', 'todos', 'Todos')}${chip('modelo', 'propio', 'Propios')}${chip('modelo', 'franquicia', 'Franquicias')}</div>`}
+        <div class="lc-chips">${chip('estado', 'vivos', `Abiertos (${cnt((l) => ['explotacion', 'apertura'].includes(l.estado))})`)}${chip('estado', 'estudio', `En estudio (${cnt((l) => l.estado === 'estudio')})`)}${chip('estado', 'cerrado', `Cerrados (${cnt((l) => l.estado === 'cerrado')})`)}${chip('estado', 'revisar', `Por revisar (${cnt((l) => l.revisar)})`)}${chip('estado', 'todos', 'Todos')}</div>
+        <label style="font-size:13px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="lc-mios" ${F.mios ? 'checked' : ''}> Solo los que llevo yo</label>
+      </div>
+      <div class="lc-wrap"><table class="lc-t"><thead><tr><th>DNI</th><th>Local</th><th>Marca</th><th>Modelo</th><th>Titular</th><th>Situación</th><th>Ciudad</th><th>Lo lleva</th></tr></thead><tbody>
+      ${list.map((l) => { const [t, c] = ESTADO[l.estado] || [l.estado, '#ccc']; return `<tr data-l="${l.id}"><td class="lc-dni">${esc(l.dni || '')}</td><td><b>${esc(l.nombre || '')}</b>${l.revisar ? ' <span class="lc-rev" title="' + esc(l.revisar_nota || '') + '">· revisar</span>' : ''}</td><td>${esc(l.marca || '')}</td><td>${l.propio ? 'Propio' : 'Franquicia'}</td><td>${esc((l.propio ? l.sociedad : l.franquiciado) || '')}</td><td><span class="lc-st"><i style="background:${c}"></i>${esc(t)}</span></td><td>${esc(l.ciudad || l.provincia || '')}</td><td>${esc(l.responsable || '')}</td></tr>`; }).join('') || '<tr><td colspan="8"><div class="empty">No hay locales con estos filtros.</div></td></tr>'}
+      </tbody></table></div></div>`;
+    const qi = el.querySelector('#lc-q');
+    qi.oninput = () => { F.q = qi.value; clearTimeout(F.t); F.t = setTimeout(() => { draw(); const n = el.querySelector('#lc-q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 200); };
+    el.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { F[b.dataset.f] = b.dataset.v; draw(); });
+    el.querySelector('#lc-mios').onchange = (e) => { F.mios = e.target.checked; draw(); };
+    el.querySelectorAll('tr[data-l]').forEach((r) => r.onclick = () => goLocal(r.dataset.l));
+    const nb = el.querySelector('#lc-new'); if (nb) nb.onclick = () => nuevoLocal(fijo);
+    C.bindMenu?.(el);
+  };
+  draw();
+}
+
+async function nuevoLocal(modelo) {
+  const nombre = await C.ask('Nuevo local', 'Nombre del local (p. ej. «LL CC Plaza Norte» o la dirección)');
+  if (!nombre) return;
+  const row = { company_id: EMPRESA(), nombre, propio: modelo !== 'franquicia', estado: modelo ? 'explotacion' : 'estudio', origen: 'synqalia', updated_by: C.S.me.email };
+  const { data, error } = await C.sb.from('locales').insert(row).select('id').single();
+  if (error) return C.err(error);
+  goLocal(data.id);
+}
+
+/* ---------- ficha ---------- */
+export async function renderFicha(el, id, ctx) {
+  C = ctx || C; css();
+  id = +id;
+  el.innerHTML = `<div class="page">${C.headHtml('Local', 'Cargando…')}</div>`;
+  const sb = C.sb;
+  const [lo, et, co, ev, pu] = await Promise.all([
+    sb.from('locales').select('*').eq('company_id', EMPRESA()).eq('id', id).maybeSingle(),
+    sb.from('local_etapas').select('*').eq('company_id', EMPRESA()).eq('local_id', id).order('desde', { ascending: false, nullsFirst: false }),
+    sb.from('local_codigos').select('*').eq('company_id', EMPRESA()).eq('local_id', id).order('sistema'),
+    sb.from('local_eventos').select('*').eq('company_id', EMPRESA()).eq('local_id', id).order('fecha', { ascending: false }).order('created_at', { ascending: false }).limit(300),
+    sb.rpc('local_secciones', { p_id: id }),
+  ]);
+  const l = lo.data;
+  if (!l) { el.innerHTML = `<div class="page">${C.headHtml('Local', '')}<div class="card"><h3>No puedes ver este local</h3><p class="sub">O no existe, o no está entre los locales que llevas. Si crees que deberías verlo, díselo a Jaime.</p></div></div>`; return; }
+  const puede = new Set(pu.data || []);
+  const etapas = (et.data || []).sort((a, z) => (a.hasta ? 1 : 0) - (z.hasta ? 1 : 0) || String(z.desde || '').localeCompare(String(a.desde || '')));
+  const codigos = co.data || []; const eventos = ev.data || [];
+  const items = (C.S.items || []).filter((it) => !it.parent_id && (String(it.data?.local_id ?? '') === String(id) || (String(it.data?.salon ?? '') === String(id) && C.board(it.board_id)?.space_id === 'works')));
+  const tab = C.S.lcTab || 'resumen';
+  const [et_t, et_c] = ESTADO[l.estado] || [l.estado, '#ccc'];
+  const actual = etapas.find((e) => !e.hasta);
+  const tabs = [['resumen', 'Resumen'], ['historial', `Historial (${eventos.length + etapas.length})`], ['expedientes', `Expedientes (${items.length})`], ['codigos', `Códigos (${codigos.length})`]];
+  let body = '';
+  if (tab === 'resumen') {
+    const V = (k, t, v) => `<label>${esc(t)}${puede.has('datos') && k ? `<input class="input" data-k="${k}" value="${esc(l[k] ?? '')}">` : `<span class="v">${esc(v ?? l[k] ?? '')}</span>`}</label>`;
+    body = `<div class="card"><h3>Datos del local</h3><div class="lc-grid">
+      ${V('nombre', 'Nombre comercial')}
+      <label>Situación${puede.has('datos') ? `<select class="input" data-k="estado">${Object.entries(ESTADO).map(([k, [t]]) => `<option value="${k}" ${k === l.estado ? 'selected' : ''}>${t}</option>`).join('')}</select>` : `<span class="v">${esc(et_t)}</span>`}</label>
+      ${V('direccion', 'Dirección')}${V('num_local', 'Nº de local')}${V('centro_comercial', 'Centro comercial')}${V('cp', 'Código postal')}${V('ciudad', 'Ciudad')}${V('provincia', 'Provincia')}${V('zona', 'Zona')}${V('m2', 'm²')}${V('carpeta', 'Carpeta de SharePoint (enlace)')}
+    </div></div>
+    <div class="card"><h3>Hoy</h3><div class="lc-grid">
+      <label>Marca<span class="v">${esc(l.marca || '')}</span></label>
+      <label>Modelo<span class="v">${l.propio ? 'Propio' : 'Franquicia'}</span></label>
+      <label>${l.propio ? 'Sociedad' : 'Franquiciado'}<span class="v">${esc((l.propio ? l.sociedad : l.franquiciado) || actual?.titular || '')}</span></label>
+      <label>Lo lleva<span class="v">${esc(l.responsable || '')}</span></label>
+      ${actual?.tercero_x3 ? `<label>Tercero X3 facturado (cliente)<span class="v">${esc(actual.tercero_x3)}</span></label>` : ''}
+      ${actual?.cif ? `<label>CIF<span class="v">${esc(actual.cif)}</span></label>` : ''}
+      ${l.datos?.lfl ? `<label>LFL / CL / OP<span class="v">${esc(l.datos.lfl)}</span></label>` : ''}
+    </div>${l.datos?.nota ? `<p class="sub" style="margin-top:10px;white-space:pre-wrap">${esc(l.datos.nota)}</p>` : ''}
+    <p class="sub" style="margin-top:10px">Para cambiar marca, modelo, titular o quién lo lleva, se abre una etapa nueva en Historial: así el local guarda todo su recorrido.</p></div>`;
+  } else if (tab === 'historial') {
+    const form = puede.has('historial') ? `<div class="card"><h3>Anotar</h3><form class="lc-form" id="lc-evf">
+      <label class="field"><span>Tipo</span><select class="input" name="tipo">${Object.entries(TIPO_EV).filter(([k]) => k !== 'cambio').map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
+      <label class="field"><span>Fecha</span><input class="input" type="date" name="fecha" value="${hoy()}"></label>
+      <textarea class="input" name="texto" placeholder="Qué se habló, qué se vio, qué se acordó…" required></textarea>
+      <div><button class="btn primary">Guardar en el historial</button></div></form></div>` : '';
+    const etForm = puede.has('etapas') ? `<details class="card"><summary style="cursor:pointer;font-weight:700">Nueva etapa (cambio de marca, de modelo, de titular o de quién lo lleva)</summary><form class="lc-form" id="lc-etf" style="margin-top:10px">
+      <label class="field"><span>Desde</span><input class="input" type="date" name="desde" value="${hoy()}" required></label>
+      <label class="field"><span>Marca</span><input class="input" name="marca" value="${esc(l.marca || '')}"></label>
+      <label class="field"><span>Modelo</span><select class="input" name="modelo"><option value="propio" ${l.propio ? 'selected' : ''}>Propio</option><option value="franquicia" ${!l.propio ? 'selected' : ''}>Franquicia</option></select></label>
+      <label class="field"><span>Titular (sociedad o franquiciado)</span><input class="input" name="titular" value="${esc(actual?.titular || '')}"></label>
+      <label class="field"><span>Tercero X3 facturado</span><input class="input" name="tercero_x3" value="${esc(actual?.tercero_x3 || '')}"></label>
+      <label class="field"><span>Lo lleva</span><select class="input" name="resp"><option value="">—</option>${(C.S.members || []).map((m) => `<option value="${esc(m.email)}" ${(actual?.responsable_email || '').toLowerCase() === m.email.toLowerCase() ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>Renta €/mes</span><input class="input" name="renta" inputmode="decimal" value="${esc(actual?.renta ?? '')}"></label>
+      <textarea class="input" name="notas" placeholder="Notas de esta etapa (motivo del cambio, condiciones…)"></textarea>
+      <div><button class="btn primary">Abrir etapa</button></div></form></details>` : '';
+    body = `<div class="ob-lay" style="display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start">
+      <div style="display:grid;gap:14px">${form}<div class="card"><h3>Interacciones</h3><div class="lc-ev">${eventos.map((e) => `<div class="r"><div class="m"><b>${esc(TIPO_EV[e.tipo] || e.tipo)}</b><span>${esc(fd(e.fecha))}</span><span>${esc(e.autor || C.member(e.autor_email)?.name || e.autor_email || '')}</span></div><div class="x">${esc(e.texto || '')}</div></div>`).join('') || '<div class="empty">Aún no hay nada anotado.</div>'}</div></div></div>
+      <div style="display:grid;gap:14px"><div class="card"><h3>Etapas del local</h3><div class="lc-tl">${etapas.map((e) => `<div class="e ${e.hasta ? '' : 'on'}"><b>${esc([e.marca, e.modelo === 'propio' ? 'Propio' : e.modelo === 'franquicia' ? 'Franquicia' : ''].filter(Boolean).join(' · '))}</b><span>${e.desde ? 'Desde ' + esc(fd(e.desde)) : 'Desde (sin fecha)'}${e.hasta ? ' hasta ' + esc(fd(e.hasta)) : ' · actual'}</span>${e.titular ? `<span style="display:block">${esc(e.titular)}</span>` : ''}${e.responsable ? `<span style="display:block">Lo lleva ${esc(e.responsable)}</span>` : ''}${e.notas ? `<span style="display:block">${esc(e.notas)}</span>` : ''}</div>`).join('') || '<div class="empty" style="padding-left:16px">Sin etapas.</div>'}</div></div>${etForm}</div></div>`;
+  } else if (tab === 'expedientes') {
+    body = `<div class="card"><h3>Fichas enlazadas</h3><p class="sub">Obras de Works y fichas de Expansión de este local. Los estudios de Xima se enlazarán en el siguiente paso.</p><div class="rows">${items.map((it) => { const b = C.board(it.board_id); return `<div class="r" data-open="${it.id}"><span class="t">${esc(it.name)}</span><span class="tag muted">${esc((C.space(b?.space_id)?.name || '') + ' · ' + (b?.name || ''))}</span><span class="d">${esc(C.groupOf(b, it.group_id)?.title || '')}</span></div>`; }).join('') || '<div class="empty">No hay fichas enlazadas que puedas ver.</div>'}</div></div>`;
+  } else if (tab === 'codigos') {
+    body = `<div class="card"><h3>Códigos en otros sistemas</h3><p class="sub">Con estos códigos se casan las importaciones (deuda, compras, ventas). Los «sugeridos» se buscaron por nombre: confírmalos.</p>
+      <table class="lc-t"><thead><tr><th>Sistema</th><th>Código</th><th>Nombre en ese sistema</th><th>Estado</th>${puede.has('codigos') ? '<th></th>' : ''}</tr></thead><tbody>
+      ${codigos.map((c) => `<tr><td>${esc(SISTEMA[c.sistema] || c.sistema)}</td><td class="lc-dni">${esc(c.codigo)}</td><td>${esc(c.nombre || '')}</td><td>${c.verificado ? 'Confirmado' : '<span class="lc-rev">Sugerido</span>'}</td>${puede.has('codigos') ? `<td style="white-space:nowrap">${c.verificado ? '' : `<button class="btn sm" data-cok="${c.id}">Confirmar</button> `}<button class="btn sm ghost" data-cdel="${c.id}">Quitar</button></td>` : ''}</tr>`).join('') || '<tr><td colspan="5"><div class="empty">Sin códigos.</div></td></tr>'}
+      </tbody></table>
+      ${puede.has('codigos') ? `<form class="lc-form" id="lc-cof" style="margin-top:12px"><label class="field"><span>Sistema</span><select class="input" name="sistema">${Object.entries(SISTEMA).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select></label><label class="field"><span>Código</span><input class="input" name="codigo" required></label><label class="field"><span>Nombre en ese sistema</span><input class="input" name="nombre"></label><div><button class="btn primary">Añadir código</button></div></form>` : ''}</div>`;
+  }
+  const back = C.S.lcBack || 'locales-agenda';
+  el.innerHTML = `<div class="page">${C.headHtml(l.nombre || 'Local', '', `<a class="btn" href="#${esc(back)}">← Locales</a>`)}
+    <div class="lc-head"><span class="lc-dni" style="font-size:13px">${esc(l.dni || '')}</span><span class="lc-st"><i style="background:${et_c}"></i>${esc(et_t)}</span><span>${esc(l.marca || '')}</span><span>${l.propio ? 'Propio' : 'Franquicia'}</span>${l.ciudad ? `<span>${esc(l.ciudad)}</span>` : ''}${l.responsable ? `<span>Lo lleva ${esc(l.responsable)}</span>` : ''}</div>
+    ${l.revisar ? `<div class="lc-note"><span><b>Por revisar.</b> ${esc(l.revisar_nota || '')}</span>${puede.has('datos') ? '<button class="btn sm" id="lc-revok">Ya está revisado</button>' : ''}</div>` : ''}
+    <div class="lc-tabs" role="tablist">${tabs.map(([k, t]) => `<button data-tab="${k}" aria-selected="${k === tab}">${esc(t)}</button>`).join('')}</div>${body}</div>`;
+  const again = () => renderFicha(el, id, C);
+  C.bindMenu?.(el);
+  el.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { C.S.lcTab = b.dataset.tab; again(); });
+  el.querySelectorAll('[data-open]').forEach((r) => r.onclick = () => C.openItem(+r.dataset.open));
+  const upd = async (patch) => { const { error } = await sb.from('locales').update({ ...patch, updated_by: C.S.me.email }).eq('company_id', EMPRESA()).eq('id', id); if (error) { C.err(error); return false; } C.toast('Guardado'); return true; };
+  el.querySelectorAll('[data-k]').forEach((x) => x.onchange = async () => { let v = x.value.trim(); if (x.dataset.k === 'm2') v = v ? +v.replace(',', '.') : null; await upd({ [x.dataset.k]: v === '' ? null : v }); if (x.dataset.k === 'estado' || x.dataset.k === 'nombre') again(); });
+  const rv = el.querySelector('#lc-revok'); if (rv) rv.onclick = async () => { if (await upd({ revisar: false })) again(); };
+  const evf = el.querySelector('#lc-evf');
+  if (evf) evf.onsubmit = async (e) => { e.preventDefault(); const f = new FormData(evf); const { error } = await sb.from('local_eventos').insert({ company_id: EMPRESA(), local_id: id, tipo: f.get('tipo'), fecha: f.get('fecha') || hoy(), texto: String(f.get('texto') || '').trim(), autor_email: C.S.me.email.toLowerCase(), autor: C.S.me.name }); if (error) return C.err(error); again(); };
+  const etf = el.querySelector('#lc-etf');
+  if (etf) etf.onsubmit = async (e) => {
+    e.preventDefault(); const f = new FormData(etf); const re = f.get('resp'); const mm = (C.S.members || []).find((x) => x.email === re);
+    const row = { company_id: EMPRESA(), local_id: id, desde: f.get('desde'), marca: f.get('marca') || null, modelo: f.get('modelo'), titular: f.get('titular') || null, tercero_x3: f.get('tercero_x3') || null, responsable: mm?.name || null, responsable_email: re ? re.toLowerCase() : null, renta: f.get('renta') ? +String(f.get('renta')).replace(',', '.') : null, notas: f.get('notas') || null, origen: 'synqalia', updated_by: C.S.me.email };
+    if (!(await C.confirmBox('Abrir etapa', 'La etapa actual se cerrará con esta fecha y el local pasará a mostrar estos datos.'))) return;
+    const { error } = await sb.from('local_etapas').insert(row); if (error) return C.err(error); again();
+  };
+  const cof = el.querySelector('#lc-cof');
+  if (cof) cof.onsubmit = async (e) => { e.preventDefault(); const f = new FormData(cof); const { error } = await sb.from('local_codigos').insert({ company_id: EMPRESA(), local_id: id, sistema: f.get('sistema'), codigo: String(f.get('codigo')).trim(), nombre: f.get('nombre') || null, verificado: true, updated_by: C.S.me.email }); if (error) return C.err(error); again(); };
+  el.querySelectorAll('[data-cok]').forEach((b) => b.onclick = async () => { const { error } = await sb.from('local_codigos').update({ verificado: true, nota: null, updated_by: C.S.me.email }).eq('company_id', EMPRESA()).eq('id', +b.dataset.cok); if (error) return C.err(error); again(); });
+  el.querySelectorAll('[data-cdel]').forEach((b) => b.onclick = async () => { if (!(await C.confirmBox('Quitar código', 'Las importaciones dejarán de casar este código con el local.'))) return; const { error } = await sb.from('local_codigos').delete().eq('company_id', EMPRESA()).eq('id', +b.dataset.cdel); if (error) return C.err(error); again(); });
+}
+
+/* ---------- permisos por sección (solo administrador) ---------- */
+export async function renderPermisos(el, sid, ctx) {
+  C = ctx || C; css();
+  const { data, error } = await C.sb.from('red_permisos').select('*').eq('company_id', EMPRESA());
+  if (error) return C.err(error);
+  const has = (p, s) => (data || []).some((r) => r.perfil === p && r.seccion === s && r.editar);
+  const PERF = [['am', 'Área manager (sus locales)'], ['works', 'Works'], ['expansion', 'Expansión']];
+  el.innerHTML = `<div class="page">${C.headHtml('Permisos de la ficha del local', 'Qué sección puede cambiar cada perfil. Ver, lo ven todos los que tienen acceso al local.')}
+    <div class="card"><table class="lc-t lc-perm"><thead><tr><th>Sección</th>${PERF.map(([, t]) => `<th>${esc(t)}</th>`).join('')}</tr></thead><tbody>
+    ${SECCIONES.map((s) => `<tr><td>${esc(SEC_TXT[s])}</td>${PERF.map(([p]) => `<td><input type="checkbox" data-p="${p}" data-s="${s}" ${has(p, s) ? 'checked' : ''}></td>`).join('')}</tr>`).join('')}
+    </tbody></table><p class="sub" style="margin-top:10px">Quién ve cada local: tú todos; cada área manager los que lleva hoy; Works todos los propios y los franquiciados con obra; Expansión los que estudia o abre y, después de la firma, los que tienen su ficha enlazada (en lectura).</p></div></div>`;
+  C.bindMenu?.(el);
+  el.querySelectorAll('[data-p]').forEach((x) => x.onchange = async () => {
+    const { error: e2 } = await C.sb.from('red_permisos').upsert({ company_id: EMPRESA(), perfil: x.dataset.p, seccion: x.dataset.s, editar: x.checked }, { onConflict: 'company_id,perfil,seccion' });
+    if (e2) { C.err(e2); x.checked = !x.checked; } else C.toast('Guardado');
+  });
+}
