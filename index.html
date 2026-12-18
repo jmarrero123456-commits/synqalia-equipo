@@ -699,10 +699,10 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import * as RS from './resumen.js?v=5';
 import * as FS from './storage.js?v=1';
-import * as CM from './comunicaciones.js?v=1';
+import * as CM from './comunicaciones.js?v=2';
 import * as OB from './obras.js?v=15';
 import * as UP from './actualizaciones.js?v=1';
-import * as LC from './locales.js?v=6';
+import * as LC from './locales.js?v=7';
 import * as DD from './deuda.js?v=1';
 import * as CP from './compras.js?v=1';
 import * as SG from './seguimiento.js?v=1';
@@ -1093,12 +1093,12 @@ function renderSide() {
   if (curG) {
     const bs = S.boards.filter((b) => b.space_id === curG.id);
     h += `<button data-space="${esc(curG.id)}" aria-current="${cur('space', curG.id)}">Resumen</button>`;
-    h += CM.sideButton(curG.id, cur);
+    h += CM.sideButton(curG.id, cur, CTX());
     for (const b of bs) {
       const open = topItems(b.id).filter((i) => !isClosed(b, i)).length;
       h += `<button data-board="${b.id}" aria-current="${cur('board', b.id)}"><span>${esc(b.name)}</span><span class="n">${open}</span></button>`;
     }
-    h += LC.sideButtons(curG.id, cur);
+    h += LC.sideButtons(curG.id, cur, CTX());
     h += OB.sideButtons(curG.id, cur);
     // Acuerdos de franquicia (planes de pago y bonificaciones de royalty, con firma): en el grupo de Franquicias
     if (/franquic/i.test(curG.name || '')) h += `<button data-href="acuerdos.html"><span>Acuerdos y firmas</span></button>`;

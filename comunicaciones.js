@@ -152,7 +152,8 @@ export function goCom(sid, sec = 'inicio', item = null) {
   C.S.view = { kind: 'com', id: sid, sec, item };
   location.hash = 'com-' + sid + '~' + sec + (item ? '~' + item : '');
 }
-export function sideButton(sid, cur) {
+export function sideButton(sid, cur, ctx) {
+  C = ctx || C; // la barra lateral se pinta antes que cualquier pantalla de este módulo
   const n = contador(sid);
   return `<button data-com="${esc(sid)}" aria-current="${cur('com', sid)}"><span>Comunicaciones</span>${n ? `<span class="n" style="background:#5fe0cf;color:#121821">${n}</span>` : ''}</button>`;
 }
