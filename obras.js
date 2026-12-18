@@ -49,6 +49,8 @@ export async function loadSalones(ctx) {
   const { data, error } = await C.sb.from('salones').select('*').order('marca').order('nombre');
   if (!error) C.S.salones = data || [];
   ensureYearGroups();
+  // reclamaciones de pago del portal de proveedores aún sin atender (Resumen de Works)
+  C.sb.rpc('prov_reclamaciones_abiertas').then(({ data: r, error: e }) => { if (!e) C.S.provRec = r || []; });
 }
 /* El 1 de enero aparece «Finalizado AAAA» en los tres tableros (lo crea el primero que entra con acceso). */
 function ensureYearGroups() {
@@ -292,6 +294,8 @@ function alertas(all, sid) {
   const open = all.filter(({ it }) => ABIERTOS.includes(it.group_id));
   add('rev', 'Por revisar (reparto desde Monday)', open.filter(({ it }) => it.data.revision === 'Revisar (Olga)'), 'w');
   add('est', 'Estancadas sin motivo', open.filter(({ it }) => it.group_id === 'estancado' && !it.data.motivo_parada), 'x');
+  { const pr = (C.S.provRec || []).map((r) => all.find(({ it }) => it.id === r.item_id)).filter(Boolean); add('prec', 'Reclamaciones de pago de proveedores (portal) por atender', [...new Set(pr)], 'x'); }
+  add('pvp', 'Presupuestos y facturas subidos por proveedores (portal) sin revisar', all.filter(({ it }) => facturas(it).some((f) => f.origen === 'portal' && !f.validada_at)), 'w');
   add('rec', 'Facturas reclamadas por el proveedor y sin pagar', all.filter(({ it }) => facturas(it).some((f) => pagable(f) && (f.reclamaciones || []).length)), 'x');
   add('f60', 'Facturas enviadas a financiero hace más de 60 días y sin pagar', all.filter(({ it }) => facturas(it).some((f) => pagable(f) && (dias(ultimoEnvio(f)) || 0) > 60)), 'x');
   add('fsv', 'Facturas sin validar', all.filter(({ it }) => facturas(it).some((f) => !f.validada_at)), 'w');
@@ -362,7 +366,7 @@ export async function renderPresupuesto(el, sid, ctx) {
   const edit = !!pres && (pres.estado === 'borrador' || isAdmin());
   const val = (sid2, p) => parts.find((x) => x.salon_id === sid2 && x.partida === p);
   const f = C.S.presF ||= { marca: '', zona: '', q: '' };
-  const sal = (C.S.salones || []).filter((s) => s.propio && s.activo);
+  const sal = (C.S.salones || []).filter((s) => s.propio && s.activo && (s.estado || 'explotacion') !== 'estudio' && !(s.revisar && s.origen !== 'maxneo'));
   const vis = sal.filter((s) => (!f.marca || s.marca === f.marca) && (!f.zona || (s.zona || 'Sin zona') === f.zona) && (!f.q || (s.nombre + ' ' + (s.ciudad || '')).toLowerCase().includes(f.q.toLowerCase())));
   // gasto de los últimos años por salón (obras de salón propio)
   const gasto = {}; for (const { b, it } of allWorks()) {
@@ -580,10 +584,11 @@ function facturasBlock(it) {
   const fs = facturas(it);
   return costeBlock(it) + `<div class="ob-ap ob-facs"><h4>Proveedores, certificaciones y facturas</h4>
     ${fs.map((f) => { const [el2, cls] = estadoFac(f); const cobro = OC.esCobro(f); return `<div class="ob-fac" data-fid="${esc(f.id)}"><div class="top"><div><b>${esc(f.proveedor || 'Proveedor')}</b> <span class="sc">${esc(OC.TIPO_LABEL[f.tipo || 'factura'])}${f.categoria ? ' · ' + esc(f.categoria) : ''}${f.concepto ? ' · ' + esc(f.concepto) : ''}</span>${f.tipo === 'presupuesto' && (f.plan || []).length ? `<div class="sc">Plan de pagos: ${f.plan.map((h, i) => `${i + 1}) ${eur(num(h.importe))}${h.fecha ? ' el ' + esc(fd(h.fecha)) : ''}`).join(' · ')}</div>` : ''}${cobro && !f.pagada_at ? `<div class="sc" style="${OC.vencida(f) ? 'color:var(--bad);font-weight:700' : !f.fecha_pago ? 'color:var(--warn)' : ''}">${f.fecha_pago ? 'Pago acordado el ' + esc(fd(f.fecha_pago)) + (OC.vencida(f) ? ` · vencida hace ${OC.diasRetraso(f)} días` : '') : 'Falta la fecha de pago acordada'}</div>` : ''}</div><b class="imp">${eur(num(f.importe))}</b><span class="ob-fe ${cls}">${el2}</span></div>
-      <div class="acts">${!f.validada_at ? vbBotones(f, cobro) : ''}${cobro && f.validada_at && !f.pagada_at ? `<button class="btn sm ${(f.enviada || []).length ? '' : 'primary'}" data-fa="enviar" title="Correo a ${FACTURAS_MAIL} con el PDF validado adjunto">${(f.enviada || []).length ? 'Reenviar a financiero' : 'Enviar a financiero'}</button><button class="btn sm" data-fa="reclama">El proveedor reclama</button><button class="btn sm" data-fa="pagada">Pagada</button>` : ''}${cobro && !f.pagada_at ? '<button class="btn sm" data-fa="fecha">Fecha de pago</button>' : ''}${!cobro && f.validada_at ? '<button class="btn sm" data-fa="editar">Plan de pagos y datos</button>' : ''}${!f.validada_at ? '<button class="btn sm" data-fa="editar">Editar</button><button class="btn sm danger" data-fa="borrar">Quitar</button>' : ''}</div>
+      <div class="acts">${!f.validada_at ? vbBotones(f, cobro) : ''}${cobro && f.validada_at && !f.pagada_at ? `<button class="btn sm ${(f.enviada || []).length ? '' : 'primary'}" data-fa="enviar" title="Correo a ${FACTURAS_MAIL} con el PDF validado adjunto">${(f.enviada || []).length ? 'Reenviar a financiero' : 'Enviar a financiero'}</button><button class="btn sm" data-fa="reclama">El proveedor reclama</button><button class="btn sm" data-fa="pagada">Pagada</button>` : ''}${cobro && !f.pagada_at ? '<button class="btn sm" data-fa="fecha">Fecha de pago</button>' : ''}${!cobro && f.validada_at ? '<button class="btn sm" data-fa="editar">Plan de pagos y datos</button>' : ''}${!f.validada_at && f.origen !== 'portal' ? '<button class="btn sm" data-fa="editar">Editar</button><button class="btn sm danger" data-fa="borrar">Quitar</button>' : ''}${!f.validada_at && f.origen === 'portal' ? '<span class="sc">Subido por el proveedor: para pedirle un cambio o rechazarlo, usa «Presupuestos de proveedores».</span>' : ''}</div>
       ${(f.archivos || []).length || f.validado ? `<div class="ob-fdocs">${f.validado ? `<a href="#" data-sqv="${esc(f.validado)}" title="PDF con el sello de visto bueno">✅ ${esc(refName(f.validado))}</a>` : ''}${(f.archivos || []).map((u) => isRef(u) ? `<a href="#" data-sq="${esc(u)}">📎 ${esc(refName(u))}</a>` : `<a href="${esc(u)}" target="_blank" rel="noopener">📎 ${esc(decodeURIComponent(String(u).split('/').pop().split('?')[0]) || u)}</a>`).join('')}</div>` : ''}
       <ul class="ev">${eventos(f).map(([d, t]) => `<li><span>${esc(fd(d))}</span>${esc(t)}</li>`).join('')}</ul></div>`; }).join('') || '<div class="msg" style="margin:0">Sin presupuestos, certificaciones ni facturas de proveedor todavía.</div>'}
-    <div class="acts"><button class="btn sm" data-fa="nueva">+ Añadir presupuesto, certificación o factura</button></div></div>`;
+    <div class="acts"><button class="btn sm" data-fa="nueva">+ Añadir presupuesto, certificación o factura</button></div></div>
+    <div class="ob-ap pv" data-pv="${it.id}"><h4>Presupuestos de proveedores (portal)</h4><div class="sc">Cargando…</div></div>`;
 }
 export function drawerBlock(b, it) {
   css(); // la ficha puede abrirse sin pasar por el Resumen: sin esto, «Proveedores y facturas» salía sin estilos
@@ -741,6 +746,22 @@ export function bindDrawer(root, b, it, rerender) {
     catch (e) { C.toast('No se pudo crear el PDF validado: ' + (e.message || e)); return false; }
   };
   if (MISUP === undefined && root.querySelector('.ob-facs')) cargarSup().then((s) => { if (s) rerender(); });
+  /* Portal de proveedores (18/12/2026): solicitudes, ofertas, facturas y reclamaciones de la ficha.
+     reclamarPortal: apunta la reclamación del proveedor en la línea y la reenvía a financiero con el correo de siempre. */
+  if (root.querySelector('.pv[data-pv]')) import('./proveedores-equipo.js?v=1').then((PV) => PV.montar(root, {
+    C, b, it, rerender, eur, fd, quien, teamStorage, categorias: OC.CATEGORIAS,
+    reclamarPortal: async (lineaId, quienTxt, nota) => {
+      const list = facturas(C.S.items.find((x) => x.id === it.id) || it).map((x) => ({ ...x })); const f = list.find((x) => x.id === lineaId);
+      if (!f) { C.toast('No encuentro la factura en la ficha'); return false; }
+      if (!f.validada_at) { C.toast('La factura aún no tiene el visto bueno'); return false; }
+      if (!(await asegurarValidado(f, list))) return false;
+      f.reclamaciones = [...(f.reclamaciones || []), { at: now(), por: me(), quien: quienTxt, nota, portal: true }];
+      const env = await enviarFacturas(it, f, `${quienTxt || 'El proveedor'} nos reclama el pago${nota ? ': «' + nota + '»' : ''}. Os reenvío la factura con el visto bueno de Obras.`, true);
+      if (!env) return false;
+      f.enviada = [...(f.enviada || []), { at: now(), por: me(), nota: 'Reenvío por reclamación del proveedor (portal)', para: FACTURAS_MAIL, adjunto: f.validado, ...env }];
+      await C.setField(it.id, 'facturas', list); return true;
+    },
+  })).catch((e) => C.err?.(e));
   root.querySelectorAll('.ob-facs [data-sqv]').forEach((a) => a.onclick = async (e) => { e.preventDefault(); e.stopPropagation(); const w = window.open('about:blank', '_blank'); try { const u = await stUrl(a.dataset.sqv); if (w) w.location = u; else location.href = u; } catch (er) { if (w) w.close(); C.toast('No se pudo abrir el validado'); } });
   root.querySelectorAll('.ob-facs [data-fa]').forEach((btn) => btn.onclick = async () => {
     const a = btn.dataset.fa; const list = facturas(it).map((x) => ({ ...x }));

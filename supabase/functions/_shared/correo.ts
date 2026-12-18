@@ -1,61 +1,64 @@
-// lib/correo del servidor: TODO correo que envía Synqalia sin que lo escriba una persona (códigos de firma,
-// documentos firmados…) pasa por aquí. Hoy: Microsoft Graph con la cuenta conectada del remitente
-// (tabla graph_accounts, OAuth delegado con Mail.Send). Mañana: SMTP o Amazon SES cambiando solo este archivo.
-import { clienteServicio } from './auth.ts';
+// lib/correo de las funciones: TODO envío de correo automático (a proveedores y otros externos) pasa por aquí.
+// El adaptador se elige con variables de entorno, así cambiar de servicio no toca el resto del código:
+//   CORREO_ADAPTADOR = smtp | scaleway        (sin configurar: no envía y lo dice)
+//   CORREO_REMITENTE = obrasprovalliance@synqalia.com      CORREO_NOMBRE = Obras Provalliance
+//   smtp:     SMTP_HOST, SMTP_PORT (465, SSL), SMTP_USER, SMTP_PASS
+//   scaleway: SCW_SECRET_KEY, SCW_PROJECT_ID, SCW_REGION (fr-par)
+// Portable: en un servidor Node propio se usa tal cual (nodemailer y fetch).
 import { env } from './env.ts';
 
-export interface Adjunto { nombre: string; tipo: string; bytes: Uint8Array }
-export interface Correo { para: string[]; cc?: string[]; asunto: string; html: string; adjuntos?: Adjunto[] }
+export interface Correo { para: string; asunto: string; texto: string; responderA?: string | null }
 
-const AUTH = 'https://login.microsoftonline.com/organizations/oauth2/v2.0';
-const G = 'https://graph.microsoft.com/v1.0';
-
-function b64(bytes: Uint8Array): string {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
+export function correoConfigurado(): boolean {
+  const a = env('CORREO_ADAPTADOR');
+  if (!env('CORREO_REMITENTE')) return false;
+  if (a === 'smtp') return !!(env('SMTP_HOST') && env('SMTP_USER') && env('SMTP_PASS'));
+  if (a === 'scaleway') return !!(env('SCW_SECRET_KEY') && env('SCW_PROJECT_ID'));
+  return false;
 }
 
-async function tokenDe(remitente: string): Promise<string> {
-  const db = clienteServicio();
-  // remitente = correo de un usuario de Synqalia con Microsoft conectado
-  const { data: u } = await db.rpc('acuerdo_uid_de_email', { p_email: remitente.toLowerCase() });
-  if (!u) throw new Error(`correo: ${remitente} no tiene cuenta en Synqalia`);
-  const { data: acc } = await db.from('graph_accounts').select('owner,refresh_token').eq('owner', u).maybeSingle();
-  if (!acc?.refresh_token) throw new Error(`correo: ${remitente} no tiene Microsoft conectado`);
-  const r = await fetch(`${AUTH}/token`, {
-    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      client_id: env('AZURE_CLIENT_ID') || '7b6bfd26-646f-4330-abbc-c83be49decb5',
-      client_secret: env('AZURE_CLIENT_SECRET') || '',
-      grant_type: 'refresh_token', refresh_token: acc.refresh_token,
-      scope: 'offline_access https://graph.microsoft.com/.default',
-    }),
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// Versión HTML sencilla: párrafos y enlaces pulsables.
+function html(texto: string): string {
+  const cuerpo = esc(texto).split(/\n{2,}/).map((p) =>
+    `<p style="margin:0 0 14px">${p.replace(/\n/g, '<br>').replace(/(https:\/\/[^\s<]+)/g, '<a href="$1" style="color:#2b4fd8">$1</a>')}</p>`).join('');
+  return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#0b0e13;max-width:560px">${cuerpo}</div>`;
+}
+
+let _smtp: any = null;
+async function smtp() {
+  if (_smtp) return _smtp;
+  const nm: any = await import('npm:nodemailer@6.9.16');
+  const port = Number(env('SMTP_PORT') || 465);
+  _smtp = (nm.default || nm).createTransport({
+    host: env('SMTP_HOST'), port, secure: port === 465,
+    auth: { user: env('SMTP_USER'), pass: env('SMTP_PASS') },
   });
-  const j = await r.json();
-  if (!r.ok) throw new Error('correo: ' + (j.error_description?.split('\r\n')[0] || j.error || 'token'));
-  if (j.refresh_token) await db.from('graph_accounts').update({ refresh_token: j.refresh_token }).eq('owner', acc.owner);
-  return j.access_token;
+  return _smtp;
 }
 
-export async function enviarCorreo(remitente: string, c: Correo): Promise<void> {
-  const token = await tokenDe(remitente);
-  const dir = (xs: string[] = []) => xs.filter(Boolean).map((address) => ({ emailAddress: { address } }));
-  const message: Record<string, unknown> = {
-    subject: c.asunto,
-    body: { contentType: 'HTML', content: c.html },
-    toRecipients: dir(c.para), ccRecipients: dir(c.cc),
-  };
-  if (c.adjuntos?.length) {
-    message.attachments = c.adjuntos.map((a) => ({
-      '@odata.type': '#microsoft.graph.fileAttachment', name: a.nombre, contentType: a.tipo, contentBytes: b64(a.bytes),
-    }));
+export async function enviarCorreo(c: Correo): Promise<void> {
+  const a = env('CORREO_ADAPTADOR');
+  if (!correoConfigurado()) throw new Error('El correo de salida no está configurado');
+  const de = env('CORREO_REMITENTE')!, nombre = env('CORREO_NOMBRE') || 'Synqalia';
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.para)) throw new Error('Destinatario no válido');
+  if (a === 'smtp') {
+    const t = await smtp();
+    await t.sendMail({ from: { name: nombre, address: de }, to: c.para, replyTo: c.responderA || undefined,
+      subject: c.asunto, text: c.texto, html: html(c.texto) });
+    return;
   }
-  const r = await fetch(`${G}/me/sendMail`, {
-    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, saveToSentItems: true }),
-  });
-  if (!r.ok) throw new Error('correo: Graph ' + r.status + ' ' + (await r.text()).slice(0, 200));
+  if (a === 'scaleway') {
+    const region = env('SCW_REGION') || 'fr-par';
+    const r = await fetch(`https://api.scaleway.com/transactional-email/v1alpha1/regions/${region}/emails`, {
+      method: 'POST',
+      headers: { 'X-Auth-Token': env('SCW_SECRET_KEY')!, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: { email: de, name: nombre }, to: [{ email: c.para }], subject: c.asunto, text: c.texto,
+        html: html(c.texto), project_id: env('SCW_PROJECT_ID'),
+        additional_headers: c.responderA ? [{ key: 'Reply-To', value: c.responderA }] : [] }),
+    });
+    if (!r.ok) throw new Error('Scaleway ' + r.status + ' ' + (await r.text()).slice(0, 200));
+    return;
+  }
+  throw new Error('Adaptador de correo desconocido');
 }
-
-export const escHtml = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));

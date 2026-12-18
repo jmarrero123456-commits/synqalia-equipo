@@ -9,7 +9,7 @@
 // Portable: solo Request/Response estándar; lib/storage, lib/correo, lib/sms y lib/auth son los únicos puntos de contacto.
 import { clienteServicio, usuarioDePeticion } from '../_shared/auth.ts';
 import { env } from '../_shared/env.ts';
-import { enviarCorreo, escHtml } from '../_shared/correo.ts';
+import { enviarCorreo, escHtml } from '../_shared/correo-graph.ts';
 import { proveedorSms, smsDisponible } from '../_shared/sms.ts';
 import { almacenAcuerdos, sha256Hex } from '../_shared/acuerdos/storage.ts';
 import { documento, conEvidencias, eur, fecha, fechaHora, type Acuerdo } from '../_shared/acuerdos/pdf.ts';
