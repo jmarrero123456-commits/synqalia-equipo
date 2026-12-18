@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Synqalia · Documentos solicitados</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
+<!-- Página del vendedor (19/12/2026). Sin la app de Synqalia ni su sesión: el vendedor entra con el enlace privado
+     (?t=...) que le mandó el equipo de Expansión y solo ve los documentos que se le han pedido de esa operación.
+     Todo pasa por la función «adquisiciones»; el texto que viene del servidor se escapa antes de pintarlo. -->
+<style>
+:root{--ink:#0b0e13;--muted:#5b6473;--line:#e1e5ec;--bg:#f6f7f9;--blue:#2b4fd8;--teal:#0b5f55;--mint:#5fe0cf;--bad:#b0302a;--warn:#8a5300}
+*{box-sizing:border-box}
+body{margin:0;font-family:Manrope,system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:15px}
+header{background:var(--ink);color:#fff;padding:14px 18px}
+header b{font-size:17px}header .p{color:var(--mint);font-weight:700;font-size:13.5px}
+main{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:21px;margin:4px 0 6px}h2{font-size:15px;margin:18px 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.sub{color:var(--muted);font-size:13.5px}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.pill{display:inline-block;font-size:12.5px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap;background:#eef0f4;color:#3d4452}
+.pill.ok{background:#d6f5f0;color:var(--teal)}.pill.warn{background:#fff4e0;color:var(--warn)}.pill.bad{background:#fdecea;color:var(--bad)}
+textarea{font:inherit;padding:10px;border:1px solid #cfd5df;border-radius:10px;background:#fff;color:var(--ink);width:100%;min-height:80px;margin-top:8px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:9px 14px;border-radius:10px;border:1px solid #cfd5df;background:#fff;font:inherit;font-weight:700;cursor:pointer;color:var(--ink)}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}.btn:disabled{opacity:.55;cursor:default}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.files{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.files span{font-size:12.5px;padding:4px 9px;border:1px solid var(--line);border-radius:8px;background:#fafbfc}
+.box{border-radius:12px;padding:14px;margin-bottom:12px;background:#eef2fd;border:1px solid #cfdaf7;color:#1d2f7a;font-size:14px}
+.msg{padding:10px;border-radius:10px;background:#fdecea;color:#6e1d18;margin-top:8px;font-size:14px}
+.okm{padding:10px;border-radius:10px;background:#e6f6f3;color:#0b3f39;margin-top:8px;font-size:14px}
+.empty{text-align:center;color:var(--muted);padding:28px 10px}
+.bar{height:8px;background:#e8ebf0;border-radius:99px;overflow:hidden;margin:8px 0 2px}.bar i{display:block;height:100%;background:var(--teal)}
+input[type=file]{display:none}
+</style>
+</head>
+<body>
+<header><b>Synqalia</b> <span class="p">· Documentos solicitados</span></header>
+<main id="app"><p class="empty">Cargando…</p></main>
+<script>
+(() => {
+'use strict';
+const FUNC = 'https://bijxbyoahhbvvegvwrlu.supabase.co/functions/v1/adquisiciones';
+const KEY = 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6';
+const app = document.getElementById('app');
+const T = new URLSearchParams(location.search).get('t') || '';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fd = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
+const hoy = new Date().toISOString().slice(0, 10);
+let D = null; const flash = {};
+
+async function api(action, body = {}) {
+  const r = await fetch(FUNC, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY }, body: JSON.stringify({ action, t: T, ...body }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) { const e = new Error(j.error || 'Error ' + r.status); e.status = r.status; throw e; }
+  return j;
+}
+
+function estadoPill(d) {
+  if (d.estado === 'recibido') return '<span class="pill ok">Recibido</span>';
+  if (d.estado === 'corregir') return '<span class="pill bad">Hay que corregirlo</span>';
+  if (d.plazo && d.plazo < hoy) return `<span class="pill bad">Vencido el ${fd(d.plazo)}</span>`;
+  return `<span class="pill warn">Pendiente${d.plazo ? ' · antes del ' + fd(d.plazo) : ''}</span>`;
+}
+
+function docHtml(d) {
+  const preg = d.tipo === 'pregunta';
+  const f = flash[d.id];
+  return `<div class="card" data-id="${d.id}">
+    <div class="row"><b style="flex:1;min-width:200px">${esc(d.texto)}</b>${estadoPill(d)}</div>
+    ${d.bloque ? `<div class="sub">${esc(d.bloque)}</div>` : ''}
+    ${d.archivos?.length ? `<div class="files">${d.archivos.map((a) => `<span>📎 ${esc(a)}</span>`).join('')}</div>` : ''}
+    ${preg ? `<textarea data-resp placeholder="Escriba aquí su respuesta">${esc(d.respuesta || '')}</textarea>` : ''}
+    <div class="acts">
+      ${preg ? '<button class="btn pri" data-enviar>Enviar respuesta</button><button class="btn" data-subir>Adjuntar archivo</button>'
+             : `<button class="btn ${d.archivos?.length ? '' : 'pri'}" data-subir>${d.archivos?.length ? 'Añadir otro archivo' : 'Subir archivo'}</button>`}
+      <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.docx,.doc,.csv">
+    </div>
+    ${f ? `<div class="${f.ok ? 'okm' : 'msg'}">${esc(f.t)}</div>` : ''}
+  </div>`;
+}
+
+function render() {
+  if (!D) return;
+  const docs = D.docs || [];
+  const hechos = docs.filter((d) => d.estado === 'recibido').length;
+  const areas = [...new Set(docs.map((d) => d.area))];
+  app.innerHTML = `<h1>${esc(D.operacion || 'Operación')}</h1>
+    <div class="sub">${D.vendedor ? 'Para ' + esc(D.vendedor) + ' · ' : ''}Enlace válido hasta el ${fd(D.caduca)}</div>
+    <div class="box" style="margin-top:12px">Suba aquí los documentos que le hemos pedido. Puede volver con este mismo enlace las veces que quiera.
+      No lo comparta: da acceso a esta lista. Formatos: PDF, imagen, Excel o Word, hasta 25 MB por archivo.</div>
+    ${docs.length ? `<div class="card"><div class="row"><b>${hechos} de ${docs.length} entregados</b><span class="sub">${docs.length - hechos} pendientes</span></div>
+      <div class="bar"><i style="width:${Math.round((hechos / docs.length) * 100)}%"></i></div></div>` : '<p class="empty">No hay documentos pendientes ahora mismo. Gracias.</p>'}
+    ${areas.map((a) => `<h2>${esc(a)}</h2>${docs.filter((d) => d.area === a).sort((x, y) => (x.estado === 'recibido') - (y.estado === 'recibido')).map(docHtml).join('')}`).join('')}`;
+  app.querySelectorAll('[data-id]').forEach(bind);
+}
+
+function bind(card) {
+  const id = Number(card.dataset.id);
+  const inp = card.querySelector('input[type=file]');
+  card.querySelector('[data-subir]')?.addEventListener('click', () => inp.click());
+  inp.addEventListener('change', async () => {
+    const files = [...inp.files]; if (!files.length) return;
+    card.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    let n = 0;
+    try {
+      for (const f of files) {
+        const btn = card.querySelector('[data-subir]'); if (btn) btn.textContent = `Subiendo ${n + 1} de ${files.length}…`;
+        const r = await api('subida', { doc: id, nombre: f.name, tamano: f.size, mime: f.type || '' });
+        const fdta = new FormData(); fdta.append('cacheControl', '3600'); fdta.append('', f);
+        const up = await fetch(r.url, { method: 'PUT', body: fdta, headers: { 'x-upsert': 'false' } });
+        if (!up.ok) throw new Error('No se pudo subir «' + f.name + '» (' + up.status + ')');
+        await api('adjuntar', { doc: id, ref: r.ref });
+        n++;
+      }
+      flash[id] = { ok: true, t: n === 1 ? 'Archivo recibido. Gracias.' : n + ' archivos recibidos. Gracias.' };
+    } catch (e) { flash[id] = { ok: false, t: (n ? n + ' subido(s). ' : '') + e.message }; if (e.status === 403) return fin(e.message); }
+    await cargar();
+  });
+  card.querySelector('[data-enviar]')?.addEventListener('click', async (ev) => {
+    const txt = card.querySelector('[data-resp]').value.trim();
+    if (!txt) { flash[id] = { ok: false, t: 'Escriba la respuesta antes de enviarla' }; return render(); }
+    ev.target.disabled = true; ev.target.textContent = 'Enviando…';
+    try { await api('responder', { doc: id, texto: txt }); flash[id] = { ok: true, t: 'Respuesta enviada. Gracias.' }; }
+    catch (e) { flash[id] = { ok: false, t: e.message }; if (e.status === 403) return fin(e.message); }
+    await cargar();
+  });
+}
+
+function fin(t) {
+  app.innerHTML = `<div class="card" style="margin-top:20px"><h1>Enlace no disponible</h1><p class="sub">${esc(t || 'Este enlace no es válido o ha caducado.')}
+    Pida un enlace nuevo a la persona de la operación que le escribió.</p></div>`;
+}
+
+async function cargar() {
+  try { D = await api('ver'); render(); }
+  catch (e) { if (e.status === 403 || !T) fin(e.message); else app.innerHTML = `<div class="msg">${esc(e.message)}</div>`; }
+}
+if (!T) fin(); else cargar();
+})();
+</script>
+</body>
+</html>
