@@ -148,7 +148,7 @@ export async function renderDashboard(el, sid, ctx) {
     }
     const k = (t, v, s, c = '') => `<div><div class="t">${t}</div><div class="v">${v}</div><div class="s ${c}">${s}</div></div>`;
     const carga = D.cargas[0];
-    el.innerHTML = `<div class="page">${C.headHtml('Equipo de salones', `Datos de Maxneo · ${MES[mi]} ${F.anio}${carga ? ` · cargado el ${C.fmtD(carga.created_at.slice(0, 10))}` : ''}`)}
+    el.innerHTML = `<div class="page">${C.headHtml('Equipo de salones', `Datos de Maxneo, importes con IVA · ${MES[mi]} ${F.anio}${carga ? ` · cargado el ${C.fmtD(carga.created_at.slice(0, 10))}` : ''}`)}
       <div class="eq-bar">
         ${isAdmin() ? `<label>Área manager<select class="input" id="eq-am"><option value="">Toda la red propia</option>${ams.map((x) => `<option ${x === F.am ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>` : ''}
         <label>Mes<select class="input" id="eq-mes">${D.meses.map((m) => `<option value="${m}" ${m === mk ? 'selected' : ''}>${MES[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}</option>`).join('')}</select></label>
@@ -178,7 +178,8 @@ export function filasDesdePanel(d) {
     const perf = (g('team.performance')?.rows || []).filter((r) => r.cur?.amount);
     if (!it.value && !perf.length) continue;
     meses.add(mes);
-    salones.push({ mx_shop: sid, salon: (s.name || '').trim(), marca: s.brandName, mes, facturacion: it.value, facturacion_py: it.compare?.value ?? null, tickets: tk.value ?? null, tickets_py: tk.compare?.value ?? null });
+    const nt = g('sales.revenue').items?.[1] || {};
+    salones.push({ mx_shop: sid, salon: (s.name || '').trim(), marca: s.brandName, mes, facturacion: it.value, facturacion_py: it.compare?.value ?? null, facturacion_neta: nt.value ?? null, facturacion_neta_py: nt.compare?.value ?? null, tickets: tk.value ?? null, tickets_py: tk.compare?.value ?? null });
     for (const r of perf) profesionales.push({ mx_shop: sid, mes, prof_id: String(r.id), nombre: r.name, categoria: r.category, servicios: r.cur.services, productos: r.cur.products, total_py: r.cmp?.amount ?? null, ocupacion: r.cur.occupancy, horas: r.cur.hours, tickets: r.cur.tickets });
     for (const f of g('services.families')?.rows || []) desgloses.push({ mx_shop: sid, mes, tipo: 'familia_servicio', etiqueta: f.label, importe: f.revenue, importe_py: f.compare ?? null, unidades: f.units ?? null });
     for (const b of g('products.groups')?.views?.[0]?.rows || []) desgloses.push({ mx_shop: sid, mes, tipo: 'marca_producto', etiqueta: b.label, importe: b.revenue, importe_py: b.kpi?.compare?.value ?? null, unidades: b.units ?? null });
@@ -217,6 +218,7 @@ export async function renderCarga(el, sid, ctx) {
           const p = { fuente: 'maxneo_panel', archivo: f.name, desde: R.desde, hasta: R.hasta, carga, [k]: arr.slice(i, i + tam) };
           const { data, error } = await C.sb.rpc('equipo_cargar', { p }); if (error) throw error;
           carga = data.carga; n += Math.min(tam, arr.length - i);
+          if (k === 'salones') { const r2 = await C.sb.rpc('equipo_cargar_neto', { p: { salones: arr.slice(i, i + tam) } }); if (r2.error) throw r2.error; }
           msg.innerHTML = `<div class="card">Guardando… ${nf(n)} de ${nf(total)} filas</div>`;
         }
       }
