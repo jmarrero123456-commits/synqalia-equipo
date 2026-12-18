@@ -699,6 +699,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import * as RS from './resumen.js?v=5';
 import * as FS from './storage.js?v=1';
+import * as CM from './comunicaciones.js?v=1';
 import * as OB from './obras.js?v=14';
 import * as UP from './actualizaciones.js?v=1';
 import * as LC from './locales.js?v=1';
@@ -822,7 +823,7 @@ function snapGuarda(email) {
 }
 /* recordar dónde estaba (vista, filtros, fases plegadas, subtareas abiertas, desplazamientos, ficha abierta) */
 const POS_KEY = 'sq-eq-pos';
-const viewKey = (v = S.view) => v.kind === 'board' ? 'board-' + v.id : ['space', 'presupuesto', 'pagos', 'peticiones', 'locales', 'local', 'redpermisos'].includes(v.kind) ? v.kind + '-' + v.id : v.kind;
+const viewKey = (v = S.view) => v.kind === 'board' ? 'board-' + v.id : v.kind === 'com' ? 'com-' + v.id + '-' + (v.sec || 'inicio') : ['space', 'presupuesto', 'pagos', 'peticiones', 'locales', 'local', 'redpermisos'].includes(v.kind) ? v.kind + '-' + v.id : v.kind;
 let posT;
 function posGuarda(now) {
   if (!S.me) return;
@@ -872,7 +873,7 @@ async function loadAll() {
   try {
     // todo a la vez: miembros, espacios, tableros, accesos y fichas
     const [mem, sp, bo, sm, items, dir] = await Promise.all([
-      sb.from('members').select('email,name,role,color,activated'),
+      sb.from('members').select('email,name,role,color,activated,company_id'),
       sb.from('spaces').select('*').order('sort'),
       sb.from('boards').select('*').order('sort'),
       sb.from('space_members').select('*'),
@@ -1056,6 +1057,7 @@ function route() {
   if (h.startsWith('board-')) { const id = +h.slice(6); if (board(id)) S.view = { kind: 'board', id }; }
   else if (h.startsWith('space-')) S.view = { kind: 'space', id: h.slice(6) };
   else if (/^(presupuesto|pagos|peticiones|locales|local|redpermisos)-/.test(h)) { const i = h.indexOf('-'); S.view = { kind: h.slice(0, i), id: h.slice(i + 1) }; }
+  else if (h.startsWith('com-')) S.view = CM.parseHash(h);
   else if (h === 'team' && S.me.role === 'admin') S.view = { kind: 'team' };
   else S.view = { kind: 'home' };
   renderShell();
@@ -1077,7 +1079,7 @@ function renderSide() {
     <div class="sq-switch" role="navigation" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></div>
     <button data-go="home" aria-current="${cur('home')}">Grupos de trabajo</button>`;
   // selector de grupo de trabajo: el que estás viendo, o el último elegido
-  const here = ['space', 'presupuesto', 'pagos', 'peticiones', 'locales', 'redpermisos'].includes(v.kind) ? v.id : v.kind === 'local' ? 'agenda' : v.kind === 'board' ? board(v.id)?.space_id : null;
+  const here = ['space', 'presupuesto', 'pagos', 'peticiones', 'locales', 'redpermisos', 'com'].includes(v.kind) ? v.id : v.kind === 'local' ? 'agenda' : v.kind === 'board' ? board(v.id)?.space_id : null;
   let last = null; try { last = localStorage.getItem('sq-cur-grp'); } catch {}
   const curG = S.spaces.find((x) => x.id === here) || S.spaces.find((x) => x.id === last) || S.spaces[0];
   if (here) { try { localStorage.setItem('sq-cur-grp', here); } catch {} }
@@ -1087,6 +1089,7 @@ function renderSide() {
   if (curG) {
     const bs = S.boards.filter((b) => b.space_id === curG.id);
     h += `<button data-space="${esc(curG.id)}" aria-current="${cur('space', curG.id)}">Resumen</button>`;
+    h += CM.sideButton(curG.id, cur);
     for (const b of bs) {
       const open = topItems(b.id).filter((i) => !isClosed(b, i)).length;
       h += `<button data-board="${b.id}" aria-current="${cur('board', b.id)}"><span>${esc(b.name)}</span><span class="n">${open}</span></button>`;
@@ -1103,6 +1106,8 @@ function renderSide() {
   el.querySelectorAll('[data-space]').forEach((b) => b.onclick = () => { S.view = { kind: 'space', id: b.dataset.space }; location.hash = 'space-' + b.dataset.space; });
   el.querySelectorAll('[data-obv]').forEach((b) => b.onclick = () => OB.goView(b.dataset.obv, curG.id));
   el.querySelectorAll('[data-lcv]').forEach((b) => b.onclick = () => LC.goView(b.dataset.lcv, curG.id));
+  el.querySelectorAll('[data-com]').forEach((b) => b.onclick = () => CM.goCom(b.dataset.com));
+  if (curG) CM.precargar(curG.id, CTX());
   el.querySelector('#logout').onclick = () => sb.auth.signOut();
   el.querySelector('#sidex').onclick = () => toggleSide();
   el.querySelectorAll('[data-newboard]').forEach((b) => b.onclick = () => newBoard(b.dataset.newboard));
@@ -1132,6 +1137,7 @@ function renderMain() {
   else if (v.kind === 'local') LC.renderFicha(el, v.id, CTX());
   else if (v.kind === 'space' && LC.isRed(v.id) && !S.boards.some((b) => b.space_id === v.id)) { S.lcBack = 'locales-' + v.id; LC.renderLista(el, v.id, CTX()); }
   else if (v.kind === 'space') { if (!space(v.id)) { go({ kind: 'home' }); return; } if (OB.hasObras(v.id)) OB.renderResumen(el, v.id, CTX()); else RS.renderResumen(el, v.id, CTX()); }
+  else if (v.kind === 'com') { if (!space(v.id)) { go({ kind: 'home' }); return; } CM.render(el, v, CTX()); }
   else if (v.kind === 'peticiones') { if (!space(v.id)) { go({ kind: 'home' }); return; } OB.renderPeticiones(el, v.id, CTX()); }
   else if (v.kind === 'presupuesto' || v.kind === 'pagos') { if (!space(v.id) || !OB.hasObras(v.id)) { go({ kind: 'home' }); return; } if (v.kind === 'pagos') OB.renderPagos(el, v.id, CTX()); else OB.renderPresupuesto(el, v.id, CTX()); }
   else renderHome(el);
@@ -2358,7 +2364,7 @@ async function addMember() {
   const email = await ask('Añadir persona', 'Email corporativo'); if (!email) return;
   const { error } = await sb.from('members').insert({ email: email.trim().toLowerCase(), name, role: 'member', color: ['#c2410c', '#0f766e', '#9333ea', '#be185d', '#4d7c0f', '#0369a1'][S.members.length % 6] });
   if (error) return err(error);
-  const mem = await sb.from('members').select('email,name,role,color,activated'); S.members = mem.data;
+  const mem = await sb.from('members').select('email,name,role,color,activated,company_id'); S.members = mem.data;
   toast('Persona añadida. Marca a qué grupos de trabajo tiene acceso.'); renderMain();
 }
 
