@@ -38,3 +38,7 @@ do $$ begin
     perform cron.schedule('prov-tick', '* * * * *', 'select public.prov_tick_llamar()');
   end if;
 end $$;
+
+-- Las funciones de disparador no se llaman desde la API.
+revoke all on function public.prov_sync() from public, anon, authenticated;
+revoke all on function public.prov_guarda() from public, anon, authenticated;
