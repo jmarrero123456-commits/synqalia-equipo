@@ -12,7 +12,10 @@ const yo = () => String(C.S.me?.email || '').toLowerCase();
 const fd = (d) => (d ? C.fmtD(String(d).slice(0, 10)) : '');
 const hoy = () => new Date().toISOString().slice(0, 10);
 const quien = (e) => C.member(e)?.name || e || '—';
-export const TIPOS = { apertura: 'Apertura', adquisicion: 'Adquisición', traspaso: 'Traspaso' };
+export const TIPOS = { apertura: 'Apertura', adquisicion: 'Adquisición', traspaso: 'Traspaso', cierre: 'Cierre' };
+// Grupos de trabajo que tienen Retroplanning en su menú y el departamento que les toca en las tareas.
+const DEP_DE = { works: 'Obras', expansion: 'Expansión', propios: 'Área manager', franquicias: 'Franquicias', agenda: '' };
+export const esRetro = (sid) => sid in DEP_DE;
 const DEPTS = ['Expansión', 'Obras', 'Área manager', 'Franquicias', 'Financiero', 'Legal', 'RRHH', 'Compras', 'Marketing', 'Sistemas', 'Dirección'];
 const EST = { pendiente: ['Pendiente', '#c4c4c4'], en_curso: ['En curso', '#fdab3d'], hecha: ['Hecha', '#00c875'], no_aplica: ['No aplica', '#7f8794'] };
 const tarde = (t) => ['pendiente', 'en_curso'].includes(t.estado) && t.fecha_limite && t.fecha_limite < hoy();
@@ -65,7 +68,7 @@ export async function fichaRetro(el, localId, puede, ctx, again) {
   const form = crear ? `<details class="card" ${planes.length ? '' : 'open'}><summary style="cursor:pointer;font-weight:700">Nuevo retroplanning</summary>
     <form class="lc-form" id="rp-new" style="margin-top:10px">
       <label class="field"><span>Expediente</span><select class="input" name="tipo">${Object.entries(TIPOS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
-      <label class="field"><span>Fecha objetivo (apertura, firma o traspaso)</span><input class="input" type="date" name="fecha" required></label>
+      <label class="field"><span>Fecha objetivo (apertura, firma, traspaso o cierre)</span><input class="input" type="date" name="fecha" required></label>
       <label class="field"><span>Owner (responde del plan)</span><select class="input" name="owner" required>${memberOpts(yo())}</select></label>
       <label class="field"><span>Nombre (opcional)</span><input class="input" name="nombre" placeholder="p. ej. Apertura CC Plaza Norte"></label>
       <div><button class="btn primary">Crear con la plantilla</button></div>
@@ -149,6 +152,7 @@ export async function fichaRetro(el, localId, puede, ctx, again) {
 export async function renderRetro(el, sid, ctx) {
   C = ctx || C; css();
   const F = (C.S.rpF ||= { vista: 'planes', tipo: 'apertura' });
+  if (F.sid !== sid) { F.sid = sid; F.dep = DEP_DE[sid] || ''; }
   el.innerHTML = `<div class="page">${C.headHtml('Retroplanning', 'Cargando…')}</div>`;
   const sb = C.sb; const co = EMPRESA();
   const [pl, ta] = await Promise.all([
@@ -157,14 +161,22 @@ export async function renderRetro(el, sid, ctx) {
   ]);
   if (pl.error) return C.err(pl.error);
   const planes = pl.data || []; const tareas = ta.data || [];
-  const loc = (id) => (C.S.locales || C.S.salones || []).find((l) => l.id === id);
+  const { data: rl } = await sb.rpc('retro_locales');
+  const loc = (id) => (C.S.locales || C.S.salones || []).find((l) => l.id === id) || (rl || []).find((l) => l.id === id);
   const locName = (id) => loc(id)?.nombre || 'Local ' + id;
   const mias = tareas.filter((t) => String(t.responsable_email || '').toLowerCase() === yo());
+  const delDep = tareas.filter((t) => F.dep && t.departamento === F.dep);
+  const deps = [...new Set(tareas.map((t) => t.departamento))].sort();
   const chip = (v, t) => `<button data-v="${v}" aria-pressed="${F.vista === v}">${t}</button>`;
   let body = '';
   if (F.vista === 'planes') {
-    body = `<div class="card"><table class="rp-t"><thead><tr><th>Local</th><th>Expediente</th><th>Objetivo</th><th>Owner</th><th>Pendientes</th><th>Tarde</th><th>Próxima tarea</th></tr></thead><tbody>
-      ${planes.map((p) => { const ts = tareas.filter((t) => t.plan_id === p.id); const nx = ts[0]; const late = ts.filter(tarde).length; return `<tr data-l="${p.local_id}" style="cursor:pointer"><td><b>${esc(locName(p.local_id))}</b>${p.nombre ? `<div class="sub" style="font-size:12px">${esc(p.nombre)}</div>` : ''}</td><td>${esc(TIPOS[p.tipo])}</td><td>${esc(fd(p.fecha_objetivo))}</td><td>${esc(quien(p.owner_email))}</td><td>${ts.length}</td><td class="${late ? 'late' : ''}">${late || ''}</td><td>${nx ? esc(nx.tarea) + ` <span class="sub">· ${esc(nx.departamento)} · ${esc(fd(nx.fecha_limite))}</span>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="7"><div class="empty">No hay retroplannings activos que puedas ver. Se crean desde la ficha del local, pestaña Retroplanning.</div></td></tr>'}
+    body = `<div class="card"><table class="rp-t"><thead><tr><th>Local</th><th>Expediente</th><th>Objetivo</th><th>Owner</th><th>Pendientes</th>${F.dep ? `<th>De ${esc(F.dep)}</th>` : ''}<th>Tarde</th><th>Próxima tarea</th></tr></thead><tbody>
+      ${planes.map((p) => { const ts = tareas.filter((t) => t.plan_id === p.id); const nx = ts[0]; const late = ts.filter(tarde).length; return `<tr data-l="${p.local_id}" style="cursor:pointer"><td><b>${esc(locName(p.local_id))}</b>${p.nombre ? `<div class="sub" style="font-size:12px">${esc(p.nombre)}</div>` : ''}</td><td>${esc(TIPOS[p.tipo])}</td><td>${esc(fd(p.fecha_objetivo))}</td><td>${esc(quien(p.owner_email))}</td><td>${ts.length}</td>${F.dep ? `<td>${ts.filter((t) => t.departamento === F.dep).length || ''}</td>` : ''}<td class="${late ? 'late' : ''}">${late || ''}</td><td>${nx ? esc(nx.tarea) + ` <span class="sub">· ${esc(nx.departamento)} · ${esc(fd(nx.fecha_limite))}</span>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="8"><div class="empty">No hay retroplannings activos que puedas ver. Se crean desde la ficha del local, pestaña Retroplanning.</div></td></tr>'}
+      </tbody></table></div>`;
+  } else if (F.vista === 'dep') {
+    body = `<div class="card"><div class="lc-bar"><select class="input" id="rp-dep" style="width:auto">${deps.concat(F.dep && !deps.includes(F.dep) ? [F.dep] : []).map((d) => `<option ${d === F.dep ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select><span class="sub">Tareas pendientes de este departamento en los retroplannings activos</span></div>
+      <table class="rp-t"><thead><tr><th>Tarea</th><th>Local</th><th>Expediente</th><th>Responsable</th><th>Fecha límite</th><th>Estado</th></tr></thead><tbody>
+      ${delDep.map((t) => { const p = planes.find((z) => z.id === t.plan_id); return `<tr><td>${esc(t.tarea)}</td><td><a href="#local-${t.local_id}">${esc(locName(t.local_id))}</a></td><td>${esc(p ? TIPOS[p.tipo] + ' · ' + fd(p.fecha_objetivo) : '')}</td><td>${esc(quien(t.responsable_email))}</td><td class="${tarde(t) ? 'late' : ''}">${esc(fd(t.fecha_limite))}${tarde(t) ? ' · tarde' : ''}</td><td><i class="rp-dot" style="background:${EST[t.estado][1]}"></i>${EST[t.estado][0]}</td></tr>`; }).join('') || '<tr><td colspan="6"><div class="empty">Este departamento no tiene tareas pendientes.</div></td></tr>'}
       </tbody></table></div>`;
   } else if (F.vista === 'mias') {
     body = `<div class="card"><table class="rp-t"><thead><tr><th>Tarea</th><th>Local</th><th>Departamento</th><th>Fecha límite</th><th>Estado</th></tr></thead><tbody>
@@ -181,10 +193,12 @@ export async function renderRetro(el, sid, ctx) {
       </tbody></table>${isAdmin() ? '<div style="margin-top:10px"><button class="btn sm" id="rp-padd">+ Tarea en la plantilla</button></div><p class="sub" style="margin-top:8px">Si no pones responsable por defecto, la tarea se asigna al owner del plan.</p>' : ''}</div>`;
   }
   el.innerHTML = `<div class="page">${C.headHtml('Retroplanning', `${planes.length} planes activos · ${mias.length} tareas tuyas pendientes`)}
-    <div class="lc-bar"><div class="lc-chips">${chip('planes', 'Planes activos')}${chip('mias', `Mis tareas (${mias.length})`)}${chip('plantillas', 'Plantillas')}</div></div>${body}</div>`;
+    <div class="lc-bar"><div class="lc-chips">${chip('planes', 'Planes activos')}${chip('dep', F.dep ? `${esc(F.dep)} (${delDep.length})` : 'Por departamento')}${chip('mias', `Mis tareas (${mias.length})`)}${chip('plantillas', 'Plantillas')}</div></div>${body}</div>`;
   const again = () => renderRetro(el, sid, C);
   C.bindMenu?.(el);
   el.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => { F.vista = b.dataset.v; again(); });
+  const dsel = el.querySelector('#rp-dep'); if (dsel) dsel.onchange = () => { F.dep = dsel.value; again(); };
+  if (!F.dep && F.vista === 'dep' && deps.length) { F.dep = deps[0]; again(); return; }
   el.querySelectorAll('[data-tp]').forEach((b) => b.onclick = () => { F.tipo = b.dataset.tp; again(); });
   el.querySelectorAll('tr[data-l]').forEach((r) => r.onclick = () => { C.S.lcTab = 'retro'; location.hash = 'local-' + r.dataset.l; });
   el.querySelectorAll('[data-te]').forEach((x) => x.onchange = async () => { const { error } = await sb.from('retro_tareas').update({ estado: x.value }).eq('company_id', co).eq('id', +x.dataset.te); if (error) return C.err(error); again(); });

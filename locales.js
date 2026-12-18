@@ -1,7 +1,7 @@
 import * as DD from './deuda.js?v=1';
 import * as CP from './compras.js?v=1';
 import * as SG from './seguimiento.js?v=2';
-import * as RT from './retro.js?v=1';
+import * as RT from './retro.js?v=2';
 /* Synqalia · Red · Ficha única del local
    Cada local físico tiene un DNI fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
    titular y quién lo lleva), códigos en otros sistemas, interacciones y fichas enlazadas (obras, Expansión).
@@ -65,7 +65,7 @@ function css() {
 /* ---------- navegación ---------- */
 export function sideButtons(sid, cur, ctx) {
   C = ctx || C; // la barra lateral se pinta antes que cualquier pantalla de este módulo
-  if (!isRed(sid)) return '';
+  if (!isRed(sid)) return RT.esRetro(sid) ? `<button data-lcv="retro" aria-current="${cur('retro', sid)}">Retroplanning</button>` : '';
   const lbl = sid === 'agenda' ? 'Locales' : 'Mis salones';
   let h = `<button data-lcv="locales" aria-current="${cur('locales', sid)}">${lbl}</button>`;
   if ((sid === 'agenda' && isAdmin()) || sid === 'franquicias') h += `<button data-lcv="deuda" aria-current="${cur('deuda', sid)}">Deuda</button>`;
