@@ -54,6 +54,7 @@ function css() {
   .adq-tag.p { background:#fde2e2; color:#8f1d1d; } .adq-tag.q { border:1px solid #a78bfa; color:#5b21b6; }
   .adq-late { color:var(--bad); font-weight:700; }
   .adq-files { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; font-size:12px; }
+  .adq tr.drop td { background:color-mix(in srgb, var(--accent) 12%, transparent); outline:2px dashed var(--accent); outline-offset:-2px; }
   .adq-up { font-size:12px; color:var(--accent); cursor:pointer; text-decoration:underline; }
   .adq-note { font-size:12px; color:var(--muted); margin-top:3px; white-space:pre-wrap; }
   .adq-tl { display:grid; gap:10px; }
@@ -201,13 +202,13 @@ function docsHtml(it, st, ro) {
     const kb = (st.area === 'Todo' ? r.area + ' · ' : '') + r.bloque;
     if (kb !== blq) { blq = kb; rows += `<tr class="blq"><td colspan="5">${esc(kb)}</td></tr>`; }
     const [lb, bg, fg] = EST[r.estado] || EST.por_pedir;
-    rows += `<tr class="${r.estado === 'no_aplica' ? 'na' : ''}">
+    rows += `<tr class="${r.estado === 'no_aplica' ? 'na' : ''}" ${ro ? '' : `data-drop="${r.id}"`}>
       <td style="width:26px">${ro ? '' : `<input type="checkbox" data-sel="${r.id}" ${st.sel.has(r.id) ? 'checked' : ''} aria-label="Elegir">`}</td>
       <td><span class="tx">${esc(r.texto)}</span>${r.prioritario ? '<span class="adq-tag p">PRIORITARIO</span>' : ''}${r.tipo === 'pregunta' ? '<span class="adq-tag q">PREGUNTA</span>' : ''}
         ${r.quien || r.formato ? `<div class="adq-note">${esc([r.quien, r.formato].filter(Boolean).join(' · '))}</div>` : ''}
         ${r.respuesta ? `<div class="adq-note"><b>Respuesta:</b> ${esc(r.respuesta)}</div>` : ''}${r.nota ? `<div class="adq-note"><b>Nota:</b> ${esc(r.nota)}</div>` : ''}
         <div class="adq-files">${(r.archivos || []).map((u, k) => `<span><a href="#" data-sq="${esc(u)}">📎 ${esc(FS.refName(u))}</a>${ro ? '' : ` <button class="btn ghost sm" data-rmf="${r.id}:${k}" aria-label="Quitar archivo" title="Quitar">✕</button>`}</span>`).join('')}
-        ${ro ? '' : `<label class="adq-up">⬆ Subir<input type="file" data-upf="${r.id}" multiple hidden></label><button class="btn ghost sm" data-nota="${r.id}">${r.tipo === 'pregunta' ? 'Respuesta / nota' : 'Nota'}</button>${r.plantilla_id ? '' : `<button class="btn ghost sm danger" data-del="${r.id}">Borrar</button>`}`}</div></td>
+        ${ro ? '' : `<label class="adq-up">⬆ Subir (o arrastra aquí)<input type="file" data-upf="${r.id}" multiple hidden></label><button class="btn ghost sm" data-nota="${r.id}">${r.tipo === 'pregunta' ? 'Respuesta / nota' : 'Nota'}</button>${r.plantilla_id ? '' : `<button class="btn ghost sm danger" data-del="${r.id}">Borrar</button>`}`}</div></td>
       <td>${ro ? `<span class="adq-est" style="background:${bg};color:${fg}">${lb}</span>` : `<select data-est="${r.id}" aria-label="Estado">${Object.entries(EST).map(([k, v]) => `<option value="${k}" ${k === r.estado ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>`}</td>
       <td class="hm">${r.pedido_at ? fd(r.pedido_at) : '—'}</td>
       <td>${ro ? (r.plazo ? fd(r.plazo) : '—') : `<input type="date" data-plazo="${r.id}" value="${esc(r.plazo || '')}" aria-label="Plazo">`}${vencido(r) ? '<div class="adq-late" style="font-size:12px">Vencido</div>' : ''}${r.recibido_at ? `<div class="msg">Recibido ${fd(r.recibido_at)}</div>` : ''}</td></tr>`;
@@ -286,14 +287,21 @@ function bindPinta(root, b, it, ro) {
     if (!(await C.confirmBox('¿Borrar esta línea?', 'Se quita de esta adquisición. Queda apuntado en el registro.'))) return;
     const { error } = await sb.rpc('adq_doc_borrar', { p_id: +x.dataset.del }); if (error) return fallo(error); rl();
   });
-  box.querySelectorAll('[data-upf]').forEach((inp) => inp.onchange = async () => {
-    const r = st.docs.find((d) => d.id === +inp.dataset.upf); if (!r || !inp.files.length) return;
-    C.toast('Subiendo…');
+  // Subir a una línea: con el botón «Subir» o arrastrando los archivos (p. ej. adjuntos del correo) encima de la línea.
+  const subir = async (id, files) => {
+    const r = st.docs.find((d) => d.id === id); if (!r || !files.length) return;
+    C.toast(files.length > 1 ? `Subiendo ${files.length} archivos…` : 'Subiendo…');
     try {
-      const refs = []; for (const f of inp.files) refs.push(await FS.teamStorage(sb).upload(b.id, it.id, f));
+      const refs = []; for (const f of files) refs.push(await FS.teamStorage(sb).upload(b.id, it.id, f));
       const est = ['por_pedir', 'pedido'].includes(r.estado) ? { estado: 'recibido' } : {};
       await cambia([r.id], { archivos: [...(r.archivos || []), ...refs], ...est }, refs.length > 1 ? `${refs.length} archivos subidos` : 'Archivo subido');
     } catch (e) { fallo(e); }
+  };
+  box.querySelectorAll('[data-upf]').forEach((inp) => inp.onchange = () => subir(+inp.dataset.upf, [...inp.files]));
+  box.querySelectorAll('[data-drop]').forEach((tr) => {
+    tr.ondragover = (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); tr.classList.add('drop'); } };
+    tr.ondragleave = (e) => { if (!tr.contains(e.relatedTarget)) tr.classList.remove('drop'); };
+    tr.ondrop = (e) => { e.preventDefault(); tr.classList.remove('drop'); subir(+tr.dataset.drop, [...(e.dataTransfer?.files || [])]); };
   });
   box.querySelectorAll('[data-rmf]').forEach((x) => x.onclick = async () => {
     const [id, k] = x.dataset.rmf.split(':').map(Number); const r = st.docs.find((d) => d.id === id); if (!r) return;
