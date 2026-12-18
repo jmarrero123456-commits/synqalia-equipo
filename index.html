@@ -1091,12 +1091,15 @@ function renderSide() {
       h += `<button data-board="${b.id}" aria-current="${cur('board', b.id)}"><span>${esc(b.name)}</span><span class="n">${open}</span></button>`;
     }
     h += OB.sideButtons(curG.id, cur);
+    // Acuerdos de franquicia (planes de pago y bonificaciones de royalty, con firma): en el grupo de Franquicias
+    if (/franquic/i.test(curG.name || '')) h += `<button data-href="acuerdos.html"><span>Acuerdos y firmas</span></button>`;
     h += `<button class="nb" data-newboard="${esc(curG.id)}">+ Nuevo tablero</button>`;
   }
-  if (S.me.role === 'admin') h += `<div class="sec">Administración</div><button data-go="team" aria-current="${cur('team')}">Equipo y accesos</button>`;
+  if (S.me.role === 'admin') h += `<div class="sec">Administración</div><button data-go="team" aria-current="${cur('team')}">Equipo y accesos</button><button data-href="acuerdos.html">Acuerdos de franquicia</button>`;
   h += `</nav><div class="me">${avatar(S.me.email)}<div class="who"><b>${esc(S.me.name)}</b><span>${esc(S.me.email)}</span></div><button class="btn ghost sm" id="logout" title="Salir">Salir</button></div>`;
   el.innerHTML = h;
   el.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => go({ kind: b.dataset.go }));
+  el.querySelectorAll('[data-href]').forEach((b) => b.onclick = () => { location.href = b.dataset.href; });
   el.querySelectorAll('[data-board]').forEach((b) => b.onclick = () => go({ kind: 'board', id: +b.dataset.board }));
   el.querySelectorAll('[data-space]').forEach((b) => b.onclick = () => { S.view = { kind: 'space', id: b.dataset.space }; location.hash = 'space-' + b.dataset.space; });
   el.querySelectorAll('[data-obv]').forEach((b) => b.onclick = () => OB.goView(b.dataset.obv, curG.id));

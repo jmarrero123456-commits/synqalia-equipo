@@ -1,0 +1,341 @@
+// acuerdos: firma propia de Synqalia para planes de pago y bonificaciones de royalty (18/12/2026).
+// Desplegar con verify_jwt = false: la página de firma la abre el franquiciado sin cuenta (se identifica con su enlace
+// personal + código por correo). Las acciones internas comprueban la sesión con lib/auth (_shared/auth.ts).
+// Rutas (POST, cuerpo JSON con «op»):
+//   Públicas por enlace: ver · codigo · verificar · firmar · rechazar
+//   Con sesión: url (enlace firmado de un PDF) · previa (PDF de vista previa) · tick (procesar la cola ahora) · estado_firma
+//   Cron (cabecera x-cron-secret): tick · mantenimiento
+// Trabajos en segundo plano (tabla trabajos, tipos «acuerdos.*»): generar · enviar · cerrar · mantenimiento.
+// Portable: solo Request/Response estándar; lib/storage, lib/correo, lib/sms y lib/auth son los únicos puntos de contacto.
+import { clienteServicio, usuarioDePeticion } from '../_shared/auth.ts';
+import { env } from '../_shared/env.ts';
+import { enviarCorreo, escHtml } from '../_shared/correo.ts';
+import { proveedorSms, smsDisponible } from '../_shared/sms.ts';
+import { almacenAcuerdos, sha256Hex } from '../_shared/acuerdos/storage.ts';
+import { documento, conEvidencias, eur, fecha, fechaHora, type Acuerdo } from '../_shared/acuerdos/pdf.ts';
+
+const APP = env('APP_URL') || 'https://app.synqalia.com';
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info, x-cron-secret',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, 'Content-Type': 'application/json' } });
+const db = () => clienteServicio();
+const TIPO = { plan_pago: 'Plan de pago', bonificacion: 'Bonificación de royalty' } as const;
+const DIAS_ENLACE = 30, MIN_CODIGO = 10, MAX_INTENTOS = 5;
+
+const rnd = (n: number) => { const b = new Uint8Array(n); crypto.getRandomValues(b); return b; };
+const b64url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const codigo6 = () => String(new DataView(rnd(4).buffer).getUint32(0) % 1_000_000).padStart(6, '0');
+const ipDe = (req: Request) => (req.headers.get('x-forwarded-for') || req.headers.get('cf-connecting-ip') || '').split(',')[0].trim() || null;
+
+async function evento(acuerdo: number, tipo: string, o: { actor?: string; firmante?: number; ip?: string | null; ua?: string | null; detalle?: any } = {}) {
+  const { error } = await db().rpc('acuerdo_evento', { p_acuerdo: acuerdo, p_tipo: tipo, p_actor: o.actor ?? null, p_firmante: o.firmante ?? null,
+    p_ip: o.ip ?? null, p_ua: o.ua ?? null, p_detalle: o.detalle ?? {} });
+  if (error) throw new Error('evento: ' + error.message);
+}
+async function encolar(company: string, tipo: string, payload: any) {
+  const { error } = await db().rpc('trabajo_encolar', { p_company: company, p_tipo: tipo, p_payload: payload });
+  if (error) throw new Error('cola: ' + error.message);
+}
+async function cargar(id: number) {
+  const { data: a, error } = await db().from('acuerdos').select('*').eq('id', id).maybeSingle();
+  if (error || !a) throw new Error('acuerdo no encontrado');
+  const { data: aj } = await db().from('acuerdo_ajustes').select('*').eq('company_id', a.company_id).maybeSingle();
+  return { a, aj: aj || { juridico: [], financiero: [], compania: {}, remitente: null } };
+}
+// Remitente: el de ajustes; si no, quien aprobó o propuso, si tiene Microsoft conectado (lo comprueba lib/correo)
+const remitenteDe = (a: any, aj: any) => aj.remitente || a.decidido_por || a.propuesto_por;
+
+const marco = (titulo: string, cuerpo: string) => `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;color:#14202E">
+  <div style="background:#14202E;color:#fff;padding:14px 20px;font-weight:700;font-size:16px">Synqalia · Firma</div>
+  <div style="padding:20px;border:1px solid #E2E6EB;border-top:0"><h2 style="margin:0 0 12px;font-size:19px">${titulo}</h2>${cuerpo}</div></div>`;
+const boton = (href: string, t: string) => `<p style="margin:20px 0"><a href="${escHtml(href)}" style="background:#0F766E;color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:8px;display:inline-block">${escHtml(t)}</a></p>`;
+
+/* ---------------- trabajos ---------------- */
+
+async function generar(id: number, company: string) {
+  const { a, aj } = await cargar(id);
+  if (a.company_id !== company) throw new Error('empresa no coincide');
+  if (a.estado !== 'aprobado' || a.pdf_ref) return;
+  const { data: pl } = await db().from('acuerdo_plantillas').select('titulo,cuerpo,version').eq('id', a.plantilla_id).single();
+  const bytes = await documento(a as Acuerdo, pl!, aj.compania || {});
+  const sha = await sha256Hex(bytes);
+  const ref = await almacenAcuerdos.guardar(a.company_id, a.id, 'documento', bytes);
+  await db().from('acuerdos').update({ pdf_ref: ref, pdf_sha256: sha, updated_at: new Date().toISOString() }).eq('id', id);
+  await evento(id, 'documento_generado', { actor: 'synqalia', detalle: { sha256: sha, plantilla_version: pl!.version } });
+  await db().rpc('acuerdo_aviso_sistema', { p_id: id, p_email: a.propuesto_por, p_titulo: 'Acuerdo listo para enviar a firmar',
+    p_texto: `${a.numero} · ${a.franquiciado?.sociedad || ''}` });
+}
+
+async function enviar(id: number, company: string) {
+  const { a, aj } = await cargar(id);
+  if (a.company_id !== company || a.estado !== 'en_firma') return;
+  const { data: fs } = await db().from('acuerdo_firmantes').select('*').eq('acuerdo_id', id).order('orden');
+  const sig = (fs || []).find((f: any) => f.estado !== 'firmado');
+  if (!sig) return encolar(company, 'acuerdos.cerrar', { acuerdo_id: id });
+  if (sig.estado !== 'pendiente') return; // ya enviado; los recordatorios van por mantenimiento
+  await mandarEnlace(a, aj, sig, false);
+}
+
+async function mandarEnlace(a: any, aj: any, f: any, recordatorio: boolean) {
+  const token = b64url(rnd(32));
+  const caduca = new Date(Date.now() + DIAS_ENLACE * 864e5).toISOString();
+  await db().from('acuerdo_firmantes').update({
+    token_hash: await sha256Hex(token), token_caduca: caduca, estado: f.estado === 'pendiente' ? 'enviado' : f.estado,
+    enviado_at: f.enviado_at || new Date().toISOString(), recordado_at: recordatorio ? new Date().toISOString() : f.recordado_at,
+  }).eq('id', f.id);
+  const enlace = `${APP}/firmar.html?t=${token}`;
+  const doc = `${TIPO[a.tipo as keyof typeof TIPO]} ${a.numero}`;
+  await enviarCorreo(remitenteDe(a, aj), {
+    para: [f.email],
+    asunto: `${recordatorio ? 'Recordatorio: ' : ''}Documento para firmar: ${doc}`,
+    html: marco(`Tienes un documento para firmar`, `<p>Hola, ${escHtml(f.nombre)}.</p>
+      <p>Te enviamos para su firma el <b>${escHtml(doc)}</b>${a.franquiciado?.sociedad ? ' de <b>' + escHtml(a.franquiciado.sociedad) + '</b>' : ''}${a.local_nombre ? ', salón ' + escHtml(a.local_nombre) : ''}.</p>
+      ${boton(enlace, 'Revisar y firmar')}
+      <p style="font-size:13px;color:#5B6675">Cómo funciona: lees el documento completo, aceptas su contenido y confirmas con un código que te llegará a este correo.${a.nivel_firma === 'reforzada' ? ' Después, otro código por SMS a tu móvil.' : ''} El enlace es personal y caduca el ${fecha(caduca)}.</p>
+      <p style="font-size:12px;color:#5B6675">Si no esperabas este correo, no firmes y responde a quien te lo envía.</p>`),
+  });
+  await evento(a.id, recordatorio ? 'recordatorio' : 'enviado', { actor: 'synqalia', firmante: f.id, detalle: { email: f.email } });
+}
+
+async function cerrar(id: number, company: string) {
+  const { a, aj } = await cargar(id);
+  if (a.company_id !== company || a.estado !== 'en_firma') return;
+  const { data: fs } = await db().from('acuerdo_firmantes').select('*').eq('acuerdo_id', id).order('orden');
+  if (!fs?.length || fs.some((f: any) => f.estado !== 'firmado')) return;
+  const { data: pl } = await db().from('acuerdo_plantillas').select('titulo').eq('id', a.plantilla_id).single();
+  let ref = a.firmado_ref, bytes: Uint8Array;
+  if (!ref) {
+    const original = await almacenAcuerdos.leer(a.pdf_ref);
+    if (await sha256Hex(original) !== a.pdf_sha256) throw new Error('el documento guardado no coincide con su huella');
+    const { data: evs } = await db().from('acuerdo_eventos').select('at,tipo,actor,ip,user_agent,detalle,hash,firmante_id').eq('acuerdo_id', id).order('id');
+    const nom = new Map(fs.map((f: any) => [f.id, f.nombre]));
+    bytes = await conEvidencias(original, { numero: a.numero, titulo: pl!.titulo, sha256: a.pdf_sha256 },
+      fs.map((f: any) => ({ nombre: f.nombre, email: f.email, parte: f.parte, firmado_at: f.firmado_at, ip: f.ip, sms: !!f.sms_ok_at })),
+      (evs || []).map((e: any) => ({ ...e, firmante: e.firmante_id ? nom.get(e.firmante_id) : undefined })));
+    const sha = await sha256Hex(bytes);
+    ref = await almacenAcuerdos.guardar(a.company_id, a.id, 'firmado', bytes);
+    await db().from('acuerdos').update({ firmado_ref: ref, firmado_sha256: sha, firmado_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', id);
+  } else bytes = await almacenAcuerdos.leer(ref);
+  const nombre = `${a.numero} firmado.pdf`;
+  const doc = `${TIPO[a.tipo as keyof typeof TIPO]} ${a.numero}`;
+  const resumen = `<p><b>${escHtml(doc)}</b> · ${escHtml(a.franquiciado?.sociedad || '')}${a.local_nombre ? ' · ' + escHtml(a.local_nombre) : ''}${a.importe ? ' · ' + escHtml(eur(a.importe)) : ''}</p>
+    <p>Firmado por: ${fs.map((f: any) => `${escHtml(f.nombre)} (${fechaHora(f.firmado_at)})`).join(', ')}.</p>`;
+  const adj = [{ nombre, tipo: 'application/pdf', bytes }];
+  const rem = remitenteDe(a, aj);
+  // 1) Firmantes
+  await enviarCorreo(rem, { para: fs.map((f: any) => f.email), asunto: `Firmado: ${doc}`, adjuntos: adj,
+    html: marco('Documento firmado por todas las partes', resumen + '<p>Te adjuntamos el documento firmado con su hoja de evidencias. Guárdalo para tus registros.</p>') });
+  // 2) Jurídico y financiero, para su conocimiento
+  const internos = [...new Set([...(aj.juridico || []), ...(aj.financiero || [])].map((x: string) => x.toLowerCase()))];
+  if (internos.length) {
+    await enviarCorreo(rem, { para: internos, asunto: `Para vuestro conocimiento: ${doc} firmado`, adjuntos: adj,
+      html: marco('Acuerdo firmado', resumen + `<p>Se adjunta el documento firmado con su hoja de evidencias. También está en Synqalia: <a href="${APP}/acuerdos.html?id=${a.id}">abrir el acuerdo</a>.</p>`) });
+  }
+  await db().from('acuerdos').update({ estado: 'firmado', enviado_a: internos, updated_at: new Date().toISOString() }).eq('id', id);
+  await evento(id, 'firmado_completo', { actor: 'synqalia', detalle: { enviado_a: internos } });
+  await db().rpc('acuerdo_tras_firma', { p_id: id });
+}
+
+async function mantenimiento() {
+  // Recordatorio a los 7 días sin firmar; a los 30 días el envío caduca
+  const { data: fs } = await db().from('acuerdo_firmantes').select('*, acuerdos!inner(id,estado,company_id)')
+    .in('estado', ['enviado', 'abierto']).eq('acuerdos.estado', 'en_firma');
+  const ahora = Date.now();
+  for (const f of fs || []) {
+    try {
+      const { a, aj } = await cargar(f.acuerdo_id);
+      if (f.token_caduca && new Date(f.token_caduca).getTime() < ahora) {
+        await db().from('acuerdos').update({ estado: 'caducado', updated_at: new Date().toISOString() }).eq('id', a.id);
+        await db().from('acuerdo_firmantes').update({ token_hash: null }).eq('acuerdo_id', a.id);
+        await evento(a.id, 'caducado', { actor: 'synqalia' });
+        await db().rpc('acuerdo_aviso_sistema', { p_id: a.id, p_email: a.propuesto_por, p_titulo: 'Un acuerdo ha caducado sin firmar', p_texto: `${a.numero} · falta la firma de ${f.nombre}` });
+      } else if (ahora - new Date(f.recordado_at || f.enviado_at).getTime() > 7 * 864e5) {
+        await mandarEnlace(a, aj, f, true);
+      }
+    } catch (e) { console.error('mantenimiento', f.id, (e as Error).message); }
+  }
+}
+
+async function tick() {
+  const { data: ts, error } = await db().rpc('acuerdos_tomar_trabajos', { p_max: 10 });
+  if (error) throw new Error(error.message);
+  const hechos: any[] = [];
+  for (const t of ts || []) {
+    let err: string | null = null;
+    try {
+      const id = +t.payload?.acuerdo_id;
+      if (t.tipo === 'acuerdos.generar') await generar(id, t.company_id);
+      else if (t.tipo === 'acuerdos.enviar') await enviar(id, t.company_id);
+      else if (t.tipo === 'acuerdos.cerrar') await cerrar(id, t.company_id);
+      else if (t.tipo === 'acuerdos.mantenimiento') await mantenimiento();
+      else err = 'tipo desconocido';
+    } catch (e) { err = (e as Error).message.slice(0, 500); console.error(t.tipo, err); }
+    await db().rpc('acuerdos_trabajo_fin', { p_id: t.id, p_error: err });
+    hechos.push({ id: t.id, tipo: t.tipo, error: err });
+  }
+  return hechos;
+}
+
+/* ---------------- página de firma (pública, por enlace) ---------------- */
+
+async function firmantePorToken(t: string) {
+  if (!t || t.length < 20) return null;
+  const { data: f } = await db().from('acuerdo_firmantes').select('*').eq('token_hash', await sha256Hex(t)).maybeSingle();
+  if (!f) return null;
+  if (f.token_caduca && new Date(f.token_caduca).getTime() < Date.now()) return { caducado: true } as any;
+  return f;
+}
+
+async function publica(req: Request, b: any) {
+  const f = await firmantePorToken(String(b.t || ''));
+  if (!f) return json({ error: 'enlace_no_valido' }, 404);
+  if (f.caducado) return json({ error: 'enlace_caducado' }, 410);
+  const { a } = await cargar(f.acuerdo_id);
+  const ip = ipDe(req), ua = req.headers.get('user-agent');
+  const reforzada = a.nivel_firma === 'reforzada';
+  const abierta = a.estado === 'en_firma';
+
+  if (b.op === 'ver') {
+    if (!f.abierto_at && abierta) {
+      await db().from('acuerdo_firmantes').update({ abierto_at: new Date().toISOString(), estado: f.estado === 'enviado' ? 'abierto' : f.estado }).eq('id', f.id);
+      await evento(a.id, 'abierto', { firmante: f.id, ip, ua });
+    }
+    const { data: fs } = await db().from('acuerdo_firmantes').select('nombre,parte,estado,firmado_at,orden').eq('acuerdo_id', a.id).order('orden');
+    const ref = a.estado === 'firmado' && a.firmado_ref ? a.firmado_ref : a.pdf_ref;
+    return json({
+      documento: `${TIPO[a.tipo as keyof typeof TIPO]} ${a.numero}`, sociedad: a.franquiciado?.sociedad || '', local: a.local_nombre || '',
+      importe: a.importe, estado_acuerdo: a.estado, firmante: { nombre: f.nombre, email: f.email, estado: f.estado, parte: f.parte,
+        movil: f.movil ? '•••• ' + String(f.movil).replace(/\D/g, '').slice(-4) : null, codigo_ok: !!f.otp_ok_at, sms_ok: !!f.sms_ok_at },
+      reforzada, sms_disponible: smsDisponible(), firmantes: fs, pdf: ref ? await almacenAcuerdos.enlace(ref, 900) : null, sha256: a.pdf_sha256,
+    });
+  }
+  if (!abierta) return json({ error: 'no_esta_en_firma' }, 409);
+  if (f.estado === 'firmado' || f.estado === 'rechazado') return json({ error: 'ya_' + f.estado }, 409);
+
+  if (b.op === 'codigo' || b.op === 'sms') {
+    const sms = b.op === 'sms';
+    if (sms && (!reforzada || !f.movil)) return json({ error: 'sin_sms' }, 400);
+    const ult = sms ? f.sms_caduca : f.otp_caduca;
+    if (ult && new Date(ult).getTime() - MIN_CODIGO * 6e4 > Date.now() - 45e3) return json({ error: 'espera_un_poco' }, 429);
+    const c = codigo6();
+    const h = await sha256Hex(f.token_hash + ':' + c);
+    const cad = new Date(Date.now() + MIN_CODIGO * 6e4).toISOString();
+    if (sms) {
+      const p = proveedorSms(); if (!p) return json({ error: 'sms_no_configurado' }, 503);
+      await p.enviar(f.movil, `Synqalia: tu código para firmar ${a.numero} es ${c}. No lo compartas. Caduca en ${MIN_CODIGO} min.`);
+      await db().from('acuerdo_firmantes').update({ sms_hash: h, sms_caduca: cad, sms_intentos: 0 }).eq('id', f.id);
+    } else {
+      const { aj } = await cargar(a.id);
+      await enviarCorreo(remitenteDe(a, aj), { para: [f.email], asunto: `Código para firmar ${a.numero}: ${c}`,
+        html: marco('Tu código de firma', `<p>Tu código para firmar el <b>${escHtml(TIPO[a.tipo as keyof typeof TIPO])} ${escHtml(a.numero)}</b> es:</p>
+          <p style="font-size:30px;font-weight:800;letter-spacing:6px;margin:10px 0">${c}</p>
+          <p style="font-size:13px;color:#5B6675">Caduca en ${MIN_CODIGO} minutos. No lo compartas con nadie: equivale a tu firma.</p>`) });
+      await db().from('acuerdo_firmantes').update({ otp_hash: h, otp_caduca: cad, otp_intentos: 0 }).eq('id', f.id);
+    }
+    await evento(a.id, sms ? 'sms_enviado' : 'codigo_enviado', { firmante: f.id, ip, ua });
+    return json({ ok: true, caduca: cad });
+  }
+
+  if (b.op === 'verificar' || b.op === 'verificar_sms') {
+    const sms = b.op === 'verificar_sms';
+    const hash = sms ? f.sms_hash : f.otp_hash, cad = sms ? f.sms_caduca : f.otp_caduca, ints = sms ? f.sms_intentos : f.otp_intentos;
+    if (!hash || !cad || new Date(cad).getTime() < Date.now()) return json({ error: 'codigo_caducado' }, 400);
+    if (ints >= MAX_INTENTOS) return json({ error: 'demasiados_intentos' }, 429);
+    const ok = (await sha256Hex(f.token_hash + ':' + String(b.codigo || '').replace(/\D/g, ''))) === hash;
+    const upd: any = sms ? { sms_intentos: ints + 1 } : { otp_intentos: ints + 1 };
+    if (ok) Object.assign(upd, sms ? { sms_ok_at: new Date().toISOString(), sms_hash: null } : { otp_ok_at: new Date().toISOString(), otp_hash: null });
+    await db().from('acuerdo_firmantes').update(upd).eq('id', f.id);
+    await evento(a.id, (sms ? 'sms_' : 'codigo_') + (ok ? 'ok' : 'mal'), { firmante: f.id, ip, ua });
+    return ok ? json({ ok: true }) : json({ error: 'codigo_incorrecto', quedan: MAX_INTENTOS - ints - 1 }, 400);
+  }
+
+  if (b.op === 'firmar') {
+    if (!b.acepto) return json({ error: 'falta_aceptar' }, 400);
+    if (!f.otp_ok_at || Date.now() - new Date(f.otp_ok_at).getTime() > 30 * 6e4) return json({ error: 'falta_codigo' }, 400);
+    if (reforzada && (!f.sms_ok_at || Date.now() - new Date(f.sms_ok_at).getTime() > 30 * 6e4)) return json({ error: 'falta_sms' }, 400);
+    if (b.sha256 && b.sha256 !== a.pdf_sha256) return json({ error: 'documento_cambiado' }, 409);
+    // Solo firma quien toca (orden)
+    const { data: antes } = await db().from('acuerdo_firmantes').select('id').eq('acuerdo_id', a.id).lt('orden', f.orden).neq('estado', 'firmado');
+    if (antes?.length) return json({ error: 'no_es_tu_turno' }, 409);
+    const ahora = new Date().toISOString();
+    await db().from('acuerdo_firmantes').update({ estado: 'firmado', firmado_at: ahora, ip, user_agent: ua?.slice(0, 300) }).eq('id', f.id);
+    await evento(a.id, 'firmado', { firmante: f.id, ip, ua, detalle: { sha256: a.pdf_sha256, acepto: true, nivel: a.nivel_firma, email: f.email } });
+    await encolar(a.company_id, 'acuerdos.enviar', { acuerdo_id: a.id });
+    tick().catch((e) => console.error('tick', e)); // el cron lo recoge si esto no termina
+    return json({ ok: true, firmado_at: ahora });
+  }
+
+  if (b.op === 'rechazar') {
+    const motivo = String(b.motivo || '').trim().slice(0, 500);
+    if (!motivo) return json({ error: 'falta_motivo' }, 400);
+    await db().from('acuerdo_firmantes').update({ estado: 'rechazado', motivo_rechazo: motivo, ip, user_agent: ua?.slice(0, 300) }).eq('id', f.id);
+    await db().from('acuerdos').update({ estado: 'aprobado', updated_at: new Date().toISOString() }).eq('id', a.id);
+    await db().from('acuerdo_firmantes').update({ token_hash: null }).eq('acuerdo_id', a.id);
+    await evento(a.id, 'firma_rechazada', { firmante: f.id, ip, ua, detalle: { motivo } });
+    await db().rpc('acuerdo_aviso_sistema', { p_id: a.id, p_email: a.propuesto_por, p_titulo: 'No han firmado un acuerdo', p_texto: `${a.numero} · ${f.nombre}: «${motivo}»` });
+    return json({ ok: true });
+  }
+  return json({ error: 'op_desconocida' }, 400);
+}
+
+/* ---------------- acciones con sesión ---------------- */
+
+async function interna(req: Request, b: any) {
+  const u = await usuarioDePeticion(req);
+  if (!u || u === 'no_miembro') return json({ error: 'sin_sesion' }, 401);
+  // ¿Puede ver este acuerdo? Se pregunta a la base de datos con la identidad del usuario (RLS + acuerdo_ve)
+  const puedeVer = async (id: number) => {
+    const { data: a } = await db().from('acuerdos').select('id,company_id,propuesto_por,aprobador').eq('id', id).maybeSingle();
+    if (!a || a.company_id !== u.companyId) return null;
+    if ([a.propuesto_por, a.aprobador].map((x: string) => String(x || '').toLowerCase()).includes(u.email) || u.rol === 'admin') return a;
+    const { data: aj } = await db().from('acuerdo_ajustes').select('juridico,financiero').eq('company_id', u.companyId).maybeSingle();
+    return [...(aj?.juridico || []), ...(aj?.financiero || [])].map((x: string) => x.toLowerCase()).includes(u.email) ? a : null;
+  };
+
+  if (b.op === 'url') {
+    const a0 = await puedeVer(+b.id); if (!a0) return json({ error: 'no_autorizado' }, 403);
+    const { a } = await cargar(+b.id);
+    const ref = b.cual === 'firmado' ? a.firmado_ref : a.pdf_ref;
+    if (!ref) return json({ error: 'sin_documento' }, 404);
+    const url = await almacenAcuerdos.enlace(ref, 600, b.descargar ? `${a.numero}${b.cual === 'firmado' ? ' firmado' : ''}.pdf` : undefined);
+    await evento(a.id, 'descargado', { actor: u.email, detalle: { cual: b.cual || 'documento' } });
+    return json({ url });
+  }
+  if (b.op === 'previa') {
+    // Vista previa del borrador antes de proponer (no se guarda)
+    const { data: pl } = await db().from('acuerdo_plantillas').select('titulo,cuerpo,version').eq('company_id', u.companyId).eq('tipo', b.acuerdo?.tipo).eq('activa', true).order('version', { ascending: false }).limit(1).maybeSingle();
+    if (!pl) return json({ error: 'sin_plantilla' }, 404);
+    const { data: aj } = await db().from('acuerdo_ajustes').select('compania').eq('company_id', u.companyId).maybeSingle();
+    const bytes = await documento({ ...b.acuerdo, id: 0, numero: null } as Acuerdo, pl, aj?.compania || {});
+    return new Response(bytes, { headers: { ...cors, 'Content-Type': 'application/pdf' } });
+  }
+  if (b.op === 'tick') return json({ hechos: await tick() });
+  if (b.op === 'config') return json({ sms: smsDisponible() });
+  return json({ error: 'op_desconocida' }, 400);
+}
+
+export async function manejar(req: Request): Promise<Response> {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (req.method !== 'POST') return json({ error: 'metodo' }, 405);
+  let b: any = {};
+  try { b = await req.json(); } catch { return json({ error: 'json' }, 400); }
+  try {
+    const cron = req.headers.get('x-cron-secret');
+    if (cron) {
+      const { data: ok } = await db().rpc('acuerdos_check_cron', { p: cron });
+      if (!ok) return json({ error: 'no_autorizado' }, 401);
+      if (b.op === 'mantenimiento') { await mantenimiento(); return json({ ok: true }); }
+      return json({ hechos: await tick() });
+    }
+    if (['ver', 'codigo', 'sms', 'verificar', 'verificar_sms', 'firmar', 'rechazar'].includes(b.op)) return await publica(req, b);
+    return await interna(req, b);
+  } catch (e) {
+    console.error(b.op, e);
+    return json({ error: (e as Error).message.slice(0, 300) }, 500);
+  }
+}
+
+if ((globalThis as any).Deno?.serve) (globalThis as any).Deno.serve(manejar);
