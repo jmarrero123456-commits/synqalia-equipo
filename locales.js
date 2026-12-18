@@ -103,12 +103,19 @@ export async function renderLista(el, sid, ctx) {
   C = ctx || C; css();
   const sp = C.space(sid);
   el.innerHTML = `<div class="page">${C.headHtml(sid === 'agenda' ? 'Locales' : 'Mis salones', 'Cargando…')}</div>`;
-  const all = await loadLocales();
+  const [all, ui] = await Promise.all([loadLocales(), C.sb.rpc('locales_ultima_interaccion')]);
+  const ultima = new Map((ui.data || []).map((r) => [r.local_id, r.fecha]));
   const F = (C.S.lcF ||= {});
   const fijo = sid === 'propios' ? 'propio' : sid === 'franquicias' ? 'franquicia' : null;
   const modelo = fijo || F.modelo || 'todos';
   const est = F.estado || 'vivos';
   const me = C.S.me.email.toLowerCase();
+  // Un área manager solo ve sus salones: sin filtros que no le aplican y sin la columna «Lo lleva».
+  const depto = isAdmin() || C.S.spaceMembers?.some((m) => ['works', 'expansion'].includes(m.space_id) && m.email.toLowerCase() === me);
+  const dosModelos = all.some((l) => l.propio) && all.some((l) => !l.propio);
+  const todosMios = all.length > 0 && all.every((l) => (l.responsable_email || '').toLowerCase() === me);
+  if (!depto && !['vivos', 'cerrado', 'todos'].includes(F.estado || 'vivos')) F.estado = 'vivos';
+  const hace = (f) => { if (!f) return '<span class="muted">—</span>'; const d = Math.round((Date.now() - new Date(f + 'T12:00:00')) / 864e5); return `<span title="${esc(fd(f))}" style="${d > 45 ? 'color:var(--warn);font-weight:600' : ''}">${d <= 0 ? 'Hoy' : d === 1 ? 'Ayer' : 'Hace ' + d + ' días'}</span>`; };
   const draw = () => {
     const q = (F.q || '').trim().toLowerCase();
     const list = all.filter((l) => (modelo === 'todos' || (modelo === 'propio') === !!l.propio)
@@ -120,17 +127,17 @@ export async function renderLista(el, sid, ctx) {
     const sub = `${all.length} locales que puedes ver · cada uno con su DNI y su historial`;
     el.innerHTML = `<div class="page">${C.headHtml(sid === 'agenda' ? 'Locales' : (sp?.name || '') + ' · Mis salones', esc(sub), isAdmin() || C.S.spaceMembers?.some((m) => ['works', 'expansion'].includes(m.space_id) && m.email.toLowerCase() === me) ? '<button class="btn primary" id="lc-new">+ Nuevo local</button>' : '')}
       <div class="lc-bar"><input class="input" id="lc-q" placeholder="Buscar nombre, DNI, ciudad, franquiciado…" value="${esc(F.q || '')}">
-        ${fijo ? '' : `<div class="lc-chips">${chip('modelo', 'todos', 'Todos')}${chip('modelo', 'propio', 'Propios')}${chip('modelo', 'franquicia', 'Franquicias')}</div>`}
-        <div class="lc-chips">${chip('estado', 'vivos', `Abiertos (${cnt((l) => ['explotacion', 'apertura'].includes(l.estado))})`)}${chip('estado', 'estudio', `En estudio (${cnt((l) => l.estado === 'estudio')})`)}${chip('estado', 'cerrado', `Cerrados (${cnt((l) => l.estado === 'cerrado')})`)}${chip('estado', 'revisar', `Por revisar (${cnt((l) => l.revisar)})`)}${chip('estado', 'todos', 'Todos')}</div>
-        <label style="font-size:13px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="lc-mios" ${F.mios ? 'checked' : ''}> Solo los que llevo yo</label>
+        ${fijo || !dosModelos ? '' : `<div class="lc-chips">${chip('modelo', 'todos', 'Todos')}${chip('modelo', 'propio', 'Propios')}${chip('modelo', 'franquicia', 'Franquicias')}</div>`}
+        <div class="lc-chips">${chip('estado', 'vivos', `Abiertos (${cnt((l) => ['explotacion', 'apertura'].includes(l.estado))})`)}${depto ? chip('estado', 'estudio', `En estudio (${cnt((l) => l.estado === 'estudio')})`) : ''}${chip('estado', 'cerrado', `Cerrados (${cnt((l) => l.estado === 'cerrado')})`)}${depto ? chip('estado', 'revisar', `Por revisar (${cnt((l) => l.revisar)})`) : ''}${chip('estado', 'todos', 'Todos')}</div>
+        ${todosMios ? '' : `<label style="font-size:13px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="lc-mios" ${F.mios ? 'checked' : ''}> Solo los que llevo yo</label>`}
       </div>
-      <div class="lc-wrap"><table class="lc-t"><thead><tr><th>DNI</th><th>Local</th><th>Marca</th><th>Modelo</th><th>Titular</th><th>Situación</th><th>Ciudad</th><th>Lo lleva</th></tr></thead><tbody>
-      ${list.map((l) => { const [t, c] = ESTADO[l.estado] || [l.estado, '#ccc']; return `<tr data-l="${l.id}"><td class="lc-dni">${esc(l.dni || '')}</td><td><b>${esc(l.nombre || '')}</b>${l.revisar ? ' <span class="lc-rev" title="' + esc(l.revisar_nota || '') + '">· revisar</span>' : ''}</td><td>${esc(l.marca || '')}</td><td>${l.propio ? 'Propio' : 'Franquicia'}</td><td>${esc((l.propio ? l.sociedad : l.franquiciado) || '')}</td><td><span class="lc-st"><i style="background:${c}"></i>${esc(t)}</span></td><td>${esc(l.ciudad || l.provincia || '')}</td><td>${esc(l.responsable || '')}</td></tr>`; }).join('') || '<tr><td colspan="8"><div class="empty">No hay locales con estos filtros.</div></td></tr>'}
+      <div class="lc-wrap"><table class="lc-t"><thead><tr><th>DNI</th><th>Local</th><th>Marca</th>${dosModelos ? '<th>Modelo</th>' : ''}<th>Titular</th><th>Situación</th><th>Ciudad</th>${todosMios ? '' : '<th>Lo lleva</th>'}<th>Última interacción</th></tr></thead><tbody>
+      ${list.map((l) => { const [t, c] = ESTADO[l.estado] || [l.estado, '#ccc']; return `<tr data-l="${l.id}"><td class="lc-dni">${esc(l.dni || '')}</td><td><b>${esc(l.nombre || '')}</b>${l.revisar ? ' <span class="lc-rev" title="' + esc(l.revisar_nota || '') + '">· revisar</span>' : ''}</td><td>${esc(l.marca || '')}</td>${dosModelos ? `<td>${l.propio ? 'Propio' : 'Franquicia'}</td>` : ''}<td>${esc((l.propio ? l.sociedad : l.franquiciado) || '')}</td><td><span class="lc-st"><i style="background:${c}"></i>${esc(t)}</span></td><td>${esc(l.ciudad || l.provincia || '')}</td>${todosMios ? '' : `<td>${esc(l.responsable || '')}</td>`}<td>${hace(ultima.get(l.id))}</td></tr>`; }).join('') || '<tr><td colspan="9"><div class="empty">No hay locales con estos filtros.</div></td></tr>'}
       </tbody></table></div></div>`;
     const qi = el.querySelector('#lc-q');
     qi.oninput = () => { F.q = qi.value; clearTimeout(F.t); F.t = setTimeout(() => { draw(); const n = el.querySelector('#lc-q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 200); };
     el.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { F[b.dataset.f] = b.dataset.v; draw(); });
-    el.querySelector('#lc-mios').onchange = (e) => { F.mios = e.target.checked; draw(); };
+    const mi = el.querySelector('#lc-mios'); if (mi) mi.onchange = (e) => { F.mios = e.target.checked; draw(); };
     el.querySelectorAll('tr[data-l]').forEach((r) => r.onclick = () => goLocal(r.dataset.l));
     const nb = el.querySelector('#lc-new'); if (nb) nb.onclick = () => nuevoLocal(fijo);
     C.bindMenu?.(el);
