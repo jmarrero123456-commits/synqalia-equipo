@@ -158,7 +158,7 @@ function formulario(a) {
       <label class="f">DNI del representante<input id="dni" value="${esc(f.dni)}"></label>
       <label class="f">Correo del representante<input id="email" type="email" value="${esc(f.email)}"></label>
       <label class="f">Móvil del representante<input id="movil" type="tel" value="${esc(f.movil)}"></label>
-      <label class="f">Salón (busca en la ficha de locales)<input id="local" list="dl-loc" value="${esc(a?.local_nombre)}" placeholder="Nombre, DNI del local o franquiciado" autocomplete="off"><datalist id="dl-loc"></datalist></label>
+      <label class="f">Salón (busca en la ficha de locales)<input id="local" list="dl-loc" value="${esc(a?.local_nombre)}" placeholder="Nombre, ID de salón o franquiciado" autocomplete="off"><datalist id="dl-loc"></datalist></label>
       <label class="f">Tercero X3 (facturado)<input id="x3" value="${esc(a?.tercero_x3)}"></label></div></div>
     <div class="card" id="pp"><h2>Deuda y calendario</h2><div class="grid">
       <label class="f">Deuda reconocida (€)<input id="importe" type="number" step="0.01" min="0" value="${esc(a?.importe ?? '')}"></label>

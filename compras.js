@@ -106,11 +106,11 @@ export async function renderCompras(el, sid, ctx) {
     S('#cp-q').oninput = (e) => { F.q = e.target.value; clearTimeout(F._t); F._t = setTimeout(() => { draw(); const i = el.querySelector('#cp-q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
     el.querySelectorAll('tr[data-l]').forEach((tr) => tr.onclick = (e) => { if (e.target.closest('input')) return; C.S.lcTab = 'compras'; location.hash = 'local-' + tr.dataset.l; });
     el.querySelectorAll('[data-asig]').forEach((b) => b.onclick = async () => {
-      const q = await C.ask('Asignar local', `¿De qué local es el código ${b.dataset.asig}? Escribe su DNI (LC-00123) o parte del nombre:`, '');
+      const q = await C.ask('Asignar local', `¿De qué local es el código ${b.dataset.asig}? Escribe su ID de salón (LC-00123) o parte del nombre:`, '');
       if (!q) return;
       const m = String(q).match(/LC-?0*(\d+)/i);
       let cand = m ? (C.S.salones || []).filter((s) => s.id === +m[1]) : (C.S.salones || []).filter((s) => norm(s.nombre).includes(norm(q)) && s.estado !== 'cerrado' && s.estado !== 'descartado');
-      if (cand.length !== 1) return C.toast(cand.length ? `Hay ${cand.length} locales que encajan: escribe el DNI` : 'No encuentro ese local');
+      if (cand.length !== 1) return C.toast(cand.length ? `Hay ${cand.length} locales que encajan: escribe el ID de salón` : 'No encuentro ese local');
       if (!(await C.confirmBox('Asignar local', `El código ${b.dataset.asig} de ${PROV[F.prov]} pasa a ser de ${cand[0].nombre} (${cand[0].dni}).`))) return;
       const { error } = await C.sb.rpc('compras_asignar', { p_proveedor: F.prov, p_codigo: b.dataset.asig, p_local: cand[0].id });
       if (error) return C.err(error);
