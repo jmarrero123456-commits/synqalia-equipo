@@ -646,7 +646,7 @@ async function crearValidado(b, it, f) {
   const orig = (f.archivos || []).find((u) => isRef(u)); if (!orig) return null;
   const r = await fetch(await teamStorage(C.sb).url(orig)); if (!r.ok) throw new Error('no se pudo leer el PDF');
   const tipo = (r.headers.get('content-type') || '').split(';')[0] || (/\.pdf$/i.test(orig) ? 'application/pdf' : '');
-  const S = await import('./obra-sello.js?v=1');
+  const S = await import('./obra-sello.js?v=2');
   const quienVB = f.validada_por || me();
   const at = f.validada_at ? new Date(f.validada_at) : new Date();
   const bytes = await S.sellar(new Uint8Array(await r.arrayBuffer()), tipo, { nombre: quien(quienVB), fecha: at.toLocaleDateString('es-ES') + ' ' + at.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }), detalle: `${OC.TIPO_LABEL[f.tipo || 'factura']}${f.concepto ? ' ' + f.concepto : ''} · ${eur(num(f.importe))}`, obra: it.name || '' });
@@ -656,19 +656,17 @@ async function crearValidado(b, it, f) {
 }
 const me = () => C.S.me.email.toLowerCase();
 const stUrl = (ref) => (isObraRef(ref) ? obrasStorage(C.sb) : teamStorage(C.sb)).url(ref);
-async function descargar(ref) {
-  const r = await fetch(await stUrl(ref)); const bl = await r.blob();
-  const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = decodeURIComponent(ref.split('/').pop()).replace(/^\d+-/, ''); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-}
 /* Correo a facturas@ con el PDF validado. Con Microsoft 365 se prepara el borrador en Outlook con el adjunto
-   (función correo-borrador); si no se puede, se abre el correo del equipo y se descarga el validado para adjuntarlo.
+   (función correo-borrador); si no hay Microsoft 365 conectado, se descarga un correo .eml con el adjunto que se abre
+   en Outlook listo para enviar (sin pasar por el visor de PDF).
    Devuelve los datos del envío para el historial, o null si no se pudo. */
+let SIN365 = false;
 async function enviarFacturas(it, f, motivo, reenvio) {
   const s = salon(it.data.salon);
   const doc = OC.TIPO_LABEL[f.tipo || 'factura'];
   const asunto = `${reenvio ? 'RECORDATORIO · ' : ''}Pago ${doc.toLowerCase()}${f.concepto ? ' ' + f.concepto : ''} · ${f.proveedor || ''} · ${it.name}`;
   const texto = `Hola,\n\n${motivo}\n\nObra: ${it.name}${s ? '\nSalón: ' + s.nombre : ''}\nProveedor: ${f.proveedor || ''}\n${doc}: ${f.concepto || ''}\nImporte: ${eur(num(f.importe))}${f.fecha_pago ? '\nFecha de pago acordada con el proveedor: ' + fd(f.fecha_pago) : ''}\nVisto bueno de ${quien(f.validada_por) || 'Obras'} el ${fd(f.validada_at)}${(f.enviada || []).length ? '\nPrimer envío a financiero: ' + fd(f.enviada[0].at) : ''}${(f.reclamaciones || []).length ? '\nReclamaciones del proveedor: ' + f.reclamaciones.map((r) => fd(r.at)).join(', ') : ''}\n\nAdjunto el PDF validado.\n\nGracias.`;
-  if (isObraRef(f.validado)) {
+  if (isObraRef(f.validado) && !SIN365) {
     const w = window.open('about:blank', '_blank');
     try {
       const { data, error } = await C.sb.functions.invoke('correo-borrador', { body: { action: 'draftNew', para: FACTURAS_MAIL, cc: me(), asunto, texto, adjuntos: [f.validado] } });
@@ -676,13 +674,14 @@ async function enviarFacturas(it, f, motivo, reenvio) {
       if (w && data.webLink) w.location = data.webLink; else if (w) w.close();
       C.toast(data.sinAdjuntar?.length ? 'Borrador listo, pero no se pudo adjuntar: ' + data.sinAdjuntar.join(', ') : 'Borrador listo en Outlook con el PDF validado: revísalo y pulsa Enviar');
       return { draft: data.id, weblink: data.webLink || null };
-    } catch (e) { if (w) w.close(); C.toast('No se pudo preparar en Outlook (' + (e.message || e) + '): se abre tu correo y se descarga el validado'); }
+    } catch (e) { if (w) w.close(); SIN365 = true; /* sin Microsoft 365 conectado: correo .eml con el adjunto */ }
   }
-  try { await descargar(f.validado); } catch (e) { C.toast('No se pudo descargar el validado'); return null; }
-  const a = document.createElement('a');
-  a.href = `mailto:${encodeURIComponent(FACTURAS_MAIL)}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(texto)}`;
-  a.click();
-  C.toast('Adjunta al correo el PDF validado que se acaba de descargar');
+  try {
+    const r = await fetch(await stUrl(f.validado)); if (!r.ok) throw new Error('no se pudo leer el validado');
+    const E = await import('./correo-eml.js?v=1');
+    E.descargarEml({ para: FACTURAS_MAIL, cc: me(), asunto, texto, adjuntos: [{ nombre: decodeURIComponent(f.validado.split('/').pop()).replace(/^\d+-/, ''), bytes: new Uint8Array(await r.arrayBuffer()) }] });
+  } catch (e) { C.toast('No se pudo preparar el correo: ' + (e.message || e)); return null; }
+  await C.confirmBox('Correo preparado', 'Se ha descargado un correo (.eml) con el PDF validado ya adjunto. Ábrelo desde las descargas del navegador: se abre en Outlook con el destinatario y el texto; revísalo y pulsa Enviar.\n\nPara que se abra solo en Outlook la próxima vez, conecta Microsoft 365 en Mi trabajo.');
   return { manual: true };
 }
 export function bindDrawer(root, b, it, rerender) {
@@ -725,7 +724,14 @@ export function bindDrawer(root, b, it, rerender) {
   root.querySelectorAll('.ob-facs [data-fa]').forEach((btn) => btn.onclick = async () => {
     const a = btn.dataset.fa; const list = facturas(it).map((x) => ({ ...x }));
     const fid = btn.closest('[data-fid]')?.dataset.fid; const f = list.find((x) => x.id === fid);
-    if (a === 'nueva') { const n = await facForm({ tipo: 'factura' }, 'Añadir presupuesto, certificación o factura', b); if (n) { await completar(n); if (n.fecha_pago) n.fecha_pago_cambios = [{ at: now(), por: me(), nueva: n.fecha_pago }]; await saveF([...list, { ...n, id: uid(), creada_at: now(), creada_por: me() }], 'Añadida'); } return; }
+    if (a === 'nueva') {
+      const n = await facForm({ tipo: 'factura' }, 'Añadir presupuesto, certificación o factura', b); if (!n) return;
+      await completar(n); if (n.fecha_pago) n.fecha_pago_cambios = [{ at: now(), por: me(), nueva: n.fecha_pago }];
+      const nid = uid(); await saveF([...list, { ...n, id: nid, creada_at: now(), creada_por: me() }], 'Añadida');
+      // lo primero tras subir una factura o certificación es su visto bueno (Jaime, 18/12/2026)
+      if (OC.esCobro(n) && (n.archivos || []).length) setTimeout(() => document.querySelector(`.ob-facs [data-fid="${nid}"] [data-fa="validar"]`)?.click(), 300);
+      return;
+    }
     if (!f) return;
     if (a === 'editar') { const antes = f.fecha_pago; const n = await facForm(f, 'Editar', b); if (n) { await completar(n); if (n.fecha_pago && n.fecha_pago !== antes) n.fecha_pago_cambios = [...(f.fecha_pago_cambios || []), { at: now(), por: me(), antes: antes || null, nueva: n.fecha_pago }]; Object.assign(f, n); if (f.tipo === 'presupuesto') delete f.fecha_pago; await saveF(list, 'Guardada'); } return; }
     if (a === 'fecha') { const d = await C.ask('Fecha de pago acordada', 'Fecha acordada con el proveedor (AAAA-MM-DD)', f.fecha_pago || hoy()); if (d == null) return; if (!/^\d{4}-\d{2}-\d{2}$/.test(d.trim())) return C.toast('Escribe la fecha como AAAA-MM-DD'); if (d.trim() === f.fecha_pago) return; f.fecha_pago_cambios = [...(f.fecha_pago_cambios || []), { at: now(), por: me(), antes: f.fecha_pago || null, nueva: d.trim() }]; f.fecha_pago = d.trim(); await saveF(list, 'Fecha de pago guardada'); return; }
