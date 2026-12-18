@@ -604,7 +604,7 @@ body.xs-dragging{cursor:grabbing;user-select:none}
     <div id="pbrand" class="pbrandbox"></div>
     <label class="pfield" for="pname"><span>Nombre del proyecto · se genera solo con la marca y la calle o el centro comercial</span>
       <input id="pname" readonly tabindex="-1" placeholder="Se genera con la marca y la calle o el centro comercial" autocomplete="off"></label>
-    <div class="row"><span id="pstate" class="chip mute">Nuevo</span><span id="pubic" class="chip"></span><span id="printMsg" class="note"></span></div>
+    <div class="row"><span id="pstate" class="chip mute">Nuevo</span><button type="button" id="pshare" class="btn small" hidden title="Quién más puede ver y trabajar este proyecto">Compartir</button><span id="pubic" class="chip"></span><span id="printMsg" class="note"></span></div>
     <div class="actions">
       <button class="btn" id="bNew">Nuevo</button>
       <button class="btn" id="bDup">Duplicar</button>
@@ -1024,6 +1024,7 @@ function renderKPIs(){
  if(!P.saved&&!dirty){st.textContent='Nuevo';st.className='chip mute'}
  else if(dirty){st.textContent='Sin guardar';st.className='chip warn'}
  else{st.textContent='Guardado';st.className='chip good'}
+ {const sh=$('#pshare');if(sh){sh.hidden=!P.saved;const n=(P.compartido||[]).length;sh.textContent=n?'Compartido con '+n:'Compartir';sh.onclick=()=>xiCompartir()}}
  return{k,ev}
 }
 function markDirty(){dirty=true}
@@ -2096,7 +2097,7 @@ document.addEventListener('click',e=>{
  if(t.id==='aSave'){saveConfigDoc('config/agent',{params:clone(AGENT.params),criterios:clone(AGENT.criterios),updatedAt:Date.now()},'Reglas guardadas').then(()=>{cfgDirty=false});return}
 });
 $('#bNew').onclick=()=>{P=newProject(P.marca);dirty=true;show('ubicacion');toast('Proyecto nuevo de '+BRANDS[P.marca].nombre)};
-$('#bDup').onclick=()=>{P=clone(P);P.id=uid();P.saved=false;P.ia={informe:'',fecha:null,qa:[]};dirty=true;renderKPIs();show(tab==='proyectos'||tab==='config'?'inversion':tab);toast('Copia creada. Guárdala para conservarla.')};
+$('#bDup').onclick=()=>{P=clone(P);P.id=uid();P.saved=false;delete P.creado_por;delete P.compartido;delete P.cierre;P.ia={informe:'',fecha:null,qa:[]};dirty=true;renderKPIs();show(tab==='proyectos'||tab==='config'?'inversion':tab);toast('Copia creada. Guárdala para conservarla.')};
 $('#bSave').onclick=saveProject;
 /* Eliminar el proyecto desde su ficha (16/12/2026). Pide escribir ELIMINAR; las obras de Works enlazadas se desenlazan
    (no se borran) y lo apuntado en Control de obra (subcontratas, facturas, registro) se conserva por auditoría. */
@@ -2206,6 +2207,21 @@ async function renderObra(){
 
 /* Control de obra con subcontratas (16/12/2026, petición de Jaime): lo certificado, lo pendiente de certificar y
    las desviaciones frente al presupuesto. No se sigue el pago: al pasar a financiero, ya es cosa suya. */
+/* Compartir un proyecto (18/12/2026): cada uno ve los suyos y los que le comparten; Obras ve todos los «Sólo obra»;
+   los administradores, todo. La regla la aplica el servidor (xima_ve); aquí solo se elige con quién. */
+async function xiCompartir(){
+ const pr=PROJECTS.find(x=>x.id===P.id);if(!pr||!store.db)return toast('Guarda antes el proyecto');
+ let ps=[];try{const{data}=await window.__sb.rpc('xima_personas');ps=data||[]}catch(e){}
+ const sel=new Set((P.compartido||[]).map(x=>String(x).toLowerCase()));
+ const d=xsDlg('xiShareDlg',`<h2>Compartir proyecto <small>${esc(P.nombre||'')}</small></h2>
+  <p class="note" style="margin:0 0 10px">Lo verán y podrán trabajarlo. ${P.modo==='inversion'?'Al ser «Sólo obra», el equipo de Obras ya lo ve. ':''}${pr.creado_por?'Lo creó '+esc(apNom(pr.creado_por))+'. ':''}Los administradores lo ven siempre.</p>
+  <div style="display:grid;gap:6px;max-height:50vh;overflow:auto">${ps.map(p=>`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" value="${esc(p.email)}" ${sel.has(p.email)?'checked':''}> ${esc(p.nombre||p.email)}</label>`).join('')||'<p class="note">No hay más personas con Xima.</p>'}</div>
+  <div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn" type="button" data-x="no">Cancelar</button><button class="btn primary" type="button" data-x="ok">Guardar</button></div>`,440);
+ d.onclick=async e=>{const x=e.target.dataset?.x;if(e.target===d||x==='no'){d.hidden=true;return}if(x!=='ok')return;
+  const comp=[...d.querySelectorAll('input[type=checkbox]:checked')].map(i=>i.value);e.target.disabled=true;
+  try{await store.db.doc('projects/'+P.id).set({...clone(pr),compartido:comp});P.compartido=comp;pr.compartido=comp;d.hidden=true;toast(comp.length?'Compartido con '+comp.length+(comp.length>1?' personas':' persona'):'Ya no está compartido');renderKPIs()}
+  catch(er){e.target.disabled=false;toast('No se pudo guardar: '+(er.message||er))}};
+}
 /* Cerrar obra (Jaime, 18/12/2026): se da por terminada con su foto final (presupuesto, certificado, desvío y lo que
    queda sin certificar, que se libera). Se apunta en el registro y, si se quiere, las fichas de Works pasan a «Finalizado».
    Se puede reabrir. */
