@@ -2179,7 +2179,8 @@ async function renderObra(){
  if(tab!=='obra')return;XO=d;
  try{if(!XSUB[P.id])await xsubLoad(P.id)}catch(e){}
  if(tab!=='obra')return;
- if((XSUB[P.id]||[]).length||(XFAC[P.id]||[]).length)return renderControlSubs(main,d,OC);
+ // Siempre la vista de certificado / pendiente / desvío (Jaime, 18/12/2026): sin comprometido, pagado ni vencido.
+ return renderControlSubs(main,d,OC);
  const inv=invSummary(P);const r=OC.resumen(d.obras,inv.bruta);const pv=OC.prevision(d.obras);
  const bn=id=>d.wb.find(b=>b.id===id)?.name||'Works';
  const k=(l,v,s,bad)=>`<div class="${bad?'bad':''}"><span>${l}</span><b>${v}</b><small>${s||''}</small></div>`;
@@ -2216,6 +2217,8 @@ function renderControlSubs(main,d,OC){
   const sp=subPorProv(f.proveedor)||wSubs.find(x=>nP(x.proveedor)===nP(f.proveedor));
   wFacs.push({id:'w'+o.id+'-'+f.id,proveedor:f.proveedor||'',tipo:f.tipo||'factura',numero:f.concepto||'',importe:f.importe,fecha_factura:null,subcontrata_id:sp?sp.id:null,estado:f.validada_at?((f.enviada||[]).length?'enviada':'validada'):'recibida',validada_por:f.validada_por,vb_estado:f.vb_extra?.estado==='aprobada'?'aprobada':f.vb_extra?.estado==='pedida'?'pedida':null,vb_por:f.vb_extra?.a,vb_aprobador:f.vb_extra?.a,works:o});
  }
+ // Sin subcontratas ni presupuestos aceptados en la ficha: el presupuesto es el de Inversión por partidas (sin IVA).
+ if(!subsX.length&&!wSubs.length){const b=N(invSummary(P).bruta);if(b>0)wSubs.push({id:'inv',elegida:true,estado:'aprobada',capitulo:'Inversión (partidas)',proveedor:'',importe:b})}
  const c=OC.controlSubs([...(XSUB[P.id]||[]),...wSubs],[...(XFAC[P.id]||[]),...wFacs]);const bn=id=>d.wb.find(b=>b.id===id)?.name||'Works';
  const k=(l,v,s,bad)=>`<div class="${bad?'bad':''}"><span>${l}</span><b>${v}</b><small>${s||''}</small></div>`;
  const pc=v=>v==null?'—':Math.round(v).toLocaleString('es-ES')+' %';
