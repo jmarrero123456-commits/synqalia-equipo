@@ -702,11 +702,11 @@ import * as FS from './storage.js?v=1';
 import * as CM from './comunicaciones.js?v=2';
 import * as OB from './obras.js?v=15';
 import * as UP from './actualizaciones.js?v=1';
-import * as LC from './locales.js?v=7';
+import * as LC from './locales.js?v=8';
 import * as DD from './deuda.js?v=1';
 import * as CP from './compras.js?v=1';
 import * as SG from './seguimiento.js?v=2';
-import * as RT from './retro.js?v=1';
+import * as RT from './retro.js?v=2';
 { const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
 
 const SUPABASE_URL = 'https://bijxbyoahhbvvegvwrlu.supabase.co';
@@ -1140,7 +1140,7 @@ function renderMain() {
   S.lastVK = vk;
   if (v.kind === 'board') renderBoard(el, board(v.id));
   else if (v.kind === 'team') renderTeam(el);
-  else if (v.kind === 'retro') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } RT.renderRetro(el, v.id, CTX()); }
+  else if (v.kind === 'retro') { if (!space(v.id) || !(LC.isRed(v.id) || RT.esRetro(v.id))) { go({ kind: 'home' }); return; } RT.renderRetro(el, v.id, CTX()); }
   else if (v.kind === 'seguimiento') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } SG.renderSeguimiento(el, v.id, CTX()); }
   else if (v.kind === 'compras') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } CP.renderCompras(el, v.id, CTX()); }
   else if (v.kind === 'deuda') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } DD.renderDeuda(el, v.id, CTX()); }
