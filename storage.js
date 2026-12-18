@@ -71,3 +71,26 @@ export function comStorage(sb) {
     },
   };
 }
+
+/* Fotos y archivos de la ficha del local (visitas). Bucket privado «red», ruta <empresa>/<local>/<marca>-<nombre>.
+   Las reglas del bucket comprueban que quien sube o abre ve el local. Referencia «sq:red/…»; enlace firmado que caduca. */
+const RED_BUCKET = 'red';
+const RED_PREFIX = 'sq:' + RED_BUCKET + '/';
+export const isRedRef = (v) => typeof v === 'string' && v.startsWith(RED_PREFIX);
+export function redStorage(sb) {
+  return {
+    async upload(company, localId, file) {
+      const path = `${safe(String(company))}/${+localId}/${Date.now()}-${safe(file.name)}`;
+      const { error } = await sb.storage.from(RED_BUCKET).upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false });
+      if (error) throw error;
+      return RED_PREFIX + path;
+    },
+    async url(ref, seconds = 600) {
+      if (!isRedRef(ref)) throw new Error('referencia no válida');
+      const { data, error } = await sb.storage.from(RED_BUCKET).createSignedUrl(ref.slice(RED_PREFIX.length), seconds);
+      if (error) throw error;
+      return data.signedUrl;
+    },
+    async remove(ref) { if (isRedRef(ref)) await sb.storage.from(RED_BUCKET).remove([ref.slice(RED_PREFIX.length)]); },
+  };
+}
