@@ -1,17 +1,20 @@
 // lib/correo de las funciones: TODO envío de correo automático (a proveedores y otros externos) pasa por aquí.
 // El adaptador se elige con variables de entorno, así cambiar de servicio no toca el resto del código:
-//   CORREO_ADAPTADOR = smtp | scaleway        (sin configurar: no envía y lo dice)
-//   CORREO_REMITENTE = obrasprovalliance@synqalia.com      CORREO_NOMBRE = Obras Provalliance
+//   CORREO_ADAPTADOR = smtp | scaleway        (por defecto smtp si hay SMTP_HOST; sin configurar: no envía y lo dice)
+//   CORREO_REMITENTE = obrasprovalliance@synqalia.com (por defecto SMTP_USER)      CORREO_NOMBRE = Obras Provalliance
 //   smtp:     SMTP_HOST, SMTP_PORT (465, SSL), SMTP_USER, SMTP_PASS
 //   scaleway: SCW_SECRET_KEY, SCW_PROJECT_ID, SCW_REGION (fr-par)
 // Portable: en un servidor Node propio se usa tal cual (nodemailer y fetch).
 import { env } from './env.ts';
 
-export interface Correo { para: string; asunto: string; texto: string; responderA?: string | null }
+export interface Correo { para: string; asunto: string; texto: string; responderA?: string | null; nombre?: string }
+
+const adaptador = () => env('CORREO_ADAPTADOR') || (env('SMTP_HOST') ? 'smtp' : undefined);
+const remitente = () => env('CORREO_REMITENTE') || (adaptador() === 'smtp' ? env('SMTP_USER') : undefined);
 
 export function correoConfigurado(): boolean {
-  const a = env('CORREO_ADAPTADOR');
-  if (!env('CORREO_REMITENTE')) return false;
+  const a = adaptador();
+  if (!remitente()) return false;
   if (a === 'smtp') return !!(env('SMTP_HOST') && env('SMTP_USER') && env('SMTP_PASS'));
   if (a === 'scaleway') return !!(env('SCW_SECRET_KEY') && env('SCW_PROJECT_ID'));
   return false;
@@ -38,9 +41,9 @@ async function smtp() {
 }
 
 export async function enviarCorreo(c: Correo): Promise<void> {
-  const a = env('CORREO_ADAPTADOR');
+  const a = adaptador();
   if (!correoConfigurado()) throw new Error('El correo de salida no está configurado');
-  const de = env('CORREO_REMITENTE')!, nombre = env('CORREO_NOMBRE') || 'Synqalia';
+  const de = remitente()!, nombre = env('CORREO_NOMBRE') || c.nombre || 'Synqalia';
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.para)) throw new Error('Destinatario no válido');
   if (a === 'smtp') {
     const t = await smtp();
