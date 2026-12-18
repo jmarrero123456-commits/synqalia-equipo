@@ -48,3 +48,26 @@ export function obrasStorage(sb) {
     async remove(ref) { if (isObraRef(ref)) await sb.storage.from(OB_BUCKET).remove([ref.slice(OB_PREFIX.length)]); },
   };
 }
+
+/* Archivos de Comunicaciones (adjuntos de comunicados, documentos a validar, peticiones).
+   Bucket privado «comunicaciones», ruta <empresa>/<grupo>/<marca de tiempo>-<nombre> (las reglas del bucket
+   comprueban empresa y acceso al grupo). Referencia «sq:comunicaciones/…»; se abren con enlace firmado que caduca. */
+const CM_BUCKET = 'comunicaciones';
+const CM_PREFIX = 'sq:' + CM_BUCKET + '/';
+export const isComRef = (v) => typeof v === 'string' && v.startsWith(CM_PREFIX);
+export function comStorage(sb) {
+  return {
+    async upload(company, spaceId, file) {
+      const path = `${safe(String(company))}/${safe(String(spaceId))}/${Date.now()}-${safe(file.name)}`;
+      const { error } = await sb.storage.from(CM_BUCKET).upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false });
+      if (error) throw error;
+      return CM_PREFIX + path;
+    },
+    async url(ref, seconds = 600) {
+      if (!isComRef(ref)) throw new Error('referencia no válida');
+      const { data, error } = await sb.storage.from(CM_BUCKET).createSignedUrl(ref.slice(CM_PREFIX.length), seconds);
+      if (error) throw error;
+      return data.signedUrl;
+    },
+  };
+}
