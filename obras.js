@@ -362,7 +362,7 @@ export async function renderPresupuesto(el, sid, ctx) {
   const edit = !!pres && (pres.estado === 'borrador' || isAdmin());
   const val = (sid2, p) => parts.find((x) => x.salon_id === sid2 && x.partida === p);
   const f = C.S.presF ||= { marca: '', zona: '', q: '' };
-  const sal = (C.S.salones || []).filter((s) => s.propio && s.activo);
+  const sal = (C.S.salones || []).filter((s) => s.propio && s.activo && (s.estado || 'explotacion') !== 'estudio' && !(s.revisar && s.origen !== 'maxneo'));
   const vis = sal.filter((s) => (!f.marca || s.marca === f.marca) && (!f.zona || (s.zona || 'Sin zona') === f.zona) && (!f.q || (s.nombre + ' ' + (s.ciudad || '')).toLowerCase().includes(f.q.toLowerCase())));
   // gasto de los últimos años por salón (obras de salón propio)
   const gasto = {}; for (const { b, it } of allWorks()) {

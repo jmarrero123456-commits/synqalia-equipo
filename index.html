@@ -701,6 +701,7 @@ import * as RS from './resumen.js?v=5';
 import * as FS from './storage.js?v=1';
 import * as OB from './obras.js?v=13';
 import * as UP from './actualizaciones.js?v=1';
+import * as LC from './locales.js?v=1';
 { const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
 
 const SUPABASE_URL = 'https://bijxbyoahhbvvegvwrlu.supabase.co';
@@ -821,7 +822,7 @@ function snapGuarda(email) {
 }
 /* recordar dónde estaba (vista, filtros, fases plegadas, subtareas abiertas, desplazamientos, ficha abierta) */
 const POS_KEY = 'sq-eq-pos';
-const viewKey = (v = S.view) => v.kind === 'board' ? 'board-' + v.id : ['space', 'presupuesto', 'pagos', 'peticiones'].includes(v.kind) ? v.kind + '-' + v.id : v.kind;
+const viewKey = (v = S.view) => v.kind === 'board' ? 'board-' + v.id : ['space', 'presupuesto', 'pagos', 'peticiones', 'locales', 'local', 'redpermisos'].includes(v.kind) ? v.kind + '-' + v.id : v.kind;
 let posT;
 function posGuarda(now) {
   if (!S.me) return;
@@ -1054,7 +1055,7 @@ function route() {
   const h = location.hash.slice(1);
   if (h.startsWith('board-')) { const id = +h.slice(6); if (board(id)) S.view = { kind: 'board', id }; }
   else if (h.startsWith('space-')) S.view = { kind: 'space', id: h.slice(6) };
-  else if (/^(presupuesto|pagos|peticiones)-/.test(h)) { const i = h.indexOf('-'); S.view = { kind: h.slice(0, i), id: h.slice(i + 1) }; }
+  else if (/^(presupuesto|pagos|peticiones|locales|local|redpermisos)-/.test(h)) { const i = h.indexOf('-'); S.view = { kind: h.slice(0, i), id: h.slice(i + 1) }; }
   else if (h === 'team' && S.me.role === 'admin') S.view = { kind: 'team' };
   else S.view = { kind: 'home' };
   renderShell();
@@ -1076,7 +1077,7 @@ function renderSide() {
     <div class="sq-switch" role="navigation" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></div>
     <button data-go="home" aria-current="${cur('home')}">Grupos de trabajo</button>`;
   // selector de grupo de trabajo: el que estás viendo, o el último elegido
-  const here = ['space', 'presupuesto', 'pagos', 'peticiones'].includes(v.kind) ? v.id : v.kind === 'board' ? board(v.id)?.space_id : null;
+  const here = ['space', 'presupuesto', 'pagos', 'peticiones', 'locales', 'redpermisos'].includes(v.kind) ? v.id : v.kind === 'local' ? 'agenda' : v.kind === 'board' ? board(v.id)?.space_id : null;
   let last = null; try { last = localStorage.getItem('sq-cur-grp'); } catch {}
   const curG = S.spaces.find((x) => x.id === here) || S.spaces.find((x) => x.id === last) || S.spaces[0];
   if (here) { try { localStorage.setItem('sq-cur-grp', here); } catch {} }
@@ -1090,6 +1091,7 @@ function renderSide() {
       const open = topItems(b.id).filter((i) => !isClosed(b, i)).length;
       h += `<button data-board="${b.id}" aria-current="${cur('board', b.id)}"><span>${esc(b.name)}</span><span class="n">${open}</span></button>`;
     }
+    h += LC.sideButtons(curG.id, cur);
     h += OB.sideButtons(curG.id, cur);
     h += `<button class="nb" data-newboard="${esc(curG.id)}">+ Nuevo tablero</button>`;
   }
@@ -1100,6 +1102,7 @@ function renderSide() {
   el.querySelectorAll('[data-board]').forEach((b) => b.onclick = () => go({ kind: 'board', id: +b.dataset.board }));
   el.querySelectorAll('[data-space]').forEach((b) => b.onclick = () => { S.view = { kind: 'space', id: b.dataset.space }; location.hash = 'space-' + b.dataset.space; });
   el.querySelectorAll('[data-obv]').forEach((b) => b.onclick = () => OB.goView(b.dataset.obv, curG.id));
+  el.querySelectorAll('[data-lcv]').forEach((b) => b.onclick = () => LC.goView(b.dataset.lcv, curG.id));
   el.querySelector('#logout').onclick = () => sb.auth.signOut();
   el.querySelector('#sidex').onclick = () => toggleSide();
   el.querySelectorAll('[data-newboard]').forEach((b) => b.onclick = () => newBoard(b.dataset.newboard));
@@ -1125,6 +1128,9 @@ function renderMain() {
   S.lastVK = vk;
   if (v.kind === 'board') renderBoard(el, board(v.id));
   else if (v.kind === 'team') renderTeam(el);
+  else if (v.kind === 'locales' || v.kind === 'redpermisos') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } S.lcBack = 'locales-' + v.id; if (v.kind === 'locales') LC.renderLista(el, v.id, CTX()); else LC.renderPermisos(el, v.id, CTX()); }
+  else if (v.kind === 'local') LC.renderFicha(el, v.id, CTX());
+  else if (v.kind === 'space' && LC.isRed(v.id) && !S.boards.some((b) => b.space_id === v.id)) { S.lcBack = 'locales-' + v.id; LC.renderLista(el, v.id, CTX()); }
   else if (v.kind === 'space') { if (!space(v.id)) { go({ kind: 'home' }); return; } if (OB.hasObras(v.id)) OB.renderResumen(el, v.id, CTX()); else RS.renderResumen(el, v.id, CTX()); }
   else if (v.kind === 'peticiones') { if (!space(v.id)) { go({ kind: 'home' }); return; } OB.renderPeticiones(el, v.id, CTX()); }
   else if (v.kind === 'presupuesto' || v.kind === 'pagos') { if (!space(v.id) || !OB.hasObras(v.id)) { go({ kind: 'home' }); return; } if (v.kind === 'pagos') OB.renderPagos(el, v.id, CTX()); else OB.renderPresupuesto(el, v.id, CTX()); }
@@ -2599,7 +2605,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* ---------------- grupos de trabajo ---------------- */
-function CTX() { return { S, sb, esc, fmtE, fmtD, ago, board, space, member, topItems, groupOf, optColor, pill, avatar, headHtml, go, openItem, toast, err, saveBoard, renderMain, renderHomeInto, updateItem, setField, createItem, ask, confirmBox, renderDrawer }; }
+function CTX() { return { S, sb, esc, bindMenu, fmtE, fmtD, ago, board, space, member, topItems, groupOf, optColor, pill, avatar, headHtml, go, openItem, toast, err, saveBoard, renderMain, renderHomeInto, updateItem, setField, createItem, ask, confirmBox, renderDrawer }; }
 const MARCAS = [{ label: 'OMC', color: '#ff007f' }, { label: 'JLD', color: '#ffcb00' }, { label: 'LLONGUERAS', color: '#037f4c' }, { label: 'FP', color: '#007eb5' }, { label: 'TBC', color: '#cab641' }];
 const SPACE_TEMPLATES = {
   expansion: { label: 'Expansión (leads + proyectos con canon y objetivo)', boards: [
