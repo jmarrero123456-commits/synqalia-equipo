@@ -669,7 +669,7 @@ async function enviarFacturas(it, f, motivo, reenvio) {
   if (isObraRef(f.validado) && !SIN365) {
     const w = window.open('about:blank', '_blank');
     try {
-      const { data, error } = await C.sb.functions.invoke('correo-borrador', { body: { action: 'draftNew', para: FACTURAS_MAIL, cc: me(), asunto, texto, adjuntos: [f.validado] } });
+      const { data, error } = await C.sb.functions.invoke('correo-borrador', { body: { action: 'draftNew', para: FACTURAS_MAIL, cc: '', asunto, texto, adjuntos: [f.validado] } });
       if (error || data?.error) throw new Error(data?.error || error.message);
       if (w && data.webLink) w.location = data.webLink; else if (w) w.close();
       C.toast(data.sinAdjuntar?.length ? 'Borrador listo, pero no se pudo adjuntar: ' + data.sinAdjuntar.join(', ') : 'Borrador listo en Outlook con el PDF validado: revísalo y pulsa Enviar');
@@ -679,7 +679,7 @@ async function enviarFacturas(it, f, motivo, reenvio) {
   try {
     const r = await fetch(await stUrl(f.validado)); if (!r.ok) throw new Error('no se pudo leer el validado');
     const E = await import('./correo-eml.js?v=1');
-    E.descargarEml({ para: FACTURAS_MAIL, cc: me(), asunto, texto, adjuntos: [{ nombre: decodeURIComponent(f.validado.split('/').pop()).replace(/^\d+-/, ''), bytes: new Uint8Array(await r.arrayBuffer()) }] });
+    E.descargarEml({ para: FACTURAS_MAIL, cc: '', asunto, texto, adjuntos: [{ nombre: decodeURIComponent(f.validado.split('/').pop()).replace(/^\d+-/, ''), bytes: new Uint8Array(await r.arrayBuffer()) }] });
   } catch (e) { C.toast('No se pudo preparar el correo: ' + (e.message || e)); return null; }
   await C.confirmBox('Correo preparado', 'Se ha descargado un correo (.eml) con el PDF validado ya adjunto. Ábrelo desde las descargas del navegador: se abre en Outlook con el destinatario y el texto; revísalo y pulsa Enviar.\n\nPara que se abra solo en Outlook la próxima vez, conecta Microsoft 365 en Mi trabajo.');
   return { manual: true };
