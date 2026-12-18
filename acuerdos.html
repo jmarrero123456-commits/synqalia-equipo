@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synqalia · Acuerdos de franquicia</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=block" rel="stylesheet">
+<meta name="theme-color" content="#14202E">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192-r.png">
+<style>
+/* Acuerdos de franquicia (18/12/2026): planes de pago de deuda y bonificaciones de royalty.
+   El área manager propone, su responsable aprueba, se genera el PDF y se envía a firmar (firmar.html).
+   Escrituras solo por funciones SQL (acuerdo_*); los PDF, por la función «acuerdos» con enlaces firmados que caducan. */
+:root{--ink:#14202E;--muted:#5B6675;--line:#E2E6EB;--bg:#F6F7F9;--ok:#0F766E;--okd:#0F5F58;--warn:#B45309;--bad:#B4233A}
+*{box-sizing:border-box}
+body{margin:0;font-family:Manrope,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:var(--ink);color:#fff;padding:12px 20px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+header a.home{color:#fff;text-decoration:none;font-weight:800;font-size:18px}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:none;border:0;color:#C9D3DE;font:inherit;font-weight:700;font-size:14px;padding:8px 12px;border-radius:8px;cursor:pointer;min-height:40px}
+nav button.on{background:rgba(255,255,255,.12);color:#fff}
+main{max-width:1080px;margin:0 auto;padding:20px 16px 60px;display:flex;flex-direction:column;gap:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px 22px}
+h1{font-size:24px;margin:0 0 4px;letter-spacing:-.3px}h2{font-size:16px;margin:0 0 12px}
+.sub{color:var(--muted);font-size:14px;margin:0}
+.msg{color:var(--muted);font-size:14px;line-height:1.5}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:9px 8px;border-bottom:1px solid #EEF1F5;text-align:left;vertical-align:top}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+tr.click{cursor:pointer}tr.click:hover td{background:#FAFBFC}
+.n{text-align:right;white-space:nowrap}
+.pill{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+label.f{display:flex;flex-direction:column;gap:5px;font-size:12.5px;font-weight:700;color:var(--muted)}
+input,select,textarea{font:inherit;font-size:14px;border:1px solid #C9D0D8;border-radius:8px;padding:9px 10px;color:var(--ink);background:#fff;width:100%}
+textarea{resize:vertical}
+button.b{font:inherit;font-size:14px;font-weight:700;border-radius:9px;padding:10px 16px;min-height:44px;cursor:pointer;border:1px solid #C9D0D8;background:#fff;color:var(--ink)}
+button.ok{background:var(--ok);border-color:var(--ok);color:#fff}button.bad{color:var(--bad);border-color:var(--bad)}
+button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kp div{background:var(--bg);border-radius:10px;padding:12px;font-size:12px;color:var(--muted)}.kp b{display:block;font-size:18px;color:var(--ink);margin-top:3px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tabs label{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-weight:700;cursor:pointer}
+.tabs label:has(input:checked){border:2px solid var(--ok);background:#F2FAF8}
+.tabs input{width:auto}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{background:#E6F4F1;color:var(--okd);border-radius:999px;padding:4px 6px 4px 12px;font-size:13px;font-weight:600;display:flex;gap:4px;align-items:center}
+.chip button{background:none;border:0;color:inherit;font-size:16px;cursor:pointer;padding:0 6px;min-height:0}
+.ev{display:flex;gap:12px;font-size:13px;padding:6px 0;border-bottom:1px solid #EEF1F5}.ev time{color:var(--muted);min-width:132px}
+.err{color:var(--bad);font-weight:600;font-size:14px}
+.aviso{background:#FFF7E8;border:1px solid #F3D9A9;border-radius:10px;padding:12px 14px;font-size:14px}
+@media (max-width:640px){.ev{flex-direction:column;gap:2px}}
+</style>
+</head>
+<body>
+<header><a class="home" href="mi.html">Synqalia</a>
+  <nav id="nav"><button data-v="lista">Acuerdos</button><button data-v="nuevo">Nuevo acuerdo</button><button data-v="ajustes" id="navAj" hidden>Ajustes y plantillas</button></nav></header>
+<main id="main"><div class="card"><p class="msg">Cargando…</p></div></main>
+<script src="sesion.js"></script>
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+const sb = createClient('https://bijxbyoahhbvvegvwrlu.supabase.co', 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6');
+window.__sb = sb; window.__sqReady = Promise.resolve();
+const Ses = window.__sqSesion;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const eur = (n) => (n == null || n === '' ? '—' : new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always' }).format(+n));
+const fd = (d) => (d ? new Date(String(d).length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('es-ES') : '');
+const fh = (d) => (d ? new Date(d).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '');
+const TIPO = { plan_pago: 'Plan de pago', bonificacion: 'Bonificación de royalty' };
+const EST = {
+  borrador: ['Borrador', '#5B6675', '#EEF1F5'], pendiente: ['Pendiente de aprobar', '#8A4B08', '#FFF1DC'], devuelto: ['Devuelto para cambios', '#8A4B08', '#FFF1DC'],
+  rechazado: ['Rechazado', '#B4233A', '#FCE8EC'], aprobado: ['Aprobado', '#0F5F58', '#E6F4F1'], en_firma: ['En firma', '#1D4ED8', '#E7EEFE'],
+  firmado: ['Firmado', '#0F5F58', '#D5EFEA'], anulado: ['Anulado', '#5B6675', '#EEF1F5'], caducado: ['Caducado', '#B4233A', '#FCE8EC'],
+};
+const pill = (e) => { const [t, c, bg] = EST[e] || [e, '#5B6675', '#EEF1F5']; return `<span class="pill" style="color:${c};background:${bg}">${t}</span>`; };
+const ERRS = {
+  sin_plantilla: 'No hay plantilla activa para este tipo de acuerdo.', calendario_vacio: 'Falta el calendario de cuotas.',
+  calendario_no_cuadra: 'La entrada más las cuotas no suman el importe de la deuda.', no_autorizado: 'No tienes permiso para hacer esto.',
+  faltan_destinatarios: 'Antes de enviar a firmar hay que elegir los correos de jurídico y de financiero.', falta_movil: 'La firma reforzada necesita el móvil de cada firmante.',
+  firmante_no_valido: 'Revisa el nombre y el correo de los firmantes.', ya_decidido: 'Este acuerdo ya está decidido.', no_listo: 'El documento aún se está generando. Espera unos segundos.',
+};
+const errTxt = (e) => { const m = String(e?.message || e); const k = Object.keys(ERRS).find((x) => m.includes(x)); return k ? ERRS[k] : m; };
+const main = $('#main');
+let YO = null, ADMIN = false, CONTACTOS = [], AJ = null, CFG = { sms: false };
+
+async function fn(op, extra = {}, crudo = false) {
+  const r = await fetch(Ses.urlFuncion('acuerdos'), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: Ses.clave(), Authorization: 'Bearer ' + await Ses.token() }, body: JSON.stringify({ op, ...extra }) });
+  if (crudo) { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Error ' + r.status); return r; }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Error ' + r.status);
+  return j;
+}
+const procesar = () => fn('tick').catch(() => {}); // procesa la cola ya; si falla, lo recoge el cron
+
+async function init() {
+  YO = await Ses.usuario();
+  if (!YO) { main.innerHTML = '<div class="card"><p class="msg">Entra en Synqalia y vuelve a abrir esta página. <a href="./">Entrar</a></p></div>'; return; }
+  const [m, c, aj, cfg] = await Promise.all([
+    sb.from('members').select('email,name,role').ilike('email', YO.email).maybeSingle(),
+    sb.rpc('acuerdo_contactos'), sb.from('acuerdo_ajustes').select('*').maybeSingle(), fn('config').catch(() => ({ sms: false })),
+  ]);
+  ADMIN = m.data?.role === 'admin'; CONTACTOS = c.data || []; AJ = aj.data; CFG = cfg;
+  $('#navAj').hidden = !ADMIN;
+  $$('#nav button').forEach((b) => b.onclick = () => ir(b.dataset.v));
+  const id = +new URLSearchParams(location.search).get('id');
+  id ? ver(id) : ir('lista');
+}
+function ir(v, arg) {
+  $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+  history.replaceState(null, '', location.pathname + (v === 'ver' ? '?id=' + arg : ''));
+  ({ lista, nuevo: () => formulario(null), ajustes })[v]?.();
+}
+const etiqueta = (l) => [l.dni, l.nombre, l.ciudad].filter(Boolean).join(' · ');
+const nombreDe = (e) => CONTACTOS.find((c) => c.email === String(e || '').toLowerCase())?.nombre || e || '';
+
+/* ---------- lista ---------- */
+async function lista() {
+  main.innerHTML = '<div class="card"><p class="msg">Cargando…</p></div>';
+  const { data, error } = await sb.from('acuerdos').select('id,tipo,numero,estado,importe,franquiciado,local_nombre,propuesto_por,created_at,desde,hasta').order('created_at', { ascending: false }).limit(300);
+  if (error) { main.innerHTML = `<div class="card err">${esc(error.message)}</div>`; return; }
+  main.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><div><h1>Acuerdos de franquicia</h1>
+    <p class="sub">Planes de pago y bonificaciones de royalty: propuesta, aprobación, firma y envío a jurídico y financiero.</p></div>
+    <button class="b ok" id="nuevo">Nuevo acuerdo</button></div></div>
+    <div class="card" style="overflow-x:auto">${data.length ? `<table><thead><tr><th>Número</th><th>Tipo</th><th>Franquiciado · salón</th><th class="n">Importe</th><th>Estado</th><th>Propuesto</th></tr></thead><tbody>
+    ${data.map((a) => `<tr class="click" data-id="${a.id}"><td><b>${esc(a.numero || '—')}</b></td><td>${TIPO[a.tipo]}</td><td>${esc(a.franquiciado?.sociedad || '')}<div class="msg">${esc(a.local_nombre || '')}</div></td>
+      <td class="n">${a.tipo === 'plan_pago' ? eur(a.importe) : esc(fd(a.desde) + ' – ' + fd(a.hasta))}</td><td>${pill(a.estado)}</td><td>${esc(nombreDe(a.propuesto_por))}<div class="msg">${fd(a.created_at)}</div></td></tr>`).join('')}
+    </tbody></table>` : '<p class="msg">Aún no hay acuerdos. Pulsa «Nuevo acuerdo» para proponer un plan de pago o una bonificación.</p>'}</div>`;
+  $('#nuevo').onclick = () => ir('nuevo');
+  $$('tr[data-id]').forEach((r) => r.onclick = () => ver(+r.dataset.id));
+}
+
+/* ---------- nuevo / editar ---------- */
+function calendario(total, entrada, n, primera) {
+  const resto = Math.round((+total - +(entrada || 0)) * 100);
+  if (!(resto > 0) || !(n > 0) || !primera) return [];
+  const base = Math.floor(resto / n), extra = resto - base * n;
+  const d0 = new Date(primera + 'T12:00:00');
+  return Array.from({ length: n }, (_, i) => {
+    const d = new Date(d0); d.setMonth(d0.getMonth() + i);
+    return { vence: d.toISOString().slice(0, 10), importe: (base + (i === n - 1 ? extra : 0)) / 100 };
+  });
+}
+function formulario(a) {
+  const d = a?.datos || {}, f = a?.franquiciado || {};
+  let cal = d.calendario || [];
+  const tipo0 = a?.tipo || 'plan_pago';
+  main.innerHTML = `<div class="card"><h1>${a ? 'Editar acuerdo' : 'Nuevo acuerdo'}</h1>
+    ${a?.nota_decision ? `<p class="aviso" style="margin-top:10px">Comentario de ${esc(nombreDe(a.decidido_por))}: «${esc(a.nota_decision)}»</p>` : ''}
+    <div class="tabs" style="margin-top:14px"><label><input type="radio" name="tipo" value="plan_pago" ${tipo0 === 'plan_pago' ? 'checked' : ''}>Plan de pago de deuda</label>
+    <label><input type="radio" name="tipo" value="bonificacion" ${tipo0 === 'bonificacion' ? 'checked' : ''}>Bonificación de royalty</label></div></div>
+    <div class="card"><h2>Franquiciado y salón</h2><div class="grid">
+      <label class="f">Sociedad<input id="sociedad" value="${esc(f.sociedad)}"></label>
+      <label class="f">CIF<input id="cif" value="${esc(f.cif)}"></label>
+      <label class="f" style="grid-column:1/-1">Domicilio social<input id="domicilio" value="${esc(f.domicilio)}"></label>
+      <label class="f">Representante (firma)<input id="representante" value="${esc(f.representante)}"></label>
+      <label class="f">DNI del representante<input id="dni" value="${esc(f.dni)}"></label>
+      <label class="f">Correo del representante<input id="email" type="email" value="${esc(f.email)}"></label>
+      <label class="f">Móvil del representante<input id="movil" type="tel" value="${esc(f.movil)}"></label>
+      <label class="f">Salón (busca en la ficha de locales)<input id="local" list="dl-loc" value="${esc(a?.local_nombre)}" placeholder="Nombre, DNI del local o franquiciado" autocomplete="off"><datalist id="dl-loc"></datalist></label>
+      <label class="f">Tercero X3 (facturado)<input id="x3" value="${esc(a?.tercero_x3)}"></label></div></div>
+    <div class="card" id="pp"><h2>Deuda y calendario</h2><div class="grid">
+      <label class="f">Deuda reconocida (€)<input id="importe" type="number" step="0.01" min="0" value="${esc(a?.importe ?? '')}"></label>
+      <label class="f">Entrada (€)<input id="entrada" type="number" step="0.01" min="0" value="${esc(d.entrada ?? 0)}"></label>
+      <label class="f">Número de cuotas mensuales<input id="ncuotas" type="number" min="1" max="60" value="${esc(cal.length || 12)}"></label>
+      <label class="f">Primera cuota<input id="primera" type="date" value="${esc(cal[0]?.vence || '')}"></label>
+      <label class="f" style="grid-column:1/-1">Detalle de la deuda (facturas o conceptos)<textarea id="detalle" rows="2">${esc(d.detalle_deuda)}</textarea></label>
+      <label class="f">Forma de pago<input id="forma" value="${esc(d.forma_pago || 'domiciliación bancaria')}"></label>
+      <label class="f">Quita (€, si se perdona algo)<input id="quita" type="number" step="0.01" min="0" value="${esc(d.quita ?? 0)}"></label></div>
+      <div style="margin-top:12px;overflow-x:auto" id="cal"></div></div>
+    <div class="card" id="br" hidden><h2>Bonificación</h2><div class="grid">
+      <label class="f">Porcentaje del royalty (%)<input id="pct" type="number" step="0.5" min="0" max="100" value="${esc(d.porcentaje ?? '')}"></label>
+      <label class="f">o importe fijo al mes (€)<input id="imes" type="number" step="0.01" min="0" value="${esc(d.importe_mes ?? '')}"></label>
+      <label class="f">Desde<input id="desde" type="date" value="${esc(a?.desde || '')}"></label>
+      <label class="f">Hasta<input id="hasta" type="date" value="${esc(a?.hasta || '')}"></label>
+      <label class="f" style="grid-column:1/-1">Motivo<textarea id="motivo" rows="2">${esc(d.motivo)}</textarea></label></div></div>
+    <div class="card"><h2>Condiciones particulares</h2><textarea id="condiciones" rows="3" placeholder="Opcional">${esc(d.condiciones)}</textarea>
+      <p class="err" id="err"></p>
+      <div class="row"><button class="b" id="previa">Vista previa del PDF</button><button class="b" id="borr">Guardar borrador</button><button class="b ok" id="pedir">Pedir aprobación</button></div>
+      <p class="msg" style="margin:10px 0 0">Lo aprueba tu responsable. Si supera los límites (más de ${AJ?.limites?.max_cuotas ?? 24} cuotas, quita o bonificación de más del ${AJ?.limites?.max_bonif_pct ?? 50} %), se marca para revisión de jurídico.</p></div>`;
+  // Salón desde la ficha única del local: al elegirlo se rellenan sociedad, CIF y tercero X3 de la etapa abierta
+  let localId = a?.local_id || null, LOCS = [];
+  let tBus = null;
+  $('#local').oninput = () => {
+    localId = null; clearTimeout(tBus);
+    const q = $('#local').value.trim();
+    const elegido = LOCS.find((l) => etiqueta(l) === q);
+    if (elegido) {
+      localId = elegido.id;
+      if (!$('#sociedad').value) $('#sociedad').value = elegido.sociedad || '';
+      if (!$('#cif').value) $('#cif').value = elegido.cif || '';
+      if (!$('#x3').value) $('#x3').value = elegido.tercero_x3 || '';
+      return;
+    }
+    tBus = setTimeout(async () => {
+      const { data } = await sb.rpc('acuerdo_buscar_locales', { p_q: q }); LOCS = data || [];
+      $('#dl-loc').innerHTML = LOCS.map((l) => `<option value="${esc(etiqueta(l))}">${esc(l.sociedad || '')}${l.tercero_x3 ? ' · X3 ' + esc(l.tercero_x3) : ''}</option>`).join('');
+    }, 250);
+  };
+  const tipo = () => $('input[name=tipo]:checked').value;
+  const cambiaTipo = () => { $('#pp').hidden = tipo() !== 'plan_pago'; $('#br').hidden = tipo() !== 'bonificacion'; };
+  $$('input[name=tipo]').forEach((r) => r.onchange = cambiaTipo); cambiaTipo();
+  const pintaCal = () => {
+    const box = $('#cal');
+    if (!cal.length) { box.innerHTML = '<p class="msg">Pon el importe, el número de cuotas y la primera fecha para ver el calendario.</p>'; return; }
+    const suma = cal.reduce((s, c) => s + +c.importe, 0) + +($('#entrada').value || 0);
+    box.innerHTML = `<table><thead><tr><th>Cuota</th><th>Vence</th><th class="n">Importe (€)</th></tr></thead><tbody>
+      ${cal.map((c, i) => `<tr><td>${i + 1}</td><td><input type="date" data-i="${i}" data-k="vence" value="${c.vence}" style="max-width:170px"></td><td class="n"><input type="number" step="0.01" data-i="${i}" data-k="importe" value="${c.importe}" style="max-width:130px;text-align:right"></td></tr>`).join('')}
+      <tr><td colspan="2"><b>Entrada + cuotas</b></td><td class="n"><b style="color:${Math.abs(suma - +$('#importe').value) > 0.05 ? 'var(--bad)' : 'inherit'}">${eur(suma)}</b></td></tr></tbody></table>`;
+    $$('input[data-i]', box).forEach((x) => x.onchange = () => { cal[+x.dataset.i][x.dataset.k] = x.dataset.k === 'importe' ? +x.value : x.value; pintaCal(); });
+  };
+  const regen = () => { cal = calendario($('#importe').value, $('#entrada').value, +$('#ncuotas').value, $('#primera').value); pintaCal(); };
+  ['#importe', '#entrada', '#ncuotas', '#primera'].forEach((s) => $(s).onchange = regen);
+  pintaCal();
+  const recoger = (borrador) => {
+    const t = tipo(), v = (s) => $(s).value.trim();
+    const p = { id: a?.id || null, tipo: t, borrador, local_id: localId, local_nombre: v('#local'), tercero_x3: v('#x3'),
+      franquiciado: { sociedad: v('#sociedad'), cif: v('#cif'), domicilio: v('#domicilio'), representante: v('#representante'), dni: v('#dni'), email: v('#email').toLowerCase(), movil: v('#movil') },
+      datos: { condiciones: v('#condiciones') } };
+    if (t === 'plan_pago') Object.assign(p, { importe: +v('#importe') || null }), Object.assign(p.datos, { entrada: +v('#entrada') || 0, calendario: cal, detalle_deuda: v('#detalle'), forma_pago: v('#forma'), quita: +v('#quita') || 0 });
+    else Object.assign(p, { desde: v('#desde') || null, hasta: v('#hasta') || null, importe: null }), Object.assign(p.datos, { porcentaje: +v('#pct') || null, importe_mes: +v('#imes') || null, motivo: v('#motivo') });
+    return p;
+  };
+  const valida = (p) => {
+    if (!p.franquiciado.sociedad) return 'Falta la sociedad del franquiciado.';
+    if (p.tipo === 'plan_pago' && (!p.importe || !p.datos.calendario.length)) return 'Falta el importe o el calendario.';
+    if (p.tipo === 'bonificacion' && (!p.desde || !p.hasta || !(p.datos.porcentaje || p.datos.importe_mes))) return 'Falta el periodo o la bonificación.';
+    if (p.tipo === 'bonificacion' && p.desde > p.hasta) return 'La fecha «hasta» es anterior a «desde».';
+    return '';
+  };
+  $('#previa').onclick = async () => {
+    const w = window.open('', '_blank');
+    try { const r = await fn('previa', { acuerdo: recoger(true) }, true); const url = URL.createObjectURL(await r.blob()); if (w) w.location = url; else location.href = url; }
+    catch (e) { w?.close(); $('#err').textContent = errTxt(e); }
+  };
+  const guardar = async (borrador) => {
+    const p = recoger(borrador); const m = borrador ? '' : valida(p);
+    if (m) { $('#err').textContent = m; return; }
+    $$('button', main).forEach((b) => b.disabled = true);
+    const { data, error } = await sb.rpc('acuerdo_proponer', { p });
+    $$('button', main).forEach((b) => b.disabled = false);
+    if (error) { $('#err').textContent = errTxt(error); return; }
+    ver(data);
+  };
+  $('#borr').onclick = () => guardar(true); $('#pedir').onclick = () => guardar(false);
+}
+
+/* ---------- ficha de un acuerdo ---------- */
+async function ver(id) {
+  $$('#nav button').forEach((b) => b.classList.remove('on'));
+  history.replaceState(null, '', location.pathname + '?id=' + id);
+  const [{ data: a, error }, { data: fs }, { data: evs }, { data: cuotas }] = await Promise.all([
+    sb.from('acuerdos').select('*').eq('id', id).maybeSingle(), sb.rpc('acuerdo_firmantes_de', { p_id: id }),
+    sb.from('acuerdo_eventos').select('at,tipo,actor,ip,detalle,firmante_id').eq('acuerdo_id', id).order('id'),
+    sb.from('acuerdo_cuotas').select('*').eq('acuerdo_id', id).order('n'),
+  ]);
+  if (error || !a) { main.innerHTML = `<div class="card"><p class="msg">${esc(error?.message || 'No existe o no te corresponde.')}</p></div>`; return; }
+  const yo = YO.email.toLowerCase(), d = a.datos || {}, f = a.franquiciado || {};
+  const soyAprob = a.aprobador?.toLowerCase() === yo || ADMIN, soyProp = a.propuesto_por?.toLowerCase() === yo;
+  const lector = ADMIN || (AJ && [...AJ.juridico, ...AJ.financiero].includes(yo));
+  const nomF = new Map((fs || []).map((x) => [x.id, x.nombre]));
+  let h = `<div class="card"><div class="row" style="justify-content:space-between"><div><p class="sub">${TIPO[a.tipo]}${a.numero ? ' · ' + esc(a.numero) : ''}</p>
+    <h1>${esc(f.sociedad || 'Sin franquiciado')}</h1><p class="sub">${esc(a.local_nombre || '')}${a.tercero_x3 ? ' · X3 ' + esc(a.tercero_x3) : ''}</p></div>${pill(a.estado)}</div>
+    <div class="kp" style="margin-top:14px">${a.tipo === 'plan_pago'
+      ? `<div>Deuda reconocida<b>${eur(a.importe)}</b></div><div>Entrada<b>${eur(d.entrada || 0)}</b></div><div>Cuotas<b>${(d.calendario || []).length}</b></div><div>Primera cuota<b>${fd(d.calendario?.[0]?.vence)}</b></div>`
+      : `<div>Bonificación<b>${d.porcentaje ? d.porcentaje + ' %' : eur(d.importe_mes) + '/mes'}</b></div><div>Desde<b>${fd(a.desde)}</b></div><div>Hasta<b>${fd(a.hasta)}</b></div>`}</div>
+    <p class="msg" style="margin:12px 0 0">Propuesto por ${esc(nombreDe(a.propuesto_por))}${a.propuesto_at ? ' el ' + fd(a.propuesto_at) : ''} · aprueba ${esc(nombreDe(a.aprobador))}${a.revision_juridica ? ' · <b style="color:var(--warn)">requiere revisión de jurídico</b>' : ''}${a.plantilla_version ? ' · plantilla v' + a.plantilla_version : ''}</p>
+    ${a.nota_decision ? `<p class="msg" style="margin:6px 0 0">Comentario de ${esc(nombreDe(a.decidido_por))}: «${esc(a.nota_decision)}»</p>` : ''}</div>`;
+  // Acciones según el estado
+  if (a.estado === 'pendiente' && soyAprob) {
+    h += `<div class="card"><h2>Tu decisión</h2><label class="f">Comentario (le llega a ${esc(nombreDe(a.propuesto_por))})<textarea id="nota" rows="2"></textarea></label>
+      <div class="row" style="margin-top:10px"><button class="b" id="previa">Ver PDF de vista previa</button><button class="b ok" data-d="aprobado">Aprobar</button><button class="b" data-d="devuelto">Devolver para cambios</button><button class="b bad" data-d="rechazado">Rechazar</button></div><p class="err" id="err"></p></div>`;
+  } else if (a.estado === 'pendiente') {
+    h += `<div class="card"><p class="msg">Esperando la aprobación de ${esc(nombreDe(a.aprobador))}.</p></div>`;
+  }
+  if (['borrador', 'devuelto'].includes(a.estado) && (soyProp || ADMIN)) h += `<div class="card"><div class="row"><button class="b ok" id="editar">Editar y pedir aprobación</button><button class="b bad" id="anular">Anular</button></div></div>`;
+  if (a.estado === 'aprobado' && !a.pdf_ref) h += `<div class="card"><p class="msg">Generando el documento… <button class="b" id="recarga">Actualizar</button></p></div>`;
+  if (a.estado === 'aprobado' && a.pdf_ref && (soyProp || soyAprob)) h += formFirma(a, f);
+  if (['en_firma', 'firmado', 'caducado', 'aprobado'].includes(a.estado) && (fs || []).length) {
+    h += `<div class="card"><h2>Firmas</h2><table><tbody>${fs.map((x) => `<tr><td><b>${esc(x.nombre)}</b><div class="msg">${x.parte === 'compania' ? 'Compañía' : 'Franquiciado'} · ${esc(x.email)}${x.movil ? ' · ' + esc(x.movil) : ''}</div></td>
+      <td>${x.estado === 'firmado' ? '<b style="color:var(--okd)">Firmado</b> ' + fh(x.firmado_at) : x.estado === 'rechazado' ? '<b style="color:var(--bad)">No firma</b>: «' + esc(x.motivo_rechazo) + '»' : x.estado === 'abierto' ? 'Lo ha abierto ' + fh(x.abierto_at) : x.estado === 'enviado' ? 'Enviado ' + fh(x.enviado_at) : 'Espera su turno'}</td></tr>`).join('')}</tbody></table>
+      ${a.estado === 'en_firma' && (soyProp || soyAprob) ? '<div class="row" style="margin-top:10px"><button class="b bad" id="anular">Anular el envío</button></div>' : ''}</div>`;
+  }
+  if (a.pdf_ref || a.firmado_ref) {
+    h += `<div class="card"><h2>Documentos</h2><div class="row">${a.pdf_ref ? '<button class="b" data-pdf="documento">Documento para firmar</button>' : ''}${a.firmado_ref ? '<button class="b ok" data-pdf="firmado">Documento firmado con evidencias</button>' : ''}</div>
+      ${a.firmado_ref ? `<p class="msg" style="margin:10px 0 0">Enviado a jurídico y financiero: ${esc((a.enviado_a || []).map(nombreDe).join(', ') || '—')}. Huella SHA-256 del documento firmado: <code style="font-size:11px;word-break:break-all">${esc(a.pdf_sha256)}</code></p>` : ''}</div>`;
+  }
+  if ((cuotas || []).length) {
+    h += `<div class="card" style="overflow-x:auto"><h2>Cuotas</h2><table><thead><tr><th>Cuota</th><th>Vence</th><th class="n">Importe</th><th>Pagada</th></tr></thead><tbody>
+      ${cuotas.map((c) => `<tr><td>${c.n}</td><td>${fd(c.vence)}${!c.pagada && a.estado === 'firmado' && new Date(c.vence) < new Date() ? ' <b style="color:var(--bad)">vencida</b>' : ''}</td><td class="n">${eur(c.importe)}</td>
+        <td>${lector && a.estado === 'firmado' ? `<input type="checkbox" data-cuota="${c.id}" ${c.pagada ? 'checked' : ''} style="width:20px;height:20px" aria-label="Cuota ${c.n} pagada">` : c.pagada ? 'Sí' : 'No'}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  h += `<div class="card"><h2>Registro</h2>${(evs || []).map((e) => `<div class="ev"><time>${fh(e.at)}</time><span>${esc(EVT[e.tipo] || e.tipo)}${e.firmante_id ? ' · ' + esc(nomF.get(e.firmante_id) || '') : e.actor && e.actor !== 'synqalia' ? ' · ' + esc(nombreDe(e.actor)) : ''}${e.detalle?.nota ? ' · «' + esc(e.detalle.nota) + '»' : ''}${e.detalle?.motivo ? ' · «' + esc(e.detalle.motivo) + '»' : ''}</span></div>`).join('') || '<p class="msg">Sin pasos todavía.</p>'}</div>`;
+  main.innerHTML = h;
+  // Enlaces
+  $('#previa') && ($('#previa').onclick = async () => { const w = window.open('', '_blank'); try { const r = await fn('previa', { acuerdo: a }, true); const u = URL.createObjectURL(await r.blob()); if (w) w.location = u; } catch (e) { w?.close(); alert(errTxt(e)); } });
+  $$('[data-d]').forEach((b) => b.onclick = async () => {
+    if (b.dataset.d !== 'aprobado' && !$('#nota').value.trim()) { $('#err').textContent = 'Escribe un comentario para que sepa qué cambiar o por qué no.'; return; }
+    $$('[data-d]').forEach((x) => x.disabled = true);
+    const { error: e } = await sb.rpc('acuerdo_decidir', { p_id: id, p_decision: b.dataset.d, p_nota: $('#nota').value || null });
+    if (e) { $('#err').textContent = errTxt(e); $$('[data-d]').forEach((x) => x.disabled = false); return; }
+    if (b.dataset.d === 'aprobado') await procesar();
+    ver(id);
+  });
+  $('#editar') && ($('#editar').onclick = () => formulario(a));
+  $('#recarga') && ($('#recarga').onclick = async () => { await procesar(); ver(id); });
+  $$('#anular').forEach((b) => b.onclick = async () => {
+    const nota = prompt('¿Por qué lo anulas?'); if (nota === null) return;
+    const { error: e } = await sb.rpc('acuerdo_anular', { p_id: id, p_nota: nota }); if (e) return alert(errTxt(e)); ver(id);
+  });
+  $$('[data-pdf]').forEach((b) => b.onclick = async () => { const w = window.open('', '_blank'); try { const { url } = await fn('url', { id, cual: b.dataset.pdf }); if (w) w.location = url; } catch (e) { w?.close(); alert(errTxt(e)); } });
+  $$('[data-cuota]').forEach((x) => x.onchange = async () => { const { error: e } = await sb.rpc('acuerdo_cuota_pagada', { p_cuota: +x.dataset.cuota, p_pagada: x.checked }); if (e) { alert(errTxt(e)); x.checked = !x.checked; } });
+  if (a.estado === 'aprobado' && a.pdf_ref) engancharFirma(a);
+  if (a.estado === 'aprobado' && !a.pdf_ref) setTimeout(async () => { if (new URLSearchParams(location.search).get('id') == id) { await procesar(); ver(id); } }, 4000);
+}
+const EVT = {
+  propuesto: 'Propuesto', aprobado: 'Aprobado', devuelto: 'Devuelto para cambios', rechazado: 'Rechazado', documento_generado: 'Documento generado',
+  enviado_firma: 'Enviado a firmar', enviado: 'Enlace de firma enviado', abierto: 'Abrió el documento', codigo_enviado: 'Código enviado por correo',
+  codigo_ok: 'Código por correo correcto', codigo_mal: 'Código por correo incorrecto', sms_enviado: 'Código enviado por SMS', sms_ok: 'Código por SMS correcto',
+  sms_mal: 'Código por SMS incorrecto', firmado: 'Firmó', firma_rechazada: 'No firma', firmado_completo: 'Firmado por todos y enviado a jurídico y financiero',
+  recordatorio: 'Recordatorio enviado', caducado: 'Caducado sin firmar', anulado: 'Anulado', descargado: 'Descargado', cuota_pagada: 'Cuota pagada', cuota_pendiente: 'Cuota marcada pendiente',
+};
+
+/* ---------- enviar a firmar (y, la primera vez, elegir jurídico y financiero) ---------- */
+function selectorContactos(id, elegidos) {
+  return `<div data-sel="${id}"><div class="chips">${elegidos.map((e) => `<span class="chip">${esc(nombreDe(e))}<button aria-label="Quitar ${esc(nombreDe(e))}" data-q="${esc(e)}">×</button></span>`).join('')}</div>
+    <input list="lc-${id}" placeholder="Busca por nombre o correo y pulsa Intro" style="margin-top:6px"><datalist id="lc-${id}">${CONTACTOS.map((c) => `<option value="${esc(c.email)}">${esc(c.nombre)}</option>`).join('')}</datalist></div>`;
+}
+function engancharSelector(box, lista, repintar) {
+  const inp = $('input', box);
+  inp.onkeydown = (ev) => { if (ev.key !== 'Enter') return; ev.preventDefault(); const v = inp.value.trim().toLowerCase(); if (CONTACTOS.some((c) => c.email === v) && !lista.includes(v)) { lista.push(v); repintar(); } else inp.value = ''; };
+  inp.onchange = () => { const v = inp.value.trim().toLowerCase(); if (CONTACTOS.some((c) => c.email === v) && !lista.includes(v)) { lista.push(v); repintar(); } };
+  $$('[data-q]', box).forEach((b) => b.onclick = () => { lista.splice(lista.indexOf(b.dataset.q), 1); repintar(); });
+}
+function formFirma(a, f) {
+  const faltan = !AJ || !AJ.juridico?.length || !AJ.financiero?.length;
+  const comp = AJ?.compania || {};
+  return `<div class="card" id="ff"><h2>Enviar a firmar</h2>
+    <p class="msg" style="margin-top:0">Firman en este orden: primero el franquiciado y después la compañía. Cada uno recibe un enlace personal por correo y confirma con un código${a.nivel_firma === 'reforzada' ? ' por correo y otro por SMS' : ' por correo'}.</p>
+    <div class="grid"><label class="f">1 · Nombre (franquiciado)<input id="f1n" value="${esc(f.representante)}"></label><label class="f">Correo<input id="f1e" type="email" value="${esc(f.email)}"></label>
+      <label class="f">Móvil${a.nivel_firma === 'reforzada' ? '' : ' (opcional)'}<input id="f1m" type="tel" value="${esc(f.movil)}"></label>
+      <label class="f">2 · Firma por la compañía<select id="f2">${CONTACTOS.map((c) => `<option value="${esc(c.email)}" ${c.email === (comp.firmante_email || a.aprobador) ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select></label>
+      <label class="f">Cargo<input id="f2c" value="${esc(comp.firmante_cargo || '')}"></label><label class="f">Móvil${a.nivel_firma === 'reforzada' ? '' : ' (opcional)'}<input id="f2m" type="tel"></label></div>
+    ${faltan ? `<div class="aviso" style="margin-top:14px"><b>Es el primer envío: elige a quién llega el documento firmado.</b> Podrás cambiarlo o ampliarlo cuando quieras en Ajustes.
+      ${ADMIN ? `<div class="grid" style="margin-top:10px"><label class="f">Jurídico<span id="sj"></span></label><label class="f">Financiero<span id="sf"></span></label></div>` : '<p style="margin:6px 0 0">Pide a un administrador que los configure en Ajustes.</p>'}</div>` : `<p class="msg" style="margin:12px 0 0">El firmado irá también a jurídico (${esc(AJ.juridico.map(nombreDe).join(', '))}) y financiero (${esc(AJ.financiero.map(nombreDe).join(', '))}).</p>`}
+    <p class="err" id="errf"></p><div class="row"><button class="b" data-pdf="documento">Revisar el PDF</button><button class="b ok" id="enviarF">Enviar a firmar</button></div></div>`;
+}
+function engancharFirma(a) {
+  const faltan = !AJ || !AJ.juridico?.length || !AJ.financiero?.length;
+  const J = [...(AJ?.juridico || [])], F = [...(AJ?.financiero || [])];
+  const pinta = () => {
+    if (!$('#sj')) return;
+    $('#sj').innerHTML = selectorContactos('j', J); $('#sf').innerHTML = selectorContactos('f', F);
+    engancharSelector($('#sj'), J, pinta); engancharSelector($('#sf'), F, pinta);
+  };
+  if (faltan && ADMIN) pinta();
+  $('#enviarF').onclick = async () => {
+    $('#errf').textContent = '';
+    if (faltan) {
+      if (!ADMIN) { $('#errf').textContent = ERRS.faltan_destinatarios; return; }
+      if (!J.length || !F.length) { $('#errf').textContent = 'Elige al menos una persona de jurídico y una de financiero.'; return; }
+      const { error: e } = await sb.rpc('acuerdo_guardar_ajustes', { p: { juridico: J, financiero: F, compania: AJ?.compania || {}, limites: AJ?.limites || null } });
+      if (e) { $('#errf').textContent = errTxt(e); return; }
+      AJ = (await sb.from('acuerdo_ajustes').select('*').maybeSingle()).data;
+    }
+    const e2 = $('#f2').value;
+    const firm = [
+      { parte: 'franquiciado', nombre: $('#f1n').value, email: $('#f1e').value, movil: $('#f1m').value, cargo: 'Representante' },
+      { parte: 'compania', nombre: nombreDe(e2), email: e2, cargo: $('#f2c').value, movil: $('#f2m').value },
+    ];
+    if (!confirm(`Se enviará el enlace de firma a ${firm[0].nombre} (${firm[0].email}). Cuando firme, le llegará a ${firm[1].nombre}. ¿Enviar?`)) return;
+    $('#enviarF').disabled = true;
+    const { error } = await sb.rpc('acuerdo_enviar_firma', { p_id: a.id, p_firmantes: firm });
+    if (error) { $('#errf').textContent = errTxt(error); $('#enviarF').disabled = false; return; }
+    await procesar(); ver(a.id);
+  };
+}
+
+/* ---------- ajustes y plantillas (administradores) ---------- */
+async function ajustes() {
+  if (!ADMIN) return lista();
+  AJ = (await sb.from('acuerdo_ajustes').select('*').maybeSingle()).data;
+  const { data: pls } = await sb.from('acuerdo_plantillas').select('*').order('tipo').order('version', { ascending: false });
+  const J = [...(AJ?.juridico || [])], F = [...(AJ?.financiero || [])], c = AJ?.compania || {}, lim = AJ?.limites || { max_cuotas: 24, max_bonif_pct: 50 };
+  const act = (t) => (pls || []).find((p) => p.tipo === t && p.activa);
+  main.innerHTML = `<div class="card"><h1>Ajustes de acuerdos</h1><p class="sub">Datos de la compañía para las plantillas, a quién llega el firmado y cuándo revisa jurídico.</p></div>
+    <div class="card"><h2>Compañía</h2><div class="grid">
+      <label class="f">Razón social<input id="cn" value="${esc(c.nombre)}"></label><label class="f">CIF<input id="cc" value="${esc(c.cif)}"></label>
+      <label class="f">Ciudad de firma<input id="cci" value="${esc(c.ciudad)}"></label>
+      <label class="f">Firma por la compañía (por defecto)<select id="cf"><option value="">—</option>${CONTACTOS.map((x) => `<option value="${esc(x.email)}" ${x.email === c.firmante_email ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></label>
+      <label class="f">Cargo del firmante<input id="cfc" value="${esc(c.firmante_cargo)}"></label></div></div>
+    <div class="card"><h2>Destinatarios del documento firmado</h2><div class="grid"><label class="f">Jurídico<span id="sj"></span></label><label class="f">Financiero<span id="sf"></span></label></div></div>
+    <div class="card"><h2>Revisión de jurídico</h2><div class="grid">
+      <label class="f">Más de este número de cuotas<input id="lc" type="number" min="1" value="${esc(lim.max_cuotas)}"></label>
+      <label class="f">Bonificación por encima de (%)<input id="lb" type="number" min="0" max="100" value="${esc(lim.max_bonif_pct)}"></label></div>
+      <p class="msg" style="margin:10px 0 0">Toda quita de deuda se marca también para revisión.</p>
+      <p class="err" id="erra"></p><button class="b ok" id="gaj">Guardar ajustes</button></div>
+    ${['plan_pago', 'bonificacion'].map((t) => { const p = act(t); return `<div class="card"><h2>Plantilla: ${TIPO[t]}</h2>
+      <p class="msg" style="margin-top:0">Versión ${p?.version || '—'} · ${p?.validada_por ? 'validada por ' + esc(nombreDe(p.validada_por)) + ' el ' + fd(p.validada_at) : '<b style="color:var(--warn)">pendiente de validar por jurídico</b>'}. Cada cambio crea una versión nueva; lo ya firmado no cambia.
+      Huecos: {{franquiciado.sociedad}}, {{franquiciado.cif}}, {{franquiciado.domicilio}}, {{franquiciado.representante}}, {{franquiciado.dni}}, {{compania.nombre}}, {{compania.cif}}, {{compania.firmante}}, {{local}}, {{ciudad}}, {{fecha}}, {{importe}}, {{entrada}}, {{tabla_cuotas}}, {{detalle_deuda}}, {{forma_pago}}, {{intereses}}, {{bonificacion}}, {{desde}}, {{hasta}}, {{motivo}}, {{condiciones}}. «# » título, «## » apartado.</p>
+      <label class="f">Título<input data-t="${t}" data-k="titulo" value="${esc(p?.titulo)}"></label>
+      <label class="f" style="margin-top:10px">Texto<textarea data-t="${t}" data-k="cuerpo" rows="16" style="font-family:ui-monospace,Consolas,monospace;font-size:13px">${esc(p?.cuerpo)}</textarea></label>
+      <div class="row" style="margin-top:10px"><label class="f" style="flex-direction:row;align-items:center">Firma<select data-t="${t}" data-k="nivel" style="width:auto">
+        <option value="basica" ${p?.nivel_firma === 'basica' ? 'selected' : ''}>Básica: código por correo</option>
+        <option value="reforzada" ${p?.nivel_firma === 'reforzada' ? 'selected' : ''} ${CFG.sms ? '' : 'disabled'}>Reforzada: correo + SMS${CFG.sms ? '' : ' (falta contratar SMS)'}</option></select></label>
+        <label style="display:flex;gap:8px;align-items:center;font-weight:700;font-size:14px"><input type="checkbox" data-t="${t}" data-k="validada" style="width:auto">Validada por jurídico</label>
+        <button class="b ok" data-gp="${t}">Guardar nueva versión</button></div></div>`; }).join('')}`;
+  const pinta = () => { $('#sj').innerHTML = selectorContactos('j', J); $('#sf').innerHTML = selectorContactos('f', F); engancharSelector($('#sj'), J, pinta); engancharSelector($('#sf'), F, pinta); };
+  pinta();
+  $('#gaj').onclick = async () => {
+    const p = { juridico: J, financiero: F, compania: { nombre: $('#cn').value.trim(), cif: $('#cc').value.trim(), ciudad: $('#cci').value.trim(), firmante_email: $('#cf').value, firmante: $('#cf').value ? nombreDe($('#cf').value) : '', firmante_cargo: $('#cfc').value.trim() },
+      limites: { max_cuotas: +$('#lc').value || 24, max_bonif_pct: +$('#lb').value || 50 } };
+    const { error } = await sb.rpc('acuerdo_guardar_ajustes', { p });
+    $('#erra').textContent = error ? errTxt(error) : ''; if (!error) { $('#erra').innerHTML = '<span style="color:var(--okd)">Guardado.</span>'; AJ = (await sb.from('acuerdo_ajustes').select('*').maybeSingle()).data; }
+  };
+  $$('[data-gp]').forEach((b) => b.onclick = async () => {
+    const t = b.dataset.gp, g = (k) => $(`[data-t="${t}"][data-k="${k}"]`);
+    const { data, error } = await sb.rpc('acuerdo_plantilla_guardar', { p_tipo: t, p_titulo: g('titulo').value, p_cuerpo: g('cuerpo').value, p_nivel: g('nivel').value, p_validada: g('validada').checked });
+    if (error) return alert(errTxt(error)); alert('Guardada la versión ' + data + '.'); ajustes();
+  });
+}
+
+init();
+</script>
+</body>
+</html>
