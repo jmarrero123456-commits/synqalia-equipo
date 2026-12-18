@@ -753,7 +753,7 @@ export function bindDrawer(root, b, it, rerender) {
   if (MISUP === undefined && root.querySelector('.ob-facs')) cargarSup().then((s) => { if (s) rerender(); });
   /* Portal de proveedores (18/12/2026): solicitudes, ofertas, facturas y reclamaciones de la ficha.
      reclamarPortal: apunta la reclamación del proveedor en la línea y la reenvía a financiero con el correo de siempre. */
-  if (root.querySelector('.pv[data-pv]')) import('./proveedores-equipo.js?v=1').then((PV) => PV.montar(root, {
+  if (root.querySelector('.pv[data-pv]')) import('./proveedores-equipo.js?v=2').then((PV) => PV.montar(root, {
     C, b, it, rerender, eur, fd, quien, teamStorage, categorias: OC.CATEGORIAS,
     reclamarPortal: async (lineaId, quienTxt, nota) => {
       const list = facturas(C.S.items.find((x) => x.id === it.id) || it).map((x) => ({ ...x })); const f = list.find((x) => x.id === lineaId);

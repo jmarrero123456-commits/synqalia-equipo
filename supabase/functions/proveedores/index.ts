@@ -10,7 +10,7 @@
 // Portable: solo fetch, variables de entorno y SQL estándar; Deno.serve se cambia por un servidor HTTP de Node.
 import { clienteServicio, usuarioDePeticion } from '../_shared/auth.ts';
 import { entrar, limpiar, normEmail, nuevoCodigo, proveedorDeSesion, salir } from '../_shared/auth-proveedor.ts';
-import { correoConfigurado, enviarCorreo } from '../_shared/correo.ts';
+import { correoSistema, enviarCorreo } from '../_shared/correo.ts';
 import { almacen, deRef, nombreSeguro } from '../_shared/storage.ts';
 import { env } from '../_shared/env.ts';
 
@@ -224,20 +224,33 @@ async function cronValido(dado: string): Promise<boolean> {
 }
 
 // ---------- cola de correos (lib/correo) ----------
+// Sin buzón de sistema, cada correo sale desde el Outlook de quien pidió el presupuesto (Olga en obras, el área
+// manager en mantenimiento). Si esa persona aún no ha conectado Microsoft 365, el correo espera sin gastar intentos.
+async function remitenteDe(para: string, responder: string | null): Promise<string | null> {
+  if (responder) return responder;
+  const { data } = await db.from('prov_invitaciones').select('solicitud_id').eq('email', para).order('id', { ascending: false }).limit(1).maybeSingle();
+  if (!data) return null;
+  const { data: s } = await db.from('prov_solicitudes').select('creada_por').eq('id', data.solicitud_id).maybeSingle();
+  return s?.creada_por || null;
+}
+const sinMicrosoft = (m: string) => /no tiene Microsoft conectado|no tiene cuenta en Synqalia/.test(m);
+
 async function enviarCola(max = 20) {
-  if (!correoConfigurado()) return { enviados: 0, sinConfigurar: true };
   const { data: cs, error } = await db.rpc('prov_correos_tomar', { p_n: max });
   if (error) throw error;
   let n = 0;
   for (const c of cs || []) {
     try {
-      await enviarCorreo({ para: c.para, asunto: c.asunto, texto: String(c.texto).replaceAll('{PORTAL}', PORTAL()), responderA: c.responder_a, nombre: NOMBRE });
+      const desde = correoSistema() ? null : await remitenteDe(c.para, c.responder_a);
+      await enviarCorreo({ para: c.para, asunto: c.asunto, texto: String(c.texto).replaceAll('{PORTAL}', PORTAL()), responderA: c.responder_a, nombre: NOMBRE, desde });
       await db.from('prov_correos').update({ estado: 'enviado', enviado_at: new Date().toISOString(), error: null }).eq('id', c.id);
       if (/^Solicitud de presupuesto/.test(c.asunto)) await db.from('prov_invitaciones').update({ enviada_at: new Date().toISOString() }).eq('email', c.para).is('enviada_at', null);
       n++;
     } catch (e) {
       const msg = (e as Error).message.slice(0, 300);
-      await db.from('prov_correos').update({ estado: c.intentos >= 5 ? 'error' : 'pendiente', error: msg, tomado_at: null }).eq('id', c.id);
+      const espera = sinMicrosoft(msg);
+      await db.from('prov_correos').update({ estado: !espera && c.intentos >= 5 ? 'error' : 'pendiente', error: msg, tomado_at: espera ? new Date().toISOString() : null,
+        ...(espera ? { intentos: 0 } : {}) }).eq('id', c.id);
     }
   }
   return { enviados: n };
@@ -266,9 +279,14 @@ Deno.serve(async (req) => {
       const codigo = await nuevoCodigo(db, email, async (e) => (await invitacionesActivas(e)).length > 0);
       if (codigo) {
         // el código sale al momento (no espera a la cola): es lo que el proveedor está esperando en pantalla
-        if (!correoConfigurado()) return json({ error: 'El envío de correos de Synqalia aún no está activo. Avisa a Provalliance.' }, 503);
-        await enviarCorreo({ para: email, nombre: NOMBRE, asunto: `Tu código para entrar: ${codigo}`,
+        const desde = correoSistema() ? null : await remitenteDe(email, null);
+        try {
+          await enviarCorreo({ para: email, nombre: NOMBRE, desde, asunto: `Tu código para entrar: ${codigo}`,
           texto: `Hola,\n\nTu código para entrar en el portal de proveedores de Provalliance es:\n\n${codigo}\n\nCaduca en 10 minutos. Si no lo has pedido tú, ignora este correo.\n\nObras Provalliance` });
+        } catch (e) {
+          console.error('proveedores codigo', (e as Error).message);
+          return json({ error: 'No hemos podido enviarte el código. Avisa a la persona de Provalliance que te pidió el presupuesto.' }, 503);
+        }
       }
       return json({ ok: true }); // misma respuesta haya o no invitaciones (no se revela quién está invitado)
     }
