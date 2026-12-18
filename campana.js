@@ -15,6 +15,7 @@
   function tono(a) {
     var ti = (a.titulo || '').toLowerCase();
     if (a.tipo === 'peticion') return ['?', '#a25ddc'];
+    if (a.tipo === 'comunicado') return ['!', '#12a594'];
     if (a.tipo === 'decision') {
       if (/rechaz/.test(ti)) return ['✕', '#df2f4a'];
       if (/devuelt|otra oferta|pospuest/.test(ti)) return ['↺', '#fdab3d'];
