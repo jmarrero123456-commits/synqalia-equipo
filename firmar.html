@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Synqalia · Firma de documento</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=block" rel="stylesheet">
+<meta name="theme-color" content="#14202E">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192-r.png">
+<style>
+/* Página pública de firma (acuerdos de franquicia). La abre el firmante desde el enlace personal de su correo,
+   sin cuenta en Synqalia. Todo pasa por la función «acuerdos» (ops ver/codigo/verificar/firmar/rechazar). */
+:root{--ink:#14202E;--muted:#5B6675;--line:#E2E6EB;--bg:#F6F7F9;--ok:#0F766E;--okd:#0F5F58;--warn:#B45309;--bad:#B4233A}
+*{box-sizing:border-box}
+body{margin:0;font-family:Manrope,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:var(--ink);color:#fff;padding:14px 20px;font-weight:800;font-size:17px}
+main{max-width:720px;margin:0 auto;padding:16px 16px 60px;display:flex;flex-direction:column;gap:14px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+h1{font-size:21px;margin:0 0 6px;line-height:1.25}.sub{color:var(--muted);font-size:14px;margin:0}
+.pasos{display:flex;gap:6px}.pasos i{flex:1;height:5px;border-radius:3px;background:#DDE2E7}.pasos i.on{background:var(--ok)}
+.paso{font-size:12.5px;font-weight:700;color:var(--muted);letter-spacing:.03em;text-transform:uppercase;margin:12px 0 4px}
+#doc{border:1px solid var(--line);border-radius:12px;max-height:60vh;overflow:auto;background:#E9ECEF;padding:8px;display:flex;flex-direction:column;gap:8px;align-items:center}
+#doc canvas{max-width:100%;height:auto;background:#fff;box-shadow:0 1px 3px rgba(20,32,46,.15)}
+label.ck{display:flex;gap:10px;align-items:flex-start;font-size:15px;line-height:1.45;margin-top:12px}
+label.ck input{width:20px;height:20px;margin-top:1px;flex:none}
+input.code{width:100%;font:inherit;font-size:26px;letter-spacing:8px;text-align:center;padding:12px;border:2px solid #C9D0D8;border-radius:10px}
+input.code:focus{outline:none;border-color:var(--ok)}
+textarea{width:100%;font:inherit;font-size:15px;border:1px solid #C9D0D8;border-radius:10px;padding:10px}
+button{font:inherit;font-size:16px;font-weight:700;border-radius:10px;padding:14px 18px;min-height:48px;cursor:pointer;border:1px solid #C9D0D8;background:#fff;color:var(--ink)}
+button.ok{background:var(--ok);border-color:var(--ok);color:#fff;width:100%}
+button:disabled{opacity:.5;cursor:default}
+.link{background:none;border:0;color:var(--ok);font-size:14px;padding:6px 0;min-height:0;font-weight:600;text-decoration:underline}
+.msg{color:var(--muted);font-size:14px;line-height:1.5}
+.err{color:var(--bad);font-size:14px;font-weight:600;min-height:20px;margin-top:8px}
+.fila{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:6px 0;border-bottom:1px solid #EEF1F5}
+.fila:last-child{border:0}
+.st-firmado{color:var(--okd);font-weight:700}.st-otro{color:var(--warn);font-weight:700}
+</style>
+</head>
+<body>
+<header>Synqalia · Firma</header>
+<main id="main"><div class="card"><p class="msg">Cargando el documento…</p></div></main>
+<script type="module">
+const FN = 'https://bijxbyoahhbvvegvwrlu.supabase.co/functions/v1/acuerdos';
+const KEY = 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6';
+const t = new URLSearchParams(location.search).get('t') || '';
+history.replaceState(null, '', location.pathname + '?t=' + encodeURIComponent(t)); // sin otros parámetros
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const eur = (n) => n == null ? '' : new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always' }).format(+n);
+const fh = (d) => d ? new Date(d).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', dateStyle: 'short', timeStyle: 'short' }) : '';
+const ERR = {
+  enlace_no_valido: 'Este enlace no es válido o ya no está activo. Pide a quien te lo envió uno nuevo.',
+  enlace_caducado: 'Este enlace ha caducado. Pide a quien te lo envió uno nuevo.',
+  no_esta_en_firma: 'Este documento ya no está pendiente de firma.',
+  codigo_incorrecto: 'El código no es correcto.', codigo_caducado: 'El código ha caducado. Pide otro.',
+  demasiados_intentos: 'Demasiados intentos. Pide un código nuevo.', espera_un_poco: 'Espera unos segundos antes de pedir otro código.',
+  falta_codigo: 'Confirma primero con el código del correo.', falta_sms: 'Confirma primero con el código del SMS.',
+  no_es_tu_turno: 'Aún falta que firme otra persona antes que tú. Te avisaremos por correo.',
+  documento_cambiado: 'El documento ha cambiado. Recarga la página.', sms_no_configurado: 'El envío por SMS no está disponible ahora mismo.',
+};
+const main = $('#main');
+let S = null, paso = 1, leido = false;
+
+async function llamar(op, extra = {}) {
+  const r = await fetch(FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY }, body: JSON.stringify({ op, t, ...extra }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(ERR[j.error] || j.error || 'Error ' + r.status); e.code = j.error; e.quedan = j.quedan; throw e; }
+  return j;
+}
+const aviso = (txt) => { main.innerHTML = `<div class="card"><p class="msg">${txt}</p></div>`; };
+
+async function cargar() {
+  if (!t) return aviso(ERR.enlace_no_valido);
+  try { S = await llamar('ver'); } catch (e) { return aviso(esc(e.message)); }
+  const f = S.firmante;
+  if (f.estado === 'firmado' || S.estado_acuerdo === 'firmado') return pintarHecho();
+  if (S.estado_acuerdo !== 'en_firma') return aviso(ERR.no_esta_en_firma);
+  paso = f.codigo_ok ? (S.reforzada && !f.sms_ok ? 2 : 3) : 1;
+  pintar();
+}
+
+function cabecera() {
+  const total = S.reforzada ? 3 : 2;
+  const actual = S.reforzada ? paso : (paso === 1 ? 1 : 2);
+  return `<div class="card"><h1>${esc(S.documento)}</h1>
+    <p class="sub">${esc(S.sociedad)}${S.local ? ' · ' + esc(S.local) : ''}${S.importe ? ' · ' + eur(S.importe) : ''}</p>
+    <p class="sub" style="margin-top:6px">Firmas como <b>${esc(S.firmante.nombre)}</b> (${esc(S.firmante.email)})</p>
+    <div class="pasos" style="margin-top:14px">${Array.from({ length: total }, (_, i) => `<i class="${i < actual ? 'on' : ''}"></i>`).join('')}</div></div>`;
+}
+
+function pintar() {
+  if (paso === 1) {
+    main.innerHTML = cabecera() + `<div class="card"><div class="paso">Paso 1 · Lee el documento</div>
+      <div id="doc"><p class="msg">Cargando el PDF…</p></div>
+      <p class="msg" style="margin:8px 0 0">¿No se ve bien? <a href="${esc(S.pdf)}" target="_blank" rel="noopener">Abrir el PDF</a></p>
+      <label class="ck"><input type="checkbox" id="acepto"><span>He leído el documento completo y estoy de acuerdo con su contenido.</span></label>
+      <div class="paso" style="margin-top:18px">Confirma con el código de tu correo</div>
+      <p class="msg" style="margin:0 0 10px">Te lo enviamos a <b>${esc(S.firmante.email)}</b>.</p>
+      <button id="pedir">Enviarme el código</button>
+      <div id="cod" hidden style="margin-top:12px"><label for="c1" class="msg">Código de 6 cifras</label>
+        <input id="c1" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7">
+        <button class="link" id="otro">Enviarme otro código</button></div>
+      <div class="err" id="err"></div>
+      <button class="ok" id="seguir" disabled style="margin-top:6px">${S.reforzada ? 'Continuar' : 'Firmar el documento'}</button>
+      <button class="link" id="rech" style="margin-top:10px">No quiero firmar</button></div>`;
+    pintarPdf();
+    const ok = () => { $('#seguir').disabled = !($('#acepto').checked && $('#c1').value.replace(/\D/g, '').length === 6); };
+    $('#acepto').onchange = ok; $('#c1').oninput = ok;
+    const pedir = async () => {
+      $('#err').textContent = '';
+      try { await llamar('codigo'); $('#cod').hidden = false; $('#pedir').hidden = true; $('#c1').focus(); }
+      catch (e) { $('#err').textContent = e.message; }
+    };
+    $('#pedir').onclick = pedir; $('#otro').onclick = pedir;
+    $('#seguir').onclick = async () => {
+      $('#seguir').disabled = true; $('#err').textContent = '';
+      try {
+        await llamar('verificar', { codigo: $('#c1').value });
+        leido = true;
+        if (S.reforzada) { paso = 2; return pintar(); }
+        await firmar();
+      } catch (e) { $('#err').textContent = e.message + (e.quedan != null ? ` Te quedan ${e.quedan} intentos.` : ''); ok(); }
+    };
+    $('#rech').onclick = pintarRechazo;
+  } else if (paso === 2) {
+    main.innerHTML = cabecera() + `<div class="card"><div class="paso">Paso 2 · Confirma con tu móvil</div>
+      <p class="msg">Te enviaremos un SMS al <b>${esc(S.firmante.movil || '')}</b>, el móvil que consta para ti.</p>
+      ${S.sms_disponible ? '<button id="pedir">Enviarme el SMS</button>' : '<p class="err">El envío por SMS no está disponible ahora mismo. Inténtalo más tarde.</p>'}
+      <div id="cod" hidden style="margin-top:12px"><label for="c2" class="msg">Código del SMS</label>
+        <input id="c2" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7">
+        <button class="link" id="otro">Reenviar SMS</button></div>
+      <div class="err" id="err"></div>
+      <p class="msg" style="background:var(--bg);border-radius:10px;padding:12px">Al pulsar «Firmar», tu firma queda unida a este documento exacto y no se podrá cambiar sin que se note.</p>
+      <button class="ok" id="seguir" disabled>Firmar el documento</button></div>`;
+    const pedir = async () => { $('#err').textContent = ''; try { await llamar('sms'); $('#cod').hidden = false; $('#pedir').hidden = true; $('#c2').focus(); } catch (e) { $('#err').textContent = e.message; } };
+    if ($('#pedir')) { $('#pedir').onclick = pedir; $('#otro').onclick = pedir; }
+    $('#c2') && ($('#c2').oninput = () => { $('#seguir').disabled = $('#c2').value.replace(/\D/g, '').length !== 6; });
+    $('#seguir').onclick = async () => {
+      $('#seguir').disabled = true; $('#err').textContent = '';
+      try { await llamar('verificar_sms', { codigo: $('#c2').value }); await firmar(); }
+      catch (e) { $('#err').textContent = e.message; $('#seguir').disabled = false; }
+    };
+  } else {
+    // Volvió con el código ya verificado: solo falta firmar
+    main.innerHTML = cabecera() + `<div class="card"><div class="paso">Último paso</div>
+      <label class="ck"><input type="checkbox" id="acepto"><span>He leído el documento completo y estoy de acuerdo con su contenido. <a href="${esc(S.pdf)}" target="_blank" rel="noopener">Ver el PDF</a></span></label>
+      <div class="err" id="err"></div><button class="ok" id="seguir" disabled>Firmar el documento</button></div>`;
+    $('#acepto').onchange = () => { $('#seguir').disabled = !$('#acepto').checked; leido = $('#acepto').checked; };
+    $('#seguir').onclick = async () => { $('#seguir').disabled = true; try { await firmar(); } catch (e) { $('#err').textContent = e.message; if (e.code === 'falta_codigo') { paso = 1; pintar(); } } };
+  }
+}
+
+async function firmar() {
+  await llamar('firmar', { acepto: true, sha256: S.sha256 });
+  S = await llamar('ver');
+  pintarHecho();
+}
+
+function pintarHecho() {
+  const yo = S.firmante;
+  main.innerHTML = cabecera() + `<div class="card" style="text-align:center">
+    <svg width="60" height="60" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#E6F4F1"/><path d="M19 33l9 9 17-19" fill="none" stroke="#0F766E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <h1>${S.estado_acuerdo === 'firmado' ? 'Documento firmado por todas las partes' : 'Has firmado el documento'}</h1>
+    <p class="msg">${S.estado_acuerdo === 'firmado' ? 'Te hemos enviado por correo el PDF firmado con su hoja de evidencias.' : 'Cuando firmen los demás, te llegará por correo el documento completo con su hoja de evidencias.'}</p></div>
+    <div class="card"><div class="paso" style="margin-top:0">Estado de las firmas</div>
+    ${(S.firmantes || []).map((f) => `<div class="fila"><span>${esc(f.nombre)} · ${f.parte === 'compania' ? 'compañía' : 'franquiciado'}</span><span class="${f.estado === 'firmado' ? 'st-firmado' : 'st-otro'}">${f.estado === 'firmado' ? 'Firmado ' + fh(f.firmado_at) : 'Pendiente'}</span></div>`).join('')}
+    ${S.pdf ? `<p style="margin:14px 0 0"><a href="${esc(S.pdf)}" target="_blank" rel="noopener">Descargar ${S.estado_acuerdo === 'firmado' ? 'el documento firmado' : 'mi copia'}</a></p>` : ''}</div>`;
+}
+
+function pintarRechazo() {
+  main.innerHTML = cabecera() + `<div class="card"><div class="paso">No firmar</div>
+    <p class="msg">Cuéntanos por qué no quieres firmar. Se lo haremos llegar a quien te envió el documento.</p>
+    <textarea id="mot" rows="4"></textarea><div class="err" id="err"></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><button id="vol">Volver</button><button id="env" style="color:var(--bad);border-color:var(--bad)">Enviar y no firmar</button></div></div>`;
+  $('#vol').onclick = () => { paso = 1; pintar(); };
+  $('#env').onclick = async () => {
+    try { await llamar('rechazar', { motivo: $('#mot').value }); aviso('Hemos avisado de que no firmas. Gracias.'); }
+    catch (e) { $('#err').textContent = e.message; }
+  };
+}
+
+async function pintarPdf() {
+  const box = $('#doc'); if (!box || !S.pdf) return;
+  try {
+    const pdfjs = await import(new URL('vendor/pdfjs/pdf.min.mjs', location.href).href);
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.mjs', location.href).href;
+    const bytes = new Uint8Array(await (await fetch(S.pdf)).arrayBuffer());
+    const doc = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
+    box.innerHTML = '';
+    const w = Math.min(box.clientWidth - 16, 900);
+    for (let i = 1; i <= doc.numPages; i++) {
+      const pg = await doc.getPage(i);
+      const v0 = pg.getViewport({ scale: 1 });
+      const vp = pg.getViewport({ scale: (w / v0.width) * (window.devicePixelRatio || 1) });
+      const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; c.style.width = w + 'px';
+      c.setAttribute('aria-label', 'Página ' + i + ' de ' + doc.numPages);
+      box.appendChild(c);
+      await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    }
+  } catch (e) { box.innerHTML = '<p class="msg">No se ha podido mostrar aquí. Ábrelo con el enlace de abajo.</p>'; }
+}
+
+cargar();
+</script>
+</body>
+</html>

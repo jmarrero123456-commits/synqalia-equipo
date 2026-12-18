@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Synqalia · Proveedores</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
+<!-- Portal de proveedores (18/12/2026). Página aparte, sin la app de Synqalia ni su sesión: el proveedor entra con su
+     correo y un código (lib/auth del proveedor en la función «proveedores») y solo ve lo que se le ha pedido.
+     Todo el texto que viene del servidor se escapa antes de pintarlo. -->
+<style>
+:root{--ink:#0b0e13;--muted:#5b6473;--line:#e1e5ec;--bg:#f6f7f9;--blue:#2b4fd8;--teal:#0b5f55;--mint:#5fe0cf;--bad:#b0302a;--warn:#8a5300}
+*{box-sizing:border-box}
+body{margin:0;font-family:Manrope,system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:15px}
+header{background:var(--ink);color:#fff;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+header b{font-size:17px}header .p{color:var(--mint);font-weight:700;font-size:13.5px}
+header button{background:transparent;border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:8px;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer}
+main{max-width:760px;margin:0 auto;padding:16px}
+nav.tabs{display:flex;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
+nav.tabs button{flex:1;border:0;background:none;padding:13px;font:inherit;font-weight:700;color:var(--muted);border-bottom:3px solid transparent;cursor:pointer}
+nav.tabs button[aria-selected=true]{color:var(--blue);border-bottom-color:var(--blue)}
+h1{font-size:22px;margin:4px 0 6px}h2{font-size:17px;margin:0 0 8px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+a.card{display:block;color:inherit;text-decoration:none}a.card:hover{border-color:#b9c3d6}
+.sub{color:var(--muted);font-size:13.5px}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.pill{display:inline-block;font-size:12.5px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap;background:#eef0f4;color:#3d4452}
+.pill.ok{background:#d6f5f0;color:var(--teal)}.pill.rev{background:#dfe6fb;color:var(--blue)}.pill.warn{background:#fff4e0;color:var(--warn)}.pill.bad{background:#fdecea;color:var(--bad)}
+label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:700;color:#3d4452;margin-bottom:10px}
+input,textarea,select{font:inherit;font-weight:400;padding:11px;border:1px solid #cfd5df;border-radius:10px;background:#fff;color:var(--ink);width:100%}
+input:focus,textarea:focus{outline:2px solid var(--blue);outline-offset:0}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+@media(max-width:480px){.grid2{grid-template-columns:1fr}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:10px 16px;border-radius:10px;border:1px solid #cfd5df;background:#fff;font:inherit;font-weight:700;cursor:pointer;color:var(--ink);text-decoration:none}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}.btn.red{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn.full{width:100%}.btn:disabled{opacity:.55;cursor:default}
+.files{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.files a{font-size:13px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;color:var(--blue);text-decoration:none;background:#fff}
+.box{border-radius:12px;padding:14px;margin-bottom:12px}
+.box.ok{background:#e6f6f3;border:1px solid #bfe9e1;color:#0b3f39}.box.warn{background:#fff4e0;border:1px solid #f3d9a8;color:#5a3700}.box.bad{background:#fdecea;border:1px solid #f0c9c5;color:#6e1d18}.box.rev{background:#eef2fd;border:1px solid #cfdaf7;color:#1d2f7a}
+.box b.big{display:block;font-size:19px;margin-bottom:4px}
+ul.hist{list-style:none;margin:0;padding:0}ul.hist li{display:flex;gap:10px;padding:6px 0;font-size:14px}ul.hist li span{color:var(--muted);min-width:84px;font-size:13px}
+.msg{padding:12px;border-radius:10px;background:#fdecea;color:#6e1d18;margin-bottom:12px;font-size:14px}
+.ok-msg{padding:12px;border-radius:10px;background:#e6f6f3;color:#0b3f39;margin-bottom:12px;font-size:14px}
+.back{display:inline-block;margin-bottom:6px;color:var(--blue);text-decoration:none;font-size:14px}
+.plan{display:grid;grid-template-columns:80px 1fr;gap:6px;margin-bottom:6px}
+.empty{text-align:center;color:var(--muted);padding:28px 10px}
+.code{font-size:26px;letter-spacing:.3em;text-align:center}
+.hint{font-size:12.5px;color:var(--muted);font-weight:400}
+</style>
+</head>
+<body>
+<header><div><b>Synqalia</b> <span class="p">· Proveedores</span></div><div id="who"></div></header>
+<nav class="tabs" id="tabs" hidden><button data-t="pres" aria-selected="true">Presupuestos</button><button data-t="fac" aria-selected="false">Facturas</button></nav>
+<main id="app"><p class="empty">Cargando…</p></main>
+<script>
+(() => {
+'use strict';
+const FUNC = 'https://bijxbyoahhbvvegvwrlu.supabase.co/functions/v1/proveedores';
+const KEY = 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6';
+const SK = 'sq-prov-sesion';
+const app = document.getElementById('app');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const eur = (n) => (n == null || n === '' ? '—' : Number(n).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €');
+const fd = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
+let ses = null; try { ses = JSON.parse(localStorage.getItem(SK) || 'null'); } catch (e) { ses = null; }
+let DATA = null; let TAB = 'pres';
+let flash = '';
+
+async function api(action, body = {}) {
+  const r = await fetch(FUNC, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY, 'x-proveedor-sesion': ses?.token || '' }, body: JSON.stringify({ action, ...body }) });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && ses && action !== 'entrar') { salir(true); throw new Error(j.error || 'Tu sesión ha caducado'); }
+  if (!r.ok || j.error) throw new Error(j.error || 'Error ' + r.status);
+  return j;
+}
+function salir(silencio) {
+  if (!silencio && ses) api('salir').catch(() => {});
+  ses = null; localStorage.removeItem(SK); DATA = null; render();
+}
+function pill(cod, txt) {
+  const cls = { aceptada: 'ok', validada: 'ok', enviada_fin: 'ok', enviada: 'rev', elegida: 'rev', recibida: 'rev', cambio: 'warn', pendiente: 'warn', rechazada: 'bad', anulada: 'bad', no_adjudicada: '', sustituida: '', cerrada: '' }[cod] ?? '';
+  return `<span class="pill ${cls}">${esc(txt)}</span>`;
+}
+
+/* ---------- entrada ---------- */
+function vistaEntrada(paso, email) {
+  document.getElementById('tabs').hidden = true; document.getElementById('who').innerHTML = '';
+  const em = email || new URLSearchParams(location.search).get('email') || '';
+  app.innerHTML = paso === 'codigo'
+    ? `<div class="card" style="max-width:440px;margin:24px auto"><h1>Entrar</h1>
+        <p class="sub">Si <b>${esc(em)}</b> tiene solicitudes de Provalliance, le acabamos de enviar un código de 6 cifras. Caduca en 10 minutos.</p>
+        ${flash ? `<div class="msg">${esc(flash)}</div>` : ''}
+        <form id="f"><label>Código<input class="code" name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
+        <button class="btn pri full">Entrar</button></form>
+        <p style="text-align:center"><a href="#" id="otro">Enviar otro código</a> · <a href="#" id="cambiar">Usar otro correo</a></p></div>`
+    : `<div class="card" style="max-width:440px;margin:24px auto"><h1>Portal de proveedores</h1>
+        <p class="sub">Entra con el correo en el que recibiste la solicitud de presupuesto. Te enviaremos un código; no hace falta contraseña.</p>
+        ${flash ? `<div class="msg">${esc(flash)}</div>` : ''}
+        <form id="f"><label>Correo<input name="email" type="email" autocomplete="email" required value="${esc(em)}"></label>
+        <button class="btn pri full">Enviarme el código</button></form></div>`;
+  flash = '';
+  const f = app.querySelector('#f');
+  f.onsubmit = async (e) => {
+    e.preventDefault(); const bt = f.querySelector('button'); bt.disabled = true;
+    try {
+      if (paso === 'codigo') {
+        const r = await api('entrar', { email: em, codigo: f.codigo.value });
+        ses = { token: r.token, email: r.email }; localStorage.setItem(SK, JSON.stringify(ses)); await cargar();
+      } else {
+        const v = f.email.value.trim().toLowerCase(); await api('codigo', { email: v }); vistaEntrada('codigo', v);
+      }
+    } catch (er) { flash = er.message; vistaEntrada(paso, em); }
+  };
+  app.querySelector('#otro')?.addEventListener('click', async (e) => { e.preventDefault(); try { await api('codigo', { email: em }); flash = ''; } catch (er) { flash = er.message; } vistaEntrada('codigo', em); });
+  app.querySelector('#cambiar')?.addEventListener('click', (e) => { e.preventDefault(); vistaEntrada('email', ''); });
+  f.querySelector('input').focus();
+}
+
+/* ---------- datos ---------- */
+async function cargar() {
+  try { DATA = await api('mis'); } catch (e) { if (!ses) return; app.innerHTML = `<div class="msg">${esc(e.message)}</div>`; return; }
+  render();
+}
+function render() {
+  if (!ses) return vistaEntrada('email');
+  if (!DATA) { app.innerHTML = '<p class="empty">Cargando…</p>'; cargar(); return; }
+  const who = document.getElementById('who'); who.innerHTML = `<button type="button">Salir</button>`; who.querySelector('button').onclick = () => salir();
+  const tabs = document.getElementById('tabs'); tabs.hidden = false;
+  const h = location.hash.slice(1); const [v, id] = h.split('/');
+  TAB = v === 'fac' || v === 'factura' || v === 'nuevafac' ? 'fac' : 'pres';
+  tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.t === TAB)));
+  if (v === 'sol') return vistaSolicitud(+id);
+  if (v === 'factura') return vistaFactura(+id);
+  if (v === 'nuevafac') return vistaNuevaFactura(+id || null);
+  return TAB === 'fac' ? vistaFacturas() : vistaSolicitudes();
+}
+document.getElementById('tabs').onclick = (e) => { const b = e.target.closest('button'); if (b) location.hash = b.dataset.t === 'fac' ? 'fac' : ''; };
+addEventListener('hashchange', render);
+const okMsg = () => { const m = flash; flash = ''; return m ? `<div class="ok-msg">${esc(m)}</div>` : ''; };
+
+function vistaSolicitudes() {
+  const ss = DATA.solicitudes;
+  app.innerHTML = `${okMsg()}<h1>Vuestras solicitudes</h1><p class="sub">De Provalliance · solo las que os han pedido a ${esc(DATA.email)}</p>
+    ${ss.map((s) => `<a class="card" href="#sol/${s.inv}"><div class="row"><b style="font-size:16px">${esc(s.obra)}</b>${pill(s.codigo_estado, s.estado)}</div>
+      <div class="sub" style="margin-top:4px">${esc([s.capitulo, s.poblacion].filter(Boolean).join(' · '))}</div>
+      <div class="sub">${s.ofertas.length ? 'Enviado v' + s.ofertas[0].version + ' el ' + fd(s.ofertas[0].created_at) : 'Fecha límite ' + fd(s.fecha_limite)}</div></a>`).join('') || '<div class="card empty">No tenéis solicitudes abiertas.</div>'}`;
+}
+
+function vistaSolicitud(inv) {
+  const s = DATA.solicitudes.find((x) => x.inv === inv); if (!s) { location.hash = ''; return; }
+  const ult = s.ofertas[0];
+  let caja = '';
+  if (ult) {
+    const c = ult.codigo_estado;
+    const cls = c === 'aceptada' ? 'ok' : c === 'cambio' ? 'warn' : c === 'rechazada' ? 'bad' : c === 'no_adjudicada' ? '' : 'rev';
+    caja = `<div class="box ${cls}" ${cls ? '' : 'style="background:#eef0f4"'}><b class="big">${esc(c === 'aceptada' ? 'Presupuesto aceptado' : ult.estado)}</b>
+      Versión ${ult.version} · ${eur(ult.importe)} sin IVA${ult.plazo ? ' · ' + esc(ult.plazo) : ''}${ult.comentario ? `<div style="margin-top:8px">«${esc(ult.comentario)}»</div>` : ''}
+      ${c === 'aceptada' ? '<div style="margin-top:8px">Ya podéis subir las facturas de esta obra desde «Facturas».</div>' : ''}</div>`;
+  }
+  const form = s.puede_enviar ? `<form class="card" id="of"><h2>${ult ? 'Enviar una versión nueva' : 'Vuestro presupuesto'}</h2>
+      <label>PDF del presupuesto<input type="file" name="archivo" accept="application/pdf,image/jpeg,image/png" required><span class="hint">PDF o imagen, hasta 25 MB.</span></label>
+      <div class="grid2"><label>Importe sin IVA (€)<input name="importe" inputmode="decimal" required placeholder="18.450,00"></label>
+      <label>Plazo de ejecución<input name="plazo" placeholder="3 semanas"></label>
+      <label>Válido hasta<input name="validez" type="date"></label>
+      <label>Nº de presupuesto<input name="numero"></label></div>
+      <div style="font-size:13px;font-weight:700;color:#3d4452;margin-bottom:6px">Plan de pagos (opcional, hasta 4; en % del total)</div>
+      ${[0, 1, 2, 3].map((k) => `<div class="plan"><input name="pct${k}" inputmode="decimal" placeholder="%" aria-label="Porcentaje del pago ${k + 1}"><input name="cuando${k}" placeholder="${['Al empezar', 'A mitad de obra', 'Al terminar', ''][k] || 'Cuándo'}" aria-label="Cuándo se paga el pago ${k + 1}"></div>`).join('')}
+      <label>Notas<textarea name="notas" rows="2"></textarea></label>
+      <div id="ofmsg"></div><button class="btn pri full">Enviar presupuesto</button>
+      <p class="hint" style="text-align:center">Podéis enviar una versión nueva hasta el ${fd(s.fecha_limite)}.</p></form>` : '';
+  app.innerHTML = `<a class="back" href="#">‹ Solicitudes</a><h1>${esc(s.obra)}</h1>
+    <p class="sub">${esc([s.capitulo, s.poblacion, 'fecha límite ' + fd(s.fecha_limite)].filter(Boolean).join(' · '))}</p>
+    ${okMsg()}${caja}
+    <div class="card"><h2>Qué se pide</h2><div style="white-space:pre-wrap;line-height:1.5">${esc(s.descripcion)}</div>
+      ${s.adjuntos.length ? `<div class="files">${s.adjuntos.map((a) => `<a href="#" data-adj="${a.i}">📎 ${esc(a.nombre)}</a>`).join('')}</div>` : ''}</div>
+    ${form}
+    ${s.ofertas.length ? `<div class="card"><h2>Historial</h2><ul class="hist">${s.ofertas.map((o) => `<li><span>${fd(o.created_at)}</span><div>Versión ${o.version} · ${eur(o.importe)} · ${pill(o.codigo_estado, o.estado)} <a href="#" data-of="${o.id}">PDF</a>${o.comentario ? `<div class="sub">«${esc(o.comentario)}»</div>` : ''}</div></li>`).join('')}</ul></div>` : ''}
+    ${s.caduca_at ? `<p class="sub" style="text-align:center">Vuestro acceso a esta solicitud caduca el ${fd(s.caduca_at)}.</p>` : ''}`;
+  app.querySelectorAll('[data-adj]').forEach((a) => a.onclick = (e) => { e.preventDefault(); abrir({ inv, sol: true, i: +a.dataset.adj }); });
+  app.querySelectorAll('[data-of]').forEach((a) => a.onclick = (e) => { e.preventDefault(); abrir({ oferta: +a.dataset.of }); });
+  const f = app.querySelector('#of'); if (!f) return;
+  f.onsubmit = async (e) => {
+    e.preventDefault(); const bt = f.querySelector('button.pri'); const m = f.querySelector('#ofmsg'); m.innerHTML = '';
+    const plan = [0, 1, 2, 3].map((k) => ({ pct: f['pct' + k].value.trim(), cuando: f['cuando' + k].value.trim() })).filter((h) => h.pct);
+    bt.disabled = true; bt.textContent = 'Enviando…';
+    try {
+      const ref = await subir(inv, 'presupuesto', f.archivo.files[0]);
+      await api('oferta', { inv, importe: f.importe.value, plazo: f.plazo.value, validez: f.validez.value, numero: f.numero.value, notas: f.notas.value, plan, archivo: ref });
+      flash = 'Presupuesto enviado. Os avisaremos por correo cuando haya respuesta.'; DATA = await api('mis'); render();
+    } catch (er) { m.innerHTML = `<div class="msg">${esc(er.message)}</div>`; bt.disabled = false; bt.textContent = 'Enviar presupuesto'; }
+  };
+}
+
+async function subir(inv, tipo, file) {
+  if (!file) throw new Error('Adjunta el PDF');
+  const r = await api('subida', { inv, tipo, nombre: file.name, tamano: file.size, mime: file.type });
+  const fdta = new FormData(); fdta.append('cacheControl', '3600'); fdta.append('', file);
+  const up = await fetch(r.url, { method: 'PUT', body: fdta, headers: { 'x-upsert': 'false' } });
+  if (!up.ok) throw new Error('No se pudo subir el archivo (' + up.status + ')');
+  return r.ref;
+}
+async function abrir(body) {
+  const w = window.open('about:blank', '_blank');
+  try { const r = await api('descarga', body); if (w) w.location = r.url; else location.href = r.url; }
+  catch (e) { if (w) w.close(); alertaBreve(e.message); }
+}
+function alertaBreve(t) { const d = document.createElement('div'); d.className = 'msg'; d.textContent = t; app.prepend(d); setTimeout(() => d.remove(), 5000); }
+
+/* ---------- facturas ---------- */
+const aceptadas = () => DATA.solicitudes.filter((s) => s.aceptada);
+function vistaFacturas() {
+  const fs = DATA.facturas;
+  app.innerHTML = `${okMsg()}<div class="row"><h1>Vuestras facturas</h1>${aceptadas().length ? '<a class="btn pri" href="#nuevafac">+ Subir factura</a>' : ''}</div>
+    <p class="sub">${aceptadas().length ? 'De obras con presupuesto aceptado. El pago lo gestiona el departamento financiero de Provalliance.' : 'Podréis subir facturas cuando os acepten un presupuesto.'}</p>
+    ${fs.map((f) => `<a class="card" href="#factura/${f.id}"><div class="row"><b>${esc(f.numero)}${f.tipo === 'certificacion' ? ' · Certificación' : ''}</b><b>${eur(f.importe)}</b></div>
+      <div class="sub">${esc(f.obra || '')}</div>
+      <div class="row" style="margin-top:6px">${pill(f.codigo_estado === 'enviada' ? 'enviada_fin' : f.codigo_estado, f.estado)}<span class="sub">${f.fecha_pago ? 'Pago previsto ' + fd(f.fecha_pago) + (f.codigo_estado === 'enviada' && f.fecha_pago < new Date().toISOString().slice(0, 10) ? ' · vencida' : '') : ''}${f.reclamaciones.length ? ' · ' + f.reclamaciones.length + ' reclamación' + (f.reclamaciones.length > 1 ? 'es' : '') : ''}</span></div></a>`).join('') || '<div class="card empty">Aún no habéis subido facturas.</div>'}`;
+}
+function vistaNuevaFactura(pre) {
+  const ac = aceptadas(); if (!ac.length) { location.hash = 'fac'; return; }
+  app.innerHTML = `<a class="back" href="#fac">‹ Facturas</a><h1>Subir factura</h1>
+    <form class="card" id="ff">
+      <label>Obra<select name="oferta" required>${ac.map((s) => `<option value="${s.aceptada}" ${pre === s.aceptada ? 'selected' : ''}>${esc(s.obra)}${s.capitulo ? ' · ' + esc(s.capitulo) : ''}</option>`).join('')}</select></label>
+      <label>Tipo<select name="tipo"><option value="factura">Factura</option><option value="certificacion">Certificación de obra</option></select></label>
+      <label>PDF de la factura<input type="file" name="archivo" accept="application/pdf,image/jpeg,image/png" required></label>
+      <div class="grid2"><label>Nº de factura<input name="numero" required></label><label>Importe con IVA (€)<input name="importe" inputmode="decimal" required></label>
+      <label>Fecha de la factura<input name="fecha_factura" type="date"></label><label>Vencimiento<input name="vencimiento" type="date" required><span class="hint">Fecha de pago según la factura o lo acordado.</span></label></div>
+      <label>Concepto<input name="concepto" placeholder="Certificación 1, final de obra…"></label>
+      <div id="ffmsg"></div><button class="btn pri full">Enviar factura</button></form>`;
+  const f = app.querySelector('#ff');
+  f.onsubmit = async (e) => {
+    e.preventDefault(); const bt = f.querySelector('button'); const m = f.querySelector('#ffmsg'); m.innerHTML = '';
+    const s = ac.find((x) => x.aceptada === +f.oferta.value); bt.disabled = true; bt.textContent = 'Enviando…';
+    try {
+      const ref = await subir(s.inv, 'factura', f.archivo.files[0]);
+      await api('factura', { oferta: +f.oferta.value, tipo: f.tipo.value, numero: f.numero.value, importe: f.importe.value, fecha_factura: f.fecha_factura.value, vencimiento: f.vencimiento.value, concepto: f.concepto.value, archivo: ref });
+      flash = 'Factura enviada. Obras la revisará y os avisaremos cuando pase a financiero.'; DATA = await api('mis'); location.hash = 'fac'; render();
+    } catch (er) { m.innerHTML = `<div class="msg">${esc(er.message)}</div>`; bt.disabled = false; bt.textContent = 'Enviar factura'; }
+  };
+}
+function vistaFactura(id) {
+  const f = DATA.facturas.find((x) => x.id === id); if (!f) { location.hash = 'fac'; return; }
+  const c = f.codigo_estado;
+  const caja = c === 'enviada' ? `<div class="box ok"><b class="big">Validada y enviada a financiero</b>Enviada el ${fd(f.enviada_at)}.${f.fecha_pago ? ` Pago previsto: <b>${fd(f.fecha_pago)}</b>.` : ''}<div style="margin-top:6px;font-size:13.5px">El pago lo gestiona el departamento financiero; desde aquí no vemos si ya se ha pagado.</div></div>`
+    : c === 'validada' ? `<div class="box ok"><b class="big">Validada por Obras</b>Pendiente de pasar a financiero.${f.fecha_pago ? ` Pago previsto: <b>${fd(f.fecha_pago)}</b>.` : ''}</div>`
+    : c === 'recibida' ? `<div class="box rev"><b class="big">En revisión</b>Obras está revisando la factura.${f.fecha_pago ? ` Vencimiento indicado: ${fd(f.fecha_pago)}.` : ''}</div>`
+    : `<div class="box ${c === 'cambio' ? 'warn' : 'bad'}"><b class="big">${esc(f.estado)}</b>${f.comentario ? '«' + esc(f.comentario) + '»' : ''}${c === 'cambio' ? '<div style="margin-top:6px">Subid la factura corregida desde «+ Subir factura».</div>' : ''}</div>`;
+  const ev = [[f.created_at, 'Subida por vosotros'], ...(f.validada ? [[null, 'Validada por Obras']] : []), ...(f.enviada_at ? [[f.enviada_at, 'Enviada a financiero' + (f.fecha_pago ? ' · pago previsto ' + fd(f.fecha_pago) : '')]] : []),
+    ...f.reclamaciones.flatMap((r) => [[r.created_at, 'Reclamasteis el pago: «' + r.nota + '»'], ...(r.atendida_at ? [[r.atendida_at, (r.estado === 'reenviada' ? 'Obras reenvió la reclamación a financiero' : 'Respuesta de Obras') + (r.respuesta ? ': «' + r.respuesta + '»' : '')]] : [])])]
+    .sort((a, z) => String(z[0] || '').localeCompare(String(a[0] || '')));
+  const abierta = f.reclamaciones.find((r) => r.estado === 'abierta');
+  app.innerHTML = `<a class="back" href="#fac">‹ Facturas</a><h1>${esc(f.numero)}${f.concepto ? ' · ' + esc(f.concepto) : ''}</h1>
+    <p class="sub">${esc(f.obra || '')} · ${eur(f.importe)} con IVA · <a href="#" id="pdf">PDF</a></p>${okMsg()}${caja}
+    <div class="card"><h2>Historial</h2><ul class="hist">${ev.map(([d, t]) => `<li><span>${d ? fd(d) : ''}</span><div>${esc(t)}</div></li>`).join('')}</ul></div>
+    ${f.puede_reclamar ? `<form class="card" id="rc"><label>Reclamar el pago<textarea name="nota" rows="3" required placeholder="Seguimos sin recibir el pago previsto el ${fd(f.fecha_pago)}."></textarea></label><div id="rcmsg"></div><button class="btn red full">Enviar reclamación a Obras</button></form>`
+      : abierta ? '<div class="box rev">Vuestra reclamación está abierta. Obras os responderá aquí.</div>'
+      : c === 'enviada' && f.reclamar_desde ? `<p class="sub" style="text-align:center">Podréis reclamar el pago desde aquí a partir del ${fd(f.reclamar_desde)} si no lo habéis recibido.</p>` : ''}`;
+  app.querySelector('#pdf').onclick = (e) => { e.preventDefault(); abrir({ factura: f.id }); };
+  const rc = app.querySelector('#rc'); if (rc) rc.onsubmit = async (e) => {
+    e.preventDefault(); const bt = rc.querySelector('button'); bt.disabled = true;
+    try { await api('reclamar', { factura: f.id, nota: rc.nota.value }); flash = 'Reclamación enviada a Obras.'; DATA = await api('mis'); render(); }
+    catch (er) { rc.querySelector('#rcmsg').innerHTML = `<div class="msg">${esc(er.message)}</div>`; bt.disabled = false; }
+  };
+}
+
+render();
+})();
+</script>
+</body>
+</html>
