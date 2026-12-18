@@ -112,6 +112,7 @@ function ir(v, arg) {
   history.replaceState(null, '', location.pathname + (v === 'ver' ? '?id=' + arg : ''));
   ({ lista, nuevo: () => formulario(null), ajustes })[v]?.();
 }
+const etiqueta = (l) => [l.dni, l.nombre, l.ciudad].filter(Boolean).join(' · ');
 const nombreDe = (e) => CONTACTOS.find((c) => c.email === String(e || '').toLowerCase())?.nombre || e || '';
 
 /* ---------- lista ---------- */
@@ -157,7 +158,7 @@ function formulario(a) {
       <label class="f">DNI del representante<input id="dni" value="${esc(f.dni)}"></label>
       <label class="f">Correo del representante<input id="email" type="email" value="${esc(f.email)}"></label>
       <label class="f">Móvil del representante<input id="movil" type="tel" value="${esc(f.movil)}"></label>
-      <label class="f">Salón<input id="local" value="${esc(a?.local_nombre)}" placeholder="Código y nombre del salón"></label>
+      <label class="f">Salón (busca en la ficha de locales)<input id="local" list="dl-loc" value="${esc(a?.local_nombre)}" placeholder="Nombre, DNI del local o franquiciado" autocomplete="off"><datalist id="dl-loc"></datalist></label>
       <label class="f">Tercero X3 (facturado)<input id="x3" value="${esc(a?.tercero_x3)}"></label></div></div>
     <div class="card" id="pp"><h2>Deuda y calendario</h2><div class="grid">
       <label class="f">Deuda reconocida (€)<input id="importe" type="number" step="0.01" min="0" value="${esc(a?.importe ?? '')}"></label>
@@ -178,6 +179,25 @@ function formulario(a) {
       <p class="err" id="err"></p>
       <div class="row"><button class="b" id="previa">Vista previa del PDF</button><button class="b" id="borr">Guardar borrador</button><button class="b ok" id="pedir">Pedir aprobación</button></div>
       <p class="msg" style="margin:10px 0 0">Lo aprueba tu responsable. Si supera los límites (más de ${AJ?.limites?.max_cuotas ?? 24} cuotas, quita o bonificación de más del ${AJ?.limites?.max_bonif_pct ?? 50} %), se marca para revisión de jurídico.</p></div>`;
+  // Salón desde la ficha única del local: al elegirlo se rellenan sociedad, CIF y tercero X3 de la etapa abierta
+  let localId = a?.local_id || null, LOCS = [];
+  let tBus = null;
+  $('#local').oninput = () => {
+    localId = null; clearTimeout(tBus);
+    const q = $('#local').value.trim();
+    const elegido = LOCS.find((l) => etiqueta(l) === q);
+    if (elegido) {
+      localId = elegido.id;
+      if (!$('#sociedad').value) $('#sociedad').value = elegido.sociedad || '';
+      if (!$('#cif').value) $('#cif').value = elegido.cif || '';
+      if (!$('#x3').value) $('#x3').value = elegido.tercero_x3 || '';
+      return;
+    }
+    tBus = setTimeout(async () => {
+      const { data } = await sb.rpc('acuerdo_buscar_locales', { p_q: q }); LOCS = data || [];
+      $('#dl-loc').innerHTML = LOCS.map((l) => `<option value="${esc(etiqueta(l))}">${esc(l.sociedad || '')}${l.tercero_x3 ? ' · X3 ' + esc(l.tercero_x3) : ''}</option>`).join('');
+    }, 250);
+  };
   const tipo = () => $('input[name=tipo]:checked').value;
   const cambiaTipo = () => { $('#pp').hidden = tipo() !== 'plan_pago'; $('#br').hidden = tipo() !== 'bonificacion'; };
   $$('input[name=tipo]').forEach((r) => r.onchange = cambiaTipo); cambiaTipo();
@@ -195,7 +215,7 @@ function formulario(a) {
   pintaCal();
   const recoger = (borrador) => {
     const t = tipo(), v = (s) => $(s).value.trim();
-    const p = { id: a?.id || null, tipo: t, borrador, local_nombre: v('#local'), tercero_x3: v('#x3'),
+    const p = { id: a?.id || null, tipo: t, borrador, local_id: localId, local_nombre: v('#local'), tercero_x3: v('#x3'),
       franquiciado: { sociedad: v('#sociedad'), cif: v('#cif'), domicilio: v('#domicilio'), representante: v('#representante'), dni: v('#dni'), email: v('#email').toLowerCase(), movil: v('#movil') },
       datos: { condiciones: v('#condiciones') } };
     if (t === 'plan_pago') Object.assign(p, { importe: +v('#importe') || null }), Object.assign(p.datos, { entrada: +v('#entrada') || 0, calendario: cal, detalle_deuda: v('#detalle'), forma_pago: v('#forma'), quita: +v('#quita') || 0 });

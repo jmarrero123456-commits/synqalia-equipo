@@ -604,3 +604,23 @@ do $$ declare f text; begin
     end if;
   end loop;
 end $$;
+
+-- 21) Ficha única del local (tabla locales, ya en producción): FK y buscador para elegir el salón
+do $$ begin
+  if exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'locales')
+     and not exists (select 1 from pg_constraint where conname = 'acuerdos_local_fk') then
+    alter table public.acuerdos add constraint acuerdos_local_fk foreign key (local_id) references public.locales(id);
+  end if;
+end $$;
+-- Locales de la empresa con el titular y el tercero X3 de la etapa abierta (franquiciado actual)
+create or replace function public.acuerdo_buscar_locales(p_q text) returns table (
+  id bigint, dni text, nombre text, ciudad text, sociedad text, cif text, tercero_x3 text)
+language sql stable security definer set search_path = public as $$
+  select l.id, l.dni, l.nombre, l.ciudad, coalesce(e.titular, l.franquiciado, l.sociedad), e.cif, e.tercero_x3
+    from locales l
+    left join lateral (select * from local_etapas e where e.local_id = l.id and e.hasta is null order by e.desde desc nulls last limit 1) e on true
+   where l.company_id = public.app_empresa_actual()
+     and (coalesce(p_q, '') = '' or l.nombre ilike '%' || p_q || '%' or l.dni ilike '%' || p_q || '%'
+          or coalesce(e.titular, l.franquiciado, '') ilike '%' || p_q || '%' or coalesce(e.tercero_x3, '') ilike '%' || p_q || '%')
+   order by l.nombre limit 20
+$$;
