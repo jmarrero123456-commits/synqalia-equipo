@@ -1,9 +1,9 @@
-/* Synqalia · Cuenta del salón (P&L mensual) y dashboards por área manager
+/* Synqalia · Dashboard del salón (P&L mensual) y dashboards por área manager
    - Jaime sube cada mes el pack de dashboards de salones (HTML con «const D = {...}» embebido; también vale el JSON).
      Se lee en el navegador y se guarda con pyg_cargar(): una fila por salón, mes y escenario (real / budget) en euros.
    - Cada salón se casa con su local por local_codigos (sistema 'cco_pyg'); las comisiones por tienda con 'comisiones'.
    - Lo ve el administrador (toda la red) y cada área manager (solo los locales que lleva hoy: RLS con pyg_locales()).
-   Pantallas: Salones propios › Dashboard, Red › Carga del P&L, pestaña «Cuenta del salón» en la ficha y bloque en el Resumen. */
+   Pantallas: Salones propios › Dashboard, Red › Carga del P&L, pestaña «Dashboard» en la ficha y bloque en el Resumen. */
 
 let C;
 const esc = (s) => C.esc(s);
@@ -74,6 +74,64 @@ function cuadre(pygReal, mx) {
   const porLocal = new Map(); out.forEach((o) => { const a = porLocal.get(o.local_id) || []; a.push(o); porLocal.set(o.local_id, a); });
   return { filas: out, porLocal, hay: mx.length > 0 };
 }
+
+/* ---------- dashboard del salón: cuadro de mando (MTD / YTD, contra año anterior y contra budget) ---------- */
+let FICHA = null; // datos del último salón abierto, para redibujar al cambiar periodo
+function filasPeriodo(rows, esc_, y, d, h) { return rows.filter((r) => r.escenario === esc_ && +r.mes.slice(0, 4) === y && +r.mes.slice(5, 7) >= d && +r.mes.slice(5, 7) <= h); }
+function cuadroMando(X, sel) {
+  const { rows, Y, M, lfl } = X;
+  const h = Math.min(+sel.mes || M, M); const d = sel.per === 'mes' ? h : 1;
+  const nMes = h - d + 1;
+  const a = suma(filasPeriodo(rows, 'real', Y, d, h)), p = suma(filasPeriodo(rows, 'real', Y - 1, d, h)), b = suma(filasPeriodo(rows, 'budget', Y, d, h));
+  const comp = lfl === 'LFL';
+  const ext = (o) => ({ ...o, servicios: o.ventas - o.producto, fte_m: o.fte / nMes, prod_fte: o.fte ? o.producto / o.fte : null, masa_fte: o.fte ? o.masa / o.fte : null, ebitda_fte: o.fte ? o.ebitda / o.fte : null, alq: -o.alquiler, opex_: -o.opex });
+  const A = ext(a), P = ext(p), B = ext(b);
+  // [etiqueta, campo, formato, menor es mejor, tipo de variación: 'rel' | 'pp']
+  const M_ = [
+    ['Ventas', 'ventas', eur, false, 'rel'], ['Servicios', 'servicios', eur, false, 'rel'], ['Producto', 'producto', eur, false, 'rel'], ['Peso del producto', 'prod_pct', pc, false, 'pp'],
+    ['Visitas', 'visitas', nf, false, 'rel'], ['Ticket medio', 'ticket', (v) => eur(v), false, 'rel'],
+    ['h', 'Productividad por FTE'], ['FTE medios', 'fte_m', (v) => nf(v, 1), false, 'rel'], ['Ventas / FTE / mes', 'fact_fte', eur, false, 'rel'], ['Visitas / FTE / mes', 'vis_fte', (v) => nf(v, 1), false, 'rel'], ['Producto / FTE / mes', 'prod_fte', eur, false, 'rel'], ['Coste salarial / FTE / mes', 'masa_fte', eur, true, 'rel'], ['EBITDA / FTE / mes', 'ebitda_fte', eur, false, 'rel'],
+    ['h', 'Costes y resultado'], ['Masa salarial', 'masa', eur, true, 'rel'], ['Masa salarial / ventas', 'masa_pct', pc, true, 'pp'], ['Alquiler', 'alq', eur, true, 'rel'], ['Alquiler / ventas', 'alq_pct', pc, true, 'pp'], ['Coste de producto / ventas', 'cogs_pct', pc, true, 'pp'], ['Otros gastos (opex)', 'opex_', eur, true, 'rel'], ['EBITDA', 'ebitda', eur, false, 'abs'], ['Margen EBITDA', 'margen', pc, false, 'pp'],
+  ];
+  const vr = (x, y, inv, t) => { if (x == null || y == null || !isFinite(x) || !isFinite(y)) return '<td>—</td>'; const v = t === 'pp' ? x - y : t === 'abs' ? (y ? (x - y) / Math.abs(y) : null) : rel(x, y); return `<td class="${cl(v, inv)}">${t === 'pp' ? pp(v) : var_(v)}</td>`; };
+  const opt = MESES.slice(0, M).map((m, i) => `<option value="${i + 1}" ${i + 1 === h ? 'selected' : ''}>${m}</option>`).join('');
+  const per = sel.per === 'mes' ? `${MESES[h - 1].toLowerCase()} ${Y}` : `enero–${MESES[h - 1].toLowerCase()} ${Y}`;
+  return `<div class="card"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;justify-content:space-between"><h3 style="margin:0">Cuadro de mando · ${per}</h3>
+    <div class="pg-bar" style="margin:0"><label>Ver<select class="input" id="pgf-per"><option value="ytd" ${sel.per !== 'mes' ? 'selected' : ''}>Acumulado del año (YTD)</option><option value="mes" ${sel.per === 'mes' ? 'selected' : ''}>Solo el mes (MTD)</option></select></label><label>${sel.per === 'mes' ? 'Mes' : 'Hasta'}<select class="input" id="pgf-mes">${opt}</select></label></div></div>
+    <div class="pg-wrap" style="border:0;margin-top:10px"><table class="pg-t"><thead><tr><th class="l"></th><th>${Y}</th><th>${Y - 1}</th><th>vs ${Y - 1}${comp ? ' (LFL)' : ''}</th><th>Budget ${Y}</th><th>vs budget</th></tr></thead><tbody>
+    ${M_.map((m) => m[0] === 'h' ? `<tr class="g"><td colspan="6">${m[1]}</td></tr>` : `<tr><td class="l">${m[0]}${m[1] === 'masa' ? ` <a data-eqm="${ym(Y, h)}" style="cursor:pointer;text-decoration:underline;font-size:12px">ver equipo ›</a>` : ''}</td><td><b>${m[2](A[m[1]])}</b></td><td>${p.n ? m[2](P[m[1]]) : '—'}</td>${comp && p.n ? vr(A[m[1]], P[m[1]], m[3], m[4]) : '<td>—</td>'}<td>${b.n ? m[2](B[m[1]]) : '—'}</td>${b.n ? vr(A[m[1]], B[m[1]], m[3], m[4]) : '<td>—</td>'}</tr>`).join('')}
+    </tbody></table></div><p class="sub">${comp ? `Salón comparable (LFL): la comparación con ${Y - 1} es directa.` : `Salón ${(LFL_TXT[lfl] || lfl || '').toLowerCase()}: no se compara con ${Y - 1} (no es like for like); sí con el budget.`} Productividad por FTE: importes del periodo divididos entre los FTE de cada mes.</p></div>`;
+}
+/* Aproximación al budget del año siguiente a partir de lo real y la tendencia (no es el budget oficial). */
+function prevision(X) {
+  const { rows, Y, M, lfl } = X;
+  const real = (y, d, h) => suma(filasPeriodo(rows, 'real', y, d, h)), bud = (d, h) => suma(filasPeriodo(rows, 'budget', Y, d, h));
+  const ytd = real(Y, 1, M), bY = bud(1, M), bR = bud(M + 1, 12);
+  if (!ytd.ventas) return '';
+  const k = bY.ventas ? ytd.ventas / bY.ventas : 1;                 // cumplimiento del budget en lo que va de año
+  const resto = bR.ventas ? bR.ventas * k : (ytd.ventas / M) * (12 - M);
+  const vAnio = ytd.ventas + resto;                                   // cierre estimado del año en curso
+  const d3 = Math.max(1, M - 2); const u3 = real(Y, d3, M), u3p = real(Y - 1, d3, M);
+  const g = lfl === 'LFL' && u3p.ventas ? u3.ventas / u3p.ventas - 1 : 0; // tendencia: últimos 3 meses contra el año anterior
+  const ultimo = rows.filter((r) => r.escenario === 'real' && r.mes === ym(Y, M))[0] || {};
+  const fteHoy = +ultimo.fte || null;
+  const vTend = vAnio * (1 + g);
+  const vEquipo = fteHoy && u3.fact_fte ? fteHoy * u3.fact_fte * 12 : null;   // con el equipo de hoy y su productividad
+  const masaFte = u3.fte ? u3.masa / u3.fte : null;
+  const masa27 = fteHoy && masaFte ? fteHoy * masaFte * 12 : ytd.masa / M * 12;
+  const alq27 = -(+ultimo.alquiler || ytd.alquiler / M) * 12;
+  const opex27 = -ytd.opex / M * 12;
+  const cogsR = ytd.ventas ? -ytd.cogs / ytd.ventas : 0;
+  const otrosR = ytd.ventas ? (ytd.ebitda - (ytd.ventas + ytd.cogs - ytd.masa + ytd.alquiler + ytd.opex)) / ytd.ventas : 0;
+  const ebitda = (v) => v - v * cogsR - masa27 - alq27 - opex27 + v * otrosR;
+  const fila = (t, v) => `<tr><td class="l">${t}</td><td><b>${eur(v)}</b></td><td>${eur(ebitda(v))}</td><td>${pc(v ? ebitda(v) / v : null)}</td><td>${pc(v ? masa27 / v : null)}</td><td>${pc(v ? alq27 / v : null)}</td></tr>`;
+  return `<div class="card"><h3>Aproximación al budget ${Y + 1}</h3><p class="sub">Sale de lo real de ${Y} y de la tendencia; sirve para preparar el budget ${Y + 1}, no lo sustituye.</p>
+    <div class="pg-wrap" style="border:0"><table class="pg-t"><thead><tr><th class="l">Escenario</th><th>Ventas ${Y + 1}</th><th>EBITDA</th><th>Margen</th><th>Masa / ventas</th><th>Alquiler / ventas</th></tr></thead><tbody>
+    ${fila(`Por tendencia (cierre ${Y} estimado ${eur(vAnio)}${lfl === 'LFL' ? ` ${var_(g)} como los últimos 3 meses` : ', sin tendencia: no es LFL'})`, vTend)}
+    ${vEquipo ? fila(`Con el equipo de hoy (${nf(fteHoy, 1)} FTE × ${eur(u3.fact_fte)} por FTE y mes × 12)`, vEquipo) : ''}
+    </tbody></table></div>
+    <p class="sub">Masa salarial ${Y + 1}: FTE de ${MESES[M - 1].toLowerCase()} × coste por FTE de los últimos 3 meses × 12 (${eur(masa27)}; sin subida de convenio). Alquiler: renta de ${MESES[M - 1].toLowerCase()} × 12 (${eur(alq27)}). Coste de producto y otros gastos, en el mismo % que en ${Y}. Si el equipo ha bajado, el escenario «con el equipo de hoy» lo recoge.</p></div>`;
+}
 /* Bajar al árbol de equipo (Salones propios › Equipo de salones, equipo.js) en un mes y, si se da, en un salón. */
 function irEquipo(localId, mes, am) {
   const anio = +String(mes).slice(0, 4) || new Date().getFullYear();
@@ -107,13 +165,15 @@ function preparar(rows, F, red) {
   const reales = rows.filter((r) => r.escenario === 'real');
   const ult = reales.reduce((m, r) => (r.mes > m ? r.mes : m), '');
   if (!ult) return null;
-  const Y = +ult.slice(0, 4); const M = +ult.slice(5, 7);
+  const Y = +ult.slice(0, 4); const Mmax = +ult.slice(5, 7);
+  const M = F.hasta && F.hasta <= Mmax ? +F.hasta : Mmax;   // mes elegido (por defecto, el último cargado)
   const desde = F.periodo === 'mes' ? M : 1;
   const enP = (r, y) => +r.mes.slice(0, 4) === y && +r.mes.slice(5, 7) >= desde && +r.mes.slice(5, 7) <= M;
   const act = reales.filter((r) => enP(r, Y));
   const comp = F.comp === 'budget' ? rows.filter((r) => r.escenario === 'budget' && enP(r, Y)) : reales.filter((r) => enP(r, Y - 1));
   const redAct = (red || []).filter((r) => r.escenario === 'real' && enP(r, Y));
-  return { Y, M, desde, act, comp, redAct, compTxt: F.comp === 'budget' ? 'budget' : String(Y - 1), periodoTxt: F.periodo === 'mes' ? `${MESES[M - 1].toLowerCase()} ${Y}` : `enero–${MESES[M - 1].toLowerCase()} ${Y}` };
+  const alt = (F.comp === 'budget' ? reales.filter((r) => enP(r, Y - 1)) : rows.filter((r) => r.escenario === 'budget' && enP(r, Y)));
+  return { Y, M, Mmax, desde, act, comp, alt, altTxt: F.comp === 'budget' ? String(Y - 1) : 'budget', redAct, compTxt: F.comp === 'budget' ? 'budget' : String(Y - 1), periodoTxt: F.periodo === 'mes' ? `${MESES[M - 1].toLowerCase()} ${Y}` : `enero–${MESES[M - 1].toLowerCase()} ${Y}` };
 }
 function porLocal(P, locs) {
   const by = new Map();
@@ -213,6 +273,12 @@ export async function renderDashboard(el, sid, ctx) {
     const mios = !isAdmin() ? L.filter((x) => x.am_email === me) : L;
     if (!isAdmin()) L = mios.length ? mios : L;
     const A = suma(L.flatMap((x) => x.a)); const Cc = suma(L.flatMap((x) => x.c));
+    // la otra comparación (si se compara con budget, también con el año anterior en LFL, y al revés)
+    const keyOf = (r) => r.local_id || 'cco-' + r.cco;
+    const idsL = new Set(L.map((x) => x.key)), idsLfl = new Set(L.filter((x) => x.lfl === 'LFL').map((x) => x.key));
+    const Alt = suma(P.alt.filter((r) => (P.altTxt === 'budget' ? idsL : idsLfl).has(keyOf(r))));
+    const AltA = P.altTxt === 'budget' ? A : suma(L.filter((x) => x.lfl === 'LFL').flatMap((x) => x.a));
+    const altTxt = P.altTxt === 'budget' ? 'budget' : P.altTxt + ' LFL';
     const lfl = L.filter((x) => x.lfl === 'LFL'); const Al = suma(lfl.flatMap((x) => x.a)); const Cl = suma(lfl.flatMap((x) => x.c));
     const red = suma(P.redAct);
     const titulo = isAdmin() ? (F.am ? 'Dashboard · ' + F.am : 'Dashboard · toda la red') : 'Dashboard · mis salones';
@@ -223,9 +289,9 @@ export async function renderDashboard(el, sid, ctx) {
     let kp = '';
     const tab = F.tab;
     if (tab === 'general' || tab === 'comisiones') {
-      kp = k('Facturación', keur(A.ventas), `${var_(dv)} vs ${P.compTxt}`, cl(dv))
+      kp = k('Facturación', keur(A.ventas), `${var_(dv)} vs ${P.compTxt} · ${var_(rel(AltA.ventas, Alt.ventas))} vs ${altTxt}`, cl(dv))
         + k('Comparables', var_(rel(Al.ventas, Cl.ventas)), `${lfl.length} salones LFL vs ${P.compTxt}`, cl(rel(Al.ventas, Cl.ventas)))
-        + k('EBITDA', keur(A.ebitda), `${pc(A.margen)} · ${P.compTxt} ${keur(Cc.ebitda)}`, cl(A.ebitda - Cc.ebitda))
+        + k('EBITDA', keur(A.ebitda), `${pc(A.margen)} · ${P.compTxt} ${keur(Cc.ebitda)} · ${altTxt} ${keur(Alt.ebitda)}`, cl(A.ebitda - Cc.ebitda))
         + k('Masa salarial', pc(A.masa_pct), `red ${pc(red.masa_pct)}${VER_EQ}`, cl(A.masa_pct - red.masa_pct, true))
         + k('Alquiler / ventas', pc(A.alq_pct), `red ${pc(red.alq_pct)}`, A.alq_pct > red.alq_pct ? 'pg-warn' : '')
         + k('Fact. / FTE / mes', eur(A.fact_fte), `red ${eur(red.fact_fte)}`, cl(A.fact_fte - red.fact_fte));
@@ -297,7 +363,7 @@ export async function renderDashboard(el, sid, ctx) {
       <div class="pg-bar">
         ${isAdmin() ? `<label>Área manager<select class="input" id="pg-am"><option value="">Toda la red</option>${ams.map((a) => `<option ${a === F.am ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></label>` : ''}
         <label>Comparar con<select class="input" id="pg-comp"><option value="budget" ${F.comp === 'budget' ? 'selected' : ''}>Budget ${P.Y}</option><option value="anterior" ${F.comp !== 'budget' ? 'selected' : ''}>${P.Y - 1}</option></select></label>
-        <label>Periodo<select class="input" id="pg-per"><option value="ytd" ${F.periodo !== 'mes' ? 'selected' : ''}>Acumulado a ${MESES[P.M - 1].toLowerCase()}</option><option value="mes" ${F.periodo === 'mes' ? 'selected' : ''}>Solo ${MESES[P.M - 1].toLowerCase()}</option></select></label>
+        <label>Periodo<select class="input" id="pg-per"><option value="ytd" ${F.periodo !== 'mes' ? 'selected' : ''}>Acumulado del año (YTD)</option><option value="mes" ${F.periodo === 'mes' ? 'selected' : ''}>Solo el mes (MTD)</option></select></label><label>${F.periodo === 'mes' ? 'Mes' : 'Hasta'}<select class="input" id="pg-hasta">${MESES.slice(0, P.Mmax).map((m, i) => `<option value="${i + 1}" ${i + 1 === P.M ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
       </div>
       <div class="pg-tabs" role="tablist">${TABS.map(([kk, t]) => `<button data-pgt="${kk}" aria-selected="${kk === tab}">${t}</button>`).join('')}</div>
       ${kp ? `<div class="pg-k">${kp}</div>` : ''}
@@ -307,7 +373,7 @@ export async function renderDashboard(el, sid, ctx) {
     C.bindMenu?.(el);
     el.querySelectorAll('[data-pgt]').forEach((b) => b.onclick = () => { F.tab = b.dataset.pgt; draw(); });
     const on = (id, k2) => { const s = el.querySelector(id); if (s) s.onchange = () => { F[k2] = s.value; draw(); }; };
-    on('#pg-am', 'am'); on('#pg-comp', 'comp'); on('#pg-per', 'periodo');
+    on('#pg-am', 'am'); on('#pg-comp', 'comp'); on('#pg-per', 'periodo'); on('#pg-hasta', 'hasta');
     const g = el.querySelector('#pg-gocarga'); if (g) g.onclick = () => { location.hash = 'pygcarga-agenda'; };
     el.querySelectorAll('a[data-eq]').forEach((a2) => a2.onclick = (e) => { e.stopPropagation(); irEquipo(null, ym(P.Y, P.M), isAdmin() ? F.am : ''); });
     el.querySelectorAll('tr[data-l], a[data-gl]').forEach((r) => { const id = r.dataset.l || r.dataset.gl; if (id) r.onclick = () => { C.S.lcTab = 'cuenta'; location.hash = 'local-' + id; }; });
@@ -408,12 +474,24 @@ export async function fichaCuenta(id, l, puedeDatos, ctx) {
     ${a26.map((r, i) => (r ? `<tr><td class="l">${MESES[i]}</td><td>${eur(+r.ventas)}</td><td>${eur(b26[i] ? +b26[i].ventas : null)}</td><td>${eur(a25[i] ? +a25[i].ventas : null)}</td>${cq.hay ? (() => { const o = cqm.get(ym(Y, i + 1)); return o ? `<td>${eur(o.mx)}</td><td class="${o.alarma ? 'pg-bad' : ''}" title="${o.alarma ? 'No cuadra con Maxneo: manda Maxneo' : ''}">${o.dif > 0 ? '+' : ''}${eur(o.dif)}</td>` : '<td>—</td><td></td>'; })() : ''}<td>${eur(-r.alquiler)}</td><td>${pc(r.ventas ? -r.alquiler / r.ventas : null, 0)}</td><td><a data-eqm="${r.mes}" title="Ver el equipo de este mes" style="cursor:pointer;text-decoration:underline">${pc(r.ventas ? (-r.personal + +r.personal_ic) / r.ventas : null, 0)}</a></td><td>${nf(+r.fte, 1)}</td><td class="${r.ebitda < 0 ? 'pg-bad' : ''}">${eur(+r.ebitda)}</td></tr>` : '')).join('')}
     <tr class="tot"><td class="l">Total</td><td>${eur(A.ventas)}</td><td>${eur(B.ventas)}</td><td>${eur(P25.ventas)}</td>${cq.hay ? (() => { const f = cq.filas.filter((o) => o.mes.startsWith(String(Y))); const mx = f.reduce((s2, o) => s2 + (o.mx || 0), 0), d = f.reduce((s2, o) => s2 + o.dif, 0); return `<td>${eur(mx)}</td><td class="${f.some((o) => o.alarma) ? 'pg-bad' : ''}">${d > 0 ? '+' : ''}${eur(d)}</td>`; })() : ''}<td>${eur(-A.alquiler)}</td><td>${pc(A.alq_pct, 0)}</td><td>${pc(A.masa_pct, 0)}</td><td>${nf(fteMed, 1)}</td><td>${eur(A.ebitda)}</td></tr>
     </tbody></table></div><p class="sub">Fuente: P&amp;L de salones (${esc(reales.at(-1).salon || '')}, ${LFL_TXT[lfl] || lfl || ''}). Importes en euros.${cq.hay ? ' Maxneo = facturación sin IVA; si no cuadra, manda Maxneo.' : ''}</p></div>`;
-  return `<div style="display:grid;gap:14px">${basicos}${kp}${charts}${tabla}</div>`;
+  FICHA = { id, rows, Y, M, lfl };
+  const sel = (C.S.pgFicha ||= { per: 'ytd', mes: 0 });
+  return `<div style="display:grid;gap:14px">${basicos}<div id="pgf-cm">${cuadroMando(FICHA, sel)}</div>${charts}${tabla}${prevision(FICHA)}</div>`;
 }
 /* Guarda los datos a mano del bloque básico (locales.datos). */
 export function bindFicha(el, id, l, ctx) {
   C = ctx || C;
   el.querySelectorAll('a[data-eqm]').forEach((a) => a.onclick = () => irEquipo(id, a.dataset.eqm));
+  const cm = el.querySelector('#pgf-cm');
+  const bindCm = () => {
+    if (!cm) return;
+    cm.querySelectorAll('#pgf-per, #pgf-mes').forEach((x) => x.onchange = () => {
+      const sel = C.S.pgFicha; if (x.id === 'pgf-per') sel.per = x.value; else sel.mes = +x.value;
+      if (FICHA && FICHA.id === id) { cm.innerHTML = cuadroMando(FICHA, sel); bindCm(); }
+    });
+    cm.querySelectorAll('a[data-eqm]').forEach((a) => a.onclick = () => irEquipo(id, a.dataset.eqm));
+  };
+  bindCm();
   el.querySelectorAll('[data-pgd]').forEach((x) => x.onchange = async () => {
     const datos = { ...(l.datos || {}), [x.dataset.pgd]: x.value.trim() || null };
     const { error } = await C.sb.from('locales').update({ datos, updated_by: C.S.me.email }).eq('company_id', EMPRESA()).eq('id', id);
@@ -522,7 +600,7 @@ export async function renderCarga(el, sid, ctx) {
   if (pub) pub.onclick = async () => {
     if (!(await C.confirmBox('Publicar y avisar', 'Se manda un comunicado en Salones propios a las área managers diciendo que ya tienen el P&L de sus salones.'))) return;
     const mes = ult.hasta ? MESES[+ult.hasta.slice(5, 7) - 1].toLowerCase() + ' ' + ult.hasta.slice(0, 4) : (ult.periodo || '');
-    const { error } = await C.sb.rpc('com_publicar', { p: { space_id: 'propios', tipo: 'comunicado', titulo: `P&L de salones cargado (${mes})`, cuerpo: `Ya tienes en Synqalia el P&L de tus salones hasta ${mes}: en Salones propios › Dashboard y en la pestaña «Cuenta del salón» de cada ficha (ventas, alquiler, tasa de esfuerzo, FTE, producto, visitas y comisiones). Solo ves tus salones.` } });
+    const { error } = await C.sb.rpc('com_publicar', { p: { space_id: 'propios', tipo: 'comunicado', titulo: `P&L de salones cargado (${mes})`, cuerpo: `Ya tienes en Synqalia el P&L de tus salones hasta ${mes}: en Salones propios › Dashboard y en la pestaña «Dashboard» de cada ficha (ventas, alquiler, tasa de esfuerzo, FTE, producto, visitas y comisiones). Solo ves tus salones.` } });
     if (error) return C.err(error);
     await C.sb.from('pyg_cargas').update({ publicado_at: new Date().toISOString() }).eq('id', ult.id);
     await C.sb.rpc('pyg_renta_etapas');

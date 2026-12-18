@@ -2,7 +2,7 @@ import * as DD from './deuda.js?v=2';
 import * as CP from './compras.js?v=1';
 import * as SG from './seguimiento.js?v=2';
 import * as RT from './retro.js?v=2';
-import * as PG from './pyg.js?v=4';
+import * as PG from './pyg.js?v=5';
 /* Synqalia · Red · Ficha única del local
    Cada local físico tiene un DNI fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
    titular y quién lo lleva), códigos en otros sistemas, interacciones y fichas enlazadas (obras, Expansión).
@@ -171,7 +171,7 @@ export async function renderFicha(el, id, ctx) {
   if (puede.has('deuda') || isAdmin()) tabs.splice(3, 0, ['deuda', 'Deuda']);
   tabs.splice(2, 0, ['seguimiento', 'Seguimiento']);
   const meL = C.S.me.email.toLowerCase();
-  if (l.propio && (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL))) tabs.splice(1, 0, ['cuenta', 'Cuenta del salón']);
+  if (l.propio && (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL))) tabs.splice(1, 0, ['cuenta', 'Dashboard']);
   tabs.splice(tabs.length - 1, 0, ['compras', 'Compras']);
   tabs.splice(tabs.length - 1, 0, ['retro', 'Retroplanning']);
   let body = '';
