@@ -56,6 +56,24 @@ function css() {
   document.head.appendChild(s);
 }
 
+/* ---------- cuadre con Maxneo (manda Maxneo) ---------- */
+// Ventas del P&L (sin IVA) contra facturación neta de Maxneo, por local y mes.
+// Alarma: diferencia de más de 1.000 € y más del 3 %, o un mes que solo está en uno de los dos.
+const CUADRE_EUR = 1000, CUADRE_PCT = 0.03;
+async function leerMaxneo() {
+  try { return await todo(() => C.sb.from('equipo_salon_mes').select('local_id,mes,facturacion_neta').eq('company_id', EMPRESA()).not('local_id', 'is', null).order('id')); } catch { return []; }
+}
+function cuadre(pygReal, mx) {
+  const m = new Map(); const key = (l, mes) => l + '|' + String(mes).slice(0, 7);
+  const hasta = pygReal.reduce((h, r) => (String(r.mes).slice(0, 7) > h ? String(r.mes).slice(0, 7) : h), '');
+  mx = mx.filter((r) => String(r.mes).slice(0, 7) <= hasta); // solo meses que ya tiene el P&L
+  const meses = new Set(mx.map((r) => String(r.mes).slice(0, 7)));
+  mx.forEach((r) => { const k = key(r.local_id, r.mes); const o = m.get(k) || { local_id: r.local_id, mes: String(r.mes).slice(0, 7), pyg: null, mx: 0 }; o.mx += +r.facturacion_neta || 0; m.set(k, o); });
+  pygReal.forEach((r) => { if (!r.local_id || !meses.has(String(r.mes).slice(0, 7))) return; const k = key(r.local_id, r.mes); const o = m.get(k) || { local_id: r.local_id, mes: String(r.mes).slice(0, 7), pyg: 0, mx: null }; o.pyg = (o.pyg || 0) + (+r.ventas || 0); m.set(k, o); });
+  const out = [...m.values()].map((o) => { const d = (o.pyg || 0) - (o.mx || 0); const pct = o.mx ? d / o.mx : null; return { ...o, dif: d, pct, alarma: Math.abs(d) > CUADRE_EUR && (pct == null || Math.abs(pct) > CUADRE_PCT) }; });
+  const porLocal = new Map(); out.forEach((o) => { const a = porLocal.get(o.local_id) || []; a.push(o); porLocal.set(o.local_id, a); });
+  return { filas: out, porLocal, hay: mx.length > 0 };
+}
 async function todo(q) { const out = []; for (let f = 0; ; f += 1000) { const { data, error } = await q().range(f, f + 999); if (error) throw error; out.push(...(data || [])); if (!data || data.length < 1000) break; } return out; }
 
 /* ---------- cálculo ---------- */
@@ -155,11 +173,12 @@ async function cargarDatos(fresco) {
     C.sb.from('pyg_cargas').select('*').eq('company_id', EMPRESA()).order('created_at', { ascending: false }).limit(12).then((r) => r.data || []),
     C.sb.rpc('pyg_red').then((r) => r.data || []),
   ]);
+  const mx = await leerMaxneo();
   const ids = [...new Set(rows.map((r) => r.local_id).filter(Boolean))];
   const et = ids.length ? (await C.sb.from('local_etapas').select('local_id,responsable,responsable_email').eq('company_id', EMPRESA()).is('hasta', null).in('local_id', ids)).data || [] : [];
   const etm = new Map(et.map((e) => [e.local_id, e]));
   const m = new Map(locs.map((l) => { const e = etm.get(l.id); return [l.id, { ...l, am: e?.responsable || l.responsable || '', am_email: (e?.responsable_email || l.responsable_email || '').toLowerCase() }]; }));
-  const d = { rows, locs: m, cargas, red };
+  const d = { rows, locs: m, cargas, red, cuadre: cuadre(rows.filter((r) => r.escenario === 'real'), mx) };
   CACHE = { t: Date.now(), yo: C.S.me.email, d };
   return d;
 }
@@ -234,6 +253,17 @@ export async function renderDashboard(el, sid, ctx) {
       const d = rel(x.A.ventas, x.Cc.ventas); if (x.lfl === 'LFL' && d != null && d < -0.1) r.push(`${var_(d)} vs ${P.compTxt}`);
       return r.length ? { x, r } : null;
     }).filter(Boolean).sort((a, b) => a.x.A.ebitda - b.x.A.ebitda).slice(0, 8);
+    // diferencias con Maxneo (manda Maxneo)
+    const vis = new Set(L.map((x) => x.local_id).filter(Boolean));
+    const difMx = [...D.cuadre.porLocal.entries()].filter(([id]) => vis.has(id)).map(([id, a]) => {
+      const al = a.filter((o) => o.alarma); if (!al.length) return null;
+      const x = L.find((y) => y.local_id === id);
+      const pyg = a.reduce((s2, o) => s2 + (o.pyg || 0), 0), mx = a.reduce((s2, o) => s2 + (o.mx || 0), 0);
+      return { x, al, pyg, mx, dif: pyg - mx };
+    }).filter(Boolean).sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif));
+    const difHtml = tab !== 'general' ? '' : D.cuadre.hay
+      ? (difMx.length ? `<div class="pg-att" style="background:#fef2f2;border-color:#fecaca"><b>Ventas del P&amp;L que no cuadran con Maxneo (${difMx.length}) · manda Maxneo</b>${difMx.slice(0, 10).map(({ x, al, pyg, mx, dif }) => `<div><a data-gl="${x.local_id}">${esc(x.nombre)}</a>: P&amp;L ${keur(pyg)} · Maxneo ${keur(mx)} (${dif > 0 ? '+' : '−'}${keur(Math.abs(dif))}) · ${al.length === 1 ? 'en ' + MESES[+al[0].mes.slice(5, 7) - 1].toLowerCase() : al.length + ' meses'}</div>`).join('')}${difMx.length > 10 ? `<div class="sub">Y ${difMx.length - 10} más${isAdmin() ? ' en Red › Carga del P&amp;L' : ''}.</div>` : ''}</div>` : '<div class="sub" style="margin-bottom:10px">✓ Las ventas del P&amp;L cuadran con Maxneo en todos los salones que salen en Maxneo.</div>')
+      : (isAdmin() ? '<div class="sub" style="margin-bottom:10px">Aún no hay datos de Maxneo para comprobar las ventas (Red › Carga de Maxneo).</div>' : '');
     // tabla
     const cols = {
       general: [['Fact.', (x) => keur(x.A.ventas)], ['vs ' + P.compTxt, (x) => cmp(x, rel(x.A.ventas, x.Cc.ventas))], ['EBITDA', (x) => `<span class="${x.A.ebitda < 0 ? 'pg-bad' : ''}">${keur(x.A.ebitda)}</span>`], ['Margen', (x) => `<span class="${x.A.margen < 0 ? 'pg-bad' : x.A.margen > 0.15 ? 'pg-ok' : ''}">${pc(x.A.margen)}</span>`], ['Masa sal.', (x) => pc(x.A.masa_pct)], ['Alq./ventas', (x) => `<span class="${x.A.alq_pct > 0.25 ? 'pg-bad' : x.A.alq_pct > 0.18 ? 'pg-warn' : ''}">${pc(x.A.alq_pct)}</span>`], ['Fact./FTE', (x) => eur(x.A.fact_fte)], ['Producto', (x) => pc(x.A.prod_pct)]],
@@ -264,7 +294,7 @@ export async function renderDashboard(el, sid, ctx) {
       </div>
       <div class="pg-tabs" role="tablist">${TABS.map(([kk, t]) => `<button data-pgt="${kk}" aria-selected="${kk === tab}">${t}</button>`).join('')}</div>
       ${kp ? `<div class="pg-k">${kp}</div>` : ''}
-      ${att.length && tab === 'general' ? `<div class="pg-att"><b>Necesitan atención</b>${att.map(({ x, r }) => `<div><a data-gl="${x.local_id || ''}">${esc(x.nombre)}</a>: ${esc(r.join(' · '))}</div>`).join('')}</div>` : ''}
+      ${difHtml}${att.length && tab === 'general' ? `<div class="pg-att"><b>Necesitan atención</b>${att.map(({ x, r }) => `<div><a data-gl="${x.local_id || ''}">${esc(x.nombre)}</a>: ${esc(r.join(' · '))}</div>`).join('')}</div>` : ''}
       ${body}
       <p class="sub" style="margin-top:10px">Las comparativas con ${P.Y - 1} solo se hacen en los salones comparables (LFL); aperturas y cerrados van aparte. ${isAdmin() ? 'Cada área manager ve solo los salones que lleva hoy en su ficha.' : 'Ves los salones que llevas hoy.'}</p></div>`;
     C.bindMenu?.(el);
@@ -319,6 +349,8 @@ export async function fichaCuenta(id, l, puedeDatos, ctx) {
   try { rows = await todo(() => C.sb.from('local_pyg_mes').select('mes,escenario,lfl,salon,' + CAMPOS.join(',')).eq('company_id', EMPRESA()).eq('local_id', id).order('mes')); } catch (e) { return `<div class="card"><h3>No puedes ver la cuenta de este salón</h3><p class="sub">${esc(e.message || '')}</p></div>`; }
   const datos = l.datos || {};
   const reales = rows.filter((r) => r.escenario === 'real');
+  let mxl = []; try { mxl = await todo(() => C.sb.from('equipo_salon_mes').select('local_id,mes,facturacion_neta').eq('company_id', EMPRESA()).eq('local_id', id).order('mes')); } catch { mxl = []; }
+  const cq = cuadre(reales.map((r) => ({ ...r, local_id: id })), mxl); const cqm = new Map(cq.filas.map((o) => [o.mes, o]));
   if (!reales.length) return `<div class="card"><h3>Sin P&amp;L todavía</h3><p class="sub">Cuando Jaime cargue el P&amp;L mensual de salones y este local esté casado, aquí verás ventas, alquiler, EBITDA y FTE mes a mes.</p></div>`;
   const ult = reales.at(-1).mes; const Y = +ult.slice(0, 4); const M = +ult.slice(5, 7);
   const de = (y, esc_ = 'real') => { const a = Array(M).fill(null); rows.filter((r) => r.escenario === esc_ && +r.mes.slice(0, 4) === y && +r.mes.slice(5, 7) <= M).forEach((r) => { a[+r.mes.slice(5, 7) - 1] = r; }); return a; };
@@ -364,10 +396,10 @@ export async function fichaCuenta(id, l, puedeDatos, ctx) {
     <div class="card"><h3>Ventas por mes (K€)</h3><div class="pg-lg"><b style="color:#2f5597">${Y}</b> · <b style="color:#d97706">${Y - 1}</b> · <b style="color:#94a3b8">budget</b> (discontinuo)</div>${lineas([{ t: 'budget', v: v(b26, (r) => +r.ventas), c: '#94a3b8', d: 1 }, { t: String(Y - 1), v: v(a25, (r) => +r.ventas), c: '#d97706' }, { t: String(Y), v: v(a26, (r) => +r.ventas), c: '#2f5597' }], et)}</div>
     <div class="card"><h3>Alquiler por mes (€)</h3><div class="pg-lg"><b style="color:#2f5597">${Y}</b> · <b style="color:#d97706">${Y - 1}</b> · cada carga alarga la historia</div>${lineas([{ t: String(Y - 1), v: v(a25, (r) => -r.alquiler), c: '#d97706' }, { t: String(Y), v: v(a26, (r) => -r.alquiler), c: '#2f5597' }], et, { fmt: (x) => nf(x, 0) })}</div>
   </div>`;
-  const tabla = `<div class="card"><h3>Mes a mes</h3><div class="pg-wrap" style="border:0"><table class="pg-t"><thead><tr><th class="l">Mes</th><th>Ventas</th><th>Budget</th><th>${Y - 1}</th><th>Alquiler</th><th>Alq./ventas</th><th>Masa sal.</th><th>FTE</th><th>EBITDA</th></tr></thead><tbody>
-    ${a26.map((r, i) => (r ? `<tr><td class="l">${MESES[i]}</td><td>${eur(+r.ventas)}</td><td>${eur(b26[i] ? +b26[i].ventas : null)}</td><td>${eur(a25[i] ? +a25[i].ventas : null)}</td><td>${eur(-r.alquiler)}</td><td>${pc(r.ventas ? -r.alquiler / r.ventas : null, 0)}</td><td>${pc(r.ventas ? (-r.personal + +r.personal_ic) / r.ventas : null, 0)}</td><td>${nf(+r.fte, 1)}</td><td class="${r.ebitda < 0 ? 'pg-bad' : ''}">${eur(+r.ebitda)}</td></tr>` : '')).join('')}
-    <tr class="tot"><td class="l">Total</td><td>${eur(A.ventas)}</td><td>${eur(B.ventas)}</td><td>${eur(P25.ventas)}</td><td>${eur(-A.alquiler)}</td><td>${pc(A.alq_pct, 0)}</td><td>${pc(A.masa_pct, 0)}</td><td>${nf(fteMed, 1)}</td><td>${eur(A.ebitda)}</td></tr>
-    </tbody></table></div><p class="sub">Fuente: P&amp;L de salones (${esc(reales.at(-1).salon || '')}, ${LFL_TXT[lfl] || lfl || ''}). Importes en euros.</p></div>`;
+  const tabla = `<div class="card"><h3>Mes a mes</h3><div class="pg-wrap" style="border:0"><table class="pg-t"><thead><tr><th class="l">Mes</th><th>Ventas</th><th>Budget</th><th>${Y - 1}</th>${cq.hay ? '<th>Maxneo</th><th>Dif.</th>' : ''}<th>Alquiler</th><th>Alq./ventas</th><th>Masa sal.</th><th>FTE</th><th>EBITDA</th></tr></thead><tbody>
+    ${a26.map((r, i) => (r ? `<tr><td class="l">${MESES[i]}</td><td>${eur(+r.ventas)}</td><td>${eur(b26[i] ? +b26[i].ventas : null)}</td><td>${eur(a25[i] ? +a25[i].ventas : null)}</td>${cq.hay ? (() => { const o = cqm.get(ym(Y, i + 1)); return o ? `<td>${eur(o.mx)}</td><td class="${o.alarma ? 'pg-bad' : ''}" title="${o.alarma ? 'No cuadra con Maxneo: manda Maxneo' : ''}">${o.dif > 0 ? '+' : ''}${eur(o.dif)}</td>` : '<td>—</td><td></td>'; })() : ''}<td>${eur(-r.alquiler)}</td><td>${pc(r.ventas ? -r.alquiler / r.ventas : null, 0)}</td><td>${pc(r.ventas ? (-r.personal + +r.personal_ic) / r.ventas : null, 0)}</td><td>${nf(+r.fte, 1)}</td><td class="${r.ebitda < 0 ? 'pg-bad' : ''}">${eur(+r.ebitda)}</td></tr>` : '')).join('')}
+    <tr class="tot"><td class="l">Total</td><td>${eur(A.ventas)}</td><td>${eur(B.ventas)}</td><td>${eur(P25.ventas)}</td>${cq.hay ? (() => { const f = cq.filas.filter((o) => o.mes.startsWith(String(Y))); const mx = f.reduce((s2, o) => s2 + (o.mx || 0), 0), d = f.reduce((s2, o) => s2 + o.dif, 0); return `<td>${eur(mx)}</td><td class="${f.some((o) => o.alarma) ? 'pg-bad' : ''}">${d > 0 ? '+' : ''}${eur(d)}</td>`; })() : ''}<td>${eur(-A.alquiler)}</td><td>${pc(A.alq_pct, 0)}</td><td>${pc(A.masa_pct, 0)}</td><td>${nf(fteMed, 1)}</td><td>${eur(A.ebitda)}</td></tr>
+    </tbody></table></div><p class="sub">Fuente: P&amp;L de salones (${esc(reales.at(-1).salon || '')}, ${LFL_TXT[lfl] || lfl || ''}). Importes en euros.${cq.hay ? ' Maxneo = facturación sin IVA; si no cuadra, manda Maxneo.' : ''}</p></div>`;
   return `<div style="display:grid;gap:14px">${basicos}${kp}${charts}${tabla}</div>`;
 }
 /* Guarda los datos a mano del bloque básico (locales.datos). */
@@ -423,11 +455,18 @@ export async function renderCarga(el, sid, ctx) {
     C.sb.from('local_pyg_mes').select('cco,salon,gerencia,lfl').eq('company_id', EMPRESA()).is('local_id', null).eq('escenario', 'real').limit(2000),
   ]);
   const cargas = cg.data || [];
+  const DD = cargas.length ? await cargarDatos(true) : null;
+  const cqA = DD ? DD.cuadre.filas.filter((o) => o.alarma).sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif)) : [];
+  const nomL = (id) => DD?.locs.get(id)?.nombre || ('local ' + id);
+  const cuadreHtml = !DD ? '' : !DD.cuadre.hay ? `<div class="card" style="margin-top:14px"><h3>Cuadre con Maxneo</h3><p class="sub">Aún no hay datos de Maxneo cargados. Cuando los cargues (Red › Carga de Maxneo) aquí verás si las ventas del P&amp;L cuadran con Maxneo, salón a salón y mes a mes.</p></div>`
+    : `<div class="card" style="margin-top:14px"><h3>Cuadre con Maxneo ${cqA.length ? `<span class="pg-bad">· ${cqA.length} meses no cuadran</span>` : '<span class="pg-ok">· todo cuadra</span>'}</h3><p class="sub">Ventas del P&amp;L (sin IVA) contra facturación sin IVA de Maxneo. Salta la alarma si la diferencia pasa de ${nf(CUADRE_EUR)} € y del ${nf(CUADRE_PCT * 100)} %. Manda Maxneo. Los salones que no están en Maxneo (Nuevo Look y OMC de Canarias) no se comprueban.</p>
+      ${cqA.length ? `<div class="pg-wrap" style="border:0"><table class="pg-t"><thead><tr><th class="l">Salón</th><th class="l">Mes</th><th>P&amp;L</th><th>Maxneo</th><th>Diferencia</th><th>%</th></tr></thead><tbody>${cqA.map((o) => `<tr data-l="${o.local_id}"><td class="l">${esc(nomL(o.local_id))}</td><td class="l">${MESES[+o.mes.slice(5, 7) - 1]} ${o.mes.slice(0, 4)}</td><td>${o.pyg == null ? 'no está' : eur(o.pyg)}</td><td>${o.mx == null ? 'no está' : eur(o.mx)}</td><td class="pg-bad">${o.dif > 0 ? '+' : ''}${eur(o.dif)}</td><td>${o.pct == null ? '—' : var_(o.pct)}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
   const sin = [...new Map((sl.data || []).map((r) => [r.cco, r])).values()];
   const ult = cargas[0];
   el.innerHTML = `<div class="page">${C.headHtml('Carga mensual del P&L de salones', 'Sube cada mes el pack de dashboards (HTML) o su JSON: se guardan real, budget y año anterior de cada salón.', '<button class="btn" id="pg-godash">Ver dashboard</button>')}
     <label class="pg-drop" style="display:block"><input type="file" id="pg-file" accept=".html,.htm,.json" hidden><b>Elegir el archivo del pack</b><br><span class="sub">Por ejemplo Provalliance_Dashboard_General_Noviembre_2026.html (todos los HTML del pack llevan los mismos datos)</span></label>
     <div id="pg-prev" style="margin-top:14px">${st.msg || ''}</div>
+    ${cuadreHtml}
     ${sin.length ? `<div class="card" style="margin-top:14px"><h3>Salones del P&amp;L sin local (${sin.length})</h3><p class="sub">Elige su local una vez y se recordará en las próximas cargas (código «CCO P&amp;L» en la ficha).</p><div class="pg-wrap" style="border:0"><table class="pg-t"><thead><tr><th class="l">Salón en el P&amp;L</th><th class="l">CCO</th><th class="l">Gerencia</th><th class="l">Local</th></tr></thead><tbody>
       ${sin.map((r) => `<tr><td class="l">${esc(r.salon || '')}</td><td class="l">${esc(r.cco)}</td><td class="l">${esc(r.gerencia || '')} · ${esc(r.lfl || '')}</td><td class="l"><input class="input" list="pg-ll" data-cco="${esc(r.cco)}" placeholder="Buscar local…" style="min-width:240px"></td></tr>`).join('')}
       </tbody></table></div><datalist id="pg-ll"></datalist></div>` : ''}
@@ -436,6 +475,7 @@ export async function renderCarga(el, sid, ctx) {
     ${cargas.length > 1 ? `<div class="card" style="margin-top:14px"><h3>Cargas anteriores</h3>${cargas.slice(1).map((c) => `<div class="sub">${C.fmtD(c.created_at.slice(0, 10))} · ${esc(c.archivo || '')} · ${esc(c.periodo || '')}</div>`).join('')}</div>` : ''}
   </div>`;
   C.bindMenu?.(el);
+  el.querySelectorAll('tr[data-l]').forEach((t) => t.onclick = () => { C.S.lcTab = 'cuenta'; location.hash = 'local-' + t.dataset.l; });
   const again = () => renderCarga(el, sid, C);
   el.querySelector('#pg-godash').onclick = () => { location.hash = 'pyg-propios'; };
   el.querySelector('#pg-file').onchange = async (e) => {
