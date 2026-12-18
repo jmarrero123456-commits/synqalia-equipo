@@ -1,3 +1,4 @@
+import * as DD from './deuda.js?v=1';
 /* Synqalia · Red · Ficha única del local
    Cada local físico tiene un DNI fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
    titular y quién lo lleva), códigos en otros sistemas, interacciones y fichas enlazadas (obras, Expansión).
@@ -63,6 +64,7 @@ export function sideButtons(sid, cur) {
   if (!isRed(sid)) return '';
   const lbl = sid === 'agenda' ? 'Locales' : 'Mis salones';
   let h = `<button data-lcv="locales" aria-current="${cur('locales', sid)}">${lbl}</button>`;
+  if ((sid === 'agenda' && isAdmin()) || sid === 'franquicias') h += `<button data-lcv="deuda" aria-current="${cur('deuda', sid)}">Deuda</button>`;
   if (sid === 'agenda' && isAdmin()) h += `<button data-lcv="redpermisos" aria-current="${cur('redpermisos', sid)}">Permisos de la ficha</button>`;
   return h;
 }
@@ -134,13 +136,15 @@ export async function renderFicha(el, id, ctx) {
   id = +id;
   el.innerHTML = `<div class="page">${C.headHtml('Local', 'Cargando…')}</div>`;
   const sb = C.sb;
-  const [lo, et, co, ev, pu] = await Promise.all([
+  const [lo, et, co, ev, pu, xr] = await Promise.all([
     sb.from('locales').select('*').eq('company_id', EMPRESA()).eq('id', id).maybeSingle(),
     sb.from('local_etapas').select('*').eq('company_id', EMPRESA()).eq('local_id', id).order('desde', { ascending: false, nullsFirst: false }),
     sb.from('local_codigos').select('*').eq('company_id', EMPRESA()).eq('local_id', id).order('sistema'),
     sb.from('local_eventos').select('*').eq('company_id', EMPRESA()).eq('local_id', id).order('fecha', { ascending: false }).order('created_at', { ascending: false }).limit(300),
     sb.rpc('local_secciones', { p_id: id }),
+    sb.from('xima_docs').select('id, nombre:data->>nombre, modo:data->>modo, estado:data->>estado').eq('company_id', EMPRESA()).eq('col', 'projects').eq('data->>local_id', String(id)),
   ]);
+  const xima = (xr.data || []);
   const l = lo.data;
   if (!l) { el.innerHTML = `<div class="page">${C.headHtml('Local', '')}<div class="card"><h3>No puedes ver este local</h3><p class="sub">O no existe, o no está entre los locales que llevas. Si crees que deberías verlo, díselo a Jaime.</p></div></div>`; return; }
   const puede = new Set(pu.data || []);
@@ -150,7 +154,8 @@ export async function renderFicha(el, id, ctx) {
   const tab = C.S.lcTab || 'resumen';
   const [et_t, et_c] = ESTADO[l.estado] || [l.estado, '#ccc'];
   const actual = etapas.find((e) => !e.hasta);
-  const tabs = [['resumen', 'Resumen'], ['historial', `Historial (${eventos.length + etapas.length})`], ['expedientes', `Expedientes (${items.length})`], ['codigos', `Códigos (${codigos.length})`]];
+  const tabs = [['resumen', 'Resumen'], ['historial', `Historial (${eventos.length + etapas.length})`], ['expedientes', `Expedientes (${items.length + xima.length})`], ['codigos', `Códigos (${codigos.length})`]];
+  if (puede.has('deuda') || isAdmin()) tabs.splice(3, 0, ['deuda', 'Deuda']);
   let body = '';
   if (tab === 'resumen') {
     const V = (k, t, v) => `<label>${esc(t)}${puede.has('datos') && k ? `<input class="input" data-k="${k}" value="${esc(l[k] ?? '')}">` : `<span class="v">${esc(v ?? l[k] ?? '')}</span>`}</label>`;
@@ -189,7 +194,11 @@ export async function renderFicha(el, id, ctx) {
       <div style="display:grid;gap:14px">${form}<div class="card"><h3>Interacciones</h3><div class="lc-ev">${eventos.map((e) => `<div class="r"><div class="m"><b>${esc(TIPO_EV[e.tipo] || e.tipo)}</b><span>${esc(fd(e.fecha))}</span><span>${esc(e.autor || C.member(e.autor_email)?.name || e.autor_email || '')}</span></div><div class="x">${esc(e.texto || '')}</div></div>`).join('') || '<div class="empty">Aún no hay nada anotado.</div>'}</div></div></div>
       <div style="display:grid;gap:14px"><div class="card"><h3>Etapas del local</h3><div class="lc-tl">${etapas.map((e) => `<div class="e ${e.hasta ? '' : 'on'}"><b>${esc([e.marca, e.modelo === 'propio' ? 'Propio' : e.modelo === 'franquicia' ? 'Franquicia' : ''].filter(Boolean).join(' · '))}</b><span>${e.desde ? 'Desde ' + esc(fd(e.desde)) : 'Desde (sin fecha)'}${e.hasta ? ' hasta ' + esc(fd(e.hasta)) : ' · actual'}</span>${e.titular ? `<span style="display:block">${esc(e.titular)}</span>` : ''}${e.responsable ? `<span style="display:block">Lo lleva ${esc(e.responsable)}</span>` : ''}${e.notas ? `<span style="display:block">${esc(e.notas)}</span>` : ''}</div>`).join('') || '<div class="empty" style="padding-left:16px">Sin etapas.</div>'}</div></div>${etForm}</div></div>`;
   } else if (tab === 'expedientes') {
-    body = `<div class="card"><h3>Fichas enlazadas</h3><p class="sub">Obras de Works y fichas de Expansión de este local. Los estudios de Xima se enlazarán en el siguiente paso.</p><div class="rows">${items.map((it) => { const b = C.board(it.board_id); return `<div class="r" data-open="${it.id}"><span class="t">${esc(it.name)}</span><span class="tag muted">${esc((C.space(b?.space_id)?.name || '') + ' · ' + (b?.name || ''))}</span><span class="d">${esc(C.groupOf(b, it.group_id)?.title || '')}</span></div>`; }).join('') || '<div class="empty">No hay fichas enlazadas que puedas ver.</div>'}</div></div>`;
+    const xl = xima.map((x) => `<div class="r" data-xima="${esc(x.id)}"><span class="t">${esc(x.nombre || x.id)}</span><span class="tag muted">Xima · ${x.modo === 'inversion' ? 'Sólo obra' : 'Estudio'}</span><span class="d">${esc(x.estado || '')}</span></div>`).join('');
+    body = `<div class="card"><h3>Fichas enlazadas</h3><p class="sub">Obras de Works, fichas de Expansión y estudios de Xima de este local.</p><div class="rows">${items.map((it) => { const b = C.board(it.board_id); return `<div class="r" data-open="${it.id}"><span class="t">${esc(it.name)}</span><span class="tag muted">${esc((C.space(b?.space_id)?.name || '') + ' · ' + (b?.name || ''))}</span><span class="d">${esc(C.groupOf(b, it.group_id)?.title || '')}</span></div>`; }).join('')}${xl}${items.length + xima.length ? '' : '<div class="empty">No hay fichas enlazadas que puedas ver.</div>'}</div>
+      ${puede.has('expedientes') ? `<div class="lc-form" style="margin-top:12px"><label class="field"><span>Enlazar un estudio de Xima</span><select class="input" id="lc-xsel"><option value="">Cargando estudios…</option></select></label><div><button class="btn" id="lc-xgo">Enlazar</button></div></div>` : ''}</div>`;
+  } else if (tab === 'deuda') {
+    body = await DD.fichaDeuda(id, C);
   } else if (tab === 'codigos') {
     body = `<div class="card"><h3>Códigos en otros sistemas</h3><p class="sub">Con estos códigos se casan las importaciones (deuda, compras, ventas). Los «sugeridos» se buscaron por nombre: confírmalos.</p>
       <table class="lc-t"><thead><tr><th>Sistema</th><th>Código</th><th>Nombre en ese sistema</th><th>Estado</th>${puede.has('codigos') ? '<th></th>' : ''}</tr></thead><tbody>
@@ -206,6 +215,20 @@ export async function renderFicha(el, id, ctx) {
   C.bindMenu?.(el);
   el.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { C.S.lcTab = b.dataset.tab; again(); });
   el.querySelectorAll('[data-open]').forEach((r) => r.onclick = () => C.openItem(+r.dataset.open));
+  el.querySelectorAll('[data-xima]').forEach((r) => r.onclick = () => { location.href = 'xima.html#proyecto-' + encodeURIComponent(r.dataset.xima); });
+  const xsel = el.querySelector('#lc-xsel');
+  if (xsel) {
+    sb.from('xima_docs').select('id, nombre:data->>nombre').eq('company_id', EMPRESA()).eq('col', 'projects').is('data->>local_id', null).order('id').then(({ data }) => {
+      const list = (data || []).sort((a, z) => String(a.nombre || '').localeCompare(String(z.nombre || '')));
+      xsel.innerHTML = list.length ? '<option value="">—</option>' + list.map((x) => `<option value="${esc(x.id)}">${esc(x.nombre || x.id)}</option>`).join('') : '<option value="">No hay estudios sin local (o no tienes Xima)</option>';
+    });
+    el.querySelector('#lc-xgo').onclick = async () => {
+      if (!xsel.value) return;
+      const { error } = await sb.rpc('local_xima_enlazar', { p_doc: xsel.value, p_local: id });
+      if (error) return C.err(error);
+      C.toast('Estudio enlazado'); again();
+    };
+  }
   const upd = async (patch) => { const { error } = await sb.from('locales').update({ ...patch, updated_by: C.S.me.email }).eq('company_id', EMPRESA()).eq('id', id); if (error) { C.err(error); return false; } C.toast('Guardado'); return true; };
   el.querySelectorAll('[data-k]').forEach((x) => x.onchange = async () => { let v = x.value.trim(); if (x.dataset.k === 'm2') v = v ? +v.replace(',', '.') : null; await upd({ [x.dataset.k]: v === '' ? null : v }); if (x.dataset.k === 'estado' || x.dataset.k === 'nombre') again(); });
   const rv = el.querySelector('#lc-revok'); if (rv) rv.onclick = async () => { if (await upd({ revisar: false })) again(); };
