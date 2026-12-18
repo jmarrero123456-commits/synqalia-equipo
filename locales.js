@@ -63,7 +63,8 @@ function css() {
 }
 
 /* ---------- navegación ---------- */
-export function sideButtons(sid, cur) {
+export function sideButtons(sid, cur, ctx) {
+  C = ctx || C; // la barra lateral se pinta antes que cualquier pantalla de este módulo
   if (!isRed(sid)) return '';
   const lbl = sid === 'agenda' ? 'Locales' : 'Mis salones';
   let h = `<button data-lcv="locales" aria-current="${cur('locales', sid)}">${lbl}</button>`;
