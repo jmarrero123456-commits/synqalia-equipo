@@ -1,6 +1,7 @@
 import * as DD from './deuda.js?v=1';
 import * as CP from './compras.js?v=1';
 import * as SG from './seguimiento.js?v=1';
+import * as RT from './retro.js?v=1';
 /* Synqalia · Red · Ficha única del local
    Cada local físico tiene un DNI fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
    titular y quién lo lleva), códigos en otros sistemas, interacciones y fichas enlazadas (obras, Expansión).
@@ -17,8 +18,8 @@ export const isRed = (sid) => RED.includes(sid);
 const ESTADO = { explotacion: ['En explotación', '#00c875'], estudio: ['En estudio', '#579bfc'], apertura: ['En apertura', '#a25ddc'], cerrado: ['Cerrado', '#7f8794'], descartado: ['Descartado', '#c4c4c4'] };
 const TIPO_EV = { visita: 'Visita', llamada: 'Llamada', comentario: 'Comentario', acuerdo: 'Acuerdo', cambio: 'Cambio' };
 const SISTEMA = { cco_x3: 'Contabilidad · CCO X3 (salón)', tercero_pedido: 'Contabilidad · tercero X3 pedido (salón)', codigo_cliente: 'Código cliente (maestro)', loreal: "L'Oréal · SoldTo", wella: 'Wella · ship-to', ghd: 'GHD', maxneo: 'Maxneo', central_compras: 'Central de compras', otro: 'Otro' };
-const SECCIONES = ['datos', 'etapas', 'codigos', 'historial', 'obras', 'expedientes', 'deuda', 'compras', 'mantenimiento'];
-const SEC_TXT = { datos: 'Datos del local', etapas: 'Etapas (marca, modelo, titular, quién lo lleva)', codigos: 'Códigos de otros sistemas', historial: 'Historial (visitas, llamadas, acuerdos)', obras: 'Obras', expedientes: 'Expedientes de Expansión', deuda: 'Deuda', compras: 'Compras y objetivos', mantenimiento: 'Presupuestos de mantenimiento' };
+const SECCIONES = ['datos', 'etapas', 'codigos', 'historial', 'obras', 'expedientes', 'deuda', 'compras', 'mantenimiento', 'retroplanning'];
+const SEC_TXT = { datos: 'Datos del local', etapas: 'Etapas (marca, modelo, titular, quién lo lleva)', codigos: 'Códigos de otros sistemas', historial: 'Historial (visitas, llamadas, acuerdos)', obras: 'Obras', expedientes: 'Expedientes de Expansión', deuda: 'Deuda', compras: 'Compras y objetivos', mantenimiento: 'Presupuestos de mantenimiento', retroplanning: 'Retroplanning (apertura, adquisición, traspaso)' };
 
 function css() {
   if (document.getElementById('lc-css')) return;
@@ -68,6 +69,7 @@ export function sideButtons(sid, cur) {
   let h = `<button data-lcv="locales" aria-current="${cur('locales', sid)}">${lbl}</button>`;
   if ((sid === 'agenda' && isAdmin()) || sid === 'franquicias') h += `<button data-lcv="deuda" aria-current="${cur('deuda', sid)}">Deuda</button>`;
   h += `<button data-lcv="seguimiento" aria-current="${cur('seguimiento', sid)}">Seguimiento mensual</button>`;
+  h += `<button data-lcv="retro" aria-current="${cur('retro', sid)}">Retroplanning</button>`;
   if (sid !== 'agenda' || isAdmin()) h += `<button data-lcv="compras" aria-current="${cur('compras', sid)}">Compras y objetivos</button>`;
   if (sid === 'agenda' && isAdmin()) h += `<button data-lcv="redpermisos" aria-current="${cur('redpermisos', sid)}">Permisos de la ficha</button>`;
   return h;
@@ -162,6 +164,7 @@ export async function renderFicha(el, id, ctx) {
   if (puede.has('deuda') || isAdmin()) tabs.splice(3, 0, ['deuda', 'Deuda']);
   tabs.splice(2, 0, ['seguimiento', 'Seguimiento']);
   tabs.splice(tabs.length - 1, 0, ['compras', 'Compras']);
+  tabs.splice(tabs.length - 1, 0, ['retro', 'Retroplanning']);
   let body = '';
   if (tab === 'resumen') {
     const V = (k, t, v) => `<label>${esc(t)}${puede.has('datos') && k ? `<input class="input" data-k="${k}" value="${esc(l[k] ?? '')}">` : `<span class="v">${esc(v ?? l[k] ?? '')}</span>`}</label>`;
@@ -205,6 +208,8 @@ export async function renderFicha(el, id, ctx) {
       ${puede.has('expedientes') ? `<div class="lc-form" style="margin-top:12px"><label class="field"><span>Enlazar un estudio de Xima</span><select class="input" id="lc-xsel"><option value="">Cargando estudios…</option></select></label><div><button class="btn" id="lc-xgo">Enlazar</button></div></div>` : ''}</div>`;
   } else if (tab === 'seguimiento') {
     body = '<div id="lc-seg" style="display:grid;gap:14px"><div class="card"><div class="empty">Cargando…</div></div></div>';
+  } else if (tab === 'retro') {
+    body = '<div id="lc-rp" style="display:grid;gap:14px"><div class="card"><div class="empty">Cargando…</div></div></div>';
   } else if (tab === 'compras') {
     body = await CP.fichaCompras(id, C);
   } else if (tab === 'deuda') {
@@ -222,6 +227,7 @@ export async function renderFicha(el, id, ctx) {
     ${l.revisar ? `<div class="lc-note"><span><b>Por revisar.</b> ${esc(l.revisar_nota || '')}</span>${puede.has('datos') ? '<button class="btn sm" id="lc-revok">Ya está revisado</button>' : ''}</div>` : ''}
     <div class="lc-tabs" role="tablist">${tabs.map(([k, t]) => `<button data-tab="${k}" aria-selected="${k === tab}">${esc(t)}</button>`).join('')}</div>${body}</div>`;
   const again = () => renderFicha(el, id, C);
+  const rpEl = el.querySelector('#lc-rp'); if (rpEl) RT.fichaRetro(rpEl, id, puede, C, again).catch((e) => C.err(e));
   const sgEl = el.querySelector('#lc-seg'); if (sgEl) SG.fichaSeguimiento(sgEl, id, puede, C, again).catch((e) => C.err(e));
   C.bindMenu?.(el);
   el.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { C.S.lcTab = b.dataset.tab; again(); });
