@@ -34,6 +34,8 @@ function css() {
   .adq h3 { margin:0; font-size:15px; }
   .adq .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; display:grid; gap:10px; }
   .adq-kv { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; }
+  .adq-enl { margin-top:10px; padding:10px; border:1px dashed var(--line); border-radius:10px; display:grid; gap:8px; font-size:13px; }
+  .adq-link { display:flex; gap:6px; } .adq-link input { flex:1; font:inherit; font-size:12px; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--ink); }
   .adq-kv label { display:grid; gap:4px; font-size:12px; color:var(--muted); }
   .adq-kv input, .adq-kv select { font:inherit; font-size:13px; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--ink); }
   .adq-areas { display:flex; gap:8px; flex-wrap:wrap; }
@@ -161,6 +163,8 @@ export async function bindTab(root, b, it, ctx, soloLectura) {
   ]);
   if (d.error) return C.err(d.error);
   st.docs = d.data || []; st.ints = x.data || [];
+  const en = await C.sb.from('adq_enlaces').select('id, creado_por, caduca_at, ultimo_uso_at, usos, created_at').eq('item_id', it.id).is('anulado_at', null).gt('caduca_at', new Date().toISOString()).order('created_at', { ascending: false });
+  st.enlaces = en.error ? [] : (en.data || []);
   if (st.docs.length && !st.docs.some((r) => r.area === st.area)) st.area = st.docs[0].area;
   pinta(root, b, it, soloLectura);
 }
@@ -181,7 +185,7 @@ function pinta(root, b, it, ro) {
     <label>Precio pedido (€)<input data-f="adq_pedido" data-num="1" value="${D.adq_pedido ?? ''}" inputmode="decimal" ${dis}></label>
     <label>Nuestra oferta (€)<input data-f="adq_oferta" data-num="1" value="${D.adq_oferta ?? ''}" inputmode="decimal" ${dis}></label>
     <label>Fecha objetivo de firma<input data-f="adq_fecha_firma" type="date" value="${esc(D.adq_fecha_firma || '')}" ${dis}></label>
-  </div>${D.local_id ? `<p class="msg">Local: <a href="#local-${+D.local_id}">abrir la ficha del local</a>. Para el estudio de inversión, usa Xima desde el local.</p>` : '<p class="msg">Enlaza el local en la pestaña Datos (columna «Local») para verlo en su ficha y en Xima.</p>'}</div>`;
+  </div>${enlaceHtml(st, ro)}${D.local_id ? `<p class="msg">Local: <a href="#local-${+D.local_id}">abrir la ficha del local</a>. Para el estudio de inversión, usa Xima desde el local.</p>` : '<p class="msg">Enlaza el local en la pestaña Datos (columna «Local») para verlo en su ficha y en Xima.</p>'}</div>`;
   const sub = `<div class="adq-sub" role="tablist"><button data-sub="docs" aria-selected="${st.sub === 'docs'}">Documentos (${st.docs.filter((r) => ['recibido', 'revisado', 'incidencia'].includes(r.estado)).length}/${st.docs.filter((r) => r.estado !== 'no_aplica').length})</button><button data-sub="int" aria-selected="${st.sub === 'int'}">Vendedor e interacciones (${st.ints.length})</button></div>`;
   box.innerHTML = ficha + sub + (st.sub === 'docs' ? docsHtml(it, st, ro) : intHtml(it, st, ro, opt));
   bindPinta(root, b, it, ro);
@@ -254,6 +258,14 @@ function bindPinta(root, b, it, ro) {
   box.querySelectorAll('[data-sub]').forEach((x) => x.onclick = () => { st.sub = x.dataset.sub; re(); });
   box.querySelectorAll('[data-area]').forEach((x) => x.onclick = () => { st.area = x.dataset.area; st.sel.clear(); re(); });
   const fil = box.querySelector('#adqfil'); if (fil) fil.onchange = () => { st.filtro = fil.value; re(); };
+  box.querySelectorAll('[data-enl]').forEach((x) => x.onclick = async () => {
+    const k = x.dataset.enl;
+    if (k === 'copiar') { try { await navigator.clipboard.writeText(st.link); C.toast('Enlace copiado'); } catch { box.querySelector('.adq-link input')?.select(); } return; }
+    x.disabled = true;
+    if (k === 'crear') { if (await nuevoEnlace(it)) C.toast('Enlace creado: cópialo y mándaselo al vendedor'); }
+    if (k === 'anular') { const { error } = await sb.rpc('adq_enlace_anular', { p_item: it.id }); if (error) return fallo(error); st.link = null; C.toast('Enlaces anulados: el vendedor ya no puede entrar'); }
+    rl();
+  });
   if (ro) return;
   box.querySelectorAll('[data-f]').forEach((inp) => inp.onchange = async () => {
     let v = inp.value.trim();
@@ -323,6 +335,23 @@ function bindPinta(root, b, it, ro) {
   });
 }
 
+// Enlace privado para que el vendedor suba los documentos pedidos (vendedor.html). El token solo se ve al crearlo.
+const urlVendedor = (tok) => location.origin + location.pathname.replace(/[^/]*$/, '') + 'vendedor.html?t=' + encodeURIComponent(tok);
+function enlaceHtml(st, ro) {
+  const xs = st.enlaces || [];
+  const uso = xs.find((e) => e.ultimo_uso_at);
+  return `<div class="adq-enl"><b>Página del vendedor</b> <span class="msg" style="display:inline">${xs.length
+    ? `${xs.length === 1 ? 'Un enlace activo' : xs.length + ' enlaces activos'} hasta el ${fd(xs[0].caduca_at)}${uso ? ` · entró por última vez el ${fd(uso.ultimo_uso_at)}` : ' · aún no ha entrado'}`
+    : 'Sin enlace activo. Se crea solo al pulsar «Pedir al vendedor».'}</span>
+    ${st.link ? `<div class="adq-link"><input readonly value="${esc(st.link)}"><button class="btn sm" data-enl="copiar">Copiar</button></div>` : ''}
+    ${ro ? '' : `<div><button class="btn sm" data-enl="crear">${xs.length ? 'Crear otro enlace' : 'Crear enlace'}</button>${xs.length ? ' <button class="btn sm" data-enl="anular">Anular enlaces</button>' : ''}</div>`}</div>`;
+}
+async function nuevoEnlace(it) {
+  const { data, error } = await C.sb.rpc('adq_enlace_crear', { p_item: it.id, p_dias: 60 });
+  if (error) { C.err(error); return null; }
+  return (T[it.id].link = urlVendedor(data));
+}
+
 // Pide al vendedor las líneas elegidas: las marca como pedidas con su plazo, abre el correo con la lista
 // (desde el programa de correo de quien pide) y lo apunta como interacción.
 async function pedir(it, ids, plazo, rl) {
@@ -330,10 +359,12 @@ async function pedir(it, ids, plazo, rl) {
   const xs = st.docs.filter((r) => ids.includes(r.id));
   const { error } = await C.sb.rpc('adq_doc_cambiar', { p_ids: ids, p_cambios: { estado: 'pedido', ...(plazo ? { plazo } : {}) } });
   if (error) return C.err(error);
+  const link = st.link || await nuevoEnlace(it);
   let txt = `Hola${it.data.vendedor_nombre ? ' ' + it.data.vendedor_nombre : ''}:\n\nPara avanzar con el estudio de la compra, necesitamos la siguiente documentación${plazo ? ` antes del ${fd(plazo)}` : ''}:\n`;
   let blq = null;
   for (const r of xs) { const k = r.area + ' · ' + r.bloque; if (k !== blq) { blq = k; txt += `\n${k.toUpperCase()}\n`; } txt += `- ${r.texto}${r.tipo === 'pregunta' ? ' (contestar por escrito)' : ''}\n`; }
-  txt += '\nCuando la tenga, puede enviárnosla respondiendo a este correo. Cualquier duda, quedo a su disposición.\n\nUn saludo.';
+  txt += link ? `\nPuede subir cada documento y contestar las preguntas en esta página privada (no la reenvíe, da acceso a la lista; vale 60 días):\n${link}\n` : '';
+  txt += '\nCualquier duda, quedo a su disposición.\n\nUn saludo.';
   const asunto = `Documentación para la compra · ${it.name}`;
   await C.sb.rpc('adq_interaccion_nueva', { p_item: it.id, p_datos: { tipo: 'correo', con: it.data.vendedor_nombre || '', resumen: `Pedidos ${xs.length} documentos/preguntas${plazo ? ` con plazo ${fd(plazo)}` : ''}.` } });
   st.sel.clear();
