@@ -71,6 +71,8 @@ export function sideButtons(sid, cur, ctx) {
   let h = `<button data-lcv="locales" aria-current="${cur('locales', sid)}">${lbl}</button>`;
   if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="pyg" aria-current="${cur('pyg', sid)}">Dashboard de salones</button>`;
   if (sid === 'agenda' && isAdmin()) h += `<button data-lcv="pygcarga" aria-current="${cur('pygcarga', sid)}">Carga del P&amp;L</button>`;
+  if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="equipo" aria-current="${cur('equipo', sid)}">Equipo de salones</button>`;
+  if (sid === 'agenda' && isAdmin()) h += `<button data-lcv="equipocarga" aria-current="${cur('equipocarga', sid)}">Carga de Maxneo</button>`;
   if ((sid === 'agenda' && isAdmin()) || sid === 'franquicias') h += `<button data-lcv="deuda" aria-current="${cur('deuda', sid)}">Deuda</button>`;
   h += `<button data-lcv="seguimiento" aria-current="${cur('seguimiento', sid)}">Seguimiento mensual</button>`;
   h += `<button data-lcv="retro" aria-current="${cur('retro', sid)}">Retroplanning</button>`;
