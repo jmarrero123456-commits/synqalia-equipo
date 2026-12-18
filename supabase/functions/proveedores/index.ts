@@ -6,7 +6,7 @@
 //   subida {inv, tipo: 'presupuesto'|'factura', nombre, tamano, mime} · oferta {inv, importe, plazo, validez, numero, plan, notas, archivo}
 //   factura {oferta, tipo, numero, concepto, importe, fecha_factura, vencimiento, archivo} · reclamar {factura, nota}
 // Acciones del equipo (con su sesión de Synqalia): enviar (manda ya la cola de correos).
-// Programada (cabecera x-cron-secret = PROV_CRON_SECRET): tick (cola de correos y limpieza).
+// Programada (cabecera x-cron-secret = PROV_CRON_SECRET o prov_ajustes.cron_secret): tick (cola de correos y limpieza).
 // Portable: solo fetch, variables de entorno y SQL estándar; Deno.serve se cambia por un servidor HTTP de Node.
 import { clienteServicio, usuarioDePeticion } from '../_shared/auth.ts';
 import { entrar, limpiar, normEmail, nuevoCodigo, proveedorDeSesion, salir } from '../_shared/auth-proveedor.ts';
@@ -16,6 +16,7 @@ import { env } from '../_shared/env.ts';
 
 const db = clienteServicio();
 const st = almacen(db);
+const NOMBRE = 'Obras Provalliance'; // remitente visible si no hay CORREO_NOMBRE
 const PORTAL = () => env('PORTAL_URL') || 'https://app.synqalia.com/proveedores.html';
 const cors = {
   'Access-Control-Allow-Origin': env('PORTAL_ORIGEN') || '*',
@@ -214,6 +215,14 @@ async function descarga(email: string, b: any) {
   return { url: await st.urlFirmada(x.archivo) };
 }
 
+// La tarea programada se identifica con un secreto: PROV_CRON_SECRET o, si no está, el guardado en prov_ajustes
+// (tabla estándar que solo lee el rol de servicio; la propia programación lo usa al llamar).
+async function cronValido(dado: string): Promise<boolean> {
+  if (dado.length < 20) return false;
+  const sec = env('PROV_CRON_SECRET') || (await db.from('prov_ajustes').select('valor').eq('clave', 'cron_secret').maybeSingle()).data?.valor;
+  return !!sec && sec === dado;
+}
+
 // ---------- cola de correos (lib/correo) ----------
 async function enviarCola(max = 20) {
   if (!correoConfigurado()) return { enviados: 0, sinConfigurar: true };
@@ -222,7 +231,7 @@ async function enviarCola(max = 20) {
   let n = 0;
   for (const c of cs || []) {
     try {
-      await enviarCorreo({ para: c.para, asunto: c.asunto, texto: String(c.texto).replaceAll('{PORTAL}', PORTAL()), responderA: c.responder_a });
+      await enviarCorreo({ para: c.para, asunto: c.asunto, texto: String(c.texto).replaceAll('{PORTAL}', PORTAL()), responderA: c.responder_a, nombre: NOMBRE });
       await db.from('prov_correos').update({ estado: 'enviado', enviado_at: new Date().toISOString(), error: null }).eq('id', c.id);
       if (/^Solicitud de presupuesto/.test(c.asunto)) await db.from('prov_invitaciones').update({ enviada_at: new Date().toISOString() }).eq('email', c.para).is('enviada_at', null);
       n++;
@@ -242,8 +251,7 @@ Deno.serve(async (req) => {
   try {
     // tarea programada
     if (a === 'tick') {
-      const sec = env('PROV_CRON_SECRET');
-      if (!sec || req.headers.get('x-cron-secret') !== sec) return json({ error: 'No autorizado' }, 401);
+      if (!(await cronValido(req.headers.get('x-cron-secret') || ''))) return json({ error: 'No autorizado' }, 401);
       const r = await enviarCola(50); await limpiar(db); return json(r);
     }
     // equipo de Synqalia (miembro con sesión)
@@ -259,7 +267,7 @@ Deno.serve(async (req) => {
       if (codigo) {
         // el código sale al momento (no espera a la cola): es lo que el proveedor está esperando en pantalla
         if (!correoConfigurado()) return json({ error: 'El envío de correos de Synqalia aún no está activo. Avisa a Provalliance.' }, 503);
-        await enviarCorreo({ para: email, asunto: `Tu código para entrar: ${codigo}`,
+        await enviarCorreo({ para: email, nombre: NOMBRE, asunto: `Tu código para entrar: ${codigo}`,
           texto: `Hola,\n\nTu código para entrar en el portal de proveedores de Provalliance es:\n\n${codigo}\n\nCaduca en 10 minutos. Si no lo has pedido tú, ignora este correo.\n\nObras Provalliance` });
       }
       return json({ ok: true }); // misma respuesta haya o no invitaciones (no se revela quién está invitado)
