@@ -2397,7 +2397,7 @@ function xsPagoForm(r){
    <label class="fld"><span>Retención de garantía (%)</span><input name="ret" inputmode="decimal" placeholder="0"></label>
    <label class="fld"><span>Notas del acuerdo</span><input name="notas"></label>
    <label class="fld"><span>Para</span><input name="para" value="${esc(XS_FACTURAS)}"></label>
-   <label class="fld"><span>CC</span><input name="cc" value="${esc(ap?.aprobador||'')}"></label>
+   <label class="fld"><span>CC</span><input name="cc" value=""></label>
    <label class="fld"><span>Asunto</span><input name="asunto" value="${esc('Solicitud de pago · '+(P.nombre||'')+' · '+r.proveedor)}"></label>
    <div class="fld"><span>Adjuntos</span>${(r.archivos||[]).map((a,i)=>`<label style="display:flex;gap:8px;font-size:14px"><input type="checkbox" name="adj" value="${i}" checked> 📄 ${esc(xsRefName(a))}</label>`).join('')||'<span class="note">Esta subcontrata no tiene PDF</span>'}</div>
    <label class="fld"><span>Texto del correo</span><textarea name="texto" rows="10"></textarea></label>
@@ -2451,7 +2451,7 @@ function xsReenviarForm(s){
   <p class="note">Enviada ${n} ${n>1?'veces':'vez'}, la primera el ${fDMY(s.enviada_at)}. Queda apuntado como reclamación de pago.</p>
   <div class="fields" style="grid-template-columns:1fr">
    <label class="fld"><span>Para</span><input name="para" value="${esc(s.para)}"></label>
-   <label class="fld"><span>CC</span><input name="cc" value="${esc(s.cc||'')}"></label>
+   <label class="fld"><span>CC</span><input name="cc" value=""></label>
    <label class="fld"><span>Asunto</span><input name="asunto" value="${esc('RECORDATORIO · '+s.asunto.replace(/^RECORDATORIO · /,''))}"></label>
    <label class="fld"><span>Texto</span><textarea name="texto" rows="8">${esc(`Hola,\n\nOs recuerdo la solicitud de pago de ${s.proveedor} (${eur(N(s.importe))} sin IVA, obra «${P.nombre||''}») que os envié el ${fDMY(s.enviada_at)}. El proveedor nos reclama el pago.\n\n¿Me confirmáis la fecha en que se paga?\n\nGracias.`)}</textarea></label>
   </div>
@@ -2588,7 +2588,7 @@ function xsFacMail(f,tipo,after){
   ${tipo==='reenvio'?`<p class="note">Enviada ${env.length} ${env.length>1?'veces':'vez'}. Queda apuntado como reclamación de pago.</p>`:''}
   <div class="fields" style="grid-template-columns:1fr">
    <label class="fld"><span>Para</span><input name="para" value="${esc(XS_FACTURAS)}" readonly title="Todo lo que se pasa a pago va a facturas@"></label>
-   <label class="fld"><span>CC</span><input name="cc" value="${esc(f.cc||ap?.aprobador||'')}"></label>
+   <label class="fld"><span>CC</span><input name="cc" value=""></label>
    <label class="fld"><span>Asunto</span><input name="asunto" value="${esc(asunto)}"></label>
    <label class="fld"><span>Texto</span><textarea name="texto" rows="9">${esc(texto)}</textarea></label>
    <p class="note" style="margin:0">Adjunto siempre: ✅ ${esc(xsRefName(f.validado||''))} (PDF con el sello de visto bueno)</p>
