@@ -700,9 +700,9 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import * as RS from './resumen.js?v=5';
 import * as FS from './storage.js?v=1';
 import * as CM from './comunicaciones.js?v=1';
-import * as OB from './obras.js?v=14';
+import * as OB from './obras.js?v=15';
 import * as UP from './actualizaciones.js?v=1';
-import * as LC from './locales.js?v=1';
+import * as LC from './locales.js?v=2';
 { const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
 
 const SUPABASE_URL = 'https://bijxbyoahhbvvegvwrlu.supabase.co';
@@ -2196,7 +2196,7 @@ function fieldInput(c, it, prefix = '') {
     case 'status': inp = `<select ${attrs}><option value="">—</option>${c.options.map((o) => `<option ${o.label === v ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}${v && !c.options.find((o) => o.label === v) ? `<option selected>${esc(v)}</option>` : ''}<option value="__new">+ Nueva etiqueta…</option></select>`; break;
     case 'date': inp = `<input type="date" ${attrs} value="${esc(v || '')}">`; break;
     case 'number': inp = `<input type="number" step="any" inputmode="decimal" ${attrs} value="${v ?? ''}" ${c.readonly ? 'disabled title="Se rellena con la aprobación"' : ''}>`; break;
-    case 'salon': inp = `<select ${attrs}>${OB.salonOptions(v)}</select>`; break;
+    case 'salon': inp = `<span class="lkf"><select ${attrs}>${OB.salonOptions(v)}</select>${v ? `<a class="lkgo" href="#local-${+v}" title="Abrir la ficha del local">↗</a>` : ''}</span>`; break;
     case 'calc': inp = `<span class="calcv" id="${id}">${OB.cellHtml(c, null, it) || '—'}</span>`; break;
     case 'people': inp = `<button type="button" class="input ppbtn" ${attrs}>${(v || []).length ? (v || []).map((e) => String(e).toLowerCase() === 'ext:salon' ? `🏪 Salón${it.data.salon ? ' · ' + esc(OB.salonName(it.data.salon)) : ''}` : `${avatar(e)} ${esc(member(e)?.name || e)}`).join(' ') : '<span style="color:var(--muted)">Elegir…</span>'}</button>`; break;
     case 'files': inp = `<textarea ${attrs} placeholder="Un enlace por línea (SharePoint, Drive…)">${esc((v || []).join('\n'))}</textarea>${(v || []).length ? `<div class="files">${v.map((u) => FS.isRef(u) ? `<a href="#" data-sq="${esc(u)}">📎 ${esc(FS.refName(u))}</a>` : /^https?:/.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(decodeURIComponent(u.split('/').pop().split('?')[0]) || u)}</a>` : `<span>${esc(u)}</span>`).join('')}</div>` : ''}`; break;
