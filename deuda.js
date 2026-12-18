@@ -110,8 +110,10 @@ export async function renderDeuda(el, sid, ctx) {
           + (open ? g.rs.map((r) => `<tr class="s" ${r.local_id ? `data-l="${r.local_id}"` : ''}><td class="l">${esc(r.salon || '')} <span class="lc-dni">${esc(r.codigo)}</span>${r.local_id ? '' : ' <span class="lc-rev" title="El código del salón no está en ninguna ficha: añádelo en Códigos de su local">sin local</span>'}</td><td class="l">${esc(r.marca || '')} · ${esc(r.categoria || '')}</td><td class="${+r.deuda_vencida > 0 ? 'bad' : ''}">${eur(r.deuda_vencida)}</td><td>${eur(r.royalty)}</td><td>${eur(r.producto)}</td><td>${eur(r.plan_vencido)}</td><td>${eur(r.mas_180)}</td><td>${eur(r.no_vencido)}</td><td>${spark(hist.map((c) => +(rows.find((x) => x.corte_id === c.id && x.codigo === r.codigo)?.deuda_vencida || 0)))}</td><td class="l muted">${esc(r.plan_pagos || '')}</td><td class="l"><div class="dd-al">${esc(r.alerta || '')}</div></td></tr>`).join('') : '');
       }).join('') || '<tr><td colspan="11" class="l"><div class="empty">No hay salones con estos filtros.</div></td></tr>'}
       </tbody></table></div>` : `<div class="card"><h3>Carga el primer reporte</h3><p class="sub">Sube el «Reporte de deuda» que prepara contabilidad cada mes (Excel con la hoja «Deuda por Salón»). Cada corte queda guardado, así se ve la evolución mes a mes.</p></div>`}
+      ${isAdmin() ? '<details class="card" id="dd-acc" style="margin-top:14px"><summary style="cursor:pointer;font-weight:700">Quién ve qué deuda</summary><div id="dd-acc-b" class="sub" style="margin-top:8px">Cargando…</div></details>' : ''}
     </div>`;
     const S = (id) => el.querySelector(id);
+    const acc = S('#dd-acc'); if (acc) { if (F.accOpen) acc.open = true; acc.ontoggle = () => { F.accOpen = acc.open; if (acc.open) panelAcceso(S('#dd-acc-b')); }; if (acc.open) panelAcceso(S('#dd-acc-b')); }
     S('#dd-corte') && (S('#dd-corte').onchange = (e) => { F.corte = +e.target.value; renderDeuda(el, sid, C); });
     S('#dd-am').onchange = (e) => { F.am = e.target.value; draw(); };
     S('#dd-q').oninput = (e) => { F.q = e.target.value; clearTimeout(F._t); F._t = setTimeout(() => { draw(); const i = el.querySelector('#dd-q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
@@ -129,6 +131,29 @@ export async function renderDeuda(el, sid, ctx) {
     const up = S('#dd-up'); if (up) { const fi = S('#dd-file'); up.onclick = () => fi.click(); fi.onchange = () => fi.files[0] && importar(fi.files[0], () => { C.S.ddF.corte = null; renderDeuda(el, sid, C); }); }
   };
   draw();
+}
+
+/* ---------- quién ve qué deuda (solo administrador) ---------- */
+async function panelAcceso(box) {
+  const co = EMPRESA();
+  const [{ data: acc, error }, { data: ls }] = await Promise.all([
+    C.sb.from('deuda_acceso').select('email,ve').eq('company_id', co),
+    C.sb.from('locales').select('responsable,responsable_email').eq('company_id', co).eq('propio', false).eq('estado', 'explotacion').not('responsable_email', 'is', null),
+  ]);
+  if (error) { box.textContent = error.message; return; }
+  const ams = [...new Map((ls || []).map((l) => [String(l.responsable_email).toLowerCase(), l.responsable || l.responsable_email])).entries()].sort((a, z) => String(a[1]).localeCompare(String(z[1])));
+  const franq = new Set((C.S.spaceMembers || []).filter((m) => m.space_id === 'franquicias').map((m) => m.email.toLowerCase()));
+  const gente = [...new Map([...ams, ...[...franq].map((e) => [e, C.member(e)?.name || e])]).entries()].filter(([e]) => C.member(e)?.role !== 'admin').sort((a, z) => String(a[1]).localeCompare(String(z[1])));
+  const tiene = (e, v) => (acc || []).some((a) => a.email.toLowerCase() === e && a.ve.toLowerCase() === v);
+  box.innerHTML = `<p style="margin:0 0 8px">Cada área manager ve siempre la deuda de los salones que lleva. Aquí puedes darle además la de otro AM o la de toda la red.</p>
+    <table class="dd-t"><thead><tr><th class="l">Persona</th><th>Toda la deuda</th>${ams.map(([, n]) => `<th>${esc(n)}</th>`).join('')}</tr></thead><tbody>
+    ${gente.map(([e, n]) => `<tr><td class="l">${esc(n)}</td><td><input type="checkbox" data-acc="${esc(e)}" data-ve="todo" ${tiene(e, 'todo') ? 'checked' : ''}></td>${ams.map(([a]) => `<td>${a === e ? '<span class="muted">propios</span>' : `<input type="checkbox" data-acc="${esc(e)}" data-ve="${esc(a)}" ${tiene(e, a) ? 'checked' : ''}>`}</td>`).join('')}</tr>`).join('') || '<tr><td class="l" colspan="3"><div class="empty">No hay nadie en Franquicias.</div></td></tr>'}
+    </tbody></table>`;
+  box.querySelectorAll('[data-acc]').forEach((x) => x.onchange = async () => {
+    const row = { company_id: co, email: x.dataset.acc, ve: x.dataset.ve };
+    const { error: e2 } = x.checked ? await C.sb.from('deuda_acceso').insert(row) : await C.sb.from('deuda_acceso').delete().eq('company_id', co).eq('email', row.email).eq('ve', row.ve);
+    if (e2) { C.err(e2); x.checked = !x.checked; } else C.toast('Guardado');
+  });
 }
 
 /* ---------- importación del reporte ---------- */

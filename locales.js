@@ -1,4 +1,4 @@
-import * as DD from './deuda.js?v=1';
+import * as DD from './deuda.js?v=2';
 import * as CP from './compras.js?v=1';
 import * as SG from './seguimiento.js?v=2';
 import * as RT from './retro.js?v=2';
@@ -73,7 +73,7 @@ export function sideButtons(sid, cur, ctx) {
   if (sid === 'agenda' && isAdmin()) h += `<button data-lcv="pygcarga" aria-current="${cur('pygcarga', sid)}">Carga del P&amp;L</button>`;
   if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="equipo" aria-current="${cur('equipo', sid)}">Equipo de salones</button>`;
   if (sid === 'agenda' && isAdmin()) h += `<button data-lcv="equipocarga" aria-current="${cur('equipocarga', sid)}">Carga de Maxneo</button>`;
-  if ((sid === 'agenda' && isAdmin()) || sid === 'franquicias') h += `<button data-lcv="deuda" aria-current="${cur('deuda', sid)}">Deuda</button>`;
+  if (sid === 'franquicias' || (sid === 'agenda' && (isAdmin() || (C.S.spaces || []).some((x) => x.id === 'franquicias')))) h += `<button data-lcv="deuda" aria-current="${cur('deuda', sid)}">Deuda</button>`;
   h += `<button data-lcv="seguimiento" aria-current="${cur('seguimiento', sid)}">Seguimiento mensual</button>`;
   h += `<button data-lcv="retro" aria-current="${cur('retro', sid)}">Retroplanning</button>`;
   if (sid !== 'agenda' || isAdmin()) h += `<button data-lcv="compras" aria-current="${cur('compras', sid)}">Compras y objetivos</button>`;
