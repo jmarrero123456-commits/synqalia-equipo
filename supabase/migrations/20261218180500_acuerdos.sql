@@ -478,11 +478,15 @@ $$;
 do $$ declare f text; begin
   foreach f in array array[
     'public.acuerdos_tomar_trabajos(int)', 'public.acuerdos_trabajo_fin(bigint, text)',
-    'public.acuerdo_evento(bigint, text, text, bigint, text, text, jsonb)'] loop
-    execute 'revoke all on function ' || f || ' from public';
-    if exists (select 1 from pg_roles where rolname = 'authenticated') then
-      execute 'revoke all on function ' || f || ' from anon, authenticated';
-    end if;
+    'public.acuerdo_evento(bigint, text, text, bigint, text, text, jsonb)',
+    'public.acuerdo_deuda(bigint, text, text)', 'public.acuerdos_check_cron(text)'] loop
+    begin
+      execute 'revoke all on function ' || f || ' from public';
+      if exists (select 1 from pg_roles where rolname = 'authenticated') then
+        execute 'revoke all on function ' || f || ' from anon, authenticated';
+      end if;
+    exception when undefined_function then null;
+    end;
   end loop;
 end $$;
 
@@ -499,6 +503,11 @@ language sql security definer set search_path = '' as $$
   select exists(select 1 from vault.decrypted_secrets where name = 'acuerdos_cron_secret' and decrypted_secret = p);
 $$;
 revoke all on function public.acuerdos_check_cron(text) from public;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then
+    revoke all on function public.acuerdos_check_cron(text) from anon, authenticated;
+  end if;
+end $$;
 
 -- 19) Plantillas iniciales (borrador para que jurídico las valide)
 insert into public.acuerdo_plantillas(company_id, tipo, version, titulo, cuerpo, nivel_firma, created_by)
