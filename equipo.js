@@ -35,7 +35,12 @@ function css() {
   table.eq-t th.l, table.eq-t td.l { text-align:left; }
   table.eq-t tr[data-i] { cursor:pointer; } table.eq-t tr[data-i]:hover td { background:var(--soft); }
   table.eq-t .c { display:block; color:var(--muted); font-size:12px; }
-  .eq-b { height:7px; background:var(--soft); border-radius:3px; margin-top:4px; min-width:110px; } .eq-b span { display:flex; height:7px; border-radius:3px; overflow:hidden; }
+  .eq-b { display:flex; align-items:center; gap:8px; margin-top:6px; min-width:180px; cursor:default; }
+  .eq-b .tr { flex:1; height:8px; background:var(--soft); border-radius:999px; overflow:hidden; } .eq-b .tr span { display:flex; gap:2px; height:8px; }
+  .eq-b .tr span i { border-radius:999px; } .eq-b em { font-style:normal; font-size:11px; font-weight:700; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .eq-b em .s { color:#0f766e; } .eq-b em .p { color:#2563eb; margin-left:6px; }
+  .eq-tip { position:fixed; z-index:9999; pointer-events:none; background:#0f172a; color:#fff; border-radius:10px; padding:8px 11px; font-size:12px; line-height:1.5; box-shadow:0 8px 24px rgba(15,23,42,.25); display:none; white-space:nowrap; }
+  .eq-tip b { font-weight:700; } .eq-tip i { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
   .eq-b i, .eq-dd i, .eq-ley i { display:block; } .sv { background:#0f766e; } .pr { background:#2563eb; }
   .eq-ley { display:flex; gap:6px; align-items:center; font-size:12px; color:var(--muted); padding-bottom:8px; } .eq-ley i { width:12px; height:8px; border-radius:2px; }
   .eq-dd { display:flex; gap:2px; align-items:end; height:130px; border-bottom:1px solid var(--line); } .eq-dd > div { flex:1; position:relative; height:100%; display:flex; align-items:end; }
@@ -59,7 +64,7 @@ async function cargarDatos(anio) {
   const co = EMPRESA(); const d0 = `${anio}-01-01`, d1 = `${anio}-12-31`;
   let [sal, prof, des, locs, cg, fr] = await Promise.all([
     todo(() => C.sb.from('equipo_salon_mes').select('mx_shop,local_id,salon,marca,mes,facturacion,facturacion_py,tickets,tickets_py,carga_id').eq('company_id', co).gte('mes', d0).lte('mes', d1).order('id')),
-    todo(() => C.sb.from('equipo_prof_mes').select('mx_shop,local_id,mes,prof_id,nombre,categoria,servicios,productos,total_py,servicios_py,productos_py,ocupacion,ocupacion_py,horas,horas_ocupadas,horas_py,tickets,tickets_py,tickets_producto,unidades_producto,tickets_mujer,tickets_hombre,extra').eq('company_id', co).gte('mes', d0).lte('mes', d1).order('id')),
+    todo(() => C.sb.from('equipo_prof_mes').select('mx_shop,local_id,mes,prof_id,nombre,categoria,servicios,productos,total_py,servicios_py,productos_py,ocupacion,ocupacion_py,horas,horas_ocupadas,horas_py,tickets,tickets_py,tickets_producto,unidades_producto,tickets_mujer,tickets_hombre').eq('company_id', co).gte('mes', d0).lte('mes', d1).order('id')),
     todo(() => C.sb.from('equipo_desglose_mes').select('mx_shop,mes,tipo,prof_id,etiqueta,importe,importe_py').eq('company_id', co).eq('prof_id', '').gte('mes', d0).lte('mes', d1).order('id')),
     todo(() => C.sb.from('locales').select('id,nombre,marca,ciudad,responsable,responsable_email,propio').eq('company_id', co).order('id')),
     C.sb.from('equipo_cargas').select('*').eq('company_id', co).order('created_at', { ascending: false }).limit(5),
@@ -83,8 +88,12 @@ async function cargarDatos(anio) {
 
 // Detalle de un profesional (familias, servicios y productos más vendidos), solo al abrir su ficha.
 async function detalleProf(anio, id) {
-  const co = EMPRESA();
-  return todo(() => C.sb.from('equipo_desglose_mes').select('mx_shop,mes,tipo,etiqueta,importe,importe_py,unidades,extra').eq('company_id', co).eq('prof_id', id).gte('mes', `${anio}-01-01`).lte('mes', `${anio}-12-31`).order('id'));
+  const co = EMPRESA(); const d0 = `${anio}-01-01`, d1 = `${anio}-12-31`;
+  const [des, ex] = await Promise.all([
+    todo(() => C.sb.from('equipo_desglose_mes').select('mx_shop,mes,tipo,etiqueta,importe,importe_py,unidades,extra').eq('company_id', co).eq('prof_id', id).gte('mes', d0).lte('mes', d1).order('id')),
+    todo(() => C.sb.from('equipo_prof_mes').select('mx_shop,mes,extra').eq('company_id', co).eq('prof_id', id).gte('mes', d0).lte('mes', d1).order('id')),
+  ]);
+  return { des, ex };
 }
 
 function agg(st) {
@@ -136,7 +145,8 @@ export async function renderDashboard(el, sid, ctx) {
     const crumbs = [[top, 0]]; let rows = []; let a; let body = '';
     // Barra de facturación: verde = servicio, azul = producto (el % sale al pasar el dedo o el ratón).
     const barra = (r, mx) => { const tt = r.a.tot || 0; const ps = tt ? r.a.s / tt * 100 : 0; const pp = tt ? r.a.p / tt * 100 : 0;
-      return `<div class="eq-b" title="Servicio ${nf(ps, 1)} % (${eur(r.a.s)}) · Producto ${nf(pp, 1)} % (${eur(r.a.p)})"><span style="width:${(tt / mx * 100).toFixed(1)}%"><i class="sv" style="width:${ps.toFixed(1)}%"></i><i class="pr" style="width:${pp.toFixed(1)}%"></i></span></div>`; };
+      const tip = `<i style='background:#0f766e'></i>Servicio <b>${nf(ps, 1)} %</b> · ${eur(r.a.s)}<br><i style='background:#2563eb'></i>Producto <b>${nf(pp, 1)} %</b> · ${eur(r.a.p)}`;
+      return `<div class="eq-b" data-tip="${esc(tip)}"><div class="tr"><span style="width:${(tt / mx * 100).toFixed(1)}%"><i class="sv" style="flex:${ps.toFixed(2)}"></i>${pp > 0 ? `<i class="pr" style="flex:${pp.toFixed(2)}"></i>` : ''}</span></div><em><span class="s">${nf(ps, 0)} %</span><span class="p">${nf(pp, 0)} %</span></em></div>`; };
     const tabla = (list, head) => {
       list.sort((x, y) => y.a.tot - x.a.tot); const mx = Math.max(1, ...list.map((r) => r.a.tot)); const off = rows.length; rows.push(...list);
       return `<div class="eq-wrap"><table class="eq-t"><thead><tr><th class="l">${head}</th><th>Facturación</th><th>vs ${F.anio - 1}</th><th>Servicios</th><th>Producto</th><th>Ocupación</th><th>€/hora</th><th>Ticket medio</th><th>Tickets con producto</th></tr></thead><tbody>${list.map((r, i) => `<tr data-i="${off + i}" tabindex="0"><td class="l"><b>${esc(r.l)}</b><span class="c">${esc(r.c)}</span>${barra(r, mx)}</td><td>${eur(r.a.tot)}</td><td class="${cls(r.a.tot, r.a.py)}">${vs(r.a.tot, r.a.py)}</td><td>${eur(r.a.s)}</td><td>${eur(r.a.p)}<span class="c">${r.a.tot ? nf(r.a.p / r.a.tot * 100, 1) + ' %' : ''}</span></td><td>${pct(r.a.occ)}</td><td>${eur(r.a.eh)}</td><td>${eur(r.a.tm)}</td><td>${pct(r.a.tpp)}</td></tr>`).join('')}</tbody></table></div>`;
@@ -144,10 +154,10 @@ export async function renderDashboard(el, sid, ctx) {
     const barras = (items, tit) => {
       items = items.filter((x) => x[1] > 0).sort((x, y) => y[1] - x[1]).slice(0, 12); if (!items.length) return '';
       const mx = Math.max(...items.map((x) => x[1])); const tot = items.reduce((u, x) => u + x[1], 0);
-      return `<div class="card"><h3>${tit}</h3>${items.map(([l, v, py]) => `<div class="eq-row" title="${nf(v / tot * 100, 1)} % · ${esc(F.anio - 1)}: ${esc(eur(py))}"><span>${esc(l)}</span><div class="r" style="width:${(v / mx * 100).toFixed(1)}%"></div><span class="v">${eur(v)}</span></div>`).join('')}</div>`;
+      return `<div class="card"><h3>${tit}</h3>${items.map(([l, v, py]) => `<div class="eq-row" data-tip="${esc(`<b>${nf(v / tot * 100, 1)} %</b> del total${py ? ` · ${F.anio - 1}: ${eur(py)}` : ''}`)}"><span>${esc(l)}</span><div class="r" style="width:${(v / mx * 100).toFixed(1)}%"></div><span class="v">${eur(v)}</span></div>`).join('')}</div>`;
     };
     const sumBy = (ss, key) => { const m = {}; for (const x of ss) for (const k of MS) for (const [l, v, py] of (x.m[k]?.[key] || [])) { m[l] ||= [l, 0, 0]; m[l][1] += v; m[l][2] += py; } return Object.values(m); };
-    const evo = (ser, tit) => { const mx = Math.max(1, ...ser.flat()); return `<div class="card"><h3>${tit || `Mes a mes · ${F.anio} (verde) y ${F.anio - 1} (gris)`}</h3><div class="eq-ev">${ser.map(([x, y]) => `<div><i style="height:${(y / mx * 100).toFixed(1)}%;background:var(--line)" title="${F.anio - 1}: ${eur(y)}"></i><i style="height:${(x / mx * 100).toFixed(1)}%;background:#0f766e" title="${F.anio}: ${eur(x)}"></i></div>`).join('')}</div><div class="eq-evl">${MES.map((m) => `<span>${m}</span>`).join('')}</div></div>`; };
+    const evo = (ser, tit) => { const mx = Math.max(1, ...ser.flat()); return `<div class="card"><h3>${tit || `Mes a mes · ${F.anio} (verde) y ${F.anio - 1} (gris)`}</h3><div class="eq-ev">${ser.map(([x, y], i) => `<div data-tip="${esc(`<b>${MES[i]}</b><br>${F.anio}: ${eur(x)}<br>${F.anio - 1}: ${eur(y)}${y ? ` · ${vs(x, y)}` : ''}`)}"><i style="height:${(y / mx * 100).toFixed(1)}%;background:var(--line)"></i><i style="height:${(x / mx * 100).toFixed(1)}%;background:#0f766e"></i></div>`).join('')}</div><div class="eq-evl">${MES.map((m) => `<span>${m}</span>`).join('')}</div></div>`; };
     const mkOf = (k) => `${F.anio}-${String(k + 1).padStart(2, '0')}`;
     // Profesionales de un salón en el periodo (un profesional = una fila, sumando sus meses)
     const profsDe = (s) => { const m = new Map(); for (const k of MS) for (const r of s.m[k]?.st || []) { if (!m.has(r.prof_id)) m.set(r.prof_id, { nombre: r.nombre, categoria: r.categoria, rs: [] }); m.get(r.prof_id).rs.push(r); } return [...m.entries()]; };
@@ -179,8 +189,8 @@ export async function renderDashboard(el, sid, ctx) {
         a = agg(enPer);
         const salones = [...new Set(porMes.flat().map((r) => r.salon))];
         const det = F.det[id];
-        if (!det) detalleProf(F.anio, id).then((d) => { F.det[id] = d; if (F.path[2] === id) draw(); }).catch(() => { F.det[id] = []; });
-        const dd = (det || []).filter((r) => MS.includes(r.mes.slice(0, 7)));
+        if (!det) detalleProf(F.anio, id).then((d) => { F.det[id] = d; if (F.path[2] === id) draw(); }).catch(() => { F.det[id] = { des: [], ex: [] }; });
+        const dd = (det?.des || []).filter((r) => MS.includes(r.mes.slice(0, 7))); const exOf = (mk2) => (det?.ex || []).filter((r) => r.mes.slice(0, 7) === mk2).map((r) => r.extra).filter(Boolean);
         const suma = (tipo) => { const m = new Map(); for (const r of dd.filter((x) => x.tipo === tipo)) { const k = r.etiqueta; if (!m.has(k)) m.set(k, { l: k, v: 0, py: 0, u: 0, ex: r.extra || {}, ts: 0, mg: 0 }); const o = m.get(k); o.v += +r.importe || 0; o.py += +r.importe_py || 0; o.u += +r.unidades || 0; o.ts += (+r.extra?.pct_tickets || 0) * (+r.unidades || 0); o.mg += (+r.extra?.margen || 0) * (+r.importe || 0); } return [...m.values()].sort((x, y) => y.v - x.v); };
         const fam = suma('familia_servicio').map((o) => [o.l, o.v, 0]);
         const srv = suma('servicio').slice(0, 12); const prd = suma('producto').slice(0, 10);
@@ -189,16 +199,16 @@ export async function renderDashboard(el, sid, ctx) {
         // Día a día del mes elegido (solo con «Mes»)
         let dia = '';
         if (F.per === 'mes') {
-          const ex = porMes[mi].map((r) => r.extra?.dias).filter(Boolean);
+          const ex = exOf(mk).map((x) => x.dias).filter(Boolean);
           if (ex.length) {
             const n = Math.max(...ex.map((x) => (x.sv || []).length)); const sv = Array(n).fill(0), pr = Array(n).fill(0), cp = Array(n).fill(0);
             for (const x of ex) for (let i = 0; i < n; i++) { sv[i] += x.sv?.[i] || 0; pr[i] += x.pr?.[i] || 0; cp[i] += x.cp?.[i] || 0; }
             const mx = Math.max(1, ...sv.map((v, i) => v + pr[i]), ...cp);
-            dia = `<div class="card"><h3>Día a día · ${MES[mi]} ${F.anio}: servicio (verde), producto (azul) y ${F.anio - 1} (gris)</h3><div class="eq-dd">${sv.map((v, i) => `<div title="Día ${i + 1}: servicio ${eur(v)} · producto ${eur(pr[i])} · ${F.anio - 1} ${eur(cp[i])}"><i style="height:${(cp[i] / mx * 100).toFixed(1)}%;background:var(--line)"></i><b><i class="pr" style="height:${(pr[i] / mx * 100).toFixed(1)}%"></i><i class="sv" style="height:${(v / mx * 100).toFixed(1)}%"></i></b></div>`).join('')}</div><div class="eq-ddl"><span>1</span><span>${n}</span></div></div>`;
+            dia = `<div class="card"><h3>Día a día · ${MES[mi]} ${F.anio}: servicio (verde), producto (azul) y ${F.anio - 1} (gris)</h3><div class="eq-dd">${sv.map((v, i) => `<div data-tip="${esc(`<b>Día ${i + 1}</b><br><i style='background:#0f766e'></i>Servicio ${eur(v)}<br><i style='background:#2563eb'></i>Producto ${eur(pr[i])}<br>${F.anio - 1}: ${eur(cp[i])}`)}"><i style="height:${(cp[i] / mx * 100).toFixed(1)}%;background:var(--line)"></i><b><i class="pr" style="height:${(pr[i] / mx * 100).toFixed(1)}%"></i><i class="sv" style="height:${(v / mx * 100).toFixed(1)}%"></i></b></div>`).join('')}</div><div class="eq-ddl"><span>1</span><span>${n}</span></div></div>`;
           }
         }
         const tbl = (list, cab, fila) => list.length ? `<div class="eq-wrap"><table class="eq-t"><thead><tr>${cab}</tr></thead><tbody>${list.map(fila).join('')}</tbody></table></div>` : '';
-        body = `<div class="card"><h3>${esc(nom)} · ${esc(una ? una.categoria || '' : '')}</h3><p class="sub">Ha facturado en ${F.anio} en: ${esc(salones.join(', '))}.${tTk ? ` Tickets: ${nf(tTk)} (mujer ${nf(mw)}, hombre ${nf(hw)}).` : ''} ${una?.extra?.estrella ? `Producto estrella: ${esc(una.extra.estrella)}.` : ''}</p></div>`
+        body = `<div class="card"><h3>${esc(nom)} · ${esc(una ? una.categoria || '' : '')}</h3><p class="sub">Ha facturado en ${F.anio} en: ${esc(salones.join(', '))}.${tTk ? ` Tickets: ${nf(tTk)} (mujer ${nf(mw)}, hombre ${nf(hw)}).` : ''} ${(() => { const e = exOf(mk).find((x) => x.estrella); return e ? `Producto estrella (${MES[mi]}): ${esc(e.estrella)}.` : ''; })()}</p></div>`
           + dia
           + `<div class="eq-ch">${barras(fam, `Servicios por familia · ${perTxt}`) || (det ? '<div class="card"><h3>Servicios por familia</h3><p class="sub">Sin detalle de Maxneo para este periodo.</p></div>' : '<div class="card"><p class="sub">Cargando el detalle…</p></div>')}</div>`
           + (srv.length ? `<h3>Servicios más vendidos · ${perTxt}</h3>` + tbl(srv, `<th class="l">Servicio</th><th>Servicios</th><th>% tickets</th><th>Facturación</th><th>vs ${F.anio - 1}</th><th>Precio medio</th>`, (o) => `<tr><td class="l">${esc(o.l)}<span class="c">${esc(o.ex.familia || '')}</span></td><td>${nf(o.u)}</td><td>${o.u ? nf(o.ts / o.u, 1) + ' %' : '—'}</td><td>${eur(o.v)}</td><td class="${cls(o.v, o.py)}">${vs(o.v, o.py)}</td><td>${o.u ? eur(o.v / o.u) : '—'}</td></tr>`) : '')
@@ -220,6 +230,15 @@ export async function renderDashboard(el, sid, ctx) {
       <div class="eq-k">${k('Facturación', eur(a.tot), vs(a.tot, a.py) + ' vs ' + (F.anio - 1), cls(a.tot, a.py))}${k('Servicios', eur(a.s), a.tot ? nf(a.s / a.tot * 100, 1) + ' % del total' : '')}${k('Producto', eur(a.p), a.tot ? nf(a.p / a.tot * 100, 1) + ' % del total' : '')}${k('Ocupación', pct(a.occ), a.h ? `${nf(a.hb)} h ocupadas de ${nf(a.h)} h` : '')}${k('€ / hora trabajada', eur(a.eh), '')}${k('Ticket medio', eur(a.tm), a.tk ? nf(a.tk) + ' tickets' : '')}${k('Tickets con producto', pct(a.tpp), '')}${k('Profesionales con venta', nf(a.n), '')}</div>
       ${body}</div>`;
     C.bindMenu?.(el);
+    // Burbuja propia (aparece al instante; la de «title» del navegador tarda y no se puede dar estilo)
+    let tip = document.getElementById('eq-tip'); if (!tip) { tip = document.createElement('div'); tip.id = 'eq-tip'; tip.className = 'eq-tip'; document.body.appendChild(tip); }
+    const showTip = (t, x, y) => { tip.innerHTML = t.dataset.tip; tip.style.display = 'block'; const w = tip.offsetWidth; tip.style.left = Math.max(8, Math.min(x + 14, innerWidth - w - 8)) + 'px'; tip.style.top = (y + 16) + 'px'; };
+    el.querySelectorAll('[data-tip]').forEach((t) => {
+      t.addEventListener('mousemove', (e) => showTip(t, e.clientX, e.clientY));
+      t.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+      t.addEventListener('touchstart', (e) => { const p = e.touches[0]; showTip(t, p.clientX, p.clientY); setTimeout(() => { tip.style.display = 'none'; }, 2500); }, { passive: true });
+    });
+    tip.style.display = 'none';
     el.querySelector('#eq-am')?.addEventListener('change', (e) => { F.am = e.target.value; F.path = []; draw(); });
     el.querySelector('#eq-per').addEventListener('change', (e) => { F.per = e.target.value; draw(); });
     el.querySelector('#eq-mes').addEventListener('change', (e) => { F.mes = e.target.value; draw(); });
