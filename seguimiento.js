@@ -138,12 +138,26 @@ export async function fichaSeguimiento(el, localId, puede, ctx, again) {
 }
 
 /* ================= vista Seguimiento mensual (revisión con cada AM) ================= */
+const amKey = (l) => (l.responsable_email ? String(l.responsable_email).toLowerCase() : l.responsable ? 'n:' + l.responsable : '-');
+const SG_COLS = [
+  ['salon', 'Salón', 'l', (x) => x.l.nombre], ['dni', 'DNI', 'l', (x) => x.l.dni], ['marca', 'Marca', 'l', (x) => x.l.marca],
+  ['modelo', 'Modelo', 'l', (x) => (x.l.propio ? 'Propio' : 'Franquicia')], ['ciudad', 'Ciudad', 'l', (x) => x.l.ciudad || x.l.provincia],
+  ['lleva', 'Lleva', 'l', (x) => x.l.responsable], ['ventas', 'Ventas', '', (x) => x.c?.ventas], ['vsant', 'vs año ant.', '', (x) => x.dv],
+  ['ticket', 'Ticket', '', (x) => x.c?.ticket_medio], ['clientes', 'Clientes', '', (x) => x.c?.clientes], ['compras', 'Compras central', '', (x) => x.cm || null],
+  ['deuda', 'Deuda vencida', '', (x) => (x.d ? +x.d.deuda_vencida : null)], ['visita', 'Última visita', 'l', (x) => x.ult?.fecha],
+  ['ultrev', 'Última revisión', 'l', (x) => x.ultRev?.fecha], ['acciones', 'Acciones abiertas', '', (x) => x.acs.length || null],
+  ['vencidas', 'Acciones vencidas', '', (x) => x.venc || null], ['rev', 'Revisión del mes', 'l', (x) => x.rev?.fecha],
+];
+const SG_DEF = ['salon', 'marca', 'lleva', 'ventas', 'vsant', 'ticket', 'compras', 'deuda', 'visita', 'ultrev', 'acciones', 'rev'];
+const colsVis = () => { try { const v = JSON.parse(localStorage.getItem('sg-cols') || 'null'); if (Array.isArray(v) && v.length) return v; } catch { /* nada */ } return SG_DEF; };
+
 export async function renderSeguimiento(el, sid, ctx) {
   C = ctx || C; css();
-  const F = (C.S.sgF ||= { mes: mesAnterior(), am: isAdmin() ? '' : yo(), modelo: sid === 'propios' ? 'propio' : sid === 'franquicias' ? 'franquicia' : '' });
+  const F = (C.S.sgF ||= { mes: mesAnterior(), am: isAdmin() ? '' : yo(), modelo: sid === 'propios' ? 'propio' : sid === 'franquicias' ? 'franquicia' : '', q: '', orden: 'salon', dir: 1 });
   el.innerHTML = `<div class="page">${C.headHtml('Seguimiento mensual', 'Cargando…')}</div>`;
   const sb = C.sb; const co = EMPRESA(); const m = F.mes; const m1 = restaAnio(m);
-  const locs = (C.S.salones || []).filter((l) => l.estado === 'explotacion' && (!F.modelo || (F.modelo === 'propio' ? l.propio : !l.propio)) && (!F.am || String(l.responsable_email || '').toLowerCase() === F.am));
+  const vivos = (C.S.salones || []).filter((l) => l.estado === 'explotacion' && (!F.modelo || (F.modelo === 'propio' ? l.propio : !l.propio)));
+  const locs = vivos.filter((l) => !F.am || amKey(l) === F.am);
   const ids = locs.map((l) => l.id);
   const sel = async (t, cols, f) => { const out = []; for (let i = 0; i < ids.length; i += 150) { let q = sb.from(t).select(cols).eq('company_id', co).in('local_id', ids.slice(i, i + 150)); q = f ? f(q) : q; const { data } = await q; out.push(...(data || [])); } return out; };
   const [ci, vi, ac, de, cp] = ids.length ? await Promise.all([
@@ -154,33 +168,73 @@ export async function renderSeguimiento(el, sid, ctx) {
     sel('compras_mes', 'local_id,mes,importe,proveedor', (q) => q.eq('proveedor', 'central').in('mes', [m, m1])),
   ]) : [[], [], [], [], []];
   const g = (arr, id) => arr.filter((x) => x.local_id === id);
-  const ams = [...new Map((C.S.salones || []).filter((l) => l.responsable_email && l.estado === 'explotacion').map((l) => [String(l.responsable_email).toLowerCase(), l.responsable || l.responsable_email])).entries()].sort((a, z) => String(a[1]).localeCompare(String(z[1])));
-  const filas = locs.map((l) => {
+  // Área managers: los que llevan algún salón abierto (con o sin usuario en Synqalia), según el modelo elegido.
+  const amMap = new Map(); vivos.forEach((l) => { const k = amKey(l); if (!amMap.has(k)) amMap.set(k, [k === '-' ? 'Sin asignar' : l.responsable || l.responsable_email, 0, !l.responsable_email && k !== '-']); amMap.get(k)[1]++; });
+  const ams = [...amMap.entries()].sort((a, z) => (a[0] === '-') - (z[0] === '-') || String(a[1][0]).localeCompare(String(z[1][0])));
+  const todas = locs.map((l) => {
     const c = g(ci, l.id).find((x) => x.mes === m); const c1 = g(ci, l.id).find((x) => x.mes === m1);
-    const vis = g(vi, l.id); const ult = vis.find((x) => x.tipo === 'visita'); const rev = vis.find((x) => x.tipo === 'revision' && x.mes === m);
+    const vis = g(vi, l.id); const ult = vis.find((x) => x.tipo === 'visita'); const rev = vis.find((x) => x.tipo === 'revision' && x.mes === m); const ultRev = vis.find((x) => x.tipo === 'revision');
     const acs = g(ac, l.id); const venc = acs.filter((x) => x.fecha_limite && x.fecha_limite < hoy()).length;
     const d = g(de, l.id)[0]; const cm = g(cp, l.id).filter((x) => x.mes === m).reduce((s, x) => s + +x.importe, 0); const cm1 = g(cp, l.id).filter((x) => x.mes === m1).reduce((s, x) => s + +x.importe, 0);
-    return { l, c, c1, ult, rev, acs, venc, d, cm, cm1 };
-  }).sort((a, z) => String(a.l.nombre).localeCompare(String(z.l.nombre)));
-  const hechas = filas.filter((x) => x.rev).length;
-  el.innerHTML = `<div class="page">${C.headHtml('Seguimiento mensual', `Revisión de ${esc(mesTxt(m))} · ${hechas} de ${filas.length} salones revisados`)}
+    const dv = c?.ventas && c1?.ventas ? c.ventas / c1.ventas - 1 : null;
+    return { l, c, c1, ult, rev, ultRev, acs, venc, d, cm, cm1, dv };
+  });
+  const vis = colsVis(); const COLS_ON = SG_COLS.filter(([k]) => vis.includes(k));
+  const hechas = todas.filter((x) => x.rev).length;
+  const draw = () => {
+    const q = norm(F.q);
+    const col = SG_COLS.find(([k]) => k === F.orden) || SG_COLS[0]; const get = col[3];
+    const filas = todas.filter((x) => !q || norm([x.l.nombre, x.l.dni, x.l.marca, x.l.ciudad, x.l.provincia, x.l.responsable].join(' ')).includes(q))
+      .sort((a, z) => { const va = get(a); const vz = get(z); if (va == null || va === '') return vz == null || vz === '' ? 0 : 1; if (vz == null || vz === '') return -1; return (typeof va === 'number' && typeof vz === 'number' ? va - vz : String(va).localeCompare(String(vz), 'es', { numeric: true })) * F.dir; });
+    const cell = (k, x) => {
+      switch (k) {
+        case 'salon': return `${esc(x.l.nombre)}`;
+        case 'dni': return `<span class="lc-dni">${esc(x.l.dni || '')}</span>`;
+        case 'marca': return esc(x.l.marca || ''); case 'modelo': return x.l.propio ? 'Propio' : 'Franquicia';
+        case 'ciudad': return esc(x.l.ciudad || x.l.provincia || ''); case 'lleva': return esc(x.l.responsable || '');
+        case 'ventas': return eur(x.c?.ventas); case 'vsant': return x.dv == null ? '' : `<span class="${x.dv < 0 ? 'bad' : 'ok'}">${pct(x.dv)}</span>`;
+        case 'ticket': return eur(x.c?.ticket_medio); case 'clientes': return x.c?.clientes ?? '';
+        case 'compras': return `${x.cm ? eur(x.cm) : ''}${x.cm && x.cm1 ? ` <span class="muted">(${pct(x.cm / x.cm1 - 1)})</span>` : ''}`;
+        case 'deuda': return x.d ? `<span class="${+x.d.deuda_vencida > 0 ? 'bad' : ''}">${eur(x.d.deuda_vencida)}</span>` : '';
+        case 'visita': return x.ult ? fd(x.ult.fecha) : '<span class="muted">nunca</span>';
+        case 'ultrev': return x.ultRev ? `${fd(x.ultRev.fecha)} <span class="muted">(${esc(mesTxt(x.ultRev.mes))})</span>` : '<span class="muted">nunca</span>';
+        case 'acciones': return x.acs.length || ''; case 'vencidas': return x.venc ? `<span class="bad">${x.venc}</span>` : '';
+        case 'rev': return x.rev ? `✓ ${fd(x.rev.fecha)}` : `<button class="btn sm" data-rev="${x.l.id}">Hacer revisión</button>`;
+      }
+      return '';
+    };
+    const th = ([k, t, c]) => `<th class="${c}" data-sort="${k}" style="cursor:pointer;user-select:none" title="Ordenar">${esc(k === 'ventas' ? 'Ventas ' + MESES[+m.slice(5, 7) - 1].slice(0, 3) : t)}${F.orden === k ? (F.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
+    el.querySelector('#sg-tb').innerHTML = `<table class="sg-t"><thead><tr>${COLS_ON.map(th).join('')}</tr></thead><tbody>
+      ${filas.map((x) => `<tr data-l="${x.l.id}">${COLS_ON.map(([k, , c]) => `<td class="${c}">${cell(k, x)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${COLS_ON.length}" class="l"><div class="empty">No hay salones con estos filtros. Los salones se asignan a cada AM en la etapa abierta de su ficha («Lo lleva»).</div></td></tr>`}
+    </tbody></table>`;
+    el.querySelector('#sg-n').textContent = `${filas.length} salones`;
+    el.querySelectorAll('[data-sort]').forEach((h) => h.onclick = () => { if (F.orden === h.dataset.sort) F.dir = -F.dir; else { F.orden = h.dataset.sort; F.dir = ['ventas', 'vsant', 'ticket', 'clientes', 'compras', 'deuda', 'acciones', 'vencidas'].includes(F.orden) ? -1 : 1; } draw(); });
+    el.querySelectorAll('tr[data-l]').forEach((tr) => tr.onclick = (e) => { const r = e.target.closest('[data-rev]'); C.S.lcTab = 'seguimiento'; C.S.sgMes = m; C.S.sgNueva = r ? 'revision' : null; location.hash = 'local-' + tr.dataset.l; });
+  };
+  el.innerHTML = `<div class="page">${C.headHtml('Seguimiento mensual', `Revisión de ${esc(mesTxt(m))} · ${hechas} de ${todas.length} salones revisados`)}
     <div class="lc-bar">
       <input class="input" type="month" id="sg-mes" value="${m.slice(0, 7)}" style="width:auto">
-      ${isAdmin() ? `<select class="input" id="sg-am" style="width:auto"><option value="">Todos los área managers</option>${ams.map(([e, n]) => `<option value="${esc(e)}" ${e === F.am ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}
+      ${isAdmin() ? `<select class="input" id="sg-am" style="width:auto"><option value="">Todos los área managers</option>${ams.map(([k, [n, cnt, sinUsr]]) => `<option value="${esc(k)}" ${k === F.am ? 'selected' : ''}>${esc(n)} (${cnt})${sinUsr ? ' · sin usuario' : ''}</option>`).join('')}</select>` : ''}
       <div class="lc-chips">${[['', 'Todos'], ['propio', 'Propios'], ['franquicia', 'Franquicias']].map(([k, t]) => `<button data-mod="${k}" aria-pressed="${F.modelo === k}">${t}</button>`).join('')}</div>
+      <input class="input" id="sg-q" placeholder="Buscar salón, marca, ciudad…" value="${esc(F.q || '')}" style="max-width:220px">
+      <details class="sg-colsel" style="position:relative"><summary class="btn" style="list-style:none">Columnas</summary>
+        <div style="position:absolute;z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:grid;gap:4px;min-width:200px;box-shadow:0 6px 20px rgba(0,0,0,.12)">
+        ${SG_COLS.map(([k, t]) => `<label style="display:flex;gap:6px;font-size:13px"><input type="checkbox" data-col="${k}" ${vis.includes(k) ? 'checked' : ''} ${k === 'salon' ? 'disabled' : ''}> ${esc(t)}</label>`).join('')}
+        <button class="btn sm ghost" id="sg-coldef">Volver a las de siempre</button></div></details>
+      <span class="sub" id="sg-n"></span>
       ${isAdmin() ? `<button class="btn" id="sg-up">Cargar cierres de Maxneo</button><input type="file" id="sg-file" accept=".xlsx,.xls,.csv" hidden>` : ''}
     </div>
-    <div class="lc-wrap"><table class="sg-t"><thead><tr><th class="l">Salón</th><th class="l">Lleva</th><th>Ventas ${esc(MESES[+m.slice(5, 7) - 1].slice(0, 3))}</th><th>vs año ant.</th><th>Ticket</th><th>Compras central</th><th>Deuda vencida</th><th class="l">Última visita</th><th>Acciones abiertas</th><th class="l">Revisión del mes</th></tr></thead><tbody>
-      ${filas.map((x) => { const dv = x.c1?.ventas ? x.c.ventas / x.c1.ventas - 1 : null;
-        return `<tr data-l="${x.l.id}"><td class="l">${esc(x.l.nombre)} <span class="lc-dni">${esc(x.l.dni || '')}</span></td><td class="l">${esc(x.l.responsable || '')}</td><td>${eur(x.c?.ventas)}</td><td class="${dv == null ? '' : dv < 0 ? 'bad' : 'ok'}">${x.c ? pct(dv) : ''}</td><td>${eur(x.c?.ticket_medio)}</td><td>${x.cm ? eur(x.cm) : ''}${x.cm && x.cm1 ? ` <span class="muted">(${pct(x.cm / x.cm1 - 1)})</span>` : ''}</td><td class="${+x.d?.deuda_vencida > 0 ? 'bad' : ''}">${x.d ? eur(x.d.deuda_vencida) : ''}</td><td class="l">${x.ult ? fd(x.ult.fecha) : '<span class="muted">nunca</span>'}</td><td>${x.acs.length || ''}${x.venc ? ` <span class="bad">(${x.venc} vencidas)</span>` : ''}</td><td class="l">${x.rev ? `✓ ${fd(x.rev.fecha)}` : `<button class="btn sm" data-rev="${x.l.id}">Hacer revisión</button>`}</td></tr>`; }).join('') || '<tr><td colspan="10" class="l"><div class="empty">No hay salones con estos filtros. Los salones se asignan a cada AM en la etapa abierta de su ficha («Lo lleva»).</div></td></tr>'}
-    </tbody></table></div>
-    <p class="sub" style="margin-top:10px">Pulsa un salón para abrir su ficha en «Seguimiento». La revisión del mes guarda resumen, próximos pasos, objetivos y acciones, y las acciones siguen abiertas en los meses siguientes hasta que se marcan como hechas.</p>
+    <div class="lc-wrap" id="sg-tb"></div>
+    <p class="sub" style="margin-top:10px">Pulsa el título de una columna para ordenar (otra vez, al revés) y elige en «Columnas» cuáles ver. Pulsa un salón para abrir su ficha en «Seguimiento».</p>
   </div>`;
+  draw();
   const S = (s) => el.querySelector(s);
   S('#sg-mes').onchange = (e) => { if (e.target.value) { F.mes = e.target.value + '-01'; renderSeguimiento(el, sid, C); } };
   S('#sg-am') && (S('#sg-am').onchange = (e) => { F.am = e.target.value; renderSeguimiento(el, sid, C); });
-  el.querySelectorAll('[data-mod]').forEach((b) => b.onclick = () => { F.modelo = b.dataset.mod; renderSeguimiento(el, sid, C); });
-  el.querySelectorAll('tr[data-l]').forEach((tr) => tr.onclick = (e) => { const r = e.target.closest('[data-rev]'); C.S.lcTab = 'seguimiento'; C.S.sgMes = m; C.S.sgNueva = r ? 'revision' : null; location.hash = 'local-' + tr.dataset.l; });
+  el.querySelectorAll('[data-mod]').forEach((b) => b.onclick = () => { F.modelo = b.dataset.mod; F.am = isAdmin() ? '' : F.am; renderSeguimiento(el, sid, C); });
+  const qi = S('#sg-q'); qi.oninput = () => { F.q = qi.value; clearTimeout(F.t); F.t = setTimeout(draw, 150); };
+  el.querySelectorAll('[data-col]').forEach((x) => x.onchange = () => { const v = [...el.querySelectorAll('[data-col]:checked')].map((y) => y.dataset.col); localStorage.setItem('sg-cols', JSON.stringify(['salon', ...v.filter((k) => k !== 'salon')])); renderSeguimiento(el, sid, C); });
+  S('#sg-coldef').onclick = (e) => { e.preventDefault(); localStorage.removeItem('sg-cols'); renderSeguimiento(el, sid, C); };
   const up = S('#sg-up'); if (up) { const fi = S('#sg-file'); up.onclick = () => fi.click(); fi.onchange = () => fi.files[0] && importarCierres(fi.files[0], () => renderSeguimiento(el, sid, C)); }
 }
 
