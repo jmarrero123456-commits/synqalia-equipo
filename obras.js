@@ -23,7 +23,9 @@ const hoy = () => new Date().toISOString().slice(0, 10);
 const fd = (d) => (d ? C.fmtD(String(d).slice(0, 10)) : '');
 const quien = (e) => (e ? C.member(e)?.name || e : '');
 const uid = () => Math.random().toString(36).slice(2, 10);
-import { teamStorage, isRef, refName } from './storage.js?v=1';
+import { teamStorage, obrasStorage, isObraRef, isRef, refName } from './storage.js?v=2';
+/* Todo lo que se pasa a pago va a este buzón de financiero (Jaime, 18/12/2026), siempre con el PDF validado adjunto. */
+export const FACTURAS_MAIL = 'facturas@correo-provalliance.es';
 import * as OC from './obra-coste.js?v=20261215a';
 
 const TIPOS = ['obras', 'mantenimiento', 'clima'];
@@ -78,6 +80,13 @@ const coste = (it) => num(it.data.coste_real) ?? num(it.data.importe_aprobado) ?
 const importePedido = (it) => num(it.data.aprobacion?.importe) ?? num(it.data.presupuesto_total);
 const comprometida = (it) => it.data.aprobacion?.estado === 'aprobada' || it.group_id === 'en_proceso' || isFin(it.group_id);
 const facturas = (it) => (Array.isArray(it.data?.facturas) ? it.data.facturas : []);
+/* Responsable (supervisor) de quien usa la app: acepta los presupuestos y da el visto bueno extraordinario cuando
+   lo validado pasa del presupuesto aceptado (Jaime, 18/12/2026). La regla también está en el servidor (works_fac_guarda). */
+let MISUP; // undefined: sin cargar; null: sin responsable
+const cargarSup = async () => { if (MISUP !== undefined) return MISUP; try { const { data } = await C.sb.rpc('obra_aprobadores'); const s = String(data?.supervisor || '').toLowerCase(); MISUP = s && s !== C.S.me.email.toLowerCase() ? s : null; } catch (e) { MISUP = null; } return MISUP; };
+/* Presupuesto aceptado de la obra y lo validado en facturas y certificaciones. */
+const limiteObra = (it, list) => Math.max(sum(list.filter((x) => x.tipo === 'presupuesto' && x.validada_at), (x) => num(x.importe)), num(it.data.xima_presupuesto) || 0);
+const validadoObra = (list) => sum(list.filter((x) => OC.esCobro(x) && x.validada_at), (x) => num(x.importe));
 const pagable = (f) => OC.esCobro(f) && f.validada_at && !f.pagada_at;
 export const pendientePago = (it) => (facturas(it).length ? sum(facturas(it).filter(pagable), (f) => num(f.importe)) : num(it.data?.pendiente_de_pago) || 0);
 const ultimoEnvio = (f) => (f.enviada || []).slice(-1)[0]?.at || null;
@@ -530,19 +539,28 @@ export function renderPagos(el, sid, ctx) {
 function eventos(f) {
   const ev = [];
   if (f.creada_at) ev.push([f.creada_at, `Añadida${f.creada_por ? ' por ' + quien(f.creada_por) : ''}`]);
+  if (f.vb_extra?.at) ev.push([f.vb_extra.at, `${f.tipo === 'presupuesto' ? 'Aceptación' : 'Visto bueno extraordinario'} pedido a ${quien(f.vb_extra.a)}${f.vb_extra.por ? ' por ' + quien(f.vb_extra.por) : ''}${f.vb_extra.motivo ? ' · ' + f.vb_extra.motivo : ''}`]);
+  if (f.vb_extra?.decidida_at && f.vb_extra.estado === 'rechazada') ev.push([f.vb_extra.decidida_at, `${quien(f.vb_extra.a)} no ${f.tipo === 'presupuesto' ? 'lo acepta' : 'da el visto bueno'}${f.vb_extra.nota ? ' · «' + f.vb_extra.nota + '»' : ''}`]);
   if (f.validada_at) ev.push([f.validada_at, f.tipo === 'presupuesto' ? `Aceptado por ${quien(f.validada_por) || 'Obras'}` : `Visto bueno de ${quien(f.validada_por) || 'Obras'}`]);
   (f.fecha_pago_cambios || []).forEach((c) => ev.push([c.at, `Fecha de pago acordada: ${c.antes ? fd(c.antes) + ' → ' : ''}${fd(c.nueva)}${c.por ? ' (' + quien(c.por) + ')' : ''}${c.nota ? ' · «' + c.nota + '»' : ''}`]));
-  (f.enviada || []).forEach((e, i) => ev.push([e.at, `${i ? 'Reenviada' : 'Enviada'} a financiero (contabilidad)${e.por ? ' por ' + quien(e.por) : ''}${e.nota ? ' · «' + e.nota + '»' : ''}`]));
+  (f.enviada || []).forEach((e, i) => ev.push([e.at, `${i ? 'Reenviada' : 'Enviada'} a financiero${e.para ? ' (' + e.para + ')' : ' (contabilidad)'}${e.por ? ' por ' + quien(e.por) : ''}${e.adjunto ? (e.draft ? ' · borrador en Outlook con el validado' : ' · con el validado descargado') : ''}${e.nota ? ' · «' + e.nota + '»' : ''}`]));
   (f.reclamaciones || []).forEach((r) => ev.push([r.at, `Reclama ${r.quien || 'el proveedor'}${r.nota ? ': «' + r.nota + '»' : ''}${r.por ? ' (apuntado por ' + quien(r.por) + ')' : ''}`]));
   if (f.pagada_at) ev.push([f.pagada_at, `Pagada${f.pagada_por ? ' (lo marca ' + quien(f.pagada_por) + ')' : ''}`]);
   return ev.sort((a, z) => String(a[0]).localeCompare(String(z[0])));
+}
+function vbBotones(f, cobro) {
+  const yo = C.S.me.email.toLowerCase(); const vx = f.vb_extra || {};
+  if (vx.estado === 'pedida' && String(vx.a || '').toLowerCase() === yo) return `<button class="btn sm primary" data-fa="vbsi">${cobro ? 'Dar visto bueno extraordinario' : 'Aceptar presupuesto'}</button><button class="btn sm" data-fa="vbno">${cobro ? 'No doy el visto bueno' : 'No lo acepto'}</button>`;
+  if (vx.estado === 'pedida') return `<span class="sc">Esperando a ${esc(quien(vx.a))}</span>`;
+  if (!cobro && MISUP) return `<button class="btn sm primary" data-fa="pedirvb">Pedir aceptación a ${esc(quien(MISUP))}</button>`;
+  return `<button class="btn sm primary" data-fa="validar">${cobro ? 'Dar visto bueno' : 'Aceptar presupuesto'}</button>`;
 }
 function facturasBlock(it) {
   const fs = facturas(it);
   return `<div class="ob-ap ob-facs"><h4>Proveedores, certificaciones y facturas</h4>
     ${fs.map((f) => { const [el2, cls] = estadoFac(f); const cobro = OC.esCobro(f); return `<div class="ob-fac" data-fid="${esc(f.id)}"><div class="top"><div><b>${esc(f.proveedor || 'Proveedor')}</b> <span class="sc">${esc(OC.TIPO_LABEL[f.tipo || 'factura'])}${f.categoria ? ' · ' + esc(f.categoria) : ''}${f.concepto ? ' · ' + esc(f.concepto) : ''}</span>${f.tipo === 'presupuesto' && (f.plan || []).length ? `<div class="sc">Plan de pagos: ${f.plan.map((h, i) => `${i + 1}) ${eur(num(h.importe))}${h.fecha ? ' el ' + esc(fd(h.fecha)) : ''}`).join(' · ')}</div>` : ''}${cobro && !f.pagada_at ? `<div class="sc" style="${OC.vencida(f) ? 'color:var(--bad);font-weight:700' : !f.fecha_pago ? 'color:var(--warn)' : ''}">${f.fecha_pago ? 'Pago acordado el ' + esc(fd(f.fecha_pago)) + (OC.vencida(f) ? ` · vencida hace ${OC.diasRetraso(f)} días` : '') : 'Falta la fecha de pago acordada'}</div>` : ''}</div><b class="imp">${eur(num(f.importe))}</b><span class="ob-fe ${cls}">${el2}</span></div>
-      <div class="acts">${!f.validada_at ? `<button class="btn sm primary" data-fa="validar">${cobro ? 'Dar visto bueno' : 'Aceptar presupuesto'}</button>` : ''}${cobro && f.validada_at && !f.pagada_at ? `<button class="btn sm" data-fa="enviar" title="Pasa a contabilidad para su pago">${(f.enviada || []).length ? 'Reenviar a financiero' : 'Enviar a financiero'}</button><button class="btn sm" data-fa="reclama">El proveedor reclama</button><button class="btn sm" data-fa="pagada">Pagada</button>` : ''}${cobro && !f.pagada_at ? '<button class="btn sm" data-fa="fecha">Fecha de pago</button>' : ''}${!cobro && f.validada_at ? '<button class="btn sm" data-fa="editar">Plan de pagos y datos</button>' : ''}${!f.validada_at ? '<button class="btn sm" data-fa="editar">Editar</button><button class="btn sm danger" data-fa="borrar">Quitar</button>' : ''}</div>
-      ${(f.archivos || []).length ? `<div class="ob-fdocs">${f.archivos.map((u) => isRef(u) ? `<a href="#" data-sq="${esc(u)}">📎 ${esc(refName(u))}</a>` : `<a href="${esc(u)}" target="_blank" rel="noopener">📎 ${esc(decodeURIComponent(String(u).split('/').pop().split('?')[0]) || u)}</a>`).join('')}</div>` : ''}
+      <div class="acts">${!f.validada_at ? vbBotones(f, cobro) : ''}${cobro && f.validada_at && !f.pagada_at ? `<button class="btn sm ${(f.enviada || []).length ? '' : 'primary'}" data-fa="enviar" title="Correo a ${FACTURAS_MAIL} con el PDF validado adjunto">${(f.enviada || []).length ? 'Reenviar a financiero' : 'Enviar a financiero'}</button><button class="btn sm" data-fa="reclama">El proveedor reclama</button><button class="btn sm" data-fa="pagada">Pagada</button>` : ''}${cobro && !f.pagada_at ? '<button class="btn sm" data-fa="fecha">Fecha de pago</button>' : ''}${!cobro && f.validada_at ? '<button class="btn sm" data-fa="editar">Plan de pagos y datos</button>' : ''}${!f.validada_at ? '<button class="btn sm" data-fa="editar">Editar</button><button class="btn sm danger" data-fa="borrar">Quitar</button>' : ''}</div>
+      ${(f.archivos || []).length || f.validado ? `<div class="ob-fdocs">${f.validado ? `<a href="#" data-sqv="${esc(f.validado)}" title="PDF con el sello de visto bueno">✅ ${esc(refName(f.validado))}</a>` : ''}${(f.archivos || []).map((u) => isRef(u) ? `<a href="#" data-sq="${esc(u)}">📎 ${esc(refName(u))}</a>` : `<a href="${esc(u)}" target="_blank" rel="noopener">📎 ${esc(decodeURIComponent(String(u).split('/').pop().split('?')[0]) || u)}</a>`).join('')}</div>` : ''}
       <ul class="ev">${eventos(f).map(([d, t]) => `<li><span>${esc(fd(d))}</span>${esc(t)}</li>`).join('')}</ul></div>`; }).join('') || '<div class="msg" style="margin:0">Sin presupuestos, certificaciones ni facturas de proveedor todavía.</div>'}
     <div class="acts"><button class="btn sm" data-fa="nueva">+ Añadir presupuesto, certificación o factura</button></div></div>`;
 }
@@ -621,13 +639,51 @@ async function reclamaForm(f) {
     r.querySelector('form').onsubmit = (e) => { e.preventDefault(); const d = new FormData(e.target); r.innerHTML = ''; res({ quien: String(d.get('quien') || '').trim(), nota: String(d.get('nota') || '').trim(), reenviar: !!d.get('reenviar') }); };
   });
 }
-function mailFinanciero(sid, it, f, motivo) {
-  const to = C.space(sid)?.settings?.email_financiero || '';
+/* PDF validado: copia del primer adjunto con el sello «Visto bueno» (obra-sello.js, en el navegador; el original no se toca).
+   Si la obra está enlazada con Xima se guarda en los archivos de obra (así el correo lo adjunta desde Outlook);
+   si no, en los archivos de la ficha. Devuelve la referencia o null. */
+async function crearValidado(b, it, f) {
+  const orig = (f.archivos || []).find((u) => isRef(u)); if (!orig) return null;
+  const r = await fetch(await teamStorage(C.sb).url(orig)); if (!r.ok) throw new Error('no se pudo leer el PDF');
+  const tipo = (r.headers.get('content-type') || '').split(';')[0] || (/\.pdf$/i.test(orig) ? 'application/pdf' : '');
+  const S = await import('./obra-sello.js?v=1');
+  const quienVB = f.validada_por || me();
+  const at = f.validada_at ? new Date(f.validada_at) : new Date();
+  const bytes = await S.sellar(new Uint8Array(await r.arrayBuffer()), tipo, { nombre: quien(quienVB), fecha: at.toLocaleDateString('es-ES') + ' ' + at.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }), detalle: `${OC.TIPO_LABEL[f.tipo || 'factura']}${f.concepto ? ' ' + f.concepto : ''} · ${eur(num(f.importe))}`, obra: it.name || '' });
+  const file = new File([bytes], S.nombreValidado(decodeURIComponent(orig.split('/').pop()).replace(/^\d+-/, '')), { type: 'application/pdf' });
+  if (it.data.xima_id) { try { return await obrasStorage(C.sb).upload(it.data.xima_id, file); } catch (e) { /* sin permiso de Xima: va a la ficha */ } }
+  return await teamStorage(C.sb).upload(b.id, it.id, file);
+}
+const me = () => C.S.me.email.toLowerCase();
+const stUrl = (ref) => (isObraRef(ref) ? obrasStorage(C.sb) : teamStorage(C.sb)).url(ref);
+async function descargar(ref) {
+  const r = await fetch(await stUrl(ref)); const bl = await r.blob();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = decodeURIComponent(ref.split('/').pop()).replace(/^\d+-/, ''); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+/* Correo a facturas@ con el PDF validado. Con Microsoft 365 se prepara el borrador en Outlook con el adjunto
+   (función correo-borrador); si no se puede, se abre el correo del equipo y se descarga el validado para adjuntarlo.
+   Devuelve los datos del envío para el historial, o null si no se pudo. */
+async function enviarFacturas(it, f, motivo, reenvio) {
   const s = salon(it.data.salon);
-  const body = `Hola,\n\n${motivo}\n\nObra: ${it.name}${s ? '\nSalón: ' + s.nombre : ''}\nProveedor: ${f.proveedor || ''}\n${OC.TIPO_LABEL[f.tipo || 'factura']}: ${f.concepto || ''}\nImporte: ${eur(num(f.importe))}${f.fecha_pago ? '\nFecha de pago acordada con el proveedor: ' + fd(f.fecha_pago) : ''}\nValidada por Obras el ${fd(f.validada_at)}${(f.enviada || []).length ? '\nPrimer envío a financiero: ' + fd(f.enviada[0].at) : ''}${(f.reclamaciones || []).length ? '\nReclamaciones del proveedor: ' + f.reclamaciones.map((r) => fd(r.at)).join(', ') : ''}\n`;
+  const doc = OC.TIPO_LABEL[f.tipo || 'factura'];
+  const asunto = `${reenvio ? 'RECORDATORIO · ' : ''}Pago ${doc.toLowerCase()}${f.concepto ? ' ' + f.concepto : ''} · ${f.proveedor || ''} · ${it.name}`;
+  const texto = `Hola,\n\n${motivo}\n\nObra: ${it.name}${s ? '\nSalón: ' + s.nombre : ''}\nProveedor: ${f.proveedor || ''}\n${doc}: ${f.concepto || ''}\nImporte: ${eur(num(f.importe))}${f.fecha_pago ? '\nFecha de pago acordada con el proveedor: ' + fd(f.fecha_pago) : ''}\nVisto bueno de ${quien(f.validada_por) || 'Obras'} el ${fd(f.validada_at)}${(f.enviada || []).length ? '\nPrimer envío a financiero: ' + fd(f.enviada[0].at) : ''}${(f.reclamaciones || []).length ? '\nReclamaciones del proveedor: ' + f.reclamaciones.map((r) => fd(r.at)).join(', ') : ''}\n\nAdjunto el PDF validado.\n\nGracias.`;
+  if (isObraRef(f.validado)) {
+    const w = window.open('about:blank', '_blank');
+    try {
+      const { data, error } = await C.sb.functions.invoke('correo-borrador', { body: { action: 'draftNew', para: FACTURAS_MAIL, cc: me(), asunto, texto, adjuntos: [f.validado] } });
+      if (error || data?.error) throw new Error(data?.error || error.message);
+      if (w && data.webLink) w.location = data.webLink; else if (w) w.close();
+      C.toast(data.sinAdjuntar?.length ? 'Borrador listo, pero no se pudo adjuntar: ' + data.sinAdjuntar.join(', ') : 'Borrador listo en Outlook con el PDF validado: revísalo y pulsa Enviar');
+      return { draft: data.id, weblink: data.webLink || null };
+    } catch (e) { if (w) w.close(); C.toast('No se pudo preparar en Outlook (' + (e.message || e) + '): se abre tu correo y se descarga el validado'); }
+  }
+  try { await descargar(f.validado); } catch (e) { C.toast('No se pudo descargar el validado'); return null; }
   const a = document.createElement('a');
-  a.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent((f.reclamaciones || []).length ? 'Reclamación de pago · ' + (f.proveedor || '') : 'Factura validada por Obras · ' + (f.proveedor || ''))}&body=${encodeURIComponent(body)}`;
+  a.href = `mailto:${encodeURIComponent(FACTURAS_MAIL)}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(texto)}`;
   a.click();
+  C.toast('Adjunta al correo el PDF validado que se acaba de descargar');
+  return { manual: true };
 }
 export function bindDrawer(root, b, it, rerender) {
   bindDecide(root, rerender);
@@ -646,7 +702,7 @@ export function bindDrawer(root, b, it, rerender) {
     for (const s of C.S.items.filter((x) => x.parent_id === it.id)) await C.updateItem(s.id, { board_id: ob }, { noHist: true });
     C.toast('Pasada a Obras'); rerender();
   });
-  const me = () => C.S.me.email.toLowerCase(); const now = () => new Date().toISOString();
+  const now = () => new Date().toISOString();
   const saveF = async (list, msg) => { await C.setField(it.id, 'facturas', list); if (msg) C.toast(msg); rerender(); };
   /* Tras guardar una línea: sube sus archivos (lib/storage, enlaces firmados) y enlaza el proveedor con la Agenda. */
   const completar = async (n) => {
@@ -658,6 +714,14 @@ export function bindDrawer(root, b, it, rerender) {
     try { const eid = await empresaDe(b, n.proveedor); if (eid) { n.proveedor_id = eid; const cur = C.S.items.find((x) => x.id === it.id); if (cur && !cur.data.proveedor_ag) await C.setField(it.id, 'proveedor_ag', eid, { noHist: true }); } } catch (er) { C.err(er); }
     return n;
   };
+  /* Facturas validadas antes del sello (18/12/2026): el validado se crea al enviarlas. */
+  const asegurarValidado = async (f, list) => {
+    if (f.validado) return true;
+    try { const v = await crearValidado(b, it, f); if (!v) { C.toast('Adjunta antes el PDF de la factura («Editar»)'); return false; } f.validado = v; await C.setField(it.id, 'facturas', list); return true; }
+    catch (e) { C.toast('No se pudo crear el PDF validado: ' + (e.message || e)); return false; }
+  };
+  if (MISUP === undefined && root.querySelector('.ob-facs')) cargarSup().then((s) => { if (s) rerender(); });
+  root.querySelectorAll('.ob-facs [data-sqv]').forEach((a) => a.onclick = async (e) => { e.preventDefault(); e.stopPropagation(); const w = window.open('about:blank', '_blank'); try { const u = await stUrl(a.dataset.sqv); if (w) w.location = u; else location.href = u; } catch (er) { if (w) w.close(); C.toast('No se pudo abrir el validado'); } });
   root.querySelectorAll('.ob-facs [data-fa]').forEach((btn) => btn.onclick = async () => {
     const a = btn.dataset.fa; const list = facturas(it).map((x) => ({ ...x }));
     const fid = btn.closest('[data-fid]')?.dataset.fid; const f = list.find((x) => x.id === fid);
@@ -666,15 +730,47 @@ export function bindDrawer(root, b, it, rerender) {
     if (a === 'editar') { const antes = f.fecha_pago; const n = await facForm(f, 'Editar', b); if (n) { await completar(n); if (n.fecha_pago && n.fecha_pago !== antes) n.fecha_pago_cambios = [...(f.fecha_pago_cambios || []), { at: now(), por: me(), antes: antes || null, nueva: n.fecha_pago }]; Object.assign(f, n); if (f.tipo === 'presupuesto') delete f.fecha_pago; await saveF(list, 'Guardada'); } return; }
     if (a === 'fecha') { const d = await C.ask('Fecha de pago acordada', 'Fecha acordada con el proveedor (AAAA-MM-DD)', f.fecha_pago || hoy()); if (d == null) return; if (!/^\d{4}-\d{2}-\d{2}$/.test(d.trim())) return C.toast('Escribe la fecha como AAAA-MM-DD'); if (d.trim() === f.fecha_pago) return; f.fecha_pago_cambios = [...(f.fecha_pago_cambios || []), { at: now(), por: me(), antes: f.fecha_pago || null, nueva: d.trim() }]; f.fecha_pago = d.trim(); await saveF(list, 'Fecha de pago guardada'); return; }
     if (a === 'borrar') { if (await C.confirmBox('Quitar', `¿Quitar ${f.proveedor || 'esta línea'} (${eur(num(f.importe))})?`)) await saveF(list.filter((x) => x.id !== fid), 'Quitada'); return; }
-    if (a === 'validar') { if (!(await C.confirmBox(f.tipo === 'presupuesto' ? 'Aceptar presupuesto' : 'Visto bueno', f.tipo === 'presupuesto' ? `Obras acepta el presupuesto de ${f.proveedor || 'este proveedor'} por ${eur(num(f.importe))}. Cuenta como coste comprometido de la obra.` : `Obras da el visto bueno a ${f.tipo === 'certificacion' ? 'la certificación' : 'la factura'} de ${f.proveedor || 'este proveedor'} por ${eur(num(f.importe))}. Después se puede enviar a financiero (contabilidad) para su pago.`))) return; Object.assign(f, { validada_at: now(), validada_por: me() }); await saveF(list, 'Validada'); return; }
-    if (a === 'enviar') { const re = (f.enviada || []).length; Object.assign(f, { enviada: [...(f.enviada || []), { at: now(), por: me(), nota: re ? 'Reenvío' : '' }] }); await saveF(list, re ? 'Reenviada a financiero' : 'Enviada a financiero'); mailFinanciero(b.space_id, it, f, re ? 'Os reenvío esta factura, validada por Obras, que sigue pendiente de pago.' : 'Os envío esta factura con el visto bueno de Obras para su pago.'); return; }
+    if (a === 'pedirvb' || a === 'validar') {
+      const sup = await cargarSup();
+      let motivo = '';
+      if (a === 'validar' && OC.esCobro(f) && sup) {
+        const lim = limiteObra(it, list); const tras = validadoObra(list) + (num(f.importe) || 0);
+        if (tras > lim + 0.005) motivo = `se pasa ${eur(tras - lim)} del presupuesto aceptado (${eur(lim)})`;
+      }
+      if (a === 'pedirvb' || motivo) {
+        if (!sup) return C.toast('No tienes responsable asignado');
+        const txt = a === 'pedirvb' ? `El presupuesto de ${f.proveedor || 'este proveedor'} por ${eur(num(f.importe))} lo acepta tu responsable. ¿Se lo pides a ${quien(sup)}?` : `Con esta ${f.tipo === 'certificacion' ? 'certificación' : 'factura'} lo validado ${motivo}. La tiene que validar tu responsable. ¿Pides el visto bueno extraordinario a ${quien(sup)}? (Otra opción: apuntar antes un presupuesto que amplíe la obra y que lo acepte.)`;
+        if (!(await C.confirmBox(a === 'pedirvb' ? 'Pedir aceptación' : 'Pasa del presupuesto', txt))) return;
+        f.vb_extra = { estado: 'pedida', a: sup, por: me(), at: now(), motivo: a === 'pedirvb' ? 'presupuesto' : motivo };
+        await saveF(list, 'Pedido a ' + quien(sup) + ': le llega un aviso'); return;
+      }
+    }
+    if (a === 'vbsi' || a === 'vbno') {
+      if (a === 'vbno') { const n = await C.ask('No doy el visto bueno', 'Motivo (le llega a quien lo pidió)', ''); if (n == null) return; f.vb_extra = { ...f.vb_extra, estado: 'rechazada', decidida_at: now(), nota: n }; await saveF(list, 'Apuntado'); return; }
+      f.vb_extra = { ...f.vb_extra, estado: 'aprobada', decidida_at: now() };
+      Object.assign(f, { validada_at: now(), validada_por: me() });
+      if (OC.esCobro(f)) { try { const v = await crearValidado(b, it, f); if (v) f.validado = v; } catch (e) { C.toast('Visto bueno dado, pero no se pudo crear el PDF validado: ' + (e.message || e)); } }
+      await saveF(list, f.tipo === 'presupuesto' ? 'Presupuesto aceptado' : 'Visto bueno extraordinario dado'); return;
+    }
+    if (a === 'validar') { if (!(await C.confirmBox(f.tipo === 'presupuesto' ? 'Aceptar presupuesto' : 'Visto bueno', f.tipo === 'presupuesto' ? `Obras acepta el presupuesto de ${f.proveedor || 'este proveedor'} por ${eur(num(f.importe))}. Cuenta como coste comprometido de la obra.` : `Obras da el visto bueno a ${f.tipo === 'certificacion' ? 'la certificación' : 'la factura'} de ${f.proveedor || 'este proveedor'} por ${eur(num(f.importe))}. Después se puede enviar a financiero (contabilidad) para su pago.`))) return; Object.assign(f, { validada_at: now(), validada_por: me() });
+      if (OC.esCobro(f)) { try { const v = await crearValidado(b, it, f); if (v) f.validado = v; else C.toast('Sin PDF adjunto: no hay archivo que sellar'); } catch (e) { C.toast('Visto bueno dado, pero no se pudo crear el PDF validado: ' + (e.message || e)); } }
+      await saveF(list, f.validado ? 'Visto bueno dado: PDF validado creado' : 'Validada'); return; }
+    if (a === 'enviar') {
+      if (!(await asegurarValidado(f, list))) return;
+      const re = (f.enviada || []).length;
+      const env = await enviarFacturas(it, f, re ? 'Os reenvío esta factura, con el visto bueno de Obras, que sigue pendiente de pago.' : 'Os envío esta factura con el visto bueno de Obras para su pago.', re); if (!env) return;
+      f.enviada = [...(f.enviada || []), { at: now(), por: me(), nota: re ? 'Reenvío' : '', para: FACTURAS_MAIL, adjunto: f.validado, ...env }];
+      await saveF(list); return;
+    }
     if (a === 'pagada') { const d = await C.ask('Pagada', 'Fecha del pago (AAAA-MM-DD)', hoy()); if (d == null) return; Object.assign(f, { pagada_at: /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : hoy(), pagada_por: me() }); await saveF(list, 'Marcada como pagada'); return; }
     if (a === 'reclama') {
       const r = await reclamaForm(f); if (!r) return;
       f.reclamaciones = [...(f.reclamaciones || []), { at: now(), por: me(), quien: r.quien, nota: r.nota }];
-      if (r.reenviar) f.enviada = [...(f.enviada || []), { at: now(), por: me(), nota: 'Reenvío por reclamación del proveedor' }];
+      if (r.reenviar && await asegurarValidado(f, list)) {
+        const env = await enviarFacturas(it, f, `${r.quien || 'El proveedor'} nos reclama el pago${r.nota ? ': «' + r.nota + '»' : ''}. Os reenvío la factura con el visto bueno de Obras.`, true);
+        if (env) f.enviada = [...(f.enviada || []), { at: now(), por: me(), nota: 'Reenvío por reclamación del proveedor', para: FACTURAS_MAIL, adjunto: f.validado, ...env }];
+      }
       await saveF(list, 'Reclamación apuntada');
-      if (r.reenviar) mailFinanciero(b.space_id, it, f, `${r.quien || 'El proveedor'} nos reclama el pago${r.nota ? ': «' + r.nota + '»' : ''}. Os reenvío la factura, validada por Obras.`);
     }
   });
 }
