@@ -2,7 +2,7 @@ import * as DD from './deuda.js?v=2';
 import * as CP from './compras.js?v=1';
 import * as SG from './seguimiento.js?v=2';
 import * as RT from './retro.js?v=2';
-import * as PG from './pyg.js?v=3';
+import * as PG from './pyg.js?v=5';
 import { redStorage, isRedRef } from './storage.js?v=4';
 /* Synqalia · Red · Ficha única del local
    Cada local físico tiene un DNI fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
@@ -173,7 +173,7 @@ export async function renderFicha(el, id, ctx) {
   // Pestañas en el orden que pidió Jaime: ficha, cuentas, historial y seguimiento, expedientes, deuda (solo franquicias), compras, fotos, códigos.
   const meL = C.S.me.email.toLowerCase();
   const tabs = [['resumen', 'Ficha del local']];
-  if (l.propio && (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL))) tabs.push(['cuenta', 'Cuenta del salón']);
+  if (l.propio && (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL))) tabs.push(['cuenta', 'Dashboard']);
   tabs.push(['historial', `Historial (${eventos.length + etapas.length})`], ['seguimiento', 'Seguimiento'], ['expedientes', `Expedientes (${items.length + xima.length})`]);
   if (!l.propio && (puede.has('deuda') || isAdmin())) tabs.push(['deuda', 'Deuda']);
   tabs.push(['compras', 'Compras'], ['fotos', 'Fotos'], ['codigos', `Códigos (${codigos.length})`]);

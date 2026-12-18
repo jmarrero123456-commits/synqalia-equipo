@@ -99,6 +99,8 @@ export async function renderDashboard(el, sid, ctx) {
   const me = (C.S.me.email || '').toLowerCase();
   const ams = [...new Set(D.shops.map((s) => s.am))].sort();
   const draw = () => {
+    // Llegada desde el P&L (Cuenta del salón): path ['@local', local_id] → [marca, tienda Maxneo]
+    if (F.path[0] === '@local') { const s0 = D.shops.find((x) => x.local_id === +F.path[1]); F.path = s0 ? [s0.marca, s0.id] : []; if (!s0) C.toast('Este salón no tiene datos de Maxneo'); }
     let S = D.shops;
     if (isAdmin()) { if (F.am) S = S.filter((s) => s.am === F.am); }
     else { const mios = S.filter((s) => s.am_email === me); if (mios.length) S = mios; }
