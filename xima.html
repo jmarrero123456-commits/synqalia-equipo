@@ -2548,7 +2548,7 @@ async function xsFacVB(f,btn){
   const{data:yo}=await sb.rpc('app_usuario_actual');
   const r=await fetch(await st.url(f.archivo));if(!r.ok)throw new Error('no se pudo leer el PDF');
   const tipo=(r.headers.get('content-type')||'').split(';')[0]||(/\.pdf$/i.test(f.archivo)?'application/pdf':'');
-  const S=await import('./obra-sello.js?v=1');
+  const S=await import('./obra-sello.js?v=2');
   const ahora=new Date();
   const bytes=await S.sellar(new Uint8Array(await r.arrayBuffer()),tipo,{nombre:vbDe?apNom(vbDe):(apNom(yo)||yo||''),fecha:(vbDe&&f.vb_at?new Date(f.vb_at):ahora).toLocaleDateString('es-ES')+' '+(vbDe&&f.vb_at?new Date(f.vb_at):ahora).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}),detalle:`${f.tipo==='certificacion'?'Certificación':'Factura'}${f.numero?' '+f.numero:''} · ${eur(N(f.importe))}${vbDe&&vbDe!==yo?' · tramita '+(apNom(yo)||yo):''}`,obra:P.nombre||''});
   const ref=await st.upload(P.id,new File([bytes],S.nombreValidado(xsRefName(f.archivo)),{type:'application/pdf'}));
@@ -2593,10 +2593,10 @@ function xsFacMail(f,tipo,after){
    <label class="fld"><span>Texto</span><textarea name="texto" rows="9">${esc(texto)}</textarea></label>
    <p class="note" style="margin:0">Adjunto siempre: ✅ ${esc(xsRefName(f.validado||''))} (PDF con el sello de visto bueno)</p>
   </div>
-  <div class="row" style="justify-content:space-between;margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-x="mailto" title="Sin Microsoft 365 (el PDF se adjunta a mano)">Abrir en mi correo</button><span class="row"><button class="btn" type="button" data-x="no">Ahora no</button><button class="btn primary" type="button" data-x="ok">Preparar borrador en Outlook</button></span></div>`,540);
+  <div class="row" style="justify-content:space-between;margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-x="mailto" title="Sin Microsoft 365: descarga un correo con el PDF validado adjunto que se abre en Outlook">Correo con adjunto (.eml)</button><span class="row"><button class="btn" type="button" data-x="no">Ahora no</button><button class="btn primary" type="button" data-x="ok">Preparar borrador en Outlook</button></span></div>`,540);
  const q=k=>d.querySelector(`[name=${k}]`);
  d.onclick=async e=>{const x=e.target.dataset?.x;if(e.target===d||x==='no'){d.hidden=true;return}
-  if(x==='mailto'){await xsFacDescargar(f);const a=document.createElement('a');a.href='mailto:'+encodeURIComponent(q('para').value)+'?cc='+encodeURIComponent(q('cc').value)+'&subject='+encodeURIComponent(q('asunto').value)+'&body='+encodeURIComponent(q('texto').value);a.click();d.hidden=true;toast('Se ha descargado el PDF validado: adjúntalo al correo y, al enviarlo, pulsa «Ya lo he enviado»');try{await window.__sb.rpc('obra_fac_borrador',{p_id:f.id,p_tipo:tipo,p_draft:'mailto-'+Date.now(),p_weblink:null,p_para:q('para').value,p_cc:q('cc').value});await xsubLoad(P.id);fin()}catch(er){}return}
+  if(x==='mailto'){try{const{st}=await xsStore();const r=await fetch(await st.url(f.validado));if(!r.ok)throw new Error('no se pudo leer el validado');const E=await import('./correo-eml.js?v=1');E.descargarEml({para:q('para').value,cc:q('cc').value,asunto:q('asunto').value,texto:q('texto').value,adjuntos:[{nombre:xsRefName(f.validado),bytes:new Uint8Array(await r.arrayBuffer())}]})}catch(er){return toast('No se pudo preparar el correo: '+(er.message||er))}d.hidden=true;toast('Correo descargado (.eml) con el PDF validado adjunto: ábrelo y se abre en Outlook listo para enviar. Después pulsa «Ya lo he enviado»');try{await window.__sb.rpc('obra_fac_borrador',{p_id:f.id,p_tipo:tipo,p_draft:'mailto-'+Date.now(),p_weblink:null,p_para:q('para').value,p_cc:q('cc').value});await xsubLoad(P.id);fin()}catch(er){}return}
   if(x!=='ok')return;e.target.disabled=true;
   const w=window.open('about:blank','_blank');
   try{

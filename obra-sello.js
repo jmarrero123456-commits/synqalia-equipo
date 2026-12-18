@@ -43,7 +43,11 @@ export async function sellar(bytes, tipo, info, lib) {
   const rot = ((page.getRotation().angle % 360) + 360) % 360;
   const { width: W, height: H } = page.getSize();
   const vistaW = rot % 180 ? H : W, vistaH = rot % 180 ? W : H;
-  const vx = vistaW - w - 24, vy = vistaH - h - 24; // arriba a la derecha, en la vista
+  // Sitio en blanco (Jaime, 18/12/2026): primero abajo en el centro, luego el resto de la mitad baja y, si no hay,
+  // cualquier hueco de la página; nunca encima del importe ni del número. Si no se puede mirar, abajo en el centro.
+  let pos = null;
+  try { pos = await hueco(await pdf.save(), vistaW, vistaH, w, h); } catch (e) { pos = null; }
+  const vx = pos ? pos.x : (vistaW - w) / 2, vy = pos ? pos.y : 24;
   const P = (x, y) => rot === 90 ? { x: W - y, y: x } : rot === 180 ? { x: W - x, y: H - y } : rot === 270 ? { x: y, y: H - x } : { x, y };
   const giro = degrees(rot);
   const o = P(vx, vy);
@@ -58,4 +62,48 @@ export async function sellar(bytes, tipo, info, lib) {
   }
   pdf.setModificationDate(new Date());
   return await pdf.save();
+}
+
+/* Busca en la primera página (como se ve) un rectángulo blanco de w×h puntos. Pinta la página en pequeño con pdf.js
+   (copia local en vendor/) y mira los píxeles, así sirve también para facturas escaneadas. Devuelve {x, y} en puntos
+   desde abajo a la izquierda, o null si no hay sitio. */
+export async function hueco(bytes, vistaW, vistaH, w, h) {
+  if (typeof document === 'undefined') return null;
+  const pdfjs = await import(new URL('vendor/pdfjs/pdf.min.mjs', location.href).href);
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.mjs', location.href).href;
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes) }).promise;
+  try {
+    const pg = await doc.getPage(1);
+    const k = 300 / vistaW; // unos 300 px de ancho
+    const vp = pg.getViewport({ scale: k });
+    const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+    const cx = cv.getContext('2d', { willReadFrequently: true });
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+    await pg.render({ canvasContext: cx, viewport: vp }).promise;
+    const W = cv.width, H = cv.height, px = cx.getImageData(0, 0, W, H).data;
+    // tabla acumulada de píxeles «con tinta» (no casi blancos)
+    const S = new Int32Array((W + 1) * (H + 1));
+    for (let y = 0; y < H; y++) {
+      let fila = 0;
+      for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4; const g = (px[i] + px[i + 1] + px[i + 2]) / 3;
+        fila += g < 235 ? 1 : 0;
+        S[(y + 1) * (W + 1) + x + 1] = S[y * (W + 1) + x + 1] + fila;
+      }
+    }
+    const tinta = (x, y, a, b) => S[(y + b) * (W + 1) + x + a] - S[y * (W + 1) + x + a] - S[(y + b) * (W + 1) + x] + S[y * (W + 1) + x];
+    const m = Math.round(6 * k); // margen alrededor del sello
+    const bw = Math.ceil(w * k) + 2 * m, bh = Math.ceil(h * k) + 2 * m, borde = Math.round(14 * k);
+    if (bw > W - 2 * borde || bh > H - 2 * borde) return null;
+    const cands = [];
+    for (let y = borde; y + bh <= H - borde; y += 3) for (let x = borde; x + bw <= W - borde; x += 3) cands.push([x, y]);
+    const cxm = (W - bw) / 2;
+    // preferencia: mitad baja, cerca del centro y lo más abajo posible
+    const coste = ([x, y]) => (y + bh / 2 < H / 2 ? 1e6 : 0) + Math.abs(x - cxm) * 2 + (H - borde - bh - y) * 1.5;
+    cands.sort((a, b) => coste(a) - coste(b));
+    for (const [x, y] of cands) {
+      if (tinta(x, y, bw, bh) === 0) return { x: x / k + m / k, y: vistaH - (y + bh) / k + m / k };
+    }
+    return null;
+  } finally { doc.destroy(); }
 }
