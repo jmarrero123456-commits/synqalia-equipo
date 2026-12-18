@@ -2,7 +2,7 @@ import * as DD from './deuda.js?v=2';
 import * as CP from './compras.js?v=1';
 import * as SG from './seguimiento.js?v=2';
 import * as RT from './retro.js?v=2';
-import * as PG from './pyg.js?v=3';
+import * as PG from './pyg.js?v=4';
 /* Synqalia · Red · Ficha única del local
    Cada local físico tiene un DNI fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
    titular y quién lo lleva), códigos en otros sistemas, interacciones y fichas enlazadas (obras, Expansión).

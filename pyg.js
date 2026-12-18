@@ -74,6 +74,13 @@ function cuadre(pygReal, mx) {
   const porLocal = new Map(); out.forEach((o) => { const a = porLocal.get(o.local_id) || []; a.push(o); porLocal.set(o.local_id, a); });
   return { filas: out, porLocal, hay: mx.length > 0 };
 }
+/* Bajar al árbol de equipo (Salones propios › Equipo de salones, equipo.js) en un mes y, si se da, en un salón. */
+function irEquipo(localId, mes, am) {
+  const anio = +String(mes).slice(0, 4) || new Date().getFullYear();
+  C.S.eqF = { ...(C.S.eqF || {}), anio, mes: String(mes).slice(0, 7), am: am || '', path: localId ? ['@local', +localId] : [] };
+  location.hash = 'equipo-propios';
+}
+const VER_EQ = ' · <a data-eq style="cursor:pointer;text-decoration:underline">ver equipo ›</a>';
 async function todo(q) { const out = []; for (let f = 0; ; f += 1000) { const { data, error } = await q().range(f, f + 999); if (error) throw error; out.push(...(data || [])); if (!data || data.length < 1000) break; } return out; }
 
 /* ---------- cálculo ---------- */
@@ -219,14 +226,14 @@ export async function renderDashboard(el, sid, ctx) {
       kp = k('Facturación', keur(A.ventas), `${var_(dv)} vs ${P.compTxt}`, cl(dv))
         + k('Comparables', var_(rel(Al.ventas, Cl.ventas)), `${lfl.length} salones LFL vs ${P.compTxt}`, cl(rel(Al.ventas, Cl.ventas)))
         + k('EBITDA', keur(A.ebitda), `${pc(A.margen)} · ${P.compTxt} ${keur(Cc.ebitda)}`, cl(A.ebitda - Cc.ebitda))
-        + k('Masa salarial', pc(A.masa_pct), `red ${pc(red.masa_pct)}`, cl(A.masa_pct - red.masa_pct, true))
+        + k('Masa salarial', pc(A.masa_pct), `red ${pc(red.masa_pct)}${VER_EQ}`, cl(A.masa_pct - red.masa_pct, true))
         + k('Alquiler / ventas', pc(A.alq_pct), `red ${pc(red.alq_pct)}`, A.alq_pct > red.alq_pct ? 'pg-warn' : '')
         + k('Fact. / FTE / mes', eur(A.fact_fte), `red ${eur(red.fact_fte)}`, cl(A.fact_fte - red.fact_fte));
     } else if (tab === 'fte') {
       kp = k('FTE medios', nf(A.fte / Math.max(1, P.M - P.desde + 1), 1), `${P.compTxt} ${nf(Cc.fte / Math.max(1, P.M - P.desde + 1), 1)}`)
         + k('Fact. / FTE / mes', eur(A.fact_fte), `${var_(rel(A.fact_fte, Cc.fact_fte))} vs ${P.compTxt}`, cl(rel(A.fact_fte, Cc.fact_fte)))
         + k('Visitas / FTE / mes', nf(A.vis_fte, 1), `${var_(rel(A.vis_fte, Cc.vis_fte))} vs ${P.compTxt}`, cl(rel(A.vis_fte, Cc.vis_fte)))
-        + k('Masa salarial', keur(A.masa), pc(A.masa_pct) + ' de las ventas')
+        + k('Masa salarial', keur(A.masa), pc(A.masa_pct) + ' de las ventas' + VER_EQ)
         + k('Masa vs ' + P.compTxt, pp(A.masa_pct - Cc.masa_pct), 'puntos sobre ventas', cl(A.masa_pct - Cc.masa_pct, true));
     } else if (tab === 'producto') {
       kp = k('Venta de producto', keur(A.producto), `${var_(rel(A.producto, Cc.producto))} vs ${P.compTxt}`, cl(rel(A.producto, Cc.producto)))
@@ -302,6 +309,7 @@ export async function renderDashboard(el, sid, ctx) {
     const on = (id, k2) => { const s = el.querySelector(id); if (s) s.onchange = () => { F[k2] = s.value; draw(); }; };
     on('#pg-am', 'am'); on('#pg-comp', 'comp'); on('#pg-per', 'periodo');
     const g = el.querySelector('#pg-gocarga'); if (g) g.onclick = () => { location.hash = 'pygcarga-agenda'; };
+    el.querySelectorAll('a[data-eq]').forEach((a2) => a2.onclick = (e) => { e.stopPropagation(); irEquipo(null, ym(P.Y, P.M), isAdmin() ? F.am : ''); });
     el.querySelectorAll('tr[data-l], a[data-gl]').forEach((r) => { const id = r.dataset.l || r.dataset.gl; if (id) r.onclick = () => { C.S.lcTab = 'cuenta'; location.hash = 'local-' + id; }; });
     if (tab === 'comisiones') comisionesTab(el.querySelector('#pg-com'), L, P).catch((e) => C.err(e));
   };
@@ -386,7 +394,7 @@ export async function fichaCuenta(id, l, puedeDatos, ctx) {
     ${k('Facturación ' + Y, keur(A.ventas), `${comp25 ? var_(dv) + ' vs ' + (Y - 1) + ' · ' : ''}${var_(db)} vs budget`, cl(comp25 ? dv : db))}
     ${k('EBITDA', keur(A.ebitda), `margen ${pc(A.margen)} · budget ${keur(B.ebitda)}`, cl(A.ebitda - B.ebitda))}
     ${k('Alquiler acumulado', keur(-A.alquiler), `${pc(A.alq_pct)} de las ventas`, A.alq_pct > 0.25 ? 'pg-bad' : A.alq_pct > 0.18 ? 'pg-warn' : '')}
-    ${k('Masa salarial', pc(A.masa_pct), keur(A.masa))}
+    ${k('Masa salarial', pc(A.masa_pct), keur(A.masa) + VER_EQ.replace('data-eq', `data-eqm="${ym(Y, M)}"`))}
     ${k('Producto', pc(A.prod_pct), keur(A.producto) + ' vendidos')}
     ${k('Visitas', nf(A.visitas), `${nf(A.vis_fte, 1)} por FTE y mes`)}
   </div>`;
@@ -397,7 +405,7 @@ export async function fichaCuenta(id, l, puedeDatos, ctx) {
     <div class="card"><h3>Alquiler por mes (€)</h3><div class="pg-lg"><b style="color:#2f5597">${Y}</b> · <b style="color:#d97706">${Y - 1}</b> · cada carga alarga la historia</div>${lineas([{ t: String(Y - 1), v: v(a25, (r) => -r.alquiler), c: '#d97706' }, { t: String(Y), v: v(a26, (r) => -r.alquiler), c: '#2f5597' }], et, { fmt: (x) => nf(x, 0) })}</div>
   </div>`;
   const tabla = `<div class="card"><h3>Mes a mes</h3><div class="pg-wrap" style="border:0"><table class="pg-t"><thead><tr><th class="l">Mes</th><th>Ventas</th><th>Budget</th><th>${Y - 1}</th>${cq.hay ? '<th>Maxneo</th><th>Dif.</th>' : ''}<th>Alquiler</th><th>Alq./ventas</th><th>Masa sal.</th><th>FTE</th><th>EBITDA</th></tr></thead><tbody>
-    ${a26.map((r, i) => (r ? `<tr><td class="l">${MESES[i]}</td><td>${eur(+r.ventas)}</td><td>${eur(b26[i] ? +b26[i].ventas : null)}</td><td>${eur(a25[i] ? +a25[i].ventas : null)}</td>${cq.hay ? (() => { const o = cqm.get(ym(Y, i + 1)); return o ? `<td>${eur(o.mx)}</td><td class="${o.alarma ? 'pg-bad' : ''}" title="${o.alarma ? 'No cuadra con Maxneo: manda Maxneo' : ''}">${o.dif > 0 ? '+' : ''}${eur(o.dif)}</td>` : '<td>—</td><td></td>'; })() : ''}<td>${eur(-r.alquiler)}</td><td>${pc(r.ventas ? -r.alquiler / r.ventas : null, 0)}</td><td>${pc(r.ventas ? (-r.personal + +r.personal_ic) / r.ventas : null, 0)}</td><td>${nf(+r.fte, 1)}</td><td class="${r.ebitda < 0 ? 'pg-bad' : ''}">${eur(+r.ebitda)}</td></tr>` : '')).join('')}
+    ${a26.map((r, i) => (r ? `<tr><td class="l">${MESES[i]}</td><td>${eur(+r.ventas)}</td><td>${eur(b26[i] ? +b26[i].ventas : null)}</td><td>${eur(a25[i] ? +a25[i].ventas : null)}</td>${cq.hay ? (() => { const o = cqm.get(ym(Y, i + 1)); return o ? `<td>${eur(o.mx)}</td><td class="${o.alarma ? 'pg-bad' : ''}" title="${o.alarma ? 'No cuadra con Maxneo: manda Maxneo' : ''}">${o.dif > 0 ? '+' : ''}${eur(o.dif)}</td>` : '<td>—</td><td></td>'; })() : ''}<td>${eur(-r.alquiler)}</td><td>${pc(r.ventas ? -r.alquiler / r.ventas : null, 0)}</td><td><a data-eqm="${r.mes}" title="Ver el equipo de este mes" style="cursor:pointer;text-decoration:underline">${pc(r.ventas ? (-r.personal + +r.personal_ic) / r.ventas : null, 0)}</a></td><td>${nf(+r.fte, 1)}</td><td class="${r.ebitda < 0 ? 'pg-bad' : ''}">${eur(+r.ebitda)}</td></tr>` : '')).join('')}
     <tr class="tot"><td class="l">Total</td><td>${eur(A.ventas)}</td><td>${eur(B.ventas)}</td><td>${eur(P25.ventas)}</td>${cq.hay ? (() => { const f = cq.filas.filter((o) => o.mes.startsWith(String(Y))); const mx = f.reduce((s2, o) => s2 + (o.mx || 0), 0), d = f.reduce((s2, o) => s2 + o.dif, 0); return `<td>${eur(mx)}</td><td class="${f.some((o) => o.alarma) ? 'pg-bad' : ''}">${d > 0 ? '+' : ''}${eur(d)}</td>`; })() : ''}<td>${eur(-A.alquiler)}</td><td>${pc(A.alq_pct, 0)}</td><td>${pc(A.masa_pct, 0)}</td><td>${nf(fteMed, 1)}</td><td>${eur(A.ebitda)}</td></tr>
     </tbody></table></div><p class="sub">Fuente: P&amp;L de salones (${esc(reales.at(-1).salon || '')}, ${LFL_TXT[lfl] || lfl || ''}). Importes en euros.${cq.hay ? ' Maxneo = facturación sin IVA; si no cuadra, manda Maxneo.' : ''}</p></div>`;
   return `<div style="display:grid;gap:14px">${basicos}${kp}${charts}${tabla}</div>`;
@@ -405,6 +413,7 @@ export async function fichaCuenta(id, l, puedeDatos, ctx) {
 /* Guarda los datos a mano del bloque básico (locales.datos). */
 export function bindFicha(el, id, l, ctx) {
   C = ctx || C;
+  el.querySelectorAll('a[data-eqm]').forEach((a) => a.onclick = () => irEquipo(id, a.dataset.eqm));
   el.querySelectorAll('[data-pgd]').forEach((x) => x.onchange = async () => {
     const datos = { ...(l.datos || {}), [x.dataset.pgd]: x.value.trim() || null };
     const { error } = await C.sb.from('locales').update({ datos, updated_by: C.S.me.email }).eq('company_id', EMPRESA()).eq('id', id);
