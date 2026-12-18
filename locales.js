@@ -186,7 +186,7 @@ export async function renderFicha(el, id, ctx) {
       <label>Marca<span class="v">${esc(l.marca || '')}</span></label>
       <label>Modelo<span class="v">${l.propio ? 'Propio' : 'Franquicia'}</span></label>
       <label>${l.propio ? 'Sociedad' : 'Franquiciado'}<span class="v">${esc((l.propio ? l.sociedad : l.franquiciado) || actual?.titular || '')}</span></label>
-      <label>Lo lleva<span class="v">${esc(l.responsable || '')}</span></label>
+      <label>Lo lleva${puede.has('etapas') || isAdmin() ? `<select class="input" id="lc-resp"><option value="">— Sin asignar —</option>${(C.S.members || []).slice().sort((a, z) => String(a.name).localeCompare(String(z.name))).map((m) => `<option value="${esc(m.email.toLowerCase())}" ${(l.responsable_email || '').toLowerCase() === m.email.toLowerCase() ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}${l.responsable && !l.responsable_email ? `<option value="" selected>${esc(l.responsable)} (sin usuario)</option>` : ''}</select>` : `<span class="v">${esc(l.responsable || '')}</span>`}</label>
       ${actual?.tercero_x3 ? `<label>Tercero X3 facturado (cliente)<span class="v">${esc(actual.tercero_x3)}</span></label>` : ''}
       ${actual?.cif ? `<label>CIF<span class="v">${esc(actual.cif)}</span></label>` : ''}
       ${l.datos?.lfl ? `<label>LFL / CL / OP<span class="v">${esc(l.datos.lfl)}</span></label>` : ''}
@@ -260,6 +260,14 @@ export async function renderFicha(el, id, ctx) {
   }
   const upd = async (patch) => { const { error } = await sb.from('locales').update({ ...patch, updated_by: C.S.me.email }).eq('company_id', EMPRESA()).eq('id', id); if (error) { C.err(error); return false; } C.toast('Guardado'); return true; };
   el.querySelectorAll('[data-k]').forEach((x) => x.onchange = async () => { let v = x.value.trim(); if (x.dataset.k === 'm2') v = v ? +v.replace(',', '.') : null; await upd({ [x.dataset.k]: v === '' ? null : v }); if (x.dataset.k === 'estado' || x.dataset.k === 'nombre') again(); });
+  const rs = el.querySelector('#lc-resp');
+  if (rs) rs.onchange = async () => {
+    const nom = rs.value ? (C.S.members || []).find((m) => m.email.toLowerCase() === rs.value)?.name : 'nadie';
+    if (!(await C.confirmBox('Cambiar quién lo lleva', `El local pasará a ${nom}. Queda anotado en el historial y desde ahora lo verá en sus salones.`))) { again(); return; }
+    const { error } = await sb.rpc('local_cambiar_responsable', { p_local: id, p_email: rs.value || null });
+    if (error) return C.err(error);
+    C.toast('Cambiado'); again();
+  };
   const rv = el.querySelector('#lc-revok'); if (rv) rv.onclick = async () => { if (await upd({ revisar: false })) again(); };
   const evf = el.querySelector('#lc-evf');
   if (evf) evf.onsubmit = async (e) => { e.preventDefault(); const f = new FormData(evf); const { error } = await sb.from('local_eventos').insert({ company_id: EMPRESA(), local_id: id, tipo: f.get('tipo'), fecha: f.get('fecha') || hoy(), texto: String(f.get('texto') || '').trim(), autor_email: C.S.me.email.toLowerCase(), autor: C.S.me.name }); if (error) return C.err(error); again(); };
