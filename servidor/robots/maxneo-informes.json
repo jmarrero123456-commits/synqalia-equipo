@@ -1,0 +1,25 @@
+{
+  "_nota": "Pasos del robot en Maxneo. Se completan tras el primer recorrido en modo «descubrir», cuando sepamos qué informes da Maxneo. Las variables {desde} y {hasta} se sustituyen por las fechas del periodo (dd/mm/aaaa).",
+  "login": {
+    "ruta": "/",
+    "usuario": "input[type=email], input[name*=user i], input[name*=usuario i], input[type=text]",
+    "clave": "input[type=password]",
+    "entrar": "button[type=submit], input[type=submit]",
+    "comprobar": null
+  },
+  "post_permitidos": [],
+  "informes": [
+    {
+      "tipo": "ejemplo_ventas_estilista",
+      "activo": false,
+      "periodo": "mes_anterior",
+      "pasos": [
+        { "ir": "/informes/ventas" },
+        { "rellenar": "#fecha-desde", "valor": "{desde}" },
+        { "rellenar": "#fecha-hasta", "valor": "{hasta}" },
+        { "pulsar": "text=Buscar" },
+        { "descargar": "text=Exportar a Excel" }
+      ]
+    }
+  ]
+}

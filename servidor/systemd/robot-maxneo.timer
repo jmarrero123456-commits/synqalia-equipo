@@ -1,0 +1,11 @@
+[Unit]
+Description=Lanza el robot de Maxneo cada noche (y el día 1, el cierre del mes anterior)
+
+[Timer]
+# Hora de Madrid. Cambia la hora aquí y ejecuta: sudo systemctl daemon-reload
+OnCalendar=*-*-* 03:30:00 Europe/Madrid
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

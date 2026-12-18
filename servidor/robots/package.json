@@ -1,0 +1,16 @@
+{
+  "name": "robots-servidor-ue",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Robots de solo lectura que corren en el servidor propio de la UE y suben archivos a Synqalia",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "maxneo": "node src/maxneo.js",
+    "maxneo:descubrir": "MODO=descubrir node src/maxneo.js",
+    "latido": "node src/latido.js"
+  },
+  "dependencies": {
+    "playwright": "1.66.1"
+  }
+}
