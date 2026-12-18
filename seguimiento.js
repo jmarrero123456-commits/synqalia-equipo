@@ -140,7 +140,7 @@ export async function fichaSeguimiento(el, localId, puede, ctx, again) {
 /* ================= vista Seguimiento mensual (revisión con cada AM) ================= */
 const amKey = (l) => (l.responsable_email ? String(l.responsable_email).toLowerCase() : l.responsable ? 'n:' + l.responsable : '-');
 const SG_COLS = [
-  ['salon', 'Salón', 'l', (x) => x.l.nombre], ['dni', 'DNI', 'l', (x) => x.l.dni], ['marca', 'Marca', 'l', (x) => x.l.marca],
+  ['salon', 'Salón', 'l', (x) => x.l.nombre], ['dni', 'ID de salón', 'l', (x) => x.l.dni], ['marca', 'Marca', 'l', (x) => x.l.marca],
   ['modelo', 'Modelo', 'l', (x) => (x.l.propio ? 'Propio' : 'Franquicia')], ['ciudad', 'Ciudad', 'l', (x) => x.l.ciudad || x.l.provincia],
   ['lleva', 'Lleva', 'l', (x) => x.l.responsable], ['ventas', 'Ventas', '', (x) => x.c?.ventas], ['vsant', 'vs año ant.', '', (x) => x.dv],
   ['ticket', 'Ticket', '', (x) => x.c?.ticket_medio], ['clientes', 'Clientes', '', (x) => x.c?.clientes], ['compras', 'Compras central', '', (x) => x.cm || null],
@@ -305,9 +305,9 @@ async function importarCierres(file, done) {
 }
 async function asignarSueltos(nombres) {
   for (const n of nombres) {
-    const q = await C.ask('Salón sin local', `«${n}» no casa con ninguna ficha. Escribe su DNI (LC-00123) para asignarlo, o deja vacío para saltarlo:`, '');
+    const q = await C.ask('Salón sin local', `«${n}» no casa con ninguna ficha. Escribe su ID de salón (LC-00123) para asignarlo, o deja vacío para saltarlo:`, '');
     if (!q) continue;
-    const m = String(q).match(/LC-?0*(\d+)/i); if (!m) { C.toast('Escribe el DNI del local'); continue; }
+    const m = String(q).match(/LC-?0*(\d+)/i); if (!m) { C.toast('Escribe el ID de salón'); continue; }
     const { error } = await C.sb.rpc('cierres_asignar', { p_nombre: n, p_local: +m[1] }); if (error) C.err(error);
   }
 }

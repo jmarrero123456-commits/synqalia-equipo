@@ -206,8 +206,8 @@ export async function renderMaestro(el, sid, ctx) {
       </div>
       <div class="card"><div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:10px"><h3 style="margin:0">Salones (${lista.length})</h3>
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><div class="lc-chips">${chip('estado', 'abiertos', 'Abiertos')}${chip('estado', 'apertura', 'En apertura')}${chip('estado', 'cerrado', 'Cerrados')}${chip('estado', 'todos', 'Todos')}</div>
-        <input class="input" id="ms-q" placeholder="Buscar nombre, ciudad, DNI, franquiciado…" value="${esc(F.q || '')}" style="width:280px;max-width:100%"></div></div>
-        <div class="lc-wrap"><table class="lc-t"><thead><tr><th>DNI</th><th>Salón</th><th>Marca</th><th>Tipo</th><th>Ciudad</th><th>Ubicación</th><th>Lo lleva</th><th>Situación</th></tr></thead><tbody>
+        <input class="input" id="ms-q" placeholder="Buscar nombre, ciudad, ID de salón, franquiciado…" value="${esc(F.q || '')}" style="width:280px;max-width:100%"></div></div>
+        <div class="lc-wrap"><table class="lc-t"><thead><tr><th>ID de salón</th><th>Salón</th><th>Marca</th><th>Tipo</th><th>Ciudad</th><th>Ubicación</th><th>Lo lleva</th><th>Situación</th></tr></thead><tbody>
         ${lista.map((l) => { const [t, c] = ESTADO[l.estado] || [l.estado, '#ccc']; return `<tr data-ml="${l.id}" style="cursor:pointer"><td class="lc-dni">${esc(l.dni || '')}</td><td><b>${esc(l.nombre || '')}</b></td><td>${esc(l.marca || '')}</td><td>${l.propio ? 'Propio' : 'Franquicia'}</td><td>${esc(l.ciudad || l.provincia || '')}</td><td>${l.ubicacion === 'centro_comercial' ? esc(l.centro_comercial || 'C. comercial') : l.ubicacion === 'calle' ? 'Calle' : ''}</td><td>${esc(l.responsable || '')}</td><td><span class="lc-st"><i style="background:${c}"></i>${esc(t)}</span></td></tr>`; }).join('') || '<tr><td colspan="8"><div class="empty">No hay salones con estos filtros.</div></td></tr>'}
         </tbody></table></div><p class="sub" style="margin-top:8px">Pulsa un salón para abrir su ficha. Si no lo llevas tú, ves sus datos generales.</p></div></div>`;
 

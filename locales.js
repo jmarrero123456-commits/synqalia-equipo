@@ -1,12 +1,12 @@
 import * as DD from './deuda.js?v=2';
-import * as CP from './compras.js?v=1';
-import * as SG from './seguimiento.js?v=2';
+import * as CP from './compras.js?v=2';
+import * as SG from './seguimiento.js?v=3';
 import * as RT from './retro.js?v=2';
 import * as PG from './pyg.js?v=5';
 import { redStorage, isRedRef } from './storage.js?v=4';
-import * as MS from './maestro.js?v=1';
+import * as MS from './maestro.js?v=2';
 /* Synqalia · Red · Ficha única del local
-   Cada local físico tiene un DNI fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
+   Cada local físico tiene un ID de salón fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
    titular y quién lo lleva), códigos en otros sistemas, interacciones y fichas enlazadas (obras, Expansión).
    Quién ve cada local lo decide el servidor (local_ve) y qué sección puede tocar cada perfil, red_permisos. */
 
@@ -124,14 +124,14 @@ export async function renderLista(el, sid, ctx) {
       && (!q || [l.nombre, l.dni, l.ciudad, l.provincia, l.franquiciado, l.responsable, l.marca].some((x) => (x || '').toLowerCase().includes(q))));
     const cnt = (f) => all.filter((l) => (modelo === 'todos' || (modelo === 'propio') === !!l.propio) && f(l)).length;
     const chip = (k, v, l) => `<button data-f="${k}" data-v="${v}" aria-pressed="${(k === 'estado' ? est : modelo) === v}">${l}</button>`;
-    const sub = `${all.length} locales que puedes ver · cada uno con su DNI y su historial`;
+    const sub = `${all.length} locales que puedes ver · cada uno con su ID de salón y su historial`;
     el.innerHTML = `<div class="page">${C.headHtml(sid === 'agenda' ? 'Locales' : (sp?.name || '') + ' · Mis salones', esc(sub), isAdmin() || C.S.spaceMembers?.some((m) => ['works', 'expansion'].includes(m.space_id) && m.email.toLowerCase() === me) ? '<button class="btn primary" id="lc-new">+ Nuevo local</button>' : '')}
-      <div class="lc-bar"><input class="input" id="lc-q" placeholder="Buscar nombre, DNI, ciudad, franquiciado…" value="${esc(F.q || '')}">
+      <div class="lc-bar"><input class="input" id="lc-q" placeholder="Buscar nombre, ID de salón, ciudad, franquiciado…" value="${esc(F.q || '')}">
         ${fijo || !dosModelos ? '' : `<div class="lc-chips">${chip('modelo', 'todos', 'Todos')}${chip('modelo', 'propio', 'Propios')}${chip('modelo', 'franquicia', 'Franquicias')}</div>`}
         <div class="lc-chips">${chip('estado', 'vivos', `Abiertos (${cnt((l) => ['explotacion', 'apertura'].includes(l.estado))})`)}${depto ? chip('estado', 'estudio', `En estudio (${cnt((l) => l.estado === 'estudio')})`) : ''}${chip('estado', 'cerrado', `Cerrados (${cnt((l) => l.estado === 'cerrado')})`)}${depto ? chip('estado', 'revisar', `Por revisar (${cnt((l) => l.revisar)})`) : ''}${chip('estado', 'todos', 'Todos')}</div>
         ${todosMios ? '' : `<label style="font-size:13px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="lc-mios" ${F.mios ? 'checked' : ''}> Solo los que llevo yo</label>`}
       </div>
-      <div class="lc-wrap"><table class="lc-t"><thead><tr><th>DNI</th><th>Local</th><th>Marca</th>${dosModelos ? '<th>Modelo</th>' : ''}<th>Titular</th><th>Situación</th><th>Ciudad</th>${todosMios ? '' : '<th>Lo lleva</th>'}<th>Última interacción</th></tr></thead><tbody>
+      <div class="lc-wrap"><table class="lc-t"><thead><tr><th>ID de salón</th><th>Local</th><th>Marca</th>${dosModelos ? '<th>Modelo</th>' : ''}<th>Titular</th><th>Situación</th><th>Ciudad</th>${todosMios ? '' : '<th>Lo lleva</th>'}<th>Última interacción</th></tr></thead><tbody>
       ${list.map((l) => { const [t, c] = ESTADO[l.estado] || [l.estado, '#ccc']; return `<tr data-l="${l.id}"><td class="lc-dni">${esc(l.dni || '')}</td><td><b>${esc(l.nombre || '')}</b>${l.revisar ? ' <span class="lc-rev" title="' + esc(l.revisar_nota || '') + '">· revisar</span>' : ''}</td><td>${esc(l.marca || '')}</td>${dosModelos ? `<td>${l.propio ? 'Propio' : 'Franquicia'}</td>` : ''}<td>${esc((l.propio ? l.sociedad : l.franquiciado) || '')}</td><td><span class="lc-st"><i style="background:${c}"></i>${esc(t)}</span></td><td>${esc(l.ciudad || l.provincia || '')}</td>${todosMios ? '' : `<td>${esc(l.responsable || '')}</td>`}<td>${hace(ultima.get(l.id))}</td></tr>`; }).join('') || '<tr><td colspan="9"><div class="empty">No hay locales con estos filtros.</div></td></tr>'}
       </tbody></table></div></div>`;
     const qi = el.querySelector('#lc-q');
