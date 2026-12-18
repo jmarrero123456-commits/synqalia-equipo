@@ -100,7 +100,7 @@ function porLocal(P, locs) {
     const A = suma(x.a); const Cc = suma(x.c);
     A.fte_medio = x.a.length ? A.fte / new Set(x.a.map((r) => r.mes)).size : null;
     const ultimo = x.a.filter((r) => r.mes === x.a.reduce((m, r) => (r.mes > m ? r.mes : m), '')).reduce((s, r) => s + (-r.alquiler || 0), 0);
-    return { ...x, nombre: l.nombre || x.salon, dni: l.dni, am: l.am || '', am_email: l.am_email || '', A, Cc, renta: ultimo };
+    return { ...x, nombre: l.nombre || x.salon, dni: l.dni, cerrado: l.estado === 'cerrado' || x.lfl === 'CL', am: l.am || '', am_email: l.am_email || '', A, Cc, renta: ultimo };
   });
   return out;
 }
@@ -151,7 +151,7 @@ async function cargarDatos(fresco) {
   if (!fresco && CACHE && Date.now() - CACHE.t < 120000 && CACHE.yo === C.S.me.email) return CACHE.d;
   const [rows, locs, cargas, red] = await Promise.all([
     todo(() => C.sb.from('local_pyg_mes').select('local_id,cco,salon,gerencia,marca,lfl,mes,escenario,' + CAMPOS.join(',')).eq('company_id', EMPRESA()).order('id')),
-    C.sb.from('locales').select('id,dni,nombre,responsable,responsable_email,propio,m2,datos').eq('company_id', EMPRESA()).eq('propio', true).limit(2000).then((r) => r.data || []),
+    C.sb.from('locales').select('id,dni,nombre,estado,responsable,responsable_email,propio,m2,datos').eq('company_id', EMPRESA()).eq('propio', true).limit(2000).then((r) => r.data || []),
     C.sb.from('pyg_cargas').select('*').eq('company_id', EMPRESA()).order('created_at', { ascending: false }).limit(12).then((r) => r.data || []),
     C.sb.rpc('pyg_red').then((r) => r.data || []),
   ]);
@@ -227,7 +227,7 @@ export async function renderDashboard(el, sid, ctx) {
         + k('Por encima del 20 %', String(L.filter((x) => x.A.alq_pct > 0.2).length), 'salones con tasa de esfuerzo alta', L.some((x) => x.A.alq_pct > 0.2) ? 'pg-warn' : '');
     }
     // necesitan atención
-    const att = L.filter((x) => x.lfl !== 'CL').map((x) => {
+    const att = L.filter((x) => !x.cerrado).map((x) => {
       const r = [];
       if (x.A.ebitda < 0) r.push(`EBITDA ${keur(x.A.ebitda)}`);
       if (x.A.alq_pct > 0.25) r.push(`alquiler ${pc(x.A.alq_pct, 0)} de las ventas`);
@@ -248,7 +248,7 @@ export async function renderDashboard(el, sid, ctx) {
     else {
       const cs = cols[tab];
       const orden = { general: (a, b) => b.A.margen - a.A.margen, fte: (a, b) => b.A.fact_fte - a.A.fact_fte, producto: (a, b) => b.A.prod_pct - a.A.prod_pct, visitas: (a, b) => b.A.vis_fte - a.A.vis_fte, alquiler: (a, b) => b.A.alq_pct - a.A.alq_pct }[tab];
-      const fila = (x) => `<tr ${x.local_id ? `data-l="${x.local_id}"` : ''}><td class="l"><b>${esc(x.nombre)}</b>${x.local_id ? '' : ' <span class="pg-warn" style="font-size:12px">· sin local</span>'}</td>${isAdmin() && !F.am ? `<td class="l">${esc(x.am || '—')}</td>` : ''}${cs.map(([, f]) => `<td>${f(x)}</td>`).join('')}</tr>`;
+      const fila = (x) => `<tr ${x.local_id ? `data-l="${x.local_id}"` : ''}><td class="l"><b>${esc(x.nombre)}</b>${x.cerrado && x.lfl !== 'CL' ? ' <span class="sub" style="font-size:12px">· cerrado</span>' : ''}${x.local_id ? '' : ' <span class="pg-warn" style="font-size:12px">· sin local</span>'}</td>${isAdmin() && !F.am ? `<td class="l">${esc(x.am || '—')}</td>` : ''}${cs.map(([, f]) => `<td>${f(x)}</td>`).join('')}</tr>`;
       const grupos = ['LFL', 'OP', 'CL'].map((g) => [g, L.filter((x) => (x.lfl || 'OP') === g).sort(orden)]).filter(([, a]) => a.length);
       const totA = { A, Cc, lfl: 'LFL', renta: L.reduce((s, x) => s + (x.renta || 0), 0) }; totA.A.fte_medio = A.fte / Math.max(1, P.M - P.desde + 1);
       body = `<div class="pg-wrap"><table class="pg-t"><thead><tr><th class="l">Salón</th>${isAdmin() && !F.am ? '<th class="l">Área manager</th>' : ''}${cs.map(([t]) => `<th>${esc(t)}</th>`).join('')}</tr></thead><tbody>
@@ -392,8 +392,8 @@ export async function bloqueResumen(el, sid, ctx) {
   if (!L.length) return;
   const Py = preparar(D.rows, { comp: 'budget', periodo: 'ytd' }); const Ly = porLocal(Py, D.locs).filter((x) => isAdmin() || x.am_email === me);
   const A = suma(L.flatMap((x) => x.a)); const Cc = suma(L.flatMap((x) => x.c)); const Ay = suma(Ly.flatMap((x) => x.a));
-  const neg = Ly.filter((x) => x.A.ebitda < 0 && x.lfl !== 'CL');
-  const mejor = [...Ly].filter((x) => x.lfl !== 'CL').sort((a, b) => b.A.margen - a.A.margen).slice(0, 2);
+  const neg = Ly.filter((x) => x.A.ebitda < 0 && !x.cerrado);
+  const mejor = [...Ly].filter((x) => !x.cerrado).sort((a, b) => b.A.margen - a.A.margen).slice(0, 2);
   const carga = D.cargas[0]; const visto = (() => { try { return localStorage.getItem('sq-pyg-visto:' + me); } catch { return null; } })();
   const nuevo = carga && visto !== String(carga.id);
   const mm = MESES[P.M - 1].toLowerCase();
