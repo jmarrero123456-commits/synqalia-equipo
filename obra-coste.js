@@ -132,6 +132,7 @@ export function tablaSeguimiento(rows, { eur, esc, fecha = (d) => d, cls = 'ob-t
    y las desviaciones frente al presupuesto. No se sigue si financiero paga (eso ya es de financiero).
    subs: obra_subcontratas; facs: obra_facturas (facturas y certificaciones). Cálculo puro. */
 export function controlSubs(subs, facs) {
+  // Desvío: solo lo que tiene visto bueno por encima del presupuesto (por fila y en total). Lo apuntado sin visto bueno es previsión (Jaime, 18/12/2026).
   const n = (v) => num(v) || 0;
   const vb = (f) => f.estado !== 'recibida';
   const el = (subs || []).filter((s) => s.elegida);
@@ -139,7 +140,8 @@ export function controlSubs(subs, facs) {
     const fs = (facs || []).filter((f) => f.subcontrata_id === s.id);
     const cert = sum(fs, (f) => n(f.importe)); const certVB = sum(fs.filter(vb), (f) => n(f.importe));
     return { s, capitulo: s.capitulo, proveedor: s.proveedor, estado: s.estado, presupuesto: n(s.importe), certificado: cert, certVB, sinVB: cert - certVB,
-      pendiente: Math.max(0, n(s.importe) - cert), desvio: Math.max(0, cert - n(s.importe)), avance: n(s.importe) ? Math.min(999, (cert / n(s.importe)) * 100) : null, facturas: fs };
+      pendiente: Math.max(0, n(s.importe) - certVB), desvio: Math.max(0, certVB - n(s.importe)), prevision: Math.max(0, cert - n(s.importe)),
+      avance: n(s.importe) ? Math.min(999, (certVB / n(s.importe)) * 100) : null, facturas: fs };
   });
   const ids = new Set(el.map((s) => s.id));
   const sinPres = (facs || []).filter((f) => !f.subcontrata_id || !ids.has(f.subcontrata_id));
@@ -148,8 +150,10 @@ export function controlSubs(subs, facs) {
   const presupuesto = t('presupuesto');
   const aprobado = sum(filas.filter((r) => r.estado === 'aprobada'), (r) => r.presupuesto);
   const certificado = t('certificado') + sp; const certVB = t('certVB') + spVB;
-  const desvio = t('desvio') + sp;
+  // en total, como la regla del servidor: se puede validar hasta el presupuesto de la obra, sea del proveedor que sea
+  const desvio = Math.max(0, certVB - presupuesto); const prevision = Math.max(0, certificado - presupuesto);
   return { filas, sinPres, presupuesto, aprobado, porAprobar: presupuesto - aprobado, certificado, certVB, sinVB: certificado - certVB,
     pendiente: t('pendiente'), desvio, desvioPct: presupuesto ? (desvio / presupuesto) * 100 : null, previsto: presupuesto + desvio,
-    avance: presupuesto ? (certificado / presupuesto) * 100 : null };
+    prevision, previsionPct: presupuesto ? (prevision / presupuesto) * 100 : null, costePrevisto: presupuesto + prevision,
+    avance: presupuesto ? (certVB / presupuesto) * 100 : null };
 }

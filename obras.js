@@ -26,7 +26,7 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 import { teamStorage, obrasStorage, isObraRef, isRef, refName } from './storage.js?v=2';
 /* Todo lo que se pasa a pago va a este buzón de financiero (Jaime, 18/12/2026), siempre con el PDF validado adjunto. */
 export const FACTURAS_MAIL = 'facturas@correo-provalliance.es';
-import * as OC from './obra-coste.js?v=20261215a';
+import * as OC from './obra-coste.js?v=20261218a';
 
 const TIPOS = ['obras', 'mantenimiento', 'clima'];
 export const isWorksBoard = (b) => TIPOS.includes(b?.settings?.tipo);
@@ -555,9 +555,30 @@ function vbBotones(f, cobro) {
   if (!cobro && MISUP) return `<button class="btn sm primary" data-fa="pedirvb">Pedir aceptación a ${esc(quien(MISUP))}</button>`;
   return `<button class="btn sm primary" data-fa="validar">${cobro ? 'Dar visto bueno' : 'Aceptar presupuesto'}</button>`;
 }
+/* Resumen de coste de la obra en la ficha (Jaime, 18/12/2026): el desvío solo cuenta lo validado (con presupuesto
+   aceptado o visto bueno extraordinario); lo que está apuntado y sin validar es previsión. */
+function costeBlock(it) {
+  const fs = facturas(it); const cobros = fs.filter((f) => OC.esCobro(f));
+  const lim = limiteObra(it, fs), val = validadoObra(fs);
+  const pend = sum(cobros.filter((f) => !f.validada_at), (f) => num(f.importe));
+  const sinPres = sum(fs.filter((f) => f.tipo === 'presupuesto' && !f.validada_at), (f) => num(f.importe));
+  const desvio = Math.max(0, val - lim), prev = Math.max(0, val + pend - lim);
+  const x = it.data.xima_id ? encodeURIComponent(it.data.xima_id) : '';
+  const k = (l, v, sub, col) => `<div style="border:1px solid var(--line);border-radius:10px;padding:7px 10px"><div class="sc">${l}</div><b style="font-size:15px;${col ? 'color:' + col : ''}">${v}</b>${sub ? `<div class="sc">${sub}</div>` : ''}</div>`;
+  return `<div class="ob-ap ob-coste"><h4>Coste de la obra</h4>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px">
+      ${k('Presupuesto aceptado', eur(lim), sinPres ? 'por aceptar ' + eur(sinPres) : '')}
+      ${k('Validado', eur(val), lim ? Math.round((val / lim) * 100) + ' % del presupuesto' : '')}
+      ${k('Pendiente de validar', eur(pend), pend ? 'facturas y certificaciones apuntadas' : '')}
+      ${k('Pendiente de certificar', eur(Math.max(0, lim - val)))}
+      ${k('Desvío', desvio ? '+' + eur(desvio) : eur(0), desvio ? 'validado por encima del presupuesto' : 'dentro de presupuesto', desvio ? 'var(--bad)' : 'var(--ok)')}
+      ${k('Previsión de desvío', prev ? '+' + eur(prev) : eur(0), prev > desvio ? 'si se valida lo pendiente' : '', prev > desvio ? 'var(--warn)' : '')}
+    </div>
+    ${x ? `<div class="acts" style="margin-top:8px"><a class="btn sm primary" href="xima.html#proyecto-${x}/obra">Abrir la obra en Xima ↗</a><a class="btn sm" href="xima.html#proyecto-${x}/inversion">Inversión (presupuesto)</a><a class="btn sm" href="xima.html#proyecto-${x}/registro">Registro</a></div>` : ''}</div>`;
+}
 function facturasBlock(it) {
   const fs = facturas(it);
-  return `<div class="ob-ap ob-facs"><h4>Proveedores, certificaciones y facturas</h4>
+  return costeBlock(it) + `<div class="ob-ap ob-facs"><h4>Proveedores, certificaciones y facturas</h4>
     ${fs.map((f) => { const [el2, cls] = estadoFac(f); const cobro = OC.esCobro(f); return `<div class="ob-fac" data-fid="${esc(f.id)}"><div class="top"><div><b>${esc(f.proveedor || 'Proveedor')}</b> <span class="sc">${esc(OC.TIPO_LABEL[f.tipo || 'factura'])}${f.categoria ? ' · ' + esc(f.categoria) : ''}${f.concepto ? ' · ' + esc(f.concepto) : ''}</span>${f.tipo === 'presupuesto' && (f.plan || []).length ? `<div class="sc">Plan de pagos: ${f.plan.map((h, i) => `${i + 1}) ${eur(num(h.importe))}${h.fecha ? ' el ' + esc(fd(h.fecha)) : ''}`).join(' · ')}</div>` : ''}${cobro && !f.pagada_at ? `<div class="sc" style="${OC.vencida(f) ? 'color:var(--bad);font-weight:700' : !f.fecha_pago ? 'color:var(--warn)' : ''}">${f.fecha_pago ? 'Pago acordado el ' + esc(fd(f.fecha_pago)) + (OC.vencida(f) ? ` · vencida hace ${OC.diasRetraso(f)} días` : '') : 'Falta la fecha de pago acordada'}</div>` : ''}</div><b class="imp">${eur(num(f.importe))}</b><span class="ob-fe ${cls}">${el2}</span></div>
       <div class="acts">${!f.validada_at ? vbBotones(f, cobro) : ''}${cobro && f.validada_at && !f.pagada_at ? `<button class="btn sm ${(f.enviada || []).length ? '' : 'primary'}" data-fa="enviar" title="Correo a ${FACTURAS_MAIL} con el PDF validado adjunto">${(f.enviada || []).length ? 'Reenviar a financiero' : 'Enviar a financiero'}</button><button class="btn sm" data-fa="reclama">El proveedor reclama</button><button class="btn sm" data-fa="pagada">Pagada</button>` : ''}${cobro && !f.pagada_at ? '<button class="btn sm" data-fa="fecha">Fecha de pago</button>' : ''}${!cobro && f.validada_at ? '<button class="btn sm" data-fa="editar">Plan de pagos y datos</button>' : ''}${!f.validada_at ? '<button class="btn sm" data-fa="editar">Editar</button><button class="btn sm danger" data-fa="borrar">Quitar</button>' : ''}</div>
       ${(f.archivos || []).length || f.validado ? `<div class="ob-fdocs">${f.validado ? `<a href="#" data-sqv="${esc(f.validado)}" title="PDF con el sello de visto bueno">✅ ${esc(refName(f.validado))}</a>` : ''}${(f.archivos || []).map((u) => isRef(u) ? `<a href="#" data-sq="${esc(u)}">📎 ${esc(refName(u))}</a>` : `<a href="${esc(u)}" target="_blank" rel="noopener">📎 ${esc(decodeURIComponent(String(u).split('/').pop().split('?')[0]) || u)}</a>`).join('')}</div>` : ''}
