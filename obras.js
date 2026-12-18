@@ -117,9 +117,14 @@ export function cellHtml(c, v, it) {
 }
 
 export function salonOptions(v) {
+  /* Lista de locales de la ficha única: los cerrados y descartados solo salen si ya están elegidos. */
   const by = {};
-  for (const s of C.S.salones || []) (by[s.marca] ||= []).push(s);
-  return `<option value="">—</option>` + Object.keys(by).sort().map((m) => `<optgroup label="${esc(m)}">${by[m].map((s) => `<option value="${s.id}" ${+v === s.id ? 'selected' : ''}>${esc(s.nombre)}${s.situacion !== 'abierto' ? ' · ' + esc(SITU[s.situacion]) : ''}</option>`).join('')}</optgroup>`).join('');
+  for (const s of C.S.salones || []) {
+    if (+v !== s.id && (s.estado === 'cerrado' || s.estado === 'descartado')) continue;
+    (by[s.marca || 'Sin marca'] ||= []).push(s);
+  }
+  const tag = (s) => [s.estado === 'estudio' || s.estado === 'apertura' ? 'en estudio' : '', s.estado === 'cerrado' ? 'cerrado' : '', !s.propio && s.estado === 'explotacion' ? 'franquicia' : '', s.propio && s.situacion && s.situacion !== 'abierto' ? SITU[s.situacion] : ''].filter(Boolean).join(' · ');
+  return `<option value="">—</option>` + Object.keys(by).sort().map((m) => `<optgroup label="${esc(m)}">${by[m].map((s) => `<option value="${s.id}" ${+v === s.id ? 'selected' : ''}>${esc(s.nombre)}${tag(s) ? ' · ' + esc(tag(s)) : ''}</option>`).join('')}</optgroup>`).join('');
 }
 
 /* ---------- estilos ---------- */
