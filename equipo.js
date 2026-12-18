@@ -48,6 +48,8 @@ function css() {
   .eq-ddl { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); }
   .eq-ch { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:14px; margin-bottom:14px; }
   .eq-row { display:grid; grid-template-columns:10em minmax(0,1fr) 6.5em; gap:8px; align-items:center; font-size:13px; padding:3px 0; }
+  .eq-ct { display:flex; justify-content:space-between; align-items:center; gap:8px; } .eq-ct select { width:auto; font-size:12px; padding:4px 8px; }
+  .eq-row4 { display:grid; grid-template-columns:10em minmax(0,1fr) 7em 9em; gap:8px; align-items:center; font-size:13px; padding:3px 0; } .eq-row4 .r { height:12px; background:#0f766e; border-radius:999px; } .eq-row4 .v { text-align:right; font-variant-numeric:tabular-nums; } .eq-row4 .p { color:var(--muted); font-size:12px; } .eq-hd { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
   .eq-row .r { height:12px; background:#0f766e; border-radius:3px; } .eq-row .v { text-align:right; }
   .eq-ev { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:4px; align-items:end; height:140px; border-bottom:1px solid var(--line); }
   .eq-ev div { display:flex; gap:2px; align-items:end; height:100%; } .eq-ev i { flex:1; border-radius:3px 3px 0 0; }
@@ -65,7 +67,7 @@ async function cargarDatos(anio) {
   let [sal, prof, des, locs, cg, fr] = await Promise.all([
     todo(() => C.sb.from('equipo_salon_mes').select('mx_shop,local_id,salon,marca,mes,facturacion,facturacion_py,tickets,tickets_py,carga_id').eq('company_id', co).gte('mes', d0).lte('mes', d1).order('id')),
     todo(() => C.sb.from('equipo_prof_mes').select('mx_shop,local_id,mes,prof_id,nombre,categoria,servicios,productos,total_py,servicios_py,productos_py,ocupacion,ocupacion_py,horas,horas_ocupadas,horas_py,tickets,tickets_py,tickets_producto,unidades_producto,tickets_mujer,tickets_hombre').eq('company_id', co).gte('mes', d0).lte('mes', d1).order('id')),
-    todo(() => C.sb.from('equipo_desglose_mes').select('mx_shop,mes,tipo,prof_id,etiqueta,importe,importe_py').eq('company_id', co).eq('prof_id', '').gte('mes', d0).lte('mes', d1).order('id')),
+    todo(() => C.sb.from('equipo_desglose_mes').select('mx_shop,mes,tipo,prof_id,etiqueta,importe,importe_py,unidades,extra').eq('company_id', co).eq('prof_id', '').gte('mes', d0).lte('mes', d1).order('id')),
     todo(() => C.sb.from('locales').select('id,nombre,marca,ciudad,responsable,responsable_email,propio').eq('company_id', co).order('id')),
     C.sb.from('equipo_cargas').select('*').eq('company_id', co).order('created_at', { ascending: false }).limit(5),
     C.sb.from('equipo_cargas').select('id').eq('company_id', co).eq('fuente', 'maxneo_franquicias'),
@@ -81,7 +83,7 @@ async function cargarDatos(anio) {
     shops.get(r.mx_shop).m[r.mes.slice(0, 7)] = { t: +r.facturacion || 0, py: +r.facturacion_py || 0, tk: r.tickets || 0, tkpy: r.tickets_py || 0, st: [], fam: [], br: [] };
   }
   for (const r of prof) { const s = shops.get(r.mx_shop); const m = s?.m[r.mes.slice(0, 7)]; if (m) { r.salon = s.n; m.st.push(r); } }
-  for (const r of des) { const m = shops.get(r.mx_shop)?.m[r.mes.slice(0, 7)]; if (m) (r.tipo === 'familia_servicio' ? m.fam : m.br).push([r.etiqueta, +r.importe || 0, +r.importe_py || 0]); }
+  for (const r of des) { const m = shops.get(r.mx_shop)?.m[r.mes.slice(0, 7)]; if (m) { if (r.tipo === 'familia_servicio') m.fam.push([r.etiqueta, +r.importe || 0, +r.importe_py || 0, r.extra?.tickets ?? null]); else m.br.push([r.etiqueta, +r.importe || 0, +r.importe_py || 0, r.unidades ?? null]); } }
   const meses = [...new Set(sal.map((r) => r.mes.slice(0, 7)))].sort();
   return { shops: [...shops.values()], meses, cargas: cg.data || [] };
 }
@@ -121,7 +123,7 @@ export async function renderDashboard(el, sid, ctx) {
   C = ctx || C; css();
   el.innerHTML = `<div class="page">${C.headHtml('Equipo de salones', 'Cargando…')}</div>`;
   const F = (C.S.eqF ||= { anio: new Date().getFullYear(), am: '', mes: '', per: 'mes', path: [] });
-  F.per ||= 'mes'; F.det ||= {};
+  F.per ||= 'mes'; F.det ||= {}; F.modo ||= {};
   let D;
   try { D = await cargarDatos(F.anio); } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('Equipo de salones', '')}<div class="card"><h3>No puedes ver estos datos</h3><p class="sub">${esc(e.message || '')}</p></div></div>`; return; }
   if (!D.shops.length) {
@@ -151,12 +153,22 @@ export async function renderDashboard(el, sid, ctx) {
       list.sort((x, y) => y.a.tot - x.a.tot); const mx = Math.max(1, ...list.map((r) => r.a.tot)); const off = rows.length; rows.push(...list);
       return `<div class="eq-wrap"><table class="eq-t"><thead><tr><th class="l">${head}</th><th>Facturación</th><th>vs ${F.anio - 1}</th><th>Servicios</th><th>Producto</th><th>Ocupación</th><th>€/hora</th><th>Ticket medio</th><th>Tickets con producto</th></tr></thead><tbody>${list.map((r, i) => `<tr data-i="${off + i}" tabindex="0"><td class="l"><b>${esc(r.l)}</b><span class="c">${esc(r.c)}</span>${barra(r, mx)}</td><td>${eur(r.a.tot)}</td><td class="${cls(r.a.tot, r.a.py)}">${vs(r.a.tot, r.a.py)}</td><td>${eur(r.a.s)}</td><td>${eur(r.a.p)}<span class="c">${r.a.tot ? nf(r.a.p / r.a.tot * 100, 1) + ' %' : ''}</span></td><td>${pct(r.a.occ)}</td><td>${eur(r.a.eh)}</td><td>${eur(r.a.tm)}</td><td>${pct(r.a.tpp)}</td></tr>`).join('')}</tbody></table></div>`;
     };
-    const barras = (items, tit) => {
-      items = items.filter((x) => x[1] > 0).sort((x, y) => y[1] - x[1]).slice(0, 12); if (!items.length) return '';
-      const mx = Math.max(...items.map((x) => x[1])); const tot = items.reduce((u, x) => u + x[1], 0);
-      return `<div class="card"><h3>${tit}</h3>${items.map(([l, v, py]) => `<div class="eq-row" data-tip="${esc(`<b>${nf(v / tot * 100, 1)} %</b> del total${py ? ` · ${F.anio - 1}: ${eur(py)}` : ''}`)}"><span>${esc(l)}</span><div class="r" style="width:${(v / mx * 100).toFixed(1)}%"></div><span class="v">${eur(v)}</span></div>`).join('')}</div>`;
+    // Peso de cada familia / marca: por facturación o por tickets (familias) / unidades (marcas). Se elige en la tarjeta.
+    const barras = (items, tit, kind, tkTot) => {
+      items = items.filter((x) => x[1] > 0 || x[3] > 0); if (!items.length) return '';
+      const hasQ = items.some((x) => x[3] != null);
+      const modos = kind === 'br' ? [['fact', 'Por facturación'], ['uds', 'Por unidades']] : [['fact', 'Por facturación'], ['tick', 'Por tickets']];
+      const modo = hasQ ? (F.modo[kind] || 'fact') : 'fact';
+      const totV = items.reduce((u, x) => u + x[1], 0); const totQ = kind === 'br' ? items.reduce((u, x) => u + (+x[3] || 0), 0) : (tkTot || 0);
+      const w = (x) => (modo === 'fact' ? x[1] : +x[3] || 0);
+      items = items.sort((x, y) => w(y) - w(x)).slice(0, 12); const mx = Math.max(1, ...items.map(w));
+      const qTxt = kind === 'br' ? 'uds' : 'tickets';
+      const sel = hasQ ? `<select class="input eq-modo" data-k="${kind}">${modos.map(([k2, l2]) => `<option value="${k2}" ${k2 === modo ? 'selected' : ''}>${l2}</option>`).join('')}</select>` : '';
+      return `<div class="card"><div class="eq-ct"><h3>${tit}</h3>${sel}</div>${hasQ ? `<div class="eq-row4 eq-hd"><span></span><span></span><span class="v">${modo === 'fact' ? 'Facturación' : kind === 'br' ? 'Unidades' : 'Tickets'}</span><span class="v">% fact. · % ${kind === 'br' ? 'uds.' : 'tickets'}</span></div>` : ''}${items.map((x) => { const [l, v, py, q] = x; const pf = totV ? v / totV * 100 : 0; const pq = totQ && q != null ? q / totQ * 100 : null;
+        return `<div class="${hasQ ? 'eq-row4' : 'eq-row'}" data-tip="${esc(`<b>${esc(l)}</b><br>Facturación ${eur(v)} · <b>${nf(pf, 1)} %</b>${q != null ? `<br>${nf(q)} ${qTxt}${pq != null ? ` · <b>${nf(pq, 1)} %</b>${kind === 'br' ? '' : ' de los tickets'}` : ''}` : ''}${py ? `<br>${F.anio - 1}: ${eur(py)} · ${vs(v, py)}` : ''}`)}"><span>${esc(l)}</span><div class="r" style="width:${(w(x) / mx * 100).toFixed(1)}%"></div><span class="v">${modo === 'fact' ? eur(v) : nf(q) + ' ' + qTxt}</span>${hasQ ? `<span class="v p">${nf(pf, 1)} % · ${pq == null ? '—' : nf(pq, 1) + ' %'}</span>` : ''}</div>`; }).join('')}</div>`;
     };
-    const sumBy = (ss, key) => { const m = {}; for (const x of ss) for (const k of MS) for (const [l, v, py] of (x.m[k]?.[key] || [])) { m[l] ||= [l, 0, 0]; m[l][1] += v; m[l][2] += py; } return Object.values(m); };
+    const sumBy = (ss, key) => { const m = {}; for (const x of ss) for (const k of MS) for (const [l, v, py, q] of (x.m[k]?.[key] || [])) { m[l] ||= [l, 0, 0, null]; m[l][1] += v; m[l][2] += py; if (q != null) m[l][3] = (m[l][3] || 0) + +q; } return Object.values(m); };
+    const tkDe = (ss) => ss.reduce((u, x) => u + MS.reduce((w, k) => w + (x.m[k]?.tk || 0), 0), 0);
     const evo = (ser, tit) => { const mx = Math.max(1, ...ser.flat()); return `<div class="card"><h3>${tit || `Mes a mes · ${F.anio} (verde) y ${F.anio - 1} (gris)`}</h3><div class="eq-ev">${ser.map(([x, y], i) => `<div data-tip="${esc(`<b>${MES[i]}</b><br>${F.anio}: ${eur(x)}<br>${F.anio - 1}: ${eur(y)}${y ? ` · ${vs(x, y)}` : ''}`)}"><i style="height:${(y / mx * 100).toFixed(1)}%;background:var(--line)"></i><i style="height:${(x / mx * 100).toFixed(1)}%;background:#0f766e"></i></div>`).join('')}</div><div class="eq-evl">${MES.map((m) => `<span>${m}</span>`).join('')}</div></div>`; };
     const mkOf = (k) => `${F.anio}-${String(k + 1).padStart(2, '0')}`;
     // Profesionales de un salón en el periodo (un profesional = una fila, sumando sus meses)
@@ -166,12 +178,12 @@ export async function renderDashboard(el, sid, ctx) {
       a = shopAgg(S, MS); const marcas = [...new Set(S.map((s) => s.marca))];
       body = `<h3>Por marca</h3>` + tabla(marcas.map((m) => { const ss = S.filter((s) => s.marca === m); return { l: m, c: ss.length + ' salones', a: shopAgg(ss, MS), go: [m] }; }), 'Marca')
         + `<h3>O directamente al salón</h3>` + tabla(S.map((s) => ({ l: s.n, c: `${s.marca} · ${s.am}`, a: shopAgg([s], MS), go: [s.marca, s.id] })), 'Salón')
-        + `<div class="eq-ch">${barras(sumBy(S, 'fam'), 'Servicios por familia')}${barras(sumBy(S, 'br'), 'Producto por marca')}</div>`
+        + `<div class="eq-ch">${barras(sumBy(S, 'fam'), 'Servicios por familia', 'fam', tkDe(S))}${barras(sumBy(S, 'br'), 'Producto por marca', 'br')}</div>`
         + evo(MES.map((_, k) => [S.reduce((u, x) => u + (x.m[mkOf(k)]?.t || 0), 0), S.reduce((u, x) => u + (x.m[mkOf(k)]?.py || 0), 0)]));
     } else if (P.length === 1) {
       const ss = S.filter((s) => s.marca === P[0]); crumbs.push([P[0], 1]); a = shopAgg(ss, MS);
       body = tabla(ss.map((s) => ({ l: s.n, c: `${s.city} · ${s.am}`, a: shopAgg([s], MS), go: [s.marca, s.id] })), 'Salón')
-        + `<div class="eq-ch">${barras(sumBy(ss, 'fam'), 'Servicios por familia')}${barras(sumBy(ss, 'br'), 'Producto por marca')}</div>`
+        + `<div class="eq-ch">${barras(sumBy(ss, 'fam'), 'Servicios por familia', 'fam', tkDe(ss))}${barras(sumBy(ss, 'br'), 'Producto por marca', 'br')}</div>`
         + evo(MES.map((_, k) => [ss.reduce((u, x) => u + (x.m[mkOf(k)]?.t || 0), 0), ss.reduce((u, x) => u + (x.m[mkOf(k)]?.py || 0), 0)]));
     } else {
       const s = D.shops.find((x) => x.id === P[1]); if (!s) { F.path = []; draw(); return; }
@@ -179,7 +191,7 @@ export async function renderDashboard(el, sid, ctx) {
       if (P.length === 2) {
         a = shopAgg([s], MS);
         body = tabla(profsDe(s).map(([id, x]) => ({ l: x.nombre, c: x.categoria || '', a: agg(x.rs), go: [s.marca, s.id, id] })), 'Profesional')
-          + `<div class="eq-ch">${barras(sumBy([s], 'fam'), 'Servicios por familia')}${barras(sumBy([s], 'br'), 'Producto por marca')}</div>`
+          + `<div class="eq-ch">${barras(sumBy([s], 'fam'), 'Servicios por familia', 'fam', tkDe([s]))}${barras(sumBy([s], 'br'), 'Producto por marca', 'br')}</div>`
           + evo(MES.map((_, k) => [s.m[mkOf(k)]?.t || 0, s.m[mkOf(k)]?.py || 0]));
       } else {
         const id = P[2];
@@ -192,7 +204,7 @@ export async function renderDashboard(el, sid, ctx) {
         if (!det) detalleProf(F.anio, id).then((d) => { F.det[id] = d; if (F.path[2] === id) draw(); }).catch(() => { F.det[id] = { des: [], ex: [] }; });
         const dd = (det?.des || []).filter((r) => MS.includes(r.mes.slice(0, 7))); const exOf = (mk2) => (det?.ex || []).filter((r) => r.mes.slice(0, 7) === mk2).map((r) => r.extra).filter(Boolean);
         const suma = (tipo) => { const m = new Map(); for (const r of dd.filter((x) => x.tipo === tipo)) { const k = r.etiqueta; if (!m.has(k)) m.set(k, { l: k, v: 0, py: 0, u: 0, ex: r.extra || {}, ts: 0, mg: 0 }); const o = m.get(k); o.v += +r.importe || 0; o.py += +r.importe_py || 0; o.u += +r.unidades || 0; o.ts += (+r.extra?.pct_tickets || 0) * (+r.unidades || 0); o.mg += (+r.extra?.margen || 0) * (+r.importe || 0); } return [...m.values()].sort((x, y) => y.v - x.v); };
-        const fam = suma('familia_servicio').map((o) => [o.l, o.v, 0]);
+        const fam = suma('familia_servicio').map((o) => [o.l, o.v, 0, null]);
         const srv = suma('servicio').slice(0, 12); const prd = suma('producto').slice(0, 10);
         const tTk = enPer.reduce((u, r) => u + (r.tickets || 0), 0);
         const mw = enPer.reduce((u, r) => u + (r.tickets_mujer || 0), 0), hw = enPer.reduce((u, r) => u + (r.tickets_hombre || 0), 0);
@@ -210,7 +222,7 @@ export async function renderDashboard(el, sid, ctx) {
         const tbl = (list, cab, fila) => list.length ? `<div class="eq-wrap"><table class="eq-t"><thead><tr>${cab}</tr></thead><tbody>${list.map(fila).join('')}</tbody></table></div>` : '';
         body = `<div class="card"><h3>${esc(nom)} · ${esc(una ? una.categoria || '' : '')}</h3><p class="sub">Ha facturado en ${F.anio} en: ${esc(salones.join(', '))}.${tTk ? ` Tickets: ${nf(tTk)} (mujer ${nf(mw)}, hombre ${nf(hw)}).` : ''} ${(() => { const e = exOf(mk).find((x) => x.estrella); return e ? `Producto estrella (${MES[mi]}): ${esc(e.estrella)}.` : ''; })()}</p></div>`
           + dia
-          + `<div class="eq-ch">${barras(fam, `Servicios por familia · ${perTxt}`) || (det ? '<div class="card"><h3>Servicios por familia</h3><p class="sub">Sin detalle de Maxneo para este periodo.</p></div>' : '<div class="card"><p class="sub">Cargando el detalle…</p></div>')}</div>`
+          + `<div class="eq-ch">${barras(fam, `Servicios por familia · ${perTxt}`, 'fam') || (det ? '<div class="card"><h3>Servicios por familia</h3><p class="sub">Sin detalle de Maxneo para este periodo.</p></div>' : '<div class="card"><p class="sub">Cargando el detalle…</p></div>')}</div>`
           + (srv.length ? `<h3>Servicios más vendidos · ${perTxt}</h3>` + tbl(srv, `<th class="l">Servicio</th><th>Servicios</th><th>% tickets</th><th>Facturación</th><th>vs ${F.anio - 1}</th><th>Precio medio</th>`, (o) => `<tr><td class="l">${esc(o.l)}<span class="c">${esc(o.ex.familia || '')}</span></td><td>${nf(o.u)}</td><td>${o.u ? nf(o.ts / o.u, 1) + ' %' : '—'}</td><td>${eur(o.v)}</td><td class="${cls(o.v, o.py)}">${vs(o.v, o.py)}</td><td>${o.u ? eur(o.v / o.u) : '—'}</td></tr>`) : '')
           + (prd.length ? `<h3>Productos más vendidos · ${perTxt}</h3>` + tbl(prd, `<th class="l">Producto</th><th>Unidades</th><th>Facturación</th><th>Margen</th>`, (o) => `<tr><td class="l">${esc(o.l)}<span class="c">${esc(o.ex.marca || '')}</span></td><td>${nf(o.u)}</td><td>${eur(o.v)}</td><td>${o.v ? nf(o.mg / o.v, 1) + ' %' : '—'}</td></tr>`) : '')
           + `<h3>Mes a mes</h3><div class="eq-wrap"><table class="eq-t"><thead><tr><th class="l">Mes</th><th>Facturación</th><th>vs ${F.anio - 1}</th><th>Servicios</th><th>Producto</th><th>Ocupación</th><th>€/hora</th><th>Ticket medio</th><th>Tickets con producto</th></tr></thead><tbody>${porMes.map((l, k) => { if (!l.length) return ''; const x = agg(l); return `<tr><td class="l">${MES[k]}</td><td>${eur(x.tot)}</td><td class="${cls(x.tot, x.py)}">${vs(x.tot, x.py)}</td><td>${eur(x.s)}</td><td>${eur(x.p)}</td><td>${pct(x.occ)}</td><td>${eur(x.eh)}</td><td>${eur(x.tm)}</td><td>${pct(x.tpp)}</td></tr>`; }).join('')}</tbody></table></div>`
@@ -240,6 +252,7 @@ export async function renderDashboard(el, sid, ctx) {
     });
     tip.style.display = 'none';
     el.querySelector('#eq-am')?.addEventListener('change', (e) => { F.am = e.target.value; F.path = []; draw(); });
+    el.querySelectorAll('.eq-modo').forEach((x) => x.addEventListener('change', () => { F.modo[x.dataset.k] = x.value; draw(); }));
     el.querySelector('#eq-per').addEventListener('change', (e) => { F.per = e.target.value; draw(); });
     el.querySelector('#eq-mes').addEventListener('change', (e) => { F.mes = e.target.value; draw(); });
     el.querySelectorAll('.eq-crumbs button').forEach((b) => b.addEventListener('click', () => { F.path = F.path.slice(0, +b.dataset.d); draw(); }));
@@ -276,7 +289,7 @@ export function filasDesdePanel(d) {
       for (const [l, fam, u, v, ts, upy, vpy] of x.s || []) desgloses.push({ mx_shop: sid, mes, prof_id: id, tipo: 'servicio', etiqueta: l, importe: v, importe_py: vpy, unidades: u, extra: { familia: fam, pct_tickets: ts, unidades_py: upy } });
       for (const [l, marca, u, v, mg, vpy] of x.p || []) desgloses.push({ mx_shop: sid, mes, prof_id: id, tipo: 'producto', etiqueta: l, importe: v, importe_py: vpy, unidades: u, extra: { marca, margen: mg } });
     }
-    for (const f of g('services.families')?.rows || []) desgloses.push({ mx_shop: sid, mes, tipo: 'familia_servicio', etiqueta: f.label, importe: f.revenue, importe_py: f.compare ?? null, unidades: f.units ?? null });
+    for (const f of g('services.families')?.rows || []) desgloses.push({ mx_shop: sid, mes, tipo: 'familia_servicio', etiqueta: f.label, importe: f.revenue, importe_py: f.compare ?? null, unidades: f.units ?? null, extra: { tickets: f.tickets ?? null, pct_tickets: f.ticketShare ?? null, pct_tickets_py: f.compareTicketShare ?? null, ticket_medio: f.ticketAvg ?? null } });
     for (const b of g('products.groups')?.views?.[0]?.rows || []) desgloses.push({ mx_shop: sid, mes, tipo: 'marca_producto', etiqueta: b.label, importe: b.revenue, importe_py: b.kpi?.compare?.value ?? null, unidades: b.units ?? null });
   }
   // Una fila por salón, mes, tipo, profesional y etiqueta (Maxneo a veces repite un nombre): se suman.
