@@ -52,14 +52,18 @@ async function todo(q) { const out = []; for (let f = 0; ; f += 1000) { const { 
 /* ---------- datos ---------- */
 async function cargarDatos(anio) {
   const co = EMPRESA(); const d0 = `${anio}-01-01`, d1 = `${anio}-12-31`;
-  const [sal, prof, des, locs, cg] = await Promise.all([
-    todo(() => C.sb.from('equipo_salon_mes').select('mx_shop,local_id,salon,marca,mes,facturacion,facturacion_py,tickets,tickets_py').eq('company_id', co).gte('mes', d0).lte('mes', d1).order('id')),
+  let [sal, prof, des, locs, cg, fr] = await Promise.all([
+    todo(() => C.sb.from('equipo_salon_mes').select('mx_shop,local_id,salon,marca,mes,facturacion,facturacion_py,tickets,tickets_py,carga_id').eq('company_id', co).gte('mes', d0).lte('mes', d1).order('id')),
     todo(() => C.sb.from('equipo_prof_mes').select('mx_shop,local_id,mes,prof_id,nombre,categoria,servicios,productos,total_py,ocupacion,horas,tickets').eq('company_id', co).gte('mes', d0).lte('mes', d1).order('id')),
     todo(() => C.sb.from('equipo_desglose_mes').select('mx_shop,mes,tipo,prof_id,etiqueta,importe,importe_py').eq('company_id', co).gte('mes', d0).lte('mes', d1).order('id')),
-    todo(() => C.sb.from('locales').select('id,nombre,marca,ciudad,responsable,responsable_email').eq('company_id', co).order('id')),
+    todo(() => C.sb.from('locales').select('id,nombre,marca,ciudad,responsable,responsable_email,propio').eq('company_id', co).order('id')),
     C.sb.from('equipo_cargas').select('*').eq('company_id', co).order('created_at', { ascending: false }).limit(5),
+    C.sb.from('equipo_cargas').select('id').eq('company_id', co).eq('fuente', 'maxneo_franquicias'),
   ]);
   const L = new Map(locs.map((l) => [l.id, l]));
+  // Este cuadro es de salones propios: fuera las franquicias (ficha no propia o carga de franquicias).
+  const cFr = new Set((fr.data || []).map((x) => x.id));
+  sal = sal.filter((r) => (r.local_id ? L.get(r.local_id)?.propio !== false : !cFr.has(r.carga_id)));
   const shops = new Map();
   for (const r of sal) {
     const l = L.get(r.local_id) || {};
