@@ -154,6 +154,50 @@ async function procesarStock(a: any) {
 }
 
 // Maxneo manda los tres Excel dentro de un .zip: se abre y cada Excel pasa a ser un adjunto más (mismo correo).
+// Catálogo de productos (tabla «Productos - Listado detalle» del informe 188): marca, familia y subfamilia por producto.
+const normC = (x: unknown) => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const COLS_CAT: Record<string, string> = {
+  'nombre': 'producto', 'producto': 'producto', 'nombre del producto': 'producto', 'marca': 'marca', 'tipo': 'tipo', 'tipo de producto': 'tipo',
+  'eje': 'eje', 'familia': 'familia', 'subfamilia': 'subfamilia', 'codigo de barras': 'ean', 'codigo barras': 'ean', 'ean': 'ean',
+  'solucion': 'solucion', 'tendencia': 'tendencia', 'tipo de cabello': 'tipo_cabello', 'id pos': 'id_pos', 'id en pos': 'id_pos', 'id del pos': 'id_pos', 'precio de coste': 'coste', 'precio coste': 'coste',
+};
+async function procesarCatalogo(a: any) {
+  await db.from('maxneo_adjuntos').update({ estado: 'procesando', error: null }).eq('id', a.id);
+  try {
+    const bytes = await st.bajar(a.archivo_ref);
+    let filas: any[][];
+    if (/\.csv$/i.test(a.nombre)) filas = filasCsv(bytes);
+    else { const wb = XLSX.read(bytes, { type: 'array' }); filas = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null }); }
+    let h = -1, mapa: Record<number, string> = {};
+    for (let i = 0; i < Math.min(filas.length, 15) && h < 0; i++) {
+      const m: Record<number, string> = {}, usados = new Set<string>();
+      (filas[i] || []).forEach((c, j) => { const k = COLS_CAT[normC(c)]; if (k && !usados.has(k)) { m[j] = k; usados.add(k); } });
+      if (usados.has('producto') && (usados.has('familia') || usados.has('marca'))) { h = i; mapa = m; }
+    }
+    if (h < 0) throw new Error('Sin cabeceras de catálogo: ' + (filas[0] || []).slice(0, 25).join(' | '));
+    const out: any[] = [];
+    for (let i = h + 1; i < filas.length; i++) {
+      const r = filas[i]; if (!r) continue; const o: any = {};
+      for (const [j, k] of Object.entries(mapa)) o[k] = r[Number(j)];
+      if (!o.producto) continue;
+      if (o.coste != null) { const v = String(o.coste).replace(/[€\s]/g, ''); o.coste = /,\d{1,4}$/.test(v) ? Number(v.replace(/\./g, '').replace(',', '.')) : Number(v); if (!isFinite(o.coste)) o.coste = null; }
+      out.push(o);
+    }
+    let n = 0;
+    for (let i = 0; i < out.length; i += 3000) {
+      const { data, error } = await db.rpc('catalogo_cargar_servicio', { p_company: a.company_id, p: { filas: out.slice(i, i + 3000) } });
+      if (error) throw error; n += data || 0;
+    }
+    const res = { productos: n, columnas: Object.values(mapa) };
+    await db.from('maxneo_adjuntos').update({ tipo: 'catalogo', estado: 'procesado', resultado: res, procesado_at: new Date().toISOString() }).eq('id', a.id);
+    return res;
+  } catch (e) {
+    const msg = (e as Error).message || String(e);
+    await db.from('maxneo_adjuntos').update({ estado: 'error', error: msg.slice(0, 500) }).eq('id', a.id);
+    return { error: msg };
+  }
+}
+
 async function expandirZips(co: string) {
   const { data: zips } = await db.from('maxneo_adjuntos').select('*').eq('company_id', co).eq('estado', 'recibido').ilike('nombre', '%.zip').limit(10);
   let n = 0;
@@ -188,7 +232,11 @@ async function tick() {
     .eq('estado', 'recibido').order('fecha').limit(3);
   const cargas = [];
   for (const a of cola || []) cargas.push({ id: a.id, fecha: a.fecha, ...(await procesarStock(a)) });
-  return { ...leido, del_zip, cargas };
+  // Catálogo: solo el más reciente sin procesar (cada día llega entero).
+  const { data: cat } = await db.from('maxneo_adjuntos').select('*').eq('company_id', EMPRESA()).eq('estado', 'recibido')
+    .ilike('nombre', 'productos%').order('fecha', { ascending: false }).order('id', { ascending: false }).limit(1);
+  const catalogo = cat?.length ? { id: cat[0].id, ...(await procesarCatalogo(cat[0])) } : null;
+  return { ...leido, del_zip, cargas, catalogo };
 }
 
 Deno.serve(async (req) => {
