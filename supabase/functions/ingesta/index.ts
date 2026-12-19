@@ -1,5 +1,5 @@
 // synqalia · función «ingesta» (18/12/2026): puerta de entrada de los robots del servidor propio de la UE
-// (servidor/robots). Primer uso: informes de Maxneo descargados cada noche.
+// (servidor/robots). Usos: informes de Maxneo y el resumen diario de Dunasoft (salones de Canarias).
 // verify_jwt = false: el robot no es un usuario. Se identifica con su token (cabecera x-robot-token), del que solo
 // guardamos el resumen SHA-256 con ROBOT_PEPPER. El robot SOLO puede subir archivos y avisar de que están listos:
 // no lee ningún dato de Synqalia. El procesado de cada archivo va después, en segundo plano.
@@ -13,7 +13,7 @@ import { env } from '../_shared/env.ts';
 const db = clienteServicio();
 const st = almacen(db);
 const BUCKET = 'ingestas';
-const ORIGENES = ['maxneo'];
+const ORIGENES = ['maxneo', 'dunasoft'];
 const EXT = /\.(xlsx|xls|csv|pdf|json|txt|zip)$/i;
 const MAX_BYTES = 100 * 1024 * 1024;
 const cors = {
@@ -77,7 +77,26 @@ async function listo(r: any, b: any) {
   if (ing.estado !== 'subiendo') return { ok: true, estado: ing.estado };
   if (!(await st.existe(ing.archivo_ref))) throw new Fallo('El archivo no ha llegado; vuelve a subirlo');
   await db.from('ingestas').update({ estado: 'recibida', recibida_at: new Date().toISOString() }).eq('id', ing.id);
+  if (ing.origen === 'dunasoft' && ing.tipo === 'dunasoft_dia') return await procesarDunasoft(ing);
   return { ok: true, estado: 'recibida' };
+}
+
+// Dunasoft: el robot ya manda el JSON normalizado (ventas del mes, estilistas, stock y salidas). Lo carga SQL estándar.
+async function procesarDunasoft(ing: any) {
+  await db.from('ingestas').update({ estado: 'procesando' }).eq('id', ing.id);
+  try {
+    const p = JSON.parse(new TextDecoder().decode(await st.bajar(ing.archivo_ref)));
+    p.archivo = ing.nombre;
+    const { data, error } = await db.rpc('dunasoft_cargar_servicio', { p_company: ing.company_id, p });
+    if (error) throw error;
+    await db.from('ingestas').update({ estado: 'procesada', procesada_at: new Date().toISOString(), error: null }).eq('id', ing.id);
+    return { ok: true, estado: 'procesada', resultado: data };
+  } catch (e) {
+    const msg = (e as Error).message || String(e);
+    await db.from('ingestas').update({ estado: 'error', error: msg.slice(0, 500) }).eq('id', ing.id);
+    console.error('ingesta dunasoft', ing.id, msg);
+    return { ok: false, estado: 'error' };
+  }
 }
 
 // ---------- equipo (solo administradores) ----------

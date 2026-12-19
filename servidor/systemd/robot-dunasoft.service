@@ -1,0 +1,11 @@
+[Unit]
+Description=Robot de Dunasoft (solo lectura, salones de Canarias) -> Synqalia
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=robots
+WorkingDirectory=/srv/robots
+ExecStart=/usr/bin/docker compose run --rm dunasoft
+TimeoutStartSec=45min
