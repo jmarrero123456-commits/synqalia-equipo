@@ -31,6 +31,11 @@ async function rpc(C, p) {
   cache.set(key, pr); return pr;
 }
 export function limpiarCache() { cache.clear(); }
+// Volver atrás: botón «‹ Volver» y también el botón atrás del navegador o del móvil.
+// Cada paso guarda dónde estabas (camino, búsqueda, salón, agrupación) y «Volver» lo recupera.
+let atras = null, apilados = 0, pila = [], foto = null;
+window.addEventListener('popstate', () => { if (apilados > 0 && atras) { apilados -= 1; atras(); } });
+const apilar = () => { if (foto) pila.push(foto()); history.pushState({ rk: 1 }, ''); apilados += 1; };
 
 const ultimoDia = (mk) => { const [y, m] = mk.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
 const mkAdd = (mk, n) => { const [y, m] = mk.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); };
@@ -61,7 +66,7 @@ export async function render(el, x) {
   const todos = S.length === D.shops.length;
   const agrF = esP && T.agr === 'familia';
   const base = { tipo, agr: agrF ? 'familia' : 'marca', d0: a0 + '-01', d1: a1 + '-01', cmp: cmp === 'ant' ? 'rango' : cmp, c0: c0 ? c0 + '-01' : '', c1: c1 ? c1 + '-01' : '', shops: todos ? null : S.map((s) => s.id) };
-  const P = T.path;
+  const P = (T.path || []).filter((n) => n && typeof n === 'object');
   const marcasSal = [...new Set(x.S.map((s) => s.marca))].sort();
   const salonesSel = x.S.filter((s) => !R.marca || s.marca === R.marca).sort((p, q) => p.n.localeCompare(q.n));
   const gTxt = esP ? (agrF ? 'familia' : 'marca') : 'familia', iTxt = esP ? 'producto' : 'servicio', uTxt = esP ? 'uds' : 'servicios';
@@ -79,11 +84,12 @@ export async function render(el, x) {
       <label>Salón<select class="input" id="rk-salon"><option value="">Todos</option>${salonesSel.map((s) => `<option value="${esc(s.id)}" ${s.id === R.salon ? 'selected' : ''}>${esc(s.n)}</option>`).join('')}</select></label>
       <label class="rk-q">Buscar<input class="input" id="rk-q" type="search" placeholder="${esP ? 'Producto o marca' : 'Servicio o familia'}" value="${esc(T.q)}"></label>
     </div>
-    <nav class="eq-crumbs" id="rk-crumbs"></nav>
+    <div class="eq-bar" style="align-items:center">${P.length || T.q || R.salon ? '<button class="btn" id="rk-back">‹ Volver</button>' : ''}<nav class="eq-crumbs" id="rk-crumbs" style="margin:0"></nav>${R.salon ? `<span class="sub">Solo en <b>${esc((D.shops.find((z) => z.id === R.salon) || {}).n || R.salon)}</b> <button class="btn" id="rk-nosalon">Quitar ✕</button></span>` : ''}</div>
     <p class="sub">${perTxt}${cmpTxt ? ` comparado con ${cmpTxt}` : ''} · importes con IVA${agrF && cmp === 'py' ? ' · por familia, el año anterior solo cuenta los productos que también se han vendido este año' : ''}${cmp !== R.cmp && R.cmp === 'ant' ? ' · no hay datos antes de ' + mkTxt(meses[0]) + ': se compara con el año anterior' : ''}</p>
     <div id="rk-body"><div class="card"><p class="sub">Cargando…</p></div></div></div>`;
 
-  const crumbs = [[raiz, 0], ...P.map((p, i) => [p, i + 1])];
+  if (P.some((n) => typeof n !== 'object')) T.path = [];
+  const crumbs = [[raiz, 0], ...T.path.map((p, i) => [p.v, i + 1])];
   el.querySelector('#rk-crumbs').innerHTML = crumbs.map(([l, d], i) => (i === crumbs.length - 1 && !T.q ? `<b>${esc(l)}</b>` : `<button data-d="${d}">${esc(l)}</button>${i < crumbs.length - 1 ? ' ›' : ''}`)).join(' ');
 
   const redraw = () => render(el, x);
@@ -95,7 +101,17 @@ export async function render(el, x) {
   el.querySelector('#rk-marca').addEventListener('change', (e) => { R.marca = e.target.value; R.salon = ''; redraw(); });
   el.querySelector('#rk-salon').addEventListener('change', (e) => { R.salon = e.target.value; redraw(); });
   let tq; el.querySelector('#rk-q').addEventListener('input', (e) => { clearTimeout(tq); tq = setTimeout(() => { T.q = e.target.value.trim(); const pos = e.target.selectionStart; redraw().then(() => { const q = el.querySelector('#rk-q'); q.focus(); q.setSelectionRange(pos, pos); }); }, 350); });
-  el.querySelectorAll('#rk-crumbs button').forEach((b) => b.addEventListener('click', () => { T.path = P.slice(0, +b.dataset.d); T.q = ''; redraw(); }));
+  el.querySelectorAll('#rk-crumbs button').forEach((b) => b.addEventListener('click', () => { apilar(); T.path = P.slice(0, +b.dataset.d); T.q = ''; redraw(); }));
+  foto = () => ({ tipo, path: P.slice(), q: T.q, salon: R.salon, marca: R.marca, agr: T.agr });
+  atras = () => {
+    if (!el.isConnected) return;
+    const f = pila.pop();
+    if (f && f.tipo === tipo) { T.path = f.path; T.q = f.q; R.salon = f.salon; R.marca = f.marca; T.agr = f.agr; }
+    else if (T.q) T.q = ''; else if (P.length) T.path = P.slice(0, -1); else if (R.salon) R.salon = '';
+    redraw(); window.scrollTo(0, 0);
+  };
+  el.querySelector('#rk-back')?.addEventListener('click', () => { if (apilados > 0) history.back(); else atras(); });
+  el.querySelector('#rk-nosalon')?.addEventListener('click', () => { apilar(); R.salon = ''; redraw(); });
 
   const pct = (n) => (n == null || !isFinite(n) ? '—' : nf(n, 1) + ' %');
   const dlt = (v, vc) => (cmp ? `<td class="${cls(+v || 0, +vc || 0)}">${vs(+v || 0, +vc || 0)}</td>` : '');
@@ -123,31 +139,47 @@ export async function render(el, x) {
   const body = el.querySelector('#rk-body');
   try {
     let h = '';
+    // Camino: [{t:'g', v: marca o familia}, {t:'s', v: familia o marca o eje dentro}, {t:'i', v: producto o servicio}]
+    const fl = {}; for (const n of P) { if (n.t === 'g') fl.grupo = n.v; else if (n.t === 's') fl.sub = n.v; else fl.item = n.v; }
+    const nivel = P.length ? P[P.length - 1].t : '';
+    const S2 = g2Pl[0].toUpperCase() + g2Pl.slice(1, -1), s2 = g2Pl.slice(0, -1);
+    const IT = esP ? 'Producto' : 'Servicio', ITs = esP ? 'productos' : 'servicios';
+    const aSalon = (f) => ({ salon: f.k });
+    const notaPy = cmp === 'py' ? '<p class="sub">Aquí el año anterior solo cuenta lo que también se ha vendido este año.</p>' : '';
+    const titulo = P.map((n) => n.v).join(' · ');
+    const estil = (pr, que) => `<h3>Estilistas que más venden ${que}</h3>${tabla(pr.filas, 'Estilista', null)}<p class="sub">De cada estilista, Maxneo da sus 20 productos y 25 servicios más vendidos de cada mes.</p>`;
+    const salones = (sa, que) => (R.salon ? '' : `<h3>Salones que más venden ${que} <span class="sub">· pulsa uno para verlo solo en ese salón</span></h3>${tabla(sa.filas, 'Salón', aSalon, { tk: true })}`);
     if (T.q) {
       const r = await rpc(C, { ...base, dim: 'item', q: T.q, limite: 100 });
-      h = `<h3>Resultados para «${esc(T.q)}» · ${nf(r.n)} ${esP ? 'productos' : 'servicios'}</h3>` + tabla(r.filas, esP ? 'Producto' : 'Servicio', (f) => [f.sub || 'Otras', f.l], { ns: true, tk: true });
+      h = `<h3>Resultados para «${esc(T.q)}» · ${nf(r.n)} ${ITs}</h3>` + tabla(r.filas, IT, (f) => [{ t: 'g', v: f.sub || 'Otras' }, { t: 'i', v: f.l }], { ns: true, tk: true });
     } else if (!P.length) {
-      const [g, it] = await Promise.all([rpc(C, { ...base, dim: 'grupo' }), rpc(C, { ...base, dim: 'item', limite: 15 })]);
+      // Arriba: marcas (o familias), sin ir directo a los productos; estilistas y salones que más venden.
+      const [g, pr, sa] = await Promise.all([rpc(C, { ...base, dim: 'grupo' }), rpc(C, { ...base, dim: 'prof', limite: 15 }), rpc(C, { ...base, dim: 'salon', limite: 15 })]);
       const crece = (g.filas || []).filter((f) => +f.vc > 0 && +f.v > 0).map((f) => ({ ...f, d: f.v / f.vc - 1 })).sort((p, q) => q.d - p.d);
-      h = kpis(g.total, g.filas, [[esP ? (agrF ? 'Familias' : 'Marcas vendidas') : 'Familias', nf(g.n), ''], [esP ? 'Productos distintos' : 'Servicios distintos', nf(it.n), '']])
-        + `<div class="rk-grid"><div><h3>Ranking de ${gPl} <span class="sub">· pulsa una para ver sus ${esP ? 'productos' : 'servicios'}</span></h3>${tabla(g.filas, G, (f) => [f.l], { ns: true, tk: true })}</div>
+      h = kpis(g.total, g.filas, [[G === 'Marca' ? 'Marcas vendidas' : 'Familias', nf(g.n), ''], ['Estilistas que venden', nf(pr.n), '']])
+        + `<div class="rk-grid"><div><h3>Ranking de ${gPl} <span class="sub">· pulsa una para profundizar</span></h3>${tabla(g.filas, G, (f) => [{ t: 'g', v: f.l }], { ns: true, tk: true })}</div>
            <div>${await evo({})}${cmp && crece.length ? `<div class="card"><h3>Lo que más crece</h3>${crece.slice(0, 5).map((f) => `<div class="eq-row"><span>${esc(f.l)}</span><span class="eq-ok">${vs(f.v, f.vc)}</span><span class="v">${eur(+f.v)}</span></div>`).join('')}<h3 style="margin-top:12px">Lo que más cae</h3>${crece.slice(-5).reverse().filter((f) => f.d < 0).map((f) => `<div class="eq-row"><span>${esc(f.l)}</span><span class="eq-bad">${vs(f.v, f.vc)}</span><span class="v">${eur(+f.v)}</span></div>`).join('') || '<p class="sub">Nada cae.</p>'}</div>` : ''}</div></div>`
-        + `<h3>Los 15 ${esP ? 'productos' : 'servicios'} más vendidos</h3>` + tabla(it.filas, esP ? 'Producto' : 'Servicio', (f) => [f.sub || 'Otras', f.l], { ns: true, tk: true });
-    } else if (P.length === 1) {
-      const fg = { grupo: P[0] };
-      const [it, sa, sb] = await Promise.all([rpc(C, { ...base, ...fg, dim: 'item' }), rpc(C, { ...base, ...fg, dim: 'salon', limite: 15 }), rpc(C, { ...base, ...fg, dim: 'sub' })]);
-      const g = await rpc(C, { ...base, dim: 'grupo' }); const peso = g.total?.v ? (+it.total?.v || 0) / g.total.v * 100 : null;
+        + `<div class="rk-grid"><div>${estil(pr, esP ? 'producto' : 'servicios')}</div><div>${salones(sa, esP ? 'producto' : 'servicios')}</div></div>`;
+    } else if (nivel === 'g') {
+      // Una marca (o familia): por familia (o marca), estilistas y salones; los productos, al final.
+      const [sb, it, pr, sa, g] = await Promise.all([rpc(C, { ...base, ...fl, dim: 'sub' }), rpc(C, { ...base, ...fl, dim: 'item', limite: 50 }), rpc(C, { ...base, ...fl, dim: 'prof', limite: 15 }), rpc(C, { ...base, ...fl, dim: 'salon', limite: 15 }), rpc(C, { ...base, dim: 'grupo' })]);
+      const peso = g.total?.v ? (+it.total?.v || 0) / g.total.v * 100 : null;
       h = kpis(it.total, it.filas, [[`Peso en ${esP ? 'el producto' : 'los servicios'}`, pct(peso), ''], [esP ? 'Productos vendidos' : 'Servicios distintos', nf(it.n), ''], ['Salones que la venden', nf(sa.n), '']])
-        + `<div class="rk-grid"><div><h3>${esP ? 'Productos' : 'Servicios'} de ${esc(P[0])} <span class="sub">· pulsa uno para ver dónde se vende</span></h3>${tabla(it.filas, esP ? 'Producto' : 'Servicio', (f) => [P[0], f.l], { ns: true, tk: true })}</div>
-           <div>${await evo(fg)}${sb.filas?.length > 1 ? `<h3>${esc(P[0])} por ${g2Pl.slice(0, -1)}</h3>${tabla(sb.filas, g2Pl[0].toUpperCase() + g2Pl.slice(1, -1), null, { tk: true })}${cmp === 'py' ? '<p class="sub">Aquí el año anterior solo cuenta lo que también se ha vendido este año.</p>' : ''}` : ''}<h3>Salones que más venden ${esc(P[0])}</h3>${tabla(sa.filas, 'Salón', null, { tk: true })}</div></div>`;
+        + `<div class="rk-grid"><div><h3>${esc(titulo)} por ${s2} <span class="sub">· pulsa una para profundizar</span></h3>${tabla(sb.filas, S2, (f) => [...P, { t: 's', v: f.l }], { tk: true })}${notaPy}</div><div>${await evo(fl)}</div></div>`
+        + `<div class="rk-grid"><div>${estil(pr, esc(titulo))}</div><div>${salones(sa, esc(titulo))}</div></div>`
+        + `<h3>${esP ? 'Productos' : 'Servicios'} de ${esc(titulo)} <span class="sub">· pulsa uno para ver quién lo vende</span></h3>${tabla(it.filas, IT, (f) => [...P, { t: 'i', v: f.l }], { ns: true, tk: true })}`;
+    } else if (nivel === 's') {
+      const [it, pr, sa] = await Promise.all([rpc(C, { ...base, ...fl, dim: 'item' }), rpc(C, { ...base, ...fl, dim: 'prof', limite: 15 }), rpc(C, { ...base, ...fl, dim: 'salon', limite: 15 })]);
+      h = kpis(it.total, it.filas, [[esP ? 'Productos vendidos' : 'Servicios distintos', nf(it.n), ''], ['Salones que lo venden', nf(sa.n), '']])
+        + `<div class="rk-grid"><div><h3>${esP ? 'Productos' : 'Servicios'} de ${esc(titulo)} <span class="sub">· pulsa uno para ver quién lo vende</span></h3>${tabla(it.filas, IT, (f) => [...P, { t: 'i', v: f.l }], { ns: true, tk: true })}</div><div>${await evo(fl)}</div></div>`
+        + `<div class="rk-grid"><div>${estil(pr, esc(titulo))}</div><div>${salones(sa, esc(titulo))}</div></div>`;
     } else {
-      const fi = { grupo: P[0], item: P[1] };
+      const fi = { grupo: fl.grupo, item: fl.item };
       const [sa, pr] = await Promise.all([rpc(C, { ...base, ...fi, dim: 'salon', limite: 40 }), rpc(C, { ...base, ...fi, dim: 'prof', limite: 30 })]);
       const t = sa.total || {};
       const f0 = (sa.filas || []); const mg = f0.reduce((u, f) => u + (+f.mg || 0) * (+f.v || 0), 0); const tk = f0.reduce((u, f) => u + (+f.t || 0), 0);
       h = kpis(t, sa.filas, [[esP ? 'Margen' : 'Tickets', esP ? pct(t.v ? mg / t.v : null) : nf(tk), ''], ['Salones que lo venden', nf(sa.n), '']])
-        + `<div class="rk-grid"><div><h3>Dónde se vende</h3>${tabla(sa.filas, 'Salón', null, { tk: true })}
-           <h3>Estilistas que más lo venden</h3>${tabla(pr.filas, 'Estilista', null)}<p class="sub">De cada estilista, Maxneo da sus 20 productos y 25 servicios más vendidos de cada mes.</p></div>
+        + `<div class="rk-grid"><div>${estil(pr, esc(fl.item))}${R.salon ? '' : `<h3>Dónde se vende</h3>${tabla(sa.filas, 'Salón', aSalon, { tk: true })}`}</div>
            <div>${await evo(fi)}</div></div>`;
     }
     body.innerHTML = h;
@@ -155,7 +187,7 @@ export async function render(el, x) {
     body.innerHTML = `<div class="card"><h3>No se han podido leer los datos</h3><p class="sub">${esc(e.message || String(e))}</p></div>`;
   }
   body.querySelectorAll('tr[data-go]').forEach((tr) => {
-    const go = () => { T.path = JSON.parse(tr.dataset.go); T.q = ''; redraw(); window.scrollTo(0, 0); };
+    const go = () => { apilar(); const g = JSON.parse(tr.dataset.go); if (Array.isArray(g)) T.path = g; else if (g.salon) { R.salon = g.salon; const sh = D.shops.find((z) => z.id === g.salon); if (sh && R.marca && sh.marca !== R.marca) R.marca = ''; } T.q = ''; redraw(); window.scrollTo(0, 0); };
     tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
   });
   x.tips?.(el);
