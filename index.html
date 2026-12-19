@@ -703,7 +703,7 @@ import * as CM from './comunicaciones.js?v=2';
 import * as OB from './obras.js?v=16';
 import * as UP from './actualizaciones.js?v=1';
 import * as ORD from './ordenar.js?v=1';
-import * as LC from './locales.js?v=24';
+import * as LC from './locales.js?v=25';
 import * as MS from './maestro.js?v=2';
 import * as PG from './pyg.js?v=8';
 import * as SK from './stock.js?v=1';
@@ -1072,8 +1072,14 @@ function overdueOf(b, it, cols) {
 
 /* ---------------- routing ---------------- */
 function go(v) { S.view = v; S.sideOpen = false; location.hash = v.kind === 'board' ? `board-${v.id}` : v.kind; route(); }
+/* Pantalla desde la que se abre la ficha de un local: la ficha muestra «← Volver a …» y vuelve con los mismos
+   filtros, orden y posición (también con el botón atrás del navegador). */
+const VUELTA = { deuda: 'Deuda', compras: 'Compras y objetivos', seguimiento: 'Seguimiento mensual', maestro: 'Maestro de salones', locales: 'Locales', pyg: 'Dashboard de salones', equipo: 'Equipo de salones', stock: 'Stock', retro: 'Retroplanning', adquisiciones: 'Adquisiciones', space: 'Resumen', board: 'el tablero', com: 'Comunicaciones', presupuesto: 'Presupuesto', pagos: 'Pagos', peticiones: 'Peticiones' };
 function route() {
   const h = location.hash.slice(1);
+  const prev = S.curHash; S.curHash = h;
+  if (h.startsWith('local-') && prev && !prev.startsWith('local-')) { S.lcBack = prev; S.lcBackTxt = VUELTA[prev.split('-')[0]] || 'la pantalla anterior'; S.lcBackHist = true; }
+  else if (h.startsWith('local-')) S.lcBackHist = false;   // de una ficha a otra, o entrando directo con un enlace
   if (h.startsWith('board-')) { const id = +h.slice(6); if (board(id)) S.view = { kind: 'board', id }; }
   else if (h.startsWith('space-')) S.view = { kind: 'space', id: h.slice(6) };
   else if (/^(presupuesto|pagos|peticiones|locales|local|redpermisos|deuda|compras|seguimiento|retro|pyg|pygcarga|equipo|equipocarga|stock|stockcarga|adquisiciones|maestro)-/.test(h)) { const i = h.indexOf('-'); S.view = { kind: h.slice(0, i), id: h.slice(i + 1) }; }
@@ -1157,7 +1163,8 @@ function renderMain() {
   renderSide();
   const el = document.getElementById('main'); if (!el) return;
   const v = S.view; const vk = viewKey(v);
-  if (S.lastVK && S.lastVK !== vk) (S.scrolls ||= {})[S.lastVK] = el.scrollTop;
+  if (S.lastVK && S.lastVK !== vk) { (S.scrolls ||= {})[S.lastVK] = el.scrollTop; (S.wscrolls ||= {})[S.lastVK] = [...el.querySelectorAll('.lc-wrap, .tablewrap')].map((x) => [x.scrollTop, x.scrollLeft]); }
+  const volviendo = S.lastVK && S.lastVK !== vk && (S.scrolls?.[vk] || S.wscrolls?.[vk]?.some(([t, l]) => t || l));
   const st = S.lastVK === vk ? el.scrollTop : (S.scrolls?.[vk] || 0);
   S.lastVK = vk;
   if (v.kind === 'board') renderBoard(el, board(v.id));
@@ -1185,6 +1192,11 @@ function renderMain() {
   bindMenu(el);
   tituloEditable(el, v);
   el.scrollTop = st; requestAnimationFrame(() => { if (S.lastVK === vk && Math.abs(el.scrollTop - st) > 2 && el.scrollHeight > st) el.scrollTop = st; });
+  // Las listas cargan sus datos después («Cargando…»): se reintenta la posición hasta que la tabla está pintada.
+  if (volviendo) { const ws = S.wscrolls?.[vk] || []; let n = 0; const tick = () => { if (S.lastVK !== vk) return; const wr = [...el.querySelectorAll('.lc-wrap, .tablewrap')];
+    const listo = el.scrollHeight >= st + el.clientHeight - 2 && wr.length >= ws.length;
+    if (listo || n > 40) { el.scrollTop = st; wr.forEach((x, i) => { if (ws[i]) { x.scrollTop = ws[i][0]; x.scrollLeft = ws[i][1]; } }); }
+    if (!listo && n++ <= 40) setTimeout(tick, 100); }; setTimeout(tick, 50); }
   if (!el.dataset.posBound) { el.dataset.posBound = '1'; el.addEventListener('scroll', () => posGuarda(), { passive: true }); }
   posGuarda();
 }
