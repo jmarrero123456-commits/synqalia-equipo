@@ -45,6 +45,16 @@ async function cargar(id: number) {
   const { data: aj } = await db().from('acuerdo_ajustes').select('*').eq('company_id', a.company_id).maybeSingle();
   return { a, aj: aj || { juridico: [], financiero: [], compania: {}, remitente: null } };
 }
+// Sociedad del grupo con la que se firma (datos.franquiciador): sus datos sustituyen a los generales de Ajustes
+async function companiaDe(company: string, datos: any, general: any) {
+  const base = general || {};
+  const cod = datos?.franquiciador;
+  if (!cod) return base;
+  const { data: s } = await db().from('grupo_sociedades').select('*').eq('company_id', company).eq('codigo', cod).maybeSingle();
+  if (!s) return base;
+  return { ...base, nombre: s.nombre, cif: s.cif || '', domicilio: s.domicilio || '',
+    ...(s.firmante ? { firmante: s.firmante, firmante_email: s.firmante_email, firmante_cargo: s.firmante_cargo } : {}) };
+}
 // Remitente: el de ajustes; si no, quien aprobó o propuso, si tiene Microsoft conectado (lo comprueba lib/correo)
 const remitenteDe = (a: any, aj: any) => aj.remitente || a.decidido_por || a.propuesto_por;
 
@@ -60,7 +70,7 @@ async function generar(id: number, company: string) {
   if (a.company_id !== company) throw new Error('empresa no coincide');
   if (a.estado !== 'aprobado' || a.pdf_ref) return;
   const { data: pl } = await db().from('acuerdo_plantillas').select('titulo,cuerpo,version').eq('id', a.plantilla_id).single();
-  const bytes = await documento(a as Acuerdo, pl!, aj.compania || {});
+  const bytes = await documento(a as Acuerdo, pl!, await companiaDe(a.company_id, a.datos, aj.compania));
   const sha = await sha256Hex(bytes);
   const ref = await almacenAcuerdos.guardar(a.company_id, a.id, 'documento', bytes);
   await db().from('acuerdos').update({ pdf_ref: ref, pdf_sha256: sha, updated_at: new Date().toISOString() }).eq('id', id);
@@ -309,7 +319,7 @@ async function interna(req: Request, b: any) {
     const { data: pl } = await db().from('acuerdo_plantillas').select('titulo,cuerpo,version').eq('company_id', u.companyId).eq('tipo', b.acuerdo?.tipo).eq('activa', true).order('version', { ascending: false }).limit(1).maybeSingle();
     if (!pl) return json({ error: 'sin_plantilla' }, 404);
     const { data: aj } = await db().from('acuerdo_ajustes').select('compania').eq('company_id', u.companyId).maybeSingle();
-    const bytes = await documento({ ...b.acuerdo, id: 0, numero: null } as Acuerdo, pl, aj?.compania || {});
+    const bytes = await documento({ ...b.acuerdo, id: 0, numero: null } as Acuerdo, pl, await companiaDe(u.companyId, b.acuerdo?.datos, aj?.compania));
     return new Response(bytes, { headers: { ...cors, 'Content-Type': 'application/pdf' } });
   }
   if (b.op === 'tick') return json({ hechos: await tick() });
