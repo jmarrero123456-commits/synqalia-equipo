@@ -21,9 +21,12 @@ function css() {
   .rk-srv table.rk-t td .bar i { background:#0f766e; }
   table.rk-t td.n { color:var(--muted); font-size:12px; width:2em; }
   .rk-q { min-width:220px; flex:1; }
-  .rk-puente { display:flex; align-items:stretch; gap:4px; height:220px; margin:10px 0 14px; }
-  .rk-pb { flex:1; position:relative; min-width:0; } .rk-pb i { position:absolute; left:8%; right:8%; border-radius:3px; }
-  .rk-pb span { position:absolute; top:100%; left:0; right:0; font-size:10px; color:var(--muted); text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding-top:3px; }
+  .rk-puente { display:flex; align-items:stretch; gap:4px; height:230px; margin:28px 0 76px; border-bottom:1px solid var(--line); }
+  .rk-pb { flex:1; position:relative; min-width:0; } .rk-pb i { position:absolute; left:6%; right:6%; border-radius:3px; }
+  .rk-pb b.val { position:absolute; left:-6px; right:-6px; text-align:center; font-size:11px; font-weight:700; white-space:nowrap; transform:translateY(-3px); }
+  .rk-pb span { position:absolute; top:100%; left:-2px; right:-2px; font-size:10.5px; line-height:1.15; color:var(--muted); text-align:center; padding-top:4px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; word-break:break-word; }
+  .rk-pb.tot span { font-weight:700; color:inherit; }
+  .rk-pb .corte { position:absolute; left:0; right:0; bottom:10%; height:7px; background:repeating-linear-gradient(135deg, var(--panel, #fff) 0 3px, transparent 3px 6px); }
   `;
   document.head.appendChild(s);
 }
@@ -63,7 +66,7 @@ export async function render(el, x) {
   let cmp = R.cmp, c0 = '', c1 = '';
   if (cmp === 'ant') { c1 = mkAdd(a0, -1); c0 = mkAdd(a0, -nMes); if (c0 < meses[0]) cmp = 'py'; }
   const perTxt = a0 === a1 ? mkTxt(a0) : `${mkTxt(a0)} – ${mkTxt(a1)}`;
-  const cmpTxt = cmp === 'py' ? `${+a0.slice(0, 4) - 1}` : cmp === 'ant' ? (c0 === c1 ? mkTxt(c0) : `${mkTxt(c0)} – ${mkTxt(c1)}`) : '';
+  const cmpTxt = cmp === 'py' ? (a0 === a1 ? mkTxt(mkAdd(a0, -12)) : `${mkTxt(mkAdd(a0, -12))} – ${mkTxt(mkAdd(a1, -12))}`) : cmp === 'ant' ? (c0 === c1 ? mkTxt(c0) : `${mkTxt(c0)} – ${mkTxt(c1)}`) : '';
   // Salones a la vista (área manager de la pestaña Equipo + marca + salón)
   let S = x.S; if (R.marca) S = S.filter((s) => s.marca === R.marca); if (R.salon) S = S.filter((s) => s.id === R.salon);
   const todos = S.length === D.shops.length;
@@ -145,13 +148,16 @@ export async function render(el, x) {
     const ds = items.map((f) => ({ l: f.l, d: (+f.v || 0) - (+f.vc || 0) })).filter((x) => x.d);
     const up = ds.filter((x) => x.d > 0).sort((a, b) => b.d - a.d).slice(0, 6), dn = ds.filter((x) => x.d < 0).sort((a, b) => a.d - b.d).slice(0, 6);
     const resto = fin - ini - [...up, ...dn].reduce((u, x) => u + x.d, 0);
-    const pasos = [...up, ...(Math.abs(resto) >= 1 ? [{ l: 'Resto (otros, nuevos y los que ya no se venden)', d: resto, r: 1 }] : []), ...dn];
+    const pasos = [...up, ...(Math.abs(resto) >= 1 ? [{ l: 'Resto, nuevos y perdidos', d: resto, r: 1 }] : []), ...dn];
     let run = ini; const pts = [ini, fin]; const barras = pasos.map((x) => { const a = run; run += x.d; pts.push(a, run); return { ...x, a, b: run }; });
     const lo = Math.max(0, Math.min(...pts) - (Math.max(...pts) - Math.min(...pts)) * 0.15), hi = Math.max(...pts), sc = (v) => ((v - lo) / ((hi - lo) || 1)) * 100;
     const col = (x) => (x.r ? '#94a3b8' : x.d > 0 ? '#15803d' : '#b91c1c');
-    const bar = (l, a, b, c, tip) => `<div class="rk-pb" data-tip="${esc(tip)}"><i style="bottom:${sc(Math.min(a, b)).toFixed(1)}%;height:${Math.max(0.8, Math.abs(sc(b) - sc(a))).toFixed(1)}%;background:${c}"></i><span>${esc(l)}</span></div>`;
-    return `<div class="card"><h3>Puente de facturación · ${esc(que)}</h3><p class="sub">De ${esc(cmpTxt)} a ${esc(perTxt)}: qué ${iTxt}s suben (verde) y cuáles bajan (rojo).</p>
-      <div class="rk-puente">${bar(cmpTxt, lo, ini, '#64748b', `<b>${cmpTxt}</b><br>${eur(ini)}`)}${barras.map((x) => bar(x.l, x.a, x.b, col(x), `<b>${esc(x.l)}</b><br>${x.d > 0 ? '+' : ''}${eur(x.d)}`)).join('')}${bar('Ahora', lo, fin, '#1e293b', `<b>${perTxt}</b><br>${eur(fin)} · ${vs(fin, ini)}`)}</div>
+    const corto = (v) => { const a = Math.abs(v); return a >= 1e6 ? nf(v / 1e6, 2) + ' M€' : a >= 1e4 ? nf(Math.round(v / 1e3)) + ' K€' : a >= 1e3 ? nf(v / 1e3, 1) + ' K€' : nf(Math.round(v)) + ' €'; };
+    // Barras de total desde abajo con una marca de «eje cortado»: el eje no empieza en cero para que se vean las subidas y bajadas.
+    const bar = (l, a, b, c, tip, val, tot) => `<div class="rk-pb${tot ? ' tot' : ''}" data-tip="${esc(tip)}"><i style="bottom:${sc(Math.min(a, b)).toFixed(1)}%;height:${Math.max(0.8, Math.abs(sc(b) - sc(a))).toFixed(1)}%;background:${c}"></i>${tot ? '<em class="corte"></em>' : ''}<b class="val" style="bottom:${sc(Math.max(a, b)).toFixed(1)}%;color:${tot ? 'inherit' : c}">${esc(val)}</b><span title="${esc(l)}">${esc(l)}</span></div>`;
+    return `<div class="card"><h3>Puente de facturación · ${esc(que)}</h3><p class="sub">Cómo se pasa de ${esc(cmpTxt)} a ${esc(perTxt)}: los ${iTxt}s que más suben (verde), los que más bajan (rojo) y el resto (gris).</p>
+      <div class="rk-puente">${bar(cmpTxt, lo, ini, '#64748b', `<b>${esc(cmpTxt)}</b><br>${eur(ini)}`, corto(ini), 1)}${barras.map((x) => bar(x.l, x.a, x.b, col(x), `<b>${esc(x.l)}</b><br>${x.d > 0 ? '+' : ''}${eur(x.d)}`, (x.d > 0 ? '+' : '') + corto(x.d))).join('')}${bar(perTxt, lo, fin, '#1e293b', `<b>${esc(perTxt)}</b><br>${eur(fin)} · ${vs(fin, ini)}`, corto(fin), 1)}</div>
+      <p class="sub">Para que se vean bien las subidas y bajadas, las barras no empiezan en cero (la marca rayada lo indica): ${esc(cmpTxt)} ${eur(ini)} y ${esc(perTxt)} ${eur(fin)}, ${vs(fin, ini)}.${/en curso/.test(perTxt) ? ' Ojo: el mes en curso aún no está completo.' : ''}</p>
       <div class="eq-row"><span>${esc(cmpTxt)}</span><span class="v">${eur(ini)}</span></div>${pasos.map((x) => `<div class="eq-row"><span>${esc(x.l)}</span><span class="v ${x.r ? '' : x.d > 0 ? 'eq-ok' : 'eq-bad'}">${x.d > 0 ? '+' : ''}${eur(x.d)}</span></div>`).join('')}<div class="eq-row"><span><b>${esc(perTxt)}</b></span><span class="v"><b>${eur(fin)}</b> <span class="${cls(fin, ini)}">${vs(fin, ini)}</span></span></div></div>`;
   };
   // ¿Crece por unidades o por precio? Solo con los que tienen unidades del periodo de comparación (servicios).
