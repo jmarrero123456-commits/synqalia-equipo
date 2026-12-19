@@ -1107,6 +1107,8 @@ function renderSide() {
     h += OB.sideButtons(curG.id, cur);
     // Maestro de salones: la foto de toda la red, en consulta, desde cualquier grupo de trabajo
     h += MS.sideButton(curG.id, cur);
+    // las cargas (P&L, Maxneo, stock), lo último del menú
+    h += LC.cargasButtons(curG.id, cur);
     // Acuerdos de franquicia (planes de pago y bonificaciones de royalty, con firma): en el grupo de Franquicias
     if (/franquic/i.test(curG.name || '')) h += `<button data-href="acuerdos.html"><span>Acuerdos y firmas</span></button>`;
     h += `<button class="nb" data-newboard="${esc(curG.id)}">+ Nuevo tablero</button>`;

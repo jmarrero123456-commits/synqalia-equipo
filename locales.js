@@ -81,12 +81,17 @@ export function sideButtons(sid, cur, ctx) {
   h += `<button data-lcv="seguimiento" aria-current="${cur('seguimiento', sid)}">Seguimiento mensual</button>`;
   h += `<button data-lcv="retro" aria-current="${cur('retro', sid)}">Retroplanning</button>`;
   if (sid !== 'agenda' || isAdmin()) h += `<button data-lcv="compras" aria-current="${cur('compras', sid)}">Compras y objetivos</button>`;
-  // las cargas, al final del menú (solo Jaime)
-  if (sid === 'agenda' && isAdmin()) h += `<button data-lcv="pygcarga" aria-current="${cur('pygcarga', sid)}">Carga del P&amp;L</button>`;
-  if (sid === 'agenda' && isAdmin()) h += `<button data-lcv="equipocarga" aria-current="${cur('equipocarga', sid)}">Carga de Maxneo</button>`;
-  if (sid === 'agenda' && isAdmin()) h += `<button data-lcv="stockcarga" aria-current="${cur('stockcarga', sid)}">Carga del stock</button>`;
   if (sid === 'agenda' && isAdmin()) h += `<button data-lcv="redpermisos" aria-current="${cur('redpermisos', sid)}">Permisos de la ficha</button>`;
   return h;
+}
+// Las cargas van al final de todo el menú (después de Maestro de salones), solo para Jaime,
+// en Red y en Salones propios.
+export function cargasButtons(sid, cur) {
+  if (!isAdmin() || (sid !== 'agenda' && sid !== 'propios')) return '';
+  return '<div class="sec">Cargas</div>'
+    + `<button data-lcv="pygcarga" aria-current="${cur('pygcarga', sid)}">Carga del P&amp;L</button>`
+    + `<button data-lcv="equipocarga" aria-current="${cur('equipocarga', sid)}">Carga de Maxneo</button>`
+    + `<button data-lcv="stockcarga" aria-current="${cur('stockcarga', sid)}">Carga del stock</button>`;
 }
 export function goView(kind, sid) { C.S.view = { kind, id: sid }; location.hash = kind + '-' + sid; }
 export function goLocal(id) { location.hash = 'local-' + id; }
