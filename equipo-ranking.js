@@ -245,6 +245,17 @@ export async function render(el, x) {
     const { data: q, error } = await C.sb.rpc('equipo_penetracion', { p: { grupo, d0: base.d0, d1: base.d1, cmp: base.cmp, c0: base.c0, c1: base.c1, shops: base.shops } });
     return error ? null : q;
   };
+  // Ficha del producto: catálogo de Maxneo (maxneo_productos) y su stock hoy en la red (stock_actual).
+  const fichaProd = async (nombre) => {
+    const pat = String(nombre).replace(/[\\%_]/g, (c) => '\\' + c);
+    const { data: p } = await C.sb.from('maxneo_productos').select('producto,marca,tipo,eje,familia,subfamilia,solucion,tendencia,tipo_cabello,ean,coste').eq('company_id', C.S.me?.company_id || 'provalliance').ilike('producto', pat).limit(1).maybeSingle();
+    if (!p) return '';
+    const { data: st } = await C.sb.from('stock_actual').select('local_id,cantidad,valor').eq('company_id', C.S.me?.company_id || 'provalliance').eq('producto', p.producto).limit(1000);
+    const ss = (st || []).filter((r) => +r.cantidad > 0); const uds = ss.reduce((u, r) => u + +r.cantidad, 0), val = ss.reduce((u, r) => u + +(r.valor || 0), 0);
+    const d = (t, v) => (v ? `<div><div class="t">${t}</div><div class="v" style="font-size:15px">${esc(v)}</div></div>` : '');
+    return `<div class="card"><h3>Ficha del producto</h3><div class="eq-k">${d('Marca', p.marca)}${d('Tipo', p.tipo)}${d('Eje', p.eje)}${d('Familia', p.familia)}${d('Subfamilia', p.subfamilia)}${d('Solución', p.solucion)}${d('Tendencia', p.tendencia)}${d('Tipo de cabello', p.tipo_cabello)}${d('Código de barras', p.ean)}${p.coste != null ? d('Precio de coste', eur(+p.coste)) : ''}
+      <div><div class="t">Stock hoy en la red</div><div class="v" style="font-size:15px">${nf(uds)} uds</div><div class="s">${eur(val)} · en ${nf(new Set(ss.map((r) => r.local_id)).size)} salones</div></div></div></div>`;
+  };
   const body = el.querySelector('#rk-body');
   try {
     let h = '';
@@ -304,11 +315,11 @@ export async function render(el, x) {
         + `<div class="rk-grid"><div>${estil(pr, esc(titulo))}</div><div>${salones(sa, esc(titulo))}</div></div>`;
     } else {
       const fi = { grupo: fl.grupo, item: fl.item };
-      const [sa, pr] = await Promise.all([rpc(C, { ...base, ...fi, dim: 'salon', limite: 40 }), rpc(C, { ...base, ...fi, dim: 'prof', limite: 30 })]);
+      const [sa, pr, ficha] = await Promise.all([rpc(C, { ...base, ...fi, dim: 'salon', limite: 40 }), rpc(C, { ...base, ...fi, dim: 'prof', limite: 30 }), esP ? fichaProd(fl.item).catch(() => '') : '']);
       const t = sa.total || {};
       const f0 = (sa.filas || []); const mg = f0.reduce((u, f) => u + (+f.mg || 0) * (+f.v || 0), 0); const tk = f0.reduce((u, f) => u + (+f.t || 0), 0);
-      h = kpis(t, sa.filas, [[esP ? 'Margen' : 'Tickets', esP ? pct(t.v ? mg / t.v : null) : nf(tk), ''], ['Salones que lo venden', nf(sa.n), '']])
-        + `<div class="rk-grid"><div>${estil(pr, esc(fl.item))}${R.salon ? '' : `<h3>Dónde se vende</h3>${tabla(sa.filas, 'Salón', aSalon, { tk: true })}`}</div>
+      h = kpis(t, sa.filas, [...(esP ? [] : [['Tickets', nf(tk), '']]), ['Salones que lo venden', nf(sa.n), '']])
+        + ficha + `<div class="rk-grid"><div>${estil(pr, esc(fl.item))}${R.salon ? '' : `<h3>Dónde se vende</h3>${tabla(sa.filas, 'Salón', aSalon, { tk: true })}`}</div>
            <div>${await evo(fi)}</div></div>`;
     }
     body.innerHTML = h;
