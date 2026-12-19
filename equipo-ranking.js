@@ -34,7 +34,8 @@ export function limpiarCache() { cache.clear(); }
 
 const ultimoDia = (mk) => { const [y, m] = mk.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
 const mkAdd = (mk, n) => { const [y, m] = mk.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); };
-const mkTxt = (mk) => `${MES[+mk.slice(5, 7) - 1]} ${mk.slice(0, 4)}`;
+const mkHoy = new Date().toLocaleDateString('sv-SE').slice(0, 7);
+const mkTxt = (mk) => `${MES[+mk.slice(5, 7) - 1]} ${mk.slice(0, 4)}${mk === mkHoy ? ' (en curso)' : ''}`;
 
 // el: contenedor; x: { C, D, F, S (salones a la vista), tipo: 'producto'|'servicio', redraw, nf, eur, vs, cls, esc }
 export async function render(el, x) {

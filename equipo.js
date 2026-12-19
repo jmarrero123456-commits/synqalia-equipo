@@ -4,7 +4,7 @@
    - Carga (solo admin, Red › Carga de Maxneo): el JSON que se saca de Maxneo › Estadísticas › Análisis de salones.
      Se lee en el navegador y se guarda en trozos con equipo_cargar(). Más adelante: el Excel diario de Maxneo y su API. */
 
-import * as RK from './equipo-ranking.js?v=1';
+import * as RK from './equipo-ranking.js?v=2';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -190,7 +190,8 @@ export async function renderDashboard(el, sid, ctx) {
     }
     const mk = F.mes; const mi = +mk.slice(5, 7) - 1;
     const MS = F.per === 'ytd' ? D.meses.filter((m) => m <= mk && m.slice(0, 4) === mk.slice(0, 4)) : [mk];
-    const perTxt = F.per === 'ytd' ? `Ene–${MES[mi]} ${F.anio}` : `${MES[mi]} ${F.anio}`;
+    const enCurso = mk === new Date().toLocaleDateString('sv-SE').slice(0, 7) ? ' (mes en curso)' : '';
+    const perTxt = (F.per === 'ytd' ? `Ene–${MES[mi]} ${F.anio}` : `${MES[mi]} ${F.anio}`) + enCurso;
     const top = isAdmin() ? (F.am || 'Toda la red propia') : 'Mis salones';
     const crumbs = [[top, 0]]; let rows = []; let a; let body = '';
     // Barra de facturación: verde = servicio, azul = producto (el % sale al pasar el dedo o el ratón).
