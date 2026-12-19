@@ -219,9 +219,10 @@ export async function renderDashboard(el, sid, ctx) {
     if (isAdmin()) { if (F.am) S = S.filter((s) => s.am === F.am); }
     else { const mios = S.filter((s) => s.am_email === me); if (mios.length) S = mios; }
     // Perímetro (LFL, aperturas, cierres) y con qué se compara la facturación (año anterior o budget del P&L)
-    const PERI = [['', 'Todos los salones'], ['LFL', 'Like for like'], ['OP', 'Aperturas'], ['CL', 'Cierres']];
-    const S0 = S; const nPeri = (k2) => S0.filter((s) => s.lfl === k2).length;
-    if (F.peri && PERI.some(([k2]) => k2 === F.peri)) { const S2 = S.filter((s) => s.lfl === F.peri); if (S2.length) S = S2; else F.peri = ''; }
+    const PERI = [['', 'Todos los salones'], ['LFL', 'Like for like'], ['LFL+OP', 'Like for like + aperturas'], ['OP', 'Aperturas'], ['CL', 'Cierres']];
+    const enPeri = (s, k2) => (k2 === 'LFL+OP' ? s.lfl === 'LFL' || s.lfl === 'OP' : s.lfl === k2);
+    const S0 = S; const nPeri = (k2) => S0.filter((s) => enPeri(s, k2)).length;
+    if (F.peri && PERI.some(([k2]) => k2 === F.peri)) { const S2 = S.filter((s) => enPeri(s, F.peri)); if (S2.length) S = S2; else F.peri = ''; }
     REF = (D.escenarios || []).includes(F.ref) ? F.ref : 'py';
     const refTxt = REF === 'py' ? String(F.anio - 1) : REF.charAt(0).toUpperCase() + REF.slice(1);
     const periSel = `<label>Perímetro<select class="input" id="eq-peri">${PERI.map(([k2, l2]) => `<option value="${k2}" ${k2 === (F.peri || '') ? 'selected' : ''}>${l2}${k2 ? ` (${nf(nPeri(k2))})` : ''}</option>`).join('')}</select></label>`;
@@ -430,6 +431,8 @@ export async function renderDashboard(el, sid, ctx) {
     const plKpis = (ss) => {
       const r = plAgg(ss, MS); if (!r) return '';
       const b = plAgg(ss, r.ms, 'budget'); const pc = (x, y) => (y ? nf(x / y * 100, 1) + ' %' : '—');
+      // Diferencia en puntos frente al budget; en costes (menos), estar por debajo es bueno.
+      const ppB = (x, y, menos) => (!isFinite(x) || !isFinite(y) ? '' : `<span class="${(menos ? x <= y : x >= y) ? 'eq-ok' : 'eq-bad'}">${x >= y ? '↑' : '↓'} ${nf(Math.abs(x - y) * 100, 1)} pp</span> vs`);
       const vsB = (x, y, menos) => (b && y ? `<span class="${(menos ? x <= y : x >= y) ? 'eq-ok' : 'eq-bad'}">${vs(x, y)}</span> vs budget` : '');
       const mTxt = r.ult ? `dato de ${MES[+r.ult.slice(5, 7) - 1]} ${r.ult.slice(0, 4)}` : (r.n > 1 ? `${r.n} meses` : MES[+r.ms[0].slice(5, 7) - 1] + ' ' + r.ms[0].slice(0, 4));
       const vF = r.fte ? r.v / r.n / r.fte : null, vFb = b?.fte ? b.v / b.n / b.fte : null;
@@ -437,9 +440,8 @@ export async function renderDashboard(el, sid, ctx) {
         + k('Ventas P&amp;L', eur(r.v), vsB(r.v, b?.v))
         + k('FTE contratados', r.fte ? nf(r.fte, 1) : '—', (b?.fte ? `budget ${nf(b.fte, 1)} · ` : '') + 'a jornada completa')
         + k('Ventas por FTE', vF != null ? eur(vF) : '—', (vFb ? `<span class="${vF >= vFb ? 'eq-ok' : 'eq-bad'}">${vs(vF, vFb)}</span> vs budget (${eur(vFb)}) · ` : '') + 'al mes')
-        + k('Masa salarial', eur(r.masa), `${pc(r.masa, r.v)} de las ventas${b?.v ? ` · budget ${pc(b.masa, b.v)}` : ''}`)
-        + k('Alquiler', eur(r.alq), r.n > 1 ? `${eur(r.alq / r.n)} al mes` : '')
-        + k('Tasa de esfuerzo', pc(r.alq, r.v), `alquiler / ventas${b?.v ? ` · budget ${pc(b.alq, b.v)}` : ''}`)
+        + k('Masa salarial', pc(r.masa, r.v), `${eur(r.masa)}${b?.v ? `<br>${ppB(r.masa / r.v, b.masa / b.v, true)} budget ${pc(b.masa, b.v)}` : ''}`)
+        + k('Tasa de esfuerzo', pc(r.alq, r.v), `alquiler ${eur(r.alq)}${r.n > 1 ? ` (${eur(r.alq / r.n)} al mes)` : ''}${b?.v ? `<br>${ppB(r.alq / r.v, b.alq / b.v, true)} budget ${pc(b.alq, b.v)}` : ''}`)
         + `</div>`;
     };
     const kpis = (a, prof) => {
