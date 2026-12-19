@@ -702,9 +702,9 @@ import * as FS from './storage.js?v=1';
 import * as CM from './comunicaciones.js?v=2';
 import * as OB from './obras.js?v=16';
 import * as UP from './actualizaciones.js?v=1';
-import * as LC from './locales.js?v=23';
+import * as LC from './locales.js?v=24';
 import * as MS from './maestro.js?v=2';
-import * as PG from './pyg.js?v=7';
+import * as PG from './pyg.js?v=8';
 import * as SK from './stock.js?v=1';
 import * as DD from './deuda.js?v=4';
 import * as EQ from './equipo.js?v=11';
@@ -902,9 +902,17 @@ async function loadAll() {
     posRestaura(email);
     { const qs2 = new URLSearchParams(location.search); const qi = +qs2.get('item'); if (qi) { S.reopen = qi; S.reopenCom = qs2.get('com') === '1'; S.reopenTab = qs2.get('tab') || ''; history.replaceState(null, '', location.pathname + '?z=equipo' + location.hash); } }
     if (pintado) scheduleRender(); else route();
+    sessionStorage.removeItem('sq-recarga');
     if (S.reopen) { const id = S.reopen; S.reopen = null; const it = S.items.find((i) => i.id === id); if (it) { const com = S.reopenCom; S.reopenCom = false; if (S.view.kind !== 'board' || S.view.id !== it.board_id) go({ kind: 'board', id: it.board_id }); const rt = S.reopenTab; S.reopenTab = ''; setTimeout(() => openItem(id, com ? { tab: 'com' } : rt ? { tab: rt } : {}), 50); } }  // enlace ?item=: abre su tablero aunque se estuviera en otra vista
   } catch (e) {
     console.error(e);
+    // Justo después de publicar, el navegador puede quedarse con un módulo antiguo en caché (GitHub Pages cachea 10 min)
+    // y una función nueva «no existe». Se refrescan los módulos y se recarga una sola vez.
+    if (/is not a function|is not defined|does not provide an export|Failed to fetch dynamically imported module|Importing a module script failed/i.test(e?.message || '') && !sessionStorage.getItem('sq-recarga')) {
+      sessionStorage.setItem('sq-recarga', '1');
+      try { const mods = [...document.querySelectorAll('script[type=module]')].flatMap((sc) => [...sc.textContent.matchAll(/from '\.\/([^']+)'/g)].map((m) => m[1])); await Promise.all([location.href.split('#')[0], ...mods].map((u) => fetch(u, { cache: 'reload' }).catch(() => {}))); } catch {}
+      location.reload(); return;
+    }
     if (pintado) { toast('Sin conexión: se muestran los datos guardados en este dispositivo'); return; }
     $app.innerHTML = `<div class="loading">No se ha podido cargar: ${esc(e.message)} <br><br><button class="btn" id="out">Salir</button></div>`; document.getElementById('out').onclick = () => sb.auth.signOut();
   }

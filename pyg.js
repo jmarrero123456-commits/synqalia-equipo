@@ -282,7 +282,7 @@ export async function renderDashboard(el, sid, ctx) {
     const altTxt = P.altTxt === 'budget' ? 'budget' : P.altTxt + ' LFL';
     const lfl = L.filter((x) => x.lfl === 'LFL'); const Al = suma(lfl.flatMap((x) => x.a)); const Cl = suma(lfl.flatMap((x) => x.c));
     const red = suma(P.redAct);
-    const titulo = isAdmin() ? (F.am ? 'Dashboard · ' + F.am : 'Dashboard · toda la red') : 'Dashboard · mis salones';
+    const titulo = isAdmin() ? (F.am ? 'Resultados · ' + F.am : 'Resultados · toda la red') : 'Resultados · mis salones';
     const carga = D.cargas[0];
     const sub = `${L.length} salones · ${P.periodoTxt} · comparado con ${P.compTxt}${carga ? ` · cargado el ${C.fmtD(carga.created_at.slice(0, 10))}` : ''}`;
     const k = (t, v, s, c = '') => `<div><div class="t">${t}</div><div class="v">${v}</div><div class="s ${c}">${s}</div></div>`;
