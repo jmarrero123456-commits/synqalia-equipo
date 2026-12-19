@@ -1110,11 +1110,13 @@ function renderSide() {
     const boardBtns = bs.map((b) => { const open = topItems(b.id).filter((i) => !isClosed(b, i)).length; return `<button data-board="${b.id}" aria-current="${cur('board', b.id)}"><span>${esc(b.name)}</span><span class="n">${open}</span></button>`; }).join('');
     // En Red (Locales, Franquicias, Salones propios) el trabajo gira en torno a los locales: primero sus vistas,
     // después Comunicaciones y al final los tableros de agenda (Empresas, Personas).
-    if (LC.isRed(curG.id)) h += LC.sideButtons(curG.id, cur, CTX()) + CM.sideButton(curG.id, cur, CTX()) + (bs.length ? '<div class="sec">Agenda</div>' + boardBtns : '');
+    // Maestro de salones (la foto de toda la red, en consulta): en el grupo Red justo debajo de Comunicaciones;
+    // en los demás grupos, abajo, antes de las cargas (que solo ve el administrador).
+    const red = LC.isRed(curG.id), enRed = curG.id === 'agenda';
+    if (red) h += LC.sideButtons(curG.id, cur, CTX()) + CM.sideButton(curG.id, cur, CTX()) + (enRed ? MS.sideButton(curG.id, cur) : '') + (bs.length ? '<div class="sec">Agenda</div>' + boardBtns : '');
     else h += CM.sideButton(curG.id, cur, CTX()) + boardBtns + LC.sideButtons(curG.id, cur, CTX()) + AQ.sideButton(curG.id, cur, CTX());
     h += OB.sideButtons(curG.id, cur);
-    // Maestro de salones: la foto de toda la red, en consulta, desde cualquier grupo de trabajo
-    h += MS.sideButton(curG.id, cur);
+    if (!enRed) h += MS.sideButton(curG.id, cur);
     // las cargas (P&L, Maxneo, stock), lo último del menú
     h += LC.cargasButtons(curG.id, cur);
     // Acuerdos de franquicia (planes de pago y bonificaciones de royalty, con firma): en el grupo de Franquicias
