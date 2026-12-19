@@ -62,6 +62,8 @@ const eur = (s) => { const v = Number(String(s || '').replace(/[€\s]/g, '').re
 const num = (s) => { const v = Number(String(s || '').replace(/[€\s]/g, '')); return Number.isFinite(v) ? v : 0; };
 const partir = (s) => { const i = String(s).indexOf(' - '); return i < 0 ? [String(s).trim(), ''] : [s.slice(0, i).trim(), s.slice(i + 3).trim()]; };
 const iso = (d) => d.toISOString().slice(0, 10);
+// Dunasoft escribe la hora como «14:30» o «14.30».
+const hora = (h) => { const m = String(h || '').match(/(\d{1,2})\D(\d{2})/); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : '00:00'; };
 function ayerCanarias() {
   const hoy = new Date(new Date().toLocaleString('en-US', { timeZone: 'Atlantic/Canary' }));
   return new Date(Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 1));
@@ -89,7 +91,7 @@ async function main() {
   const out = { origen: 'dunasoft', fecha: iso(fecha), leido: new Date().toISOString(), centros, meses: [], stock: [], salidas: [] };
 
   // Stock de hoy por salón (las familias de producto salen de aquí).
-  const familiasProducto = new Set();
+  const familiasProducto = new Set(), porNombre = new Map();
   for (const c of centros) {
     const { filas } = await informe('stockArticulos', { centros: [c.id] });
     let fam = '';
@@ -100,9 +102,13 @@ async function main() {
       if (fam) familiasProducto.add(`${c.id}|${partir(fam)[0]}`);
       const cantidad = num(f[2]), valor = num(f[3]);
       if (cantidad === 0 && valor === 0) continue;
-      out.stock.push({ centro: c.id, familia: partir(fam)[1] || fam, codigo: cod, producto: nombre || cod, cantidad, valor });
+      // Un mismo nombre puede tener varios códigos en Dunasoft: en Synqalia se suma por nombre (como en Maxneo).
+      const k = `${c.id}|${nombre || cod}`, prev = porNombre.get(k);
+      if (prev) { prev.cantidad += cantidad; prev.valor += valor; }
+      else porNombre.set(k, { centro: c.id, familia: partir(fam)[1] || fam, codigo: cod, producto: nombre || cod, cantidad, valor });
     }
   }
+  out.stock = [...porNombre.values()];
   // Salidas de producto del día (venta, consumo, cubo, robo, caducado, ajustes…).
   {
     const { filas } = await informe('salidasProductos', { finicio: out.fecha, ffin: out.fecha });
@@ -116,7 +122,7 @@ async function main() {
       const n = (vistos.get(clave) || 0) + 1; vistos.set(clave, n);
       out.salidas.push({ id: `dn-${clave}|${n}`, centro, familia: fn || fc, codigo: cod, producto: nombre || cod, ean: f[2] || null,
         tipo_producto: f[3], cantidad: num(f[4]), pvp: eur(f[5]), subtotal: eur(f[7]), coste_total: eur(f[9]),
-        fecha: f[10], hora: f[11], motivo: f[12], tipo_salida: f[13].trim(), documento: f[14] || null });
+        fecha: f[10], hora: hora(f[11]), motivo: f[12], tipo_salida: f[13].trim(), documento: f[14] || null });
     }
   }
   // Ventas del mes por salón, estilista y familia (+ mismo periodo del año anterior).
