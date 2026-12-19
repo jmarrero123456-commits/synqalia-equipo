@@ -399,7 +399,7 @@ export async function renderDashboard(el, sid, ctx) {
 /* ---------- carga (solo admin) ---------- */
 // Convierte el JSON leído del panel de Maxneo ({ shops, data: { 'shop|AAAA-MM|tab.cell': {...} } }) en filas.
 export function filasDesdePanel(d) {
-  const D = d.data || {}; const DET = d.detalle || {}; const shops = new Map((d.shops || []).filter((s) => !s.isFranchise).map((s) => [String(s.id), s]));
+  const D = d.data || {}; const DET = d.detalle || {}; const RKG = d.ranking || {}; const EQS = d.equipo || {}; const shops = new Map((d.shops || []).filter((s) => !s.isFranchise).map((s) => [String(s.id), s]));
   const salones = [], profesionales = [], desgloses = []; const meses = new Set();
   for (const key of Object.keys(D)) {
     const [sid, mk, cell] = key.split('|'); if (cell !== 'sales.revenue' || !shops.has(sid)) continue;
@@ -409,7 +409,7 @@ export function filasDesdePanel(d) {
     if (!it.value && !perf.length) continue;
     meses.add(mes);
     const nt = g('sales.revenue').items?.[1] || {};
-    salones.push({ mx_shop: sid, salon: (s.name || '').trim(), marca: s.brandName, cluster: s.clusterName || null, mes, facturacion: it.value, facturacion_py: it.compare?.value ?? null, facturacion_neta: nt.value ?? null, facturacion_neta_py: nt.compare?.value ?? null, tickets: tk.value ?? null, tickets_py: tk.compare?.value ?? null });
+    salones.push({ mx_shop: sid, salon: (s.name || '').trim(), marca: s.brandName, cluster: s.clusterName || null, mes, facturacion: it.value, facturacion_py: it.compare?.value ?? null, facturacion_neta: nt.value ?? null, facturacion_neta_py: nt.compare?.value ?? null, tickets: tk.value ?? null, tickets_py: tk.compare?.value ?? null, extra: EQS[`${sid}|${mk}`] || null });
     const tp = new Map((g('team.products')?.rows || []).map((r) => [String(r.id), r]));
     const eje = new Map((g('services.families')?.rows || []).map((f) => [f.label, f.axis || null]));
     for (const r of perf) {
@@ -425,6 +425,10 @@ export function filasDesdePanel(d) {
       for (const [l, marca, u, v, mg, vpy] of x.p || []) desgloses.push({ mx_shop: sid, mes, prof_id: id, tipo: 'producto', etiqueta: l, importe: v, importe_py: vpy, unidades: u, extra: { marca, margen: mg } });
     }
     for (const f of g('services.families')?.rows || []) desgloses.push({ mx_shop: sid, mes, tipo: 'familia_servicio', etiqueta: f.label, importe: f.revenue, importe_py: f.compare ?? null, unidades: f.units ?? null, extra: { eje: f.axis || null, tickets: f.tickets ?? null, pct_tickets: f.ticketShare ?? null, pct_tickets_py: f.compareTicketShare ?? null, ticket_medio: f.ticketAvg ?? null } });
+    // Ranking completo de productos y servicios del salón (Maxneo › Productos/Servicios › Ranking)
+    const rk = RKG[`${sid}|${mk}`];
+    for (const [l, marca, familia, u, v, mg, vpy] of rk?.p || []) desgloses.push({ mx_shop: sid, mes, tipo: 'producto', etiqueta: l, importe: v, importe_py: vpy ?? null, unidades: u, extra: { marca, familia, margen: mg } });
+    for (const [l, familia, u, v, tks, ts, vpy, upy, min] of rk?.s || []) desgloses.push({ mx_shop: sid, mes, tipo: 'servicio', etiqueta: l, importe: v, importe_py: vpy ?? null, unidades: u, extra: { familia, eje: eje.get(familia) || null, tickets: tks, pct_tickets: ts, unidades_py: upy, minutos: min } });
     for (const b of g('products.groups')?.views?.[0]?.rows || []) desgloses.push({ mx_shop: sid, mes, tipo: 'marca_producto', etiqueta: b.label, importe: b.revenue, importe_py: b.kpi?.compare?.value ?? null, unidades: b.units ?? null });
   }
   // Una fila por salón, mes, tipo, profesional y etiqueta (Maxneo a veces repite un nombre): se suman.

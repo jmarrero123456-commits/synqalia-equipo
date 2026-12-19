@@ -91,3 +91,20 @@ begin
 end $$;
 revoke all on function public.equipo_ranking(jsonb) from public;
 grant execute on function public.equipo_ranking(jsonb) to authenticated;
+
+-- La carga del archivo de Maxneo también guarda lo del equipo de cada salón (equipo_salon_mes.extra).
+create or replace function public.equipo_cargar_neto(p jsonb) returns int
+language plpgsql security definer set search_path = public as $$
+declare v_co text := app_empresa_actual(); n int;
+begin
+  if not is_admin() then raise exception 'Solo un administrador puede cargar los datos de Maxneo'; end if;
+  update equipo_salon_mes t set facturacion_neta = (f->>'facturacion_neta')::numeric, facturacion_neta_py = (f->>'facturacion_neta_py')::numeric,
+         cluster = coalesce(nullif(f->>'cluster', ''), t.cluster),
+         extra = case when jsonb_typeof(f->'extra') = 'object' then coalesce(t.extra, '{}'::jsonb) || (f->'extra') else t.extra end
+    from jsonb_array_elements(coalesce(p->'salones', '[]'::jsonb)) f
+   where t.company_id = v_co and t.mx_shop = f->>'mx_shop' and t.mes = (f->>'mes')::date;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function public.equipo_cargar_neto(jsonb) from public;
+grant execute on function public.equipo_cargar_neto(jsonb) to authenticated;
