@@ -26,6 +26,7 @@ function css() {
   .eq-salon { display:inline-block; align-self:flex-end; padding:4px 14px; border-radius:8px; background:var(--soft, #f1f5f9); font-size:20px; font-weight:700; line-height:1.3; } .eq-salon[hidden] { display:none; }
   .eq-crumbs { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:12px; font-size:14px; }
   .eq-crumbs button { border:0; background:none; color:var(--accent, #0f766e); cursor:pointer; font:inherit; padding:4px 0; text-decoration:underline; }
+  .eq-plh { margin:4px 0 8px; font-size:15px; } .eq-plh .sub { font-weight:400; }
   .eq-k { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; margin-bottom:14px; }
   .eq-k > div { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; }
   .eq-k .t { font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); font-weight:700; }
@@ -89,7 +90,7 @@ async function cargarDatos(anio) {
     C.sb.from('equipo_cargas').select('*').eq('company_id', co).order('created_at', { ascending: false }).limit(5),
     C.sb.from('equipo_cargas').select('id').eq('company_id', co).eq('fuente', 'maxneo_franquicias'),
     // Budget y perímetro (LFL / apertura / cierre) del P&L de salones: ventas sin IVA en €, por local y mes.
-    todo(() => C.sb.from('local_pyg_mes').select('local_id,mes,escenario,ventas,lfl').eq('company_id', co).gte('mes', `${anio - 1}-01-01`).lte('mes', d1).not('local_id', 'is', null).order('id')).catch(() => []),
+    todo(() => C.sb.from('local_pyg_mes').select('local_id,mes,escenario,ventas,lfl,fte,personal,personal_ic,alquiler').eq('company_id', co).gte('mes', `${anio - 1}-01-01`).lte('mes', d1).not('local_id', 'is', null).order('id')).catch(() => []),
   ]);
   const L = new Map(locs.map((l) => [l.id, l]));
   // Este cuadro es de salones propios: fuera las franquicias (ficha no propia o carga de franquicias).
@@ -108,8 +109,12 @@ async function cargarDatos(anio) {
   const escenarios = new Set(); const lflDe = new Map();
   for (const r of pyg || []) {
     const ss = porLocal.get(r.local_id); if (!ss) continue;
-    if (r.escenario === 'real') { const v = lflDe.get(r.local_id); if (r.lfl && (!v || r.mes >= v.mes)) lflDe.set(r.local_id, { mes: r.mes, lfl: r.lfl }); continue; }
+    if (r.escenario === 'real') { const v = lflDe.get(r.local_id); if (r.lfl && (!v || r.mes >= v.mes)) lflDe.set(r.local_id, { mes: r.mes, lfl: r.lfl }); }
     if (!r.mes.startsWith(String(anio))) continue;
+    // Cuenta del salón (P&L, sin IVA): ventas, FTE contratados, masa salarial (−personal + personal_ic) y alquiler, real y por escenario.
+    { const mk = r.mes.slice(0, 7); const pl = { v: (+r.ventas || 0) / ss.length, fte: (+r.fte || 0) / ss.length, masa: (-(+r.personal || 0) + (+r.personal_ic || 0)) / ss.length, alq: -(+r.alquiler || 0) / ss.length };
+      for (const s of ss) { (s.pl ||= {}); (s.pl[r.escenario] ||= {}); s.pl[r.escenario][mk] = pl; } }
+    if (r.escenario === 'real') continue;
     escenarios.add(r.escenario); const mk = r.mes.slice(0, 7);
     for (const s of ss) { const m = s.m[mk]; const k = m && m.tn > 0 && m.t > 0 ? m.t / m.tn : 1.21; if (!m) s.m[mk] = { t: 0, py: 0, tn: 0, tk: 0, tkpy: 0, ex: null, st: [], fam: [], br: [], bg: {} }; s.m[mk].bg[r.escenario] = (s.m[mk].bg[r.escenario] || 0) + (+r.ventas || 0) * k / ss.length; }
   }
@@ -151,6 +156,16 @@ function agg(st) {
 // Con qué se compara la facturación: el año anterior (py) o un escenario del P&L (budget…), elegido en «Comparar con».
 let REF = 'py';
 const refDe = (m) => (!m ? 0 : REF === 'py' ? m.py || 0 : m.bg?.[REF] || 0);
+// Suma del P&L de unos salones en unos meses (escenario «real» u otro). Si no hay ninguno de esos meses, el último cerrado anterior.
+function plAgg(ss, MS, esc = 'real') {
+  let ms = MS.filter((mk) => ss.some((s) => s.pl?.[esc]?.[mk]));
+  let ult = '';
+  if (!ms.length) { const todos = [...new Set(ss.flatMap((s) => Object.keys(s.pl?.[esc] || {})))].filter((mk) => mk <= MS[MS.length - 1]).sort(); ult = todos[todos.length - 1] || ''; ms = ult ? [ult] : []; }
+  if (!ms.length) return null;
+  const o = { v: 0, fteM: 0, masa: 0, alq: 0, n: ms.length, ult, ms };
+  for (const s of ss) for (const mk of ms) { const x = s.pl?.[esc]?.[mk]; if (!x) continue; o.v += x.v; o.fteM += x.fte; o.masa += x.masa; o.alq += x.alq; }
+  o.fte = o.fteM / ms.length; return o;
+}
 // Suma de salones en varios meses (mes suelto o acumulado del año).
 function shopAgg(ss, MS) {
   const st = ss.flatMap((x) => MS.flatMap((mk) => x.m[mk]?.st || []));
@@ -407,6 +422,22 @@ export async function renderDashboard(el, sid, ctx) {
     }
     const k = (t, v, s, c = '') => `<div><div class="t">${t}</div><div class="v">${v}</div><div class="s ${c}">${s}</div></div>`;
     // Las cifras de arriba, como en Maxneo: cada una con su variación frente al año anterior.
+    // Lo del P&L (Resultados de salones), sin IVA: FTE contratados, ventas por FTE, masa salarial y alquiler con la tasa de esfuerzo.
+    const plKpis = (ss) => {
+      const r = plAgg(ss, MS); if (!r) return '';
+      const b = plAgg(ss, r.ms, 'budget'); const pc = (x, y) => (y ? nf(x / y * 100, 1) + ' %' : '—');
+      const vsB = (x, y, menos) => (b && y ? `<span class="${(menos ? x <= y : x >= y) ? 'eq-ok' : 'eq-bad'}">${vs(x, y)}</span> vs budget` : '');
+      const mTxt = r.ult ? `dato de ${MES[+r.ult.slice(5, 7) - 1]} ${r.ult.slice(0, 4)}` : (r.n > 1 ? `${r.n} meses` : MES[+r.ms[0].slice(5, 7) - 1] + ' ' + r.ms[0].slice(0, 4));
+      const vF = r.fte ? r.v / r.n / r.fte : null, vFb = b?.fte ? b.v / b.n / b.fte : null;
+      return `<h3 class="eq-plh">Cuenta del salón <span class="sub">· P&amp;L, sin IVA · ${esc(mTxt)}</span></h3><div class="eq-k">`
+        + k('Ventas P&amp;L', eur(r.v), vsB(r.v, b?.v))
+        + k('FTE contratados', r.fte ? nf(r.fte, 1) : '—', (b?.fte ? `budget ${nf(b.fte, 1)} · ` : '') + 'a jornada completa')
+        + k('Ventas por FTE', vF != null ? eur(vF) : '—', (vFb ? `<span class="${vF >= vFb ? 'eq-ok' : 'eq-bad'}">${vs(vF, vFb)}</span> vs budget (${eur(vFb)}) · ` : '') + 'al mes')
+        + k('Masa salarial', eur(r.masa), `${pc(r.masa, r.v)} de las ventas${b?.v ? ` · budget ${pc(b.masa, b.v)}` : ''}`)
+        + k('Alquiler', eur(r.alq), r.n > 1 ? `${eur(r.alq / r.n)} al mes` : '')
+        + k('Tasa de esfuerzo', pc(r.alq, r.v), `alquiler / ventas${b?.v ? ` · budget ${pc(b.alq, b.v)}` : ''}`)
+        + `</div>`;
+    };
     const kpis = (a, prof) => {
       const tkT = (a.tw || 0) + (a.tmn || 0) + (a.tx || 0);
       return k('Facturación', eur(a.tot), a.ref != null && REF !== 'py' ? (a.ref ? `<span class="${cls(a.tot, a.ref)}">${vs(a.tot, a.ref)}</span> vs ${esc(refTxt)} (${eur(a.ref)})` : `Sin ${esc(refTxt.toLowerCase())} de este periodo`) : dv(a.tot, a.py))
@@ -434,6 +465,7 @@ export async function renderDashboard(el, sid, ctx) {
       </div>
       <nav class="eq-crumbs">${crumbs.map(([l, d], i) => i === crumbs.length - 1 ? `<b>${esc(l)}</b>` : `<button data-d="${d}">${esc(l)}</button> ›`).join(' ')}</nav>
       <div class="eq-k">${kpis(a, P.length >= 3)}</div>
+      ${P.length >= 3 ? '' : plKpis(P.length === 0 ? S : P.length === 1 ? S.filter((s) => s.marca === P[0]) : S.filter((s) => s.id === P[1]))}
       ${body}</div>`;
     C.bindMenu?.(el);
     bindTips(el);
