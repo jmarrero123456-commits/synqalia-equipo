@@ -147,7 +147,9 @@ export async function render(el, x) {
   const kpis = (t, filas, extraK = []) => {
     const k = (tt, v, s, c = '') => `<div><div class="t">${tt}</div><div class="v">${v}</div><div class="s ${c}">${s}</div></div>`;
     const v = +t?.v || 0, u = +t?.u || 0, vc = +t?.vc || 0;
-    return `<div class="eq-k">${k('Facturación', eur(v), cmp ? vs(v, vc) + ' vs ' + cmpTxt : '', cmp ? cls(v, vc) : '')}${k(esP ? 'Unidades' : 'Servicios hechos', nf(u), '')}${k('Precio medio', u ? eur(v / u) : '—', esP ? 'por unidad' : 'por servicio')}${extraK.map(([a, b, c]) => k(a, b, c || '')).join('')}</div>`;
+    // Margen medio del producto, ponderado por facturación
+    let mgV = 0, mgW = 0; if (esP) for (const f of filas || []) if (f.mg != null && +f.v > 0) { mgV += +f.mg * f.v; mgW += +f.v; }
+    return `<div class="eq-k">${k('Facturación', eur(v), cmp ? vs(v, vc) + ' vs ' + cmpTxt : '', cmp ? cls(v, vc) : '')}${k(esP ? 'Unidades vendidas' : 'Servicios realizados', nf(u), '')}${k('Precio medio', u ? eur(v / u) : '—', esP ? 'por unidad' : 'por servicio')}${esP && mgW ? k('Margen', nf(mgV / mgW, 1) + ' %', 'medio, sobre la venta') : ''}${extraK.map(([a, b, c]) => k(a, b, c || '')).join('')}</div>`;
   };
 
   const corto = (v) => { const a = Math.abs(v); return a >= 1e6 ? nf(v / 1e6, 2) + ' M€' : a >= 1e4 ? nf(Math.round(v / 1e3)) + ' K€' : a >= 1e3 ? nf(v / 1e3, 1) + ' K€' : nf(Math.round(v)) + ' €'; };
@@ -261,9 +263,22 @@ export async function render(el, x) {
       h = `<h3>Resultados para «${esc(T.q)}» · ${nf(r.n)} ${ITs}</h3>` + tabla(r.filas, IT, (f) => [{ t: 'g', v: f.sub || 'Otras' }, { t: 'i', v: f.l }], { ns: true, tk: true });
     } else if (!P.length) {
       // Arriba: marcas (o familias), sin ir directo a los productos; estilistas y salones que más venden.
-      const [g, pr, sa] = await Promise.all([rpc(C, { ...base, dim: 'grupo' }), rpc(C, { ...base, dim: 'prof', limite: 15 }), rpc(C, { ...base, dim: 'salon', limite: 15 })]);
+      const [g, pr, sa, tq, its] = await Promise.all([rpc(C, { ...base, dim: 'grupo' }), rpc(C, { ...base, dim: 'prof', limite: 15 }), rpc(C, { ...base, dim: 'salon', limite: 15 }),
+        C.sb.rpc('equipo_tickets', { p: { d0: base.d0, d1: base.d1, cmp: base.cmp, c0: base.c0, c1: base.c1, shops: base.shops } }).then((r) => r.data || {}, () => ({})),
+        esP ? null : rpc(C, { ...base, dim: 'item', limite: 2000 })]);
+      // Servicios por ticket (UPT). Año anterior: servicios estimados como en las palancas (Maxneo no da los de servicios que este año no se han hecho).
+      const kx = [];
+      if (!esP && tq.tt) {
+        const u = +g.total?.u || 0, vc = +g.total?.vc || 0; let ucm = 0, vcm = 0; for (const f of its?.filas || []) if (+f.uc > 0 && +f.vc > 0) { ucm += +f.uc; vcm += +f.vc; }
+        const a = u / tq.tt, b = cmp && ucm && tq.ttc ? (vc / (vcm / ucm)) / tq.ttc : null;
+        kx.push(['Servicios por ticket', nf(a, 2), b ? `<span class="${a >= b ? 'eq-ok' : 'eq-bad'}">${vs(a, b)}</span> vs ${esc(cmpTxt)} (${nf(b, 2)})` : `${nf(tq.tt)} tickets`]);
+      }
+      if (esP && tq.pk) {
+        const a = tq.pp / tq.pk * 100, b = tq.pkc && tq.ppc ? tq.ppc / tq.pkc * 100 : null;
+        kx.push(['Tickets con producto', nf(a, 1) + ' %', b != null ? `<span class="${a >= b ? 'eq-ok' : 'eq-bad'}">${a >= b ? '+' : ''}${nf(a - b, 1)} pp</span> vs ${esc(cmpTxt)}` : `${nf(tq.pp)} de ${nf(tq.pk)} tickets`]);
+      }
       const crece = (g.filas || []).filter((f) => +f.vc > 0 && +f.v > 0).map((f) => ({ ...f, d: f.v / f.vc - 1 })).sort((p, q) => q.d - p.d);
-      h = kpis(g.total, g.filas, [[G === 'Marca' ? 'Marcas vendidas' : 'Familias', nf(g.n), ''], ['Estilistas que venden', nf(pr.n), '']])
+      h = kpis(g.total, g.filas, [...kx, [G === 'Marca' ? 'Marcas vendidas' : 'Familias', nf(g.n), ''], ['Estilistas que venden', nf(pr.n), '']])
         + `<div class="rk-grid"><div>${puente(g.filas || [], +g.total?.vc || 0, +g.total?.v || 0, esP ? 'producto' : 'servicios', { los: gPl, soloEur: 1 })}</div>
            <div>${await evo({})}${cmp && crece.length ? `<div class="card"><h3>Lo que más crece</h3>${crece.slice(0, 5).map((f) => `<div class="eq-row"><span>${esc(f.l)}</span><span class="eq-ok">${vs(f.v, f.vc)}</span><span class="v">${eur(+f.v)}</span></div>`).join('')}<h3 style="margin-top:12px">Lo que más cae</h3>${crece.slice(-5).reverse().filter((f) => f.d < 0).map((f) => `<div class="eq-row"><span>${esc(f.l)}</span><span class="eq-bad">${vs(f.v, f.vc)}</span><span class="v">${eur(+f.v)}</span></div>`).join('') || '<p class="sub">Nada cae.</p>'}</div>` : ''}</div></div>`
         + `<div class="rk-grid"><div><h3>Ranking de ${gPl} <span class="sub">· pulsa una para profundizar</span></h3>${tabla(g.filas, G, (f) => [{ t: 'g', v: f.l }], { ns: true, tk: true })}</div><div>${estil(pr, esP ? 'producto' : 'servicios')}${salones(sa, esP ? 'producto' : 'servicios')}</div></div>`;
