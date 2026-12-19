@@ -31,6 +31,11 @@ async function rpc(C, p) {
   cache.set(key, pr); return pr;
 }
 export function limpiarCache() { cache.clear(); }
+// Volver atrás: botón «‹ Volver» y también el botón atrás del navegador o del móvil.
+// Cada paso guarda dónde estabas (camino, búsqueda, salón, agrupación) y «Volver» lo recupera.
+let atras = null, apilados = 0, pila = [], foto = null;
+window.addEventListener('popstate', () => { if (apilados > 0 && atras) { apilados -= 1; atras(); } });
+const apilar = () => { if (foto) pila.push(foto()); history.pushState({ rk: 1 }, ''); apilados += 1; };
 
 const ultimoDia = (mk) => { const [y, m] = mk.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
 const mkAdd = (mk, n) => { const [y, m] = mk.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); };
@@ -79,7 +84,7 @@ export async function render(el, x) {
       <label>Salón<select class="input" id="rk-salon"><option value="">Todos</option>${salonesSel.map((s) => `<option value="${esc(s.id)}" ${s.id === R.salon ? 'selected' : ''}>${esc(s.n)}</option>`).join('')}</select></label>
       <label class="rk-q">Buscar<input class="input" id="rk-q" type="search" placeholder="${esP ? 'Producto o marca' : 'Servicio o familia'}" value="${esc(T.q)}"></label>
     </div>
-    <nav class="eq-crumbs" id="rk-crumbs"></nav>
+    <div class="eq-bar" style="align-items:center">${P.length || T.q || R.salon ? '<button class="btn" id="rk-back">‹ Volver</button>' : ''}<nav class="eq-crumbs" id="rk-crumbs" style="margin:0"></nav>${R.salon ? `<span class="sub">Solo en <b>${esc((D.shops.find((z) => z.id === R.salon) || {}).n || R.salon)}</b> <button class="btn" id="rk-nosalon">Quitar ✕</button></span>` : ''}</div>
     <p class="sub">${perTxt}${cmpTxt ? ` comparado con ${cmpTxt}` : ''} · importes con IVA${agrF && cmp === 'py' ? ' · por familia, el año anterior solo cuenta los productos que también se han vendido este año' : ''}${cmp !== R.cmp && R.cmp === 'ant' ? ' · no hay datos antes de ' + mkTxt(meses[0]) + ': se compara con el año anterior' : ''}</p>
     <div id="rk-body"><div class="card"><p class="sub">Cargando…</p></div></div></div>`;
 
@@ -96,7 +101,17 @@ export async function render(el, x) {
   el.querySelector('#rk-marca').addEventListener('change', (e) => { R.marca = e.target.value; R.salon = ''; redraw(); });
   el.querySelector('#rk-salon').addEventListener('change', (e) => { R.salon = e.target.value; redraw(); });
   let tq; el.querySelector('#rk-q').addEventListener('input', (e) => { clearTimeout(tq); tq = setTimeout(() => { T.q = e.target.value.trim(); const pos = e.target.selectionStart; redraw().then(() => { const q = el.querySelector('#rk-q'); q.focus(); q.setSelectionRange(pos, pos); }); }, 350); });
-  el.querySelectorAll('#rk-crumbs button').forEach((b) => b.addEventListener('click', () => { T.path = P.slice(0, +b.dataset.d); T.q = ''; redraw(); }));
+  el.querySelectorAll('#rk-crumbs button').forEach((b) => b.addEventListener('click', () => { apilar(); T.path = P.slice(0, +b.dataset.d); T.q = ''; redraw(); }));
+  foto = () => ({ tipo, path: P.slice(), q: T.q, salon: R.salon, marca: R.marca, agr: T.agr });
+  atras = () => {
+    if (!el.isConnected) return;
+    const f = pila.pop();
+    if (f && f.tipo === tipo) { T.path = f.path; T.q = f.q; R.salon = f.salon; R.marca = f.marca; T.agr = f.agr; }
+    else if (T.q) T.q = ''; else if (P.length) T.path = P.slice(0, -1); else if (R.salon) R.salon = '';
+    redraw(); window.scrollTo(0, 0);
+  };
+  el.querySelector('#rk-back')?.addEventListener('click', () => { if (apilados > 0) history.back(); else atras(); });
+  el.querySelector('#rk-nosalon')?.addEventListener('click', () => { apilar(); R.salon = ''; redraw(); });
 
   const pct = (n) => (n == null || !isFinite(n) ? '—' : nf(n, 1) + ' %');
   const dlt = (v, vc) => (cmp ? `<td class="${cls(+v || 0, +vc || 0)}">${vs(+v || 0, +vc || 0)}</td>` : '');
@@ -172,7 +187,7 @@ export async function render(el, x) {
     body.innerHTML = `<div class="card"><h3>No se han podido leer los datos</h3><p class="sub">${esc(e.message || String(e))}</p></div>`;
   }
   body.querySelectorAll('tr[data-go]').forEach((tr) => {
-    const go = () => { const g = JSON.parse(tr.dataset.go); if (Array.isArray(g)) T.path = g; else if (g.salon) { R.salon = g.salon; const sh = D.shops.find((z) => z.id === g.salon); if (sh && R.marca && sh.marca !== R.marca) R.marca = ''; } T.q = ''; redraw(); window.scrollTo(0, 0); };
+    const go = () => { apilar(); const g = JSON.parse(tr.dataset.go); if (Array.isArray(g)) T.path = g; else if (g.salon) { R.salon = g.salon; const sh = D.shops.find((z) => z.id === g.salon); if (sh && R.marca && sh.marca !== R.marca) R.marca = ''; } T.q = ''; redraw(); window.scrollTo(0, 0); };
     tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
   });
   x.tips?.(el);
