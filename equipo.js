@@ -192,8 +192,8 @@ export async function renderDashboard(el, sid, ctx) {
     const MS = F.per === 'ytd' ? D.meses.filter((m) => m <= mk && m.slice(0, 4) === mk.slice(0, 4)) : [mk];
     const enCurso = mk === new Date().toLocaleDateString('sv-SE').slice(0, 7) ? ' (mes en curso)' : '';
     const perTxt = (F.per === 'ytd' ? `Ene–${MES[mi]} ${F.anio}` : `${MES[mi]} ${F.anio}`) + enCurso;
-    const top = isAdmin() ? (F.am || 'Toda la red propia') : 'Mis salones';
-    const crumbs = [[top, 0]]; let rows = []; let a; let body = '';
+    // Admin: «Toda la red propia» › área manager › marca › salón › estilista. El resto: «Mis salones» › …
+    const crumbs = isAdmin() ? (F.am ? [['Toda la red propia', 'red'], [F.am, 0]] : [['Toda la red propia', 0]]) : [['Mis salones', 0]]; let rows = []; let a; let body = '';
     // Barra de facturación: verde = servicio, azul = producto (el % sale al pasar el dedo o el ratón).
     const barra = (r, mx) => { const tt = r.a.tot || 0; const ps = tt ? r.a.s / tt * 100 : 0; const pp = tt ? r.a.p / tt * 100 : 0;
       const tip = `<i style='background:#0f766e'></i>Servicio <b>${nf(ps, 1)} %</b> · ${eur(r.a.s)}<br><i style='background:#2563eb'></i>Producto <b>${nf(pp, 1)} %</b> · ${eur(r.a.p)}`;
@@ -271,7 +271,9 @@ export async function renderDashboard(el, sid, ctx) {
     const benchDe = (s0, key) => { if (!cmpK || !s0) return null; const [ss, lab] = grupo(cmpK, s0); if (!ss?.length) return null; return { label: lab, map: mezcla(ss, key) }; };
     if (!P.length) {
       a = shopAgg(S, MS); const marcas = [...new Set(S.map((s) => s.marca))];
-      body = `<h3>Por marca</h3>` + tabla(marcas.map((m) => { const ss = S.filter((s) => s.marca === m); return { l: m, c: ss.length + ' salones', a: shopAgg(ss, MS), go: [m] }; }), 'Marca')
+      // Para el director: primero cómo va cada área manager en el total de sus salones; pulsar una entra en su vista.
+      const porAm = isAdmin() && !F.am ? `<h3>Por área manager <span class="sub">· pulsa una para ver sus salones</span></h3>` + tabla(ams.map((m) => { const ss = S.filter((s) => s.am === m); const mc = [...new Set(ss.map((s) => s.marca))]; return { l: m || 'Sin área manager', c: `${ss.length} ${ss.length === 1 ? "salón" : "salones"} · ${mc.join(', ')}`, a: shopAgg(ss, MS), go: [], am: m }; }).filter((r) => r.a.tot || r.a.py), 'Área manager') : '';
+      body = porAm + `<h3>Por marca</h3>` + tabla(marcas.map((m) => { const ss = S.filter((s) => s.marca === m); return { l: m, c: ss.length + ' salones', a: shopAgg(ss, MS), go: [m] }; }), 'Marca')
         + `<h3>O directamente al salón</h3>` + tabla(S.map((s) => ({ l: s.n, c: `${s.marca} · ${s.am}`, a: shopAgg([s], MS), go: [s.marca, s.id] })), 'Salón')
         + equipoSalon(S)
         + `<div class="eq-ch">${barras(sumBy(S, 'fam'), 'Servicios por familia', 'fam', tkDe(S))}${barras(sumBy(S, 'br'), 'Producto por marca', 'br')}</div>`
@@ -390,8 +392,9 @@ export async function renderDashboard(el, sid, ctx) {
     el.querySelector('#eq-cmp')?.addEventListener('change', (e) => { F.cmp = e.target.value; draw(); });
     el.querySelector('#eq-per').addEventListener('change', (e) => { F.per = e.target.value; draw(); });
     el.querySelector('#eq-mes').addEventListener('change', (e) => { F.mes = e.target.value; draw(); });
-    el.querySelectorAll('.eq-crumbs button').forEach((b) => b.addEventListener('click', () => { F.path = F.path.slice(0, +b.dataset.d); draw(); }));
-    const open = (tr) => { const r = rows[+tr.dataset.i]; if (r) { F.path = r.go; draw(); window.scrollTo(0, 0); } };
+    const ponAm = (m) => { F.am = m; F.path = []; if (F.rk) { F.rk.salon = ''; for (const t of ['producto', 'servicio']) F.rk[t].path = []; } };
+    el.querySelectorAll('.eq-crumbs button').forEach((b) => b.addEventListener('click', () => { if (b.dataset.d === 'red') ponAm(''); else F.path = F.path.slice(0, +b.dataset.d); draw(); }));
+    const open = (tr) => { const r = rows[+tr.dataset.i]; if (r) { if (r.am != null) ponAm(r.am); else F.path = r.go; draw(); window.scrollTo(0, 0); } };
     el.querySelectorAll('tr[data-i]').forEach((tr) => { tr.addEventListener('click', () => open(tr)); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(tr); }); });
   };
   draw();
