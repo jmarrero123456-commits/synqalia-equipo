@@ -16,7 +16,8 @@ function b64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
-async function tokenDe(remitente: string): Promise<string> {
+// Token de Graph de un usuario de Synqalia con Microsoft conectado (también lo usa el lector del correo de Maxneo).
+export async function tokenDe(remitente: string): Promise<string> {
   const db = clienteServicio();
   // remitente = correo de un usuario de Synqalia con Microsoft conectado
   const { data: u } = await db.rpc('acuerdo_uid_de_email', { p_email: remitente.toLowerCase() });
