@@ -2,7 +2,7 @@ import * as DD from './deuda.js?v=2';
 import * as CP from './compras.js?v=2';
 import * as SG from './seguimiento.js?v=3';
 import * as RT from './retro.js?v=2';
-import * as PG from './pyg.js?v=5';
+import * as PG from './pyg.js?v=6';
 import { redStorage, isRedRef } from './storage.js?v=4';
 import * as MS from './maestro.js?v=2';
 /* Synqalia · Red · Ficha única del local
@@ -74,16 +74,17 @@ export function sideButtons(sid, cur, ctx) {
   if (!isRed(sid)) return RT.esRetro(sid) ? `<button data-lcv="retro" aria-current="${cur('retro', sid)}">Retroplanning</button>` : '';
   const lbl = sid === 'agenda' ? 'Locales' : 'Mis salones';
   let h = `<button data-lcv="locales" aria-current="${cur('locales', sid)}">${lbl}</button>`;
-  if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="pyg" aria-current="${cur('pyg', sid)}">Dashboard de salones</button>`;
-  if (sid === 'agenda' && isAdmin()) h += `<button data-lcv="pygcarga" aria-current="${cur('pygcarga', sid)}">Carga del P&amp;L</button>`;
-  if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="equipo" aria-current="${cur('equipo', sid)}">Equipo de salones</button>`;
-  if (sid === 'agenda' && isAdmin()) h += `<button data-lcv="equipocarga" aria-current="${cur('equipocarga', sid)}">Carga de Maxneo</button>`;
+  if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="pyg" aria-current="${cur('pyg', sid)}">Resultados de salones</button>`;
+  if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="equipo" aria-current="${cur('equipo', sid)}">Dashboard de salones</button>`;
   if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="stock" aria-current="${cur('stock', sid)}">Stock de salones</button>`;
-  if (sid === 'agenda' && isAdmin()) h += `<button data-lcv="stockcarga" aria-current="${cur('stockcarga', sid)}">Carga del stock</button>`;
   if (sid === 'franquicias' || (sid === 'agenda' && (isAdmin() || (C.S.spaces || []).some((x) => x.id === 'franquicias')))) h += `<button data-lcv="deuda" aria-current="${cur('deuda', sid)}">Deuda</button>`;
   h += `<button data-lcv="seguimiento" aria-current="${cur('seguimiento', sid)}">Seguimiento mensual</button>`;
   h += `<button data-lcv="retro" aria-current="${cur('retro', sid)}">Retroplanning</button>`;
   if (sid !== 'agenda' || isAdmin()) h += `<button data-lcv="compras" aria-current="${cur('compras', sid)}">Compras y objetivos</button>`;
+  // las cargas, al final del menú (solo Jaime)
+  if (sid === 'agenda' && isAdmin()) h += `<button data-lcv="pygcarga" aria-current="${cur('pygcarga', sid)}">Carga del P&amp;L</button>`;
+  if (sid === 'agenda' && isAdmin()) h += `<button data-lcv="equipocarga" aria-current="${cur('equipocarga', sid)}">Carga de Maxneo</button>`;
+  if (sid === 'agenda' && isAdmin()) h += `<button data-lcv="stockcarga" aria-current="${cur('stockcarga', sid)}">Carga del stock</button>`;
   if (sid === 'agenda' && isAdmin()) h += `<button data-lcv="redpermisos" aria-current="${cur('redpermisos', sid)}">Permisos de la ficha</button>`;
   return h;
 }
