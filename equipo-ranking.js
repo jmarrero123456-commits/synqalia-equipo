@@ -128,12 +128,16 @@ export async function render(el, x) {
   el.querySelector('#rk-nosalon')?.addEventListener('click', () => { apilar(); R.salon = ''; redraw(); });
 
   const pct = (n) => (n == null || !isFinite(n) ? '—' : nf(n, 1) + ' %');
+  // Margen frente al año anterior, en puntos (solo comparando con el año anterior; el margen de 2025 viene de Maxneo)
+  const cmpPy = cmp && base.cmp === 'py';
+  const ppM = (d) => (d > 0 ? '+' : d < 0 ? '−' : '') + nf(Math.abs(d), 1) + ' pp';
+  const ppTd = (mg, mgc) => (cmpPy && mgc != null ? `<span class="c ${+mg >= +mgc ? 'eq-ok' : 'eq-bad'}" data-tip="${esc(`Margen ${+a1.slice(0, 4) - 1}: ${nf(+mgc, 1)} %`)}">${ppM(+mg - +mgc)}</span>` : '');
   const dlt = (v, vc) => (cmp ? `<td class="${cls(+v || 0, +vc || 0)}">${vs(+v || 0, +vc || 0)}</td>` : '');
   // Tabla de ranking: f = filas de equipo_ranking; go(f) = adónde lleva pulsar la fila
   const tabla = (filas, cab, go, extra = {}) => {
     if (!filas.length) return `<p class="sub">Nada en este periodo.</p>`;
     const mx = Math.max(1, ...filas.map((f) => +f.v || 0)); const tv = filas.reduce((u, f) => u + (+f.v || 0), 0);
-    return `<div class="eq-wrap rk-tw"><table class="eq-t rk-t"><thead><tr><th class="l" colspan="2">${cab}</th><th>Facturación</th>${cmp ? `<th>vs ${esc(cmpTxt)}</th>` : ''}<th>${esP ? 'Unidades' : 'Servicios'}</th><th>Precio medio</th>${esP ? '<th>Margen</th>' : (extra.tk ? '<th>Tickets</th>' : '')}${extra.ns ? '<th>Salones</th>' : ''}</tr></thead><tbody>${filas.map((f, i) => `<tr ${go ? `data-go="${esc(JSON.stringify(go(f)))}" tabindex="0"` : ''}><td class="n">${i + 1}</td><td class="l"><b>${esc(f.l)}</b>${f.sub ? `<span class="c">${esc(f.sub)}</span>` : ''}<span class="c">${pct(tv ? (+f.v || 0) / tv * 100 : null)} del total</span><div class="bar"><i style="width:${((+f.v || 0) / mx * 100).toFixed(1)}%"></i></div></td><td>${eur(+f.v)}</td>${dlt(f.v, f.vc)}<td>${nf(+f.u)}</td><td>${f.u ? eur((+f.v || 0) / f.u) : '—'}</td>${esP ? `<td>${f.mg != null ? nf(+f.mg, 1) + ' %' : '—'}</td>` : (extra.tk ? `<td>${f.t != null ? nf(+f.t) : '—'}</td>` : '')}${extra.ns ? `<td>${nf(+f.ns)}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+    return `<div class="eq-wrap rk-tw"><table class="eq-t rk-t"><thead><tr><th class="l" colspan="2">${cab}</th><th>Facturación</th>${cmp ? `<th>vs ${esc(cmpTxt)}</th>` : ''}<th>${esP ? 'Unidades' : 'Servicios'}</th><th>Precio medio</th>${esP ? '<th>Margen</th>' : (extra.tk ? '<th>Tickets</th>' : '')}${extra.ns ? '<th>Salones</th>' : ''}</tr></thead><tbody>${filas.map((f, i) => `<tr ${go ? `data-go="${esc(JSON.stringify(go(f)))}" tabindex="0"` : ''}><td class="n">${i + 1}</td><td class="l"><b>${esc(f.l)}</b>${f.sub ? `<span class="c">${esc(f.sub)}</span>` : ''}<span class="c">${pct(tv ? (+f.v || 0) / tv * 100 : null)} del total</span><div class="bar"><i style="width:${((+f.v || 0) / mx * 100).toFixed(1)}%"></i></div></td><td>${eur(+f.v)}</td>${dlt(f.v, f.vc)}<td>${nf(+f.u)}</td><td>${f.u ? eur((+f.v || 0) / f.u) : '—'}</td>${esP ? `<td>${f.mg != null ? nf(+f.mg, 1) + ' %' + ppTd(f.mg, f.mgc) : '—'}</td>` : (extra.tk ? `<td>${f.t != null ? nf(+f.t) : '—'}</td>` : '')}${extra.ns ? `<td>${nf(+f.ns)}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
   };
   const evo = async (filtro) => {
     const y = a1.slice(0, 4);
@@ -149,7 +153,9 @@ export async function render(el, x) {
     const v = +t?.v || 0, u = +t?.u || 0, vc = +t?.vc || 0;
     // Margen medio del producto, ponderado por facturación
     let mgV = 0, mgW = 0; if (esP) for (const f of filas || []) if (f.mg != null && +f.v > 0) { mgV += +f.mg * f.v; mgW += +f.v; }
-    return `<div class="eq-k">${k('Facturación', eur(v), cmp ? vs(v, vc) + ' vs ' + cmpTxt : '', cmp ? cls(v, vc) : '')}${k(esP ? 'Unidades vendidas' : 'Servicios realizados', nf(u), '')}${k('Precio medio', u ? eur(v / u) : '—', esP ? 'por unidad' : 'por servicio')}${esP && mgW ? k('Margen', nf(mgV / mgW, 1) + ' %', 'medio, sobre la venta') : ''}${extraK.map(([a, b, c]) => k(a, b, c || '')).join('')}</div>`;
+    const mgT = t?.mg != null ? +t.mg : (mgW ? mgV / mgW : null); const mgC = t?.mgc != null ? +t.mgc : null;
+    const mgS = mgC != null && cmpPy ? `${ppM(mgT - mgC)} vs ${nf(mgC, 1)} % en ${+a1.slice(0, 4) - 1}` : 'medio, sobre la venta';
+    return `<div class="eq-k">${k('Facturación', eur(v), cmp ? vs(v, vc) + ' vs ' + cmpTxt : '', cmp ? cls(v, vc) : '')}${k(esP ? 'Unidades vendidas' : 'Servicios realizados', nf(u), '')}${k('Precio medio', u ? eur(v / u) : '—', esP ? 'por unidad' : 'por servicio')}${esP && mgT != null ? k('Margen', nf(mgT, 1) + ' %', mgS, mgC != null && cmpPy ? (mgT >= mgC ? 'eq-ok' : 'eq-bad') : '') : ''}${extraK.map(([a, b, c]) => k(a, b, c || '')).join('')}</div>`;
   };
 
   const corto = (v) => { const a = Math.abs(v); return a >= 1e6 ? nf(v / 1e6, 2) + ' M€' : a >= 1e4 ? nf(Math.round(v / 1e3)) + ' K€' : a >= 1e3 ? nf(v / 1e3, 1) + ' K€' : nf(Math.round(v)) + ' €'; };

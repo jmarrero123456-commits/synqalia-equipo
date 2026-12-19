@@ -4,7 +4,7 @@
    - Carga (solo admin, Red › Carga de Maxneo): el JSON que se saca de Maxneo › Estadísticas › Análisis de salones.
      Se lee en el navegador y se guarda en trozos con equipo_cargar(). Más adelante: el Excel diario de Maxneo y su API. */
 
-import * as RK from './equipo-ranking.js?v=13';
+import * as RK from './equipo-ranking.js?v=14';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -470,7 +470,7 @@ export async function renderCarga(el, sid, ctx) {
     C.sb.from('equipo_salon_mes').select('mx_shop,salon').eq('company_id', EMPRESA()).is('local_id', null).limit(2000),
   ]);
   const cargas = cg.data || []; const sin = [...new Map((sl.data || []).map((r) => [r.mx_shop, r])).values()];
-  el.innerHTML = `<div class="page">${C.headHtml('Carga de Maxneo · equipo de salones', 'Sube el archivo que se saca de Maxneo › Estadísticas › Análisis de salones: facturación por salón y profesional, familias de servicio y marcas de producto y, si lo trae, el detalle de cada estilista.', '<button class="btn" id="eq-godash">Ver el equipo</button>')}
+  el.innerHTML = `<div class="page">${C.headHtml('Carga de Maxneo · equipo de salones', 'Sube el archivo que se saca de Maxneo › Estadísticas › Análisis de salones: facturación por salón y profesional, familias de servicio y marcas de producto y, si lo trae, el detalle de cada estilista. También el de productos y margen del año anterior (maxneo-margen-2025.json).', '<button class="btn" id="eq-godash">Ver el equipo</button>')}
     <label class="eq-drop"><input type="file" id="eq-file" accept=".json" hidden><b>Elegir el archivo de Maxneo</b><br><span class="sub">Por ejemplo maxneo-propios-2026.json</span></label>
     <div id="eq-msg" style="margin-top:14px"></div>
     ${sin.length ? `<div class="card" style="margin-top:14px"><h3>Salones de Maxneo sin local (${sin.length})</h3><p class="sub">Añade en la ficha del local el código «Maxneo» con este número y se casará en la próxima carga.</p>${sin.map((r) => `<div class="sub">${esc(r.salon || '')} · Maxneo ${esc(r.mx_shop)}</div>`).join('')}</div>` : ''}
@@ -482,7 +482,23 @@ export async function renderCarga(el, sid, ctx) {
     const f = e.target.files[0]; if (!f) return; const msg = el.querySelector('#eq-msg');
     try {
       msg.innerHTML = '<div class="card">Leyendo el archivo…</div>';
-      const R = filasDesdePanel(JSON.parse(await f.text()));
+      const J = JSON.parse(await f.text());
+      // Productos del año anterior con su margen (maxneo-margen-AAAA.json: { shops, rows: { 'shop|MM': [[producto, marca, familia, uds, venta, margen], ...] } })
+      if (J.rows && !J.data) {
+        const anio = (f.name.match(/20\d\d/) || [])[0]; if (!anio) throw new Error('El nombre del archivo debe llevar el año, por ejemplo maxneo-margen-2025.json');
+        const fl = []; for (const [k, rs] of Object.entries(J.rows)) { const [sh, mm] = k.split('|'); for (const r of rs || []) fl.push([sh, `${anio}-${mm}-01`, ...r]); }
+        let n = 0;
+        for (let i = 0; i < fl.length; i += 2000) {
+          const { error } = await C.sb.rpc('equipo_cargar_py', { p: { nuevo: i === 0, filas: fl.slice(i, i + 2000) } }); if (error) throw error;
+          n += Math.min(2000, fl.length - i); msg.innerHTML = `<div class="card">Guardando… ${nf(n)} de ${nf(fl.length)} productos</div>`;
+        }
+        msg.innerHTML = '<div class="card">Casando el margen con los productos de este año…</div>';
+        const r2 = await C.sb.rpc('equipo_margen_py');
+        C.toast?.(`Cargados ${nf(fl.length)} productos de ${anio}${r2.error ? '' : ` · ${nf(r2.data || 0)} casados`}`);
+        msg.innerHTML = `<div class="card">Cargados ${nf(fl.length)} productos de ${anio}.${r2.error ? ' El cruce del margen tarda: se termina aparte.' : ` Margen del año anterior en ${nf(r2.data || 0)} filas.`}</div>`;
+        return;
+      }
+      const R = filasDesdePanel(J);
       if (!R.salones.length) throw new Error('El archivo no trae datos de salones propios');
       let carga = null; let n = 0;
       // Lotes pequeños y, si la base corta por tiempo (8 s), se reintenta con la mitad.
