@@ -25,6 +25,14 @@ function css() {
   .dd-kpis > div { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; display:grid; gap:2px; }
   .dd-kpis span { font-size:12px; color:var(--muted); } .dd-kpis b { font-size:18px; }
   table.dd-t { width:100%; border-collapse:collapse; font-size:13px; }
+  table.dd-may { font-size:12.5px; font-variant-numeric:tabular-nums; }
+  table.dd-may td, table.dd-may th { white-space:nowrap; padding:5px 6px; }
+  table.dd-may tr.grp td { font-weight:700; background:rgba(44,95,208,.06); text-transform:uppercase; font-size:11px; letter-spacing:.04em; }
+  table.dd-may tr.pend td:not(.l) { color:#c0392b; }
+  table.dd-may tr.cob td:not(.l) { color:#1a7f37; }
+  table.dd-may td.fut { color:var(--muted); opacity:.5; }
+  table.dd-may td.ant { color:var(--muted); }
+  table.dd-may tr.est .dd-pill { font-size:10px; padding:1px 6px; }
   table.dd-t th { text-align:right; font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); font-weight:700; padding:8px 6px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--panel); z-index:1; white-space:nowrap; }
   table.dd-t th.l, table.dd-t td.l { text-align:left; }
   table.dd-t td { padding:6px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; vertical-align:middle; }
@@ -189,11 +197,26 @@ export function leerReporte(XLSX, wb) {
     if (resumen) {
       out.set(cod, { codigo: cod, area_manager: r[K.am], categoria: r[K.cat], marca: r[K.marca], salon: r[K.salon], franquiciado: r[K.fr], razon_social: r[K.rs], sociedad: r[K.soc],
         deuda_vencida: num(r[K.dv]), royalty: num(r[K.roy]), producto: num(r[K.prod]), otros: num(r[K.otros]), plan_vencido: num(r[K.plv]), no_vencido: num(r[K.nv]), total_pendiente: num(r[K.tp]),
-        plan_pagos: r[K.plan] || null, alerta: r[K.al] || null, n_facturas: +(doc.match(/^(\d+)/)?.[1] || 0), mas_180: 0, facturas: [] });
+        plan_pagos: r[K.plan] || null, alerta: r[K.al] || null, n_facturas: +(doc.match(/^(\d+)/)?.[1] || 0), mas_180: 0, facturas: [], impagados: [] });
     } else {
       const s = out.get(cod); if (!s) continue;
       const f = { doc, origen: r[K.orig] ?? null, vto: isoD(r[K.vto]), dias: r[K.dias] == null ? null : +r[K.dias], clase: r[K.clas] ?? null, vencida: num(r[K.dv]), no_vencido: num(r[K.nv]), total: num(r[K.tp]) };
       s.facturas.push(f); if ((f.dias || 0) > 180) s.mas_180 += f.vencida;
+    }
+  }
+  // impagados del año (hoja «Impagados 2026», «Impagados 2027»…): para el mayor de la ficha
+  const nImp = wb.SheetNames.find((n) => /^impagados \d{4}$/.test(norm(n)));
+  if (nImp) {
+    const B = XLSX.utils.sheet_to_json(wb.Sheets[nImp], { header: 1, raw: true, defval: null });
+    const bi = B.findIndex((r) => r && norm(r[0]) === 'area manager');
+    if (bi >= 0) {
+      const HB = B[bi].map(norm); const cb = (n) => HB.indexOf(norm(n));
+      const I = { cod: cb('Cód. salón'), doc: cb('Nº impagado (IMP)'), fac: cb('Factura impagada'), tipo: cb('Tipo impagado'), clas: cb('Clasificación (factura impagada)'), fecha: cb('Fecha impagado'), imp: cb('Importe impagado'), est: cb('Estado'), pend: cb('Importe pendiente hoy') };
+      for (const r of B.slice(bi + 1)) {
+        if (!r || r[I.cod] == null || r[I.cod] === '') continue;
+        const s = out.get(String(r[I.cod]).trim()); if (!s) continue;
+        (s.impagados ||= []).push({ doc: r[I.doc] ?? null, factura: r[I.fac] ?? null, tipo: (I.clas >= 0 && r[I.clas]) || r[I.tipo] || null, fecha: isoD(r[I.fecha]), importe: num(r[I.imp]), estado: r[I.est] ?? null, pendiente: num(r[I.pend]) });
+      }
     }
   }
   // fecha de corte (Portada: celda al lado de «Fecha de corte»)
@@ -232,6 +255,53 @@ async function importar(file, done) {
   } catch (e) { C.err(e); }
 }
 
+/* ---------- mayor del año: royalty y producto, facturado / pendiente / cobrado por mes ----------
+   Facturado: royalty de Finanzas (local_royalty) y compras a la central (compras_mes).
+   Pendiente: facturas en cartera X3 al último corte, por mes de vencimiento. Cobrado = facturado − pendiente (aproximado
+   hasta tener el mayor de clientes de X3). Impagados: hoja «Impagados» del reporte, por fecha del impagado. */
+const MES3 = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+async function mayorHtml(localId, u) {
+  const Y = +String(u.fecha_corte).slice(0, 4); const mCorte = +String(u.fecha_corte).slice(5, 7);
+  const [{ data: roy }, { data: cmp }] = await Promise.all([
+    C.sb.from('local_royalty').select('mes,importe,fuente').eq('company_id', EMPRESA()).eq('local_id', localId).gte('mes', `${Y}-01-01`).lte('mes', `${Y}-12-31`),
+    C.sb.from('compras_mes').select('mes,importe').eq('company_id', EMPRESA()).eq('local_id', localId).eq('proveedor', 'central').gte('mes', `${Y}-01-01`).lte('mes', `${Y}-12-31`),
+  ]);
+  const z = () => Array(12).fill(0); const mi = (d) => +String(d).slice(5, 7) - 1;
+  const fRoy = z(), fProd = z(), pRoy = z(), pProd = z(), pOtr = z(), imp = z(), impP = z(); const hayRoy = z(), hayProd = z();
+  let antRoy = 0, antProd = 0, antOtr = 0;
+  for (const r of roy || []) { fRoy[mi(r.mes)] += +r.importe || 0; hayRoy[mi(r.mes)] = 1; }
+  for (const r of cmp || []) { fProd[mi(r.mes)] += +r.importe || 0; hayProd[mi(r.mes)] = 1; }
+  for (const f of u.facturas || []) {
+    const v = (+f.vencida || 0) + (+f.no_vencido || 0); if (!v) continue;
+    const cl = /royalty/i.test(f.clase || '') ? 'r' : /producto/i.test(f.clase || '') ? 'p' : 'o';
+    const y = f.vto ? +f.vto.slice(0, 4) : Y - 1;
+    if (y < Y) { if (cl === 'r') antRoy += v; else if (cl === 'p') antProd += v; else antOtr += v; continue; }
+    if (y > Y) continue;
+    (cl === 'r' ? pRoy : cl === 'p' ? pProd : pOtr)[mi(f.vto)] += v;
+  }
+  for (const x of u.impagados || []) { if (!x.fecha || +x.fecha.slice(0, 4) !== Y) continue; imp[mi(x.fecha)] += +x.importe || 0; impP[mi(x.fecha)] += +x.pendiente || 0; }
+  const sinDetalle = !(u.facturas || []).length && (+u.total_pendiente || 0) !== 0;
+  if (!(roy || []).length && !(cmp || []).length && !(u.facturas || []).length) return '';
+  const n = (x) => (x ? Math.round(x).toLocaleString('es-ES', { useGrouping: 'always' }) : '');
+  const meses = Array.from({ length: 12 }, (_, i) => i);
+  const fila = (t, arr, cls = '', ant = null, solo = null) => `<tr class="${cls}"><td class="l">${t}</td><td class="ant">${ant == null ? '' : n(ant)}</td>${meses.map((i) => `<td class="${i + 1 > mCorte ? 'fut' : ''}">${solo && !solo[i] ? '' : n(arr[i])}</td>`).join('')}<td><b>${n(arr.reduce((a, b) => a + b, 0) + (ant || 0))}</b></td></tr>`;
+  const cob = (f, p, hay) => f.map((x, i) => (hay[i] && i + 1 <= mCorte ? Math.max(0, x - p[i]) : 0));
+  const est = (f, p, hay) => meses.map((i) => (i + 1 > mCorte ? '' : p[i] > 0.5 ? '<span class="dd-pill" style="background:#e2445c">Debe</span>' : hay[i] ? '<span class="dd-pill" style="background:#00c875">Pagado</span>' : ''));
+  const filaEst = (t, e) => `<tr class="est"><td class="l">${t}</td><td class="ant"></td>${e.map((x) => `<td>${x}</td>`).join('')}<td></td></tr>`;
+  const fuenteRoy = (roy || [])[0]?.fuente || 'Finanzas';
+  return `<div class="card"><h3>Mayor ${Y} · royalty y producto</h3>
+    <p class="sub">Facturado: royalty de ${esc(fuenteRoy)}; producto = compras a la central. Pendiente: facturas en cartera X3 al corte del ${fd(u.fecha_corte)}, por mes de vencimiento. Cobrado = facturado − pendiente (aproximado hasta tener el mayor de clientes de X3).</p>
+    ${sinDetalle ? '<div class="lc-note"><span>Este corte se cargó sin el detalle por factura: vuelve a subir el reporte de deuda con el botón de Red › Deuda y aquí saldrá lo pendiente de cada mes.</span></div>' : ''}
+    <div style="overflow-x:auto"><table class="dd-t dd-may" data-nosort><thead><tr><th class="l"></th><th title="Pendiente de años anteriores">Antes de ${Y}</th>${MES3.map((m) => `<th>${m}</th>`).join('')}<th>Total</th></tr></thead><tbody>
+      <tr class="grp"><td class="l" colspan="15">Royalty</td></tr>
+      ${fila('Facturado', fRoy, '', null, hayRoy)}${fila('Pendiente', pRoy, 'pend', antRoy)}${fila('Cobrado', cob(fRoy, pRoy, hayRoy), 'cob')}${filaEst('Situación', est(fRoy, pRoy, hayRoy))}
+      <tr class="grp"><td class="l" colspan="15">Producto</td></tr>
+      ${fila('Facturado (central)', fProd, '', null, hayProd)}${fila('Pendiente', pProd, 'pend', antProd)}${fila('Cobrado', cob(fProd, pProd, hayProd), 'cob')}${filaEst('Situación', est(fProd, pProd, hayProd))}
+      ${pOtr.some(Boolean) || antOtr ? `<tr class="grp"><td class="l" colspan="15">Otros y planes de pago</td></tr>${fila('Pendiente', pOtr, 'pend', antOtr)}` : ''}
+      ${imp.some(Boolean) ? `<tr class="grp"><td class="l" colspan="15">Impagados (devoluciones del mes)</td></tr>${fila('Importe impagado', imp)}${fila('Sigue pendiente', impP, 'pend')}` : ''}
+    </tbody></table></div></div>`;
+}
+
 /* ---------- pestaña Deuda de la ficha del local ---------- */
 export async function fichaDeuda(localId, ctx) {
   C = ctx || C; css();
@@ -240,7 +310,8 @@ export async function fichaDeuda(localId, ctx) {
   if (!data?.length) return `<div class="card"><h3>Deuda</h3><p class="sub">No hay deuda cargada para este local. Si es una franquicia, revisa que tenga su código de salón (tercero X3 pedido) en Códigos.</p></div>`;
   const u = data[0]; const G = await gestionLocal(); const g = G[localId];
   const facts = (u.facturas || []).filter((f) => f.vencida || f.no_vencido);
-  return `<div class="dd-kpis">
+  const mayor = await mayorHtml(localId, u);
+  return `${mayor}<div class="dd-kpis">
       <div><span>Deuda vencida · ${fd(u.fecha_corte)}</span><b class="${+u.deuda_vencida > 0 ? 'bad' : ''}">${eur(u.deuda_vencida)}</b></div>
       <div><span>Royalty</span><b>${eur(u.royalty)}</b></div><div><span>Producto</span><b>${eur(u.producto)}</b></div>
       <div><span>Plan de pagos vencido</span><b>${eur(u.plan_vencido)}</b></div><div><span>Más de 180 días</span><b>${eur(u.mas_180)}</b></div><div><span>No vencido</span><b>${eur(u.no_vencido)}</b></div>
