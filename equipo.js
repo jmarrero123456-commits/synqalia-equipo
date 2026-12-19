@@ -4,7 +4,7 @@
    - Carga (solo admin, Red › Carga de Maxneo): el JSON que se saca de Maxneo › Estadísticas › Análisis de salones.
      Se lee en el navegador y se guarda en trozos con equipo_cargar(). Más adelante: el Excel diario de Maxneo y su API. */
 
-import * as RK from './equipo-ranking.js?v=10';
+import * as RK from './equipo-ranking.js?v=11';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -23,6 +23,7 @@ function css() {
   s.textContent = `
   .eq-bar { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px; }
   .eq-bar label { display:grid; gap:3px; font-size:11px; color:var(--muted); font-weight:700; text-transform:uppercase; }
+  .eq-salon { display:inline-block; align-self:flex-end; padding:6px 12px; border-radius:8px; background:var(--soft, #f1f5f9); font-size:14px; } .eq-salon[hidden] { display:none; }
   .eq-crumbs { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:12px; font-size:14px; }
   .eq-crumbs button { border:0; background:none; color:var(--accent, #0f766e); cursor:pointer; font:inherit; padding:4px 0; text-decoration:underline; }
   .eq-k { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; margin-bottom:14px; }
@@ -178,14 +179,26 @@ export async function renderDashboard(el, sid, ctx) {
     else { const mios = S.filter((s) => s.am_email === me); if (mios.length) S = mios; }
     const tabsH = `<div class="eq-tabs" role="tablist">${TABS.map(([k2, l2]) => `<button role="tab" data-tab="${k2}" aria-selected="${(F.tab || 'equipo') === k2}">${l2}</button>`).join('')}</div>`;
     const amSel = isAdmin() ? `<label>Área manager<select class="input" id="eq-am"><option value="">Toda la red propia</option>${ams.map((x) => `<option ${x === F.am ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>` : '';
+    const salonAct = (F.tab === 'producto' || F.tab === 'servicio') ? F.rk?.salon : (F.path[1] && F.path[1] !== '@local' ? F.path[1] : '');
+    const sAct = salonAct ? D.shops.find((x) => x.id === salonAct) : null;
+    const tagHtml = (s0) => (s0 ? `Salón <b>${esc(s0.n)}</b><span class="sub"> · ${esc(s0.marca)}${s0.am ? ' · ' + esc(s0.am) : ''}</span>` : '');
+    const salonTag = `<span class="eq-salon" id="eq-salon"${sAct ? '' : ' hidden'}>${tagHtml(sAct)}</span>`;
+    // Productos y Servicios cambian de salón sin redibujar la página: actualizan esta etiqueta.
+    const ponTag = (id) => { const t = el.querySelector('#eq-salon'); if (!t) return; const s0 = id ? D.shops.find((x) => x.id === id) : null; t.innerHTML = tagHtml(s0); t.hidden = !s0; };
     const bindTabs = () => {
-      el.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { F.tab = b.dataset.tab; draw(); }));
+      el.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+        // El salón elegido se mantiene al pasar entre Equipo, Productos y Servicios.
+        const de = F.tab || 'equipo', a2 = b.dataset.tab;
+        if (de === 'equipo' && a2 !== 'equipo') { const id = F.path[1] && F.path[1] !== '@local' ? F.path[1] : ''; F.rk ||= { per: 'ult', cmp: 'py', marca: '', salon: '', producto: { path: [], q: '' }, servicio: { path: [], q: '' } }; if (id !== F.rk.salon) { F.rk.salon = id; F.rk.marca = ''; for (const t of ['producto', 'servicio']) F.rk[t].path = []; } }
+        if (de !== 'equipo' && a2 === 'equipo') { const id = F.rk?.salon || ''; const s0 = id && D.shops.find((x) => x.id === id); if (s0) { if (F.path[1] !== id) F.path = [s0.marca, id]; } else if (F.path.length >= 2) F.path = []; }
+        F.tab = a2; draw();
+      }));
       el.querySelector('#eq-am')?.addEventListener('change', (e) => { F.am = e.target.value; F.path = []; if (F.rk) { F.rk.salon = ''; for (const t of ['producto', 'servicio']) F.rk[t].path = []; } draw(); });
     };
     if (F.tab === 'producto' || F.tab === 'servicio') {
-      el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', 'Datos de Maxneo, importes con IVA')}${tabsH}${amSel ? `<div class="eq-bar">${amSel}</div>` : ''}<div id="eq-rk"></div></div>`;
+      el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', 'Datos de Maxneo, importes con IVA')}${tabsH}<div class="eq-bar" style="align-items:flex-end">${amSel}${salonTag}</div><div id="eq-rk"></div></div>`;
       C.bindMenu?.(el); bindTabs();
-      RK.render(el.querySelector('#eq-rk'), { C, D, F, S, tipo: F.tab, nf, eur, vs, cls, esc, tips: bindTips });
+      RK.render(el.querySelector('#eq-rk'), { C, D, F, S, tipo: F.tab, nf, eur, vs, cls, esc, tips: bindTips, ponTag });
       return;
     }
     const mk = F.mes; const mi = +mk.slice(5, 7) - 1;
@@ -377,7 +390,7 @@ export async function renderDashboard(el, sid, ctx) {
     el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', `Datos de Maxneo, importes con IVA · ${perTxt}${carga ? ` · cargado el ${C.fmtD(carga.created_at.slice(0, 10))}` : ''}`)}
       ${tabsH}
       <div class="eq-bar">
-        ${amSel}
+        ${amSel}${salonTag}
         <label>Periodo<select class="input" id="eq-per"><option value="mes" ${F.per === 'mes' ? 'selected' : ''}>Solo el mes</option><option value="ytd" ${F.per === 'ytd' ? 'selected' : ''}>Acumulado del año</option></select></label>
         <label>${F.per === 'ytd' ? 'Hasta' : 'Mes'}<select class="input" id="eq-mes">${D.meses.map((m) => `<option value="${m}" ${m === mk ? 'selected' : ''}>${MES[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}</option>`).join('')}</select></label>
         ${opcCmp.length ? `<label>Comparar con<select class="input" id="eq-cmp">${opcCmp.map(([k2, l2]) => `<option value="${k2}" ${k2 === cmpK ? 'selected' : ''}>${l2}</option>`).join('')}</select></label>` : ''}
