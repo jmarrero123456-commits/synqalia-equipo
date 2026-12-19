@@ -23,7 +23,7 @@ function css() {
   s.textContent = `
   .eq-bar { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px; }
   .eq-bar label { display:grid; gap:3px; font-size:11px; color:var(--muted); font-weight:700; text-transform:uppercase; }
-  .eq-salon { display:inline-block; align-self:flex-end; padding:6px 12px; border-radius:8px; background:var(--soft, #f1f5f9); font-size:14px; } .eq-salon[hidden] { display:none; }
+  .eq-salon { display:inline-block; align-self:flex-end; padding:4px 14px; border-radius:8px; background:var(--soft, #f1f5f9); font-size:20px; font-weight:700; line-height:1.3; } .eq-salon[hidden] { display:none; }
   .eq-crumbs { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:12px; font-size:14px; }
   .eq-crumbs button { border:0; background:none; color:var(--accent, #0f766e); cursor:pointer; font:inherit; padding:4px 0; text-decoration:underline; }
   .eq-k { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; margin-bottom:14px; }
@@ -181,7 +181,7 @@ export async function renderDashboard(el, sid, ctx) {
     const amSel = isAdmin() ? `<label>Área manager<select class="input" id="eq-am"><option value="">Toda la red propia</option>${ams.map((x) => `<option ${x === F.am ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>` : '';
     const salonAct = (F.tab === 'producto' || F.tab === 'servicio') ? F.rk?.salon : (F.path[1] && F.path[1] !== '@local' ? F.path[1] : '');
     const sAct = salonAct ? D.shops.find((x) => x.id === salonAct) : null;
-    const tagHtml = (s0) => (s0 ? `Salón <b>${esc(s0.n)}</b><span class="sub"> · ${esc(s0.marca)}${s0.am ? ' · ' + esc(s0.am) : ''}</span>` : '');
+    const tagHtml = (s0) => (s0 ? esc(s0.n) : '');
     const salonTag = `<span class="eq-salon" id="eq-salon"${sAct ? '' : ' hidden'}>${tagHtml(sAct)}</span>`;
     // Productos y Servicios cambian de salón sin redibujar la página: actualizan esta etiqueta.
     const ponTag = (id) => { const t = el.querySelector('#eq-salon'); if (!t) return; const s0 = id ? D.shops.find((x) => x.id === id) : null; t.innerHTML = tagHtml(s0); t.hidden = !s0; };
