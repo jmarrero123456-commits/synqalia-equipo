@@ -16,20 +16,22 @@ function css() {
   .rk-chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
   .rk-chips button { border:1px solid var(--line); background:var(--panel); color:inherit; border-radius:999px; padding:7px 13px; font:inherit; font-size:13px; font-weight:600; cursor:pointer; min-height:36px; }
   .rk-chips button[aria-pressed=true] { background:#0f766e; border-color:#0f766e; color:#fff; }
-  .rk-grid { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:14px; } @media (max-width:900px) { .rk-grid { grid-template-columns:minmax(0,1fr); } }
-  table.rk-t td .bar { height:7px; background:var(--soft); border-radius:999px; margin-top:5px; min-width:120px; overflow:hidden; } table.rk-t td .bar i { display:block; height:7px; border-radius:999px; background:#2563eb; }
+  .rk-grid { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:12px 16px; align-items:start; margin-bottom:6px; } @media (max-width:900px) { .rk-grid { grid-template-columns:minmax(0,1fr); } }
+  table.rk-t td { padding:4px 8px; } table.rk-t td .c { display:inline; margin-left:6px; } table.rk-t td .bar { height:5px; background:var(--soft); border-radius:999px; margin-top:3px; min-width:120px; overflow:hidden; } table.rk-t td .bar i { display:block; height:5px; border-radius:999px; background:#2563eb; }
   .rk-srv table.rk-t td .bar i { background:#0f766e; }
   table.rk-t td.n { color:var(--muted); font-size:12px; width:2em; }
   .rk-q { min-width:220px; flex:1; }
-  .rk-puente { display:flex; align-items:stretch; gap:4px; height:230px; margin:28px 0 76px; border-bottom:1px solid var(--line); }
+  .rk-puente { display:flex; align-items:stretch; gap:4px; height:210px; margin:22px 0 62px; border-bottom:1px solid var(--line); }
   .rk-tw { width:fit-content; max-width:100%; } .rk-tw table.rk-t { width:auto; } table.rk-t td.l { min-width:200px; max-width:340px; }
-  .rk-lst { max-width:520px; } .rk-lst .eq-row { grid-template-columns:minmax(0,1fr) auto; }
+  .rk-lst { max-width:520px; font-size:13px; } .rk-lst summary { cursor:pointer; color:var(--muted); font-size:12px; margin:2px 0 6px; }
+  .rk-pv > div > p.sub, .rk-pv p.sub { font-size:12.5px; margin:4px 0; } #rk-body .card { margin-bottom:12px; } #rk-body h3 { margin:6px 0 8px; } #rk-body .eq-k { margin-bottom:12px; } .rk-lst .eq-row { grid-template-columns:minmax(0,1fr) auto; }
   .rk-pb span em.pc { display:block; font-style:normal; font-weight:700; font-size:10.5px; }
-  .rk-pvsel { float:right; font-size:12px; font-weight:400; } .rk-pvsel select { margin-left:4px; }
+  .rk-pvsel { float:right; font:inherit; font-size:14px; display:inline-flex; align-items:baseline; gap:2px; } .rk-pvsel i { color:var(--line); font-style:normal; padding:0 4px; }
+  .rk-pvsel button { font:inherit; background:none; border:0; padding:2px 2px; color:var(--muted); cursor:pointer; border-bottom:2px solid transparent; } .rk-pvsel button:hover { color:inherit; } .rk-pvsel button.on { color:inherit; font-weight:700; border-bottom-color:currentColor; }
   .rk-frase { font-size:14px; line-height:1.45; margin:4px 0 12px; }
   .rk-pb { flex:1; position:relative; min-width:0; } .rk-pb i { position:absolute; left:6%; right:6%; border-radius:3px; }
   .rk-pb b.val { position:absolute; left:-6px; right:-6px; text-align:center; font-size:11px; font-weight:700; white-space:nowrap; transform:translateY(-3px); }
-  .rk-pb span { position:absolute; top:100%; left:-2px; right:-2px; font-size:10.5px; line-height:1.15; color:var(--muted); text-align:center; padding-top:4px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; word-break:break-word; }
+  .rk-pb span { position:absolute; top:100%; left:-2px; right:-2px; font-size:10.5px; line-height:1.15; color:var(--muted); text-align:center; padding-top:4px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; word-break:break-word; }
   .rk-pb.tot span { font-weight:700; color:inherit; }
   .rk-pb .corte { position:absolute; left:0; right:0; bottom:10%; height:7px; background:repeating-linear-gradient(135deg, var(--panel, #fff) 0 3px, transparent 3px 6px); }
   `;
@@ -163,7 +165,7 @@ export async function render(el, x) {
     const aT = op.pct ? 0 : lo; // en %, las barras de total salen del 0
     return `<div class="rk-puente">${bar(cmpTxt, aT, ini, '#64748b', `<b>${esc(cmpTxt)}</b><br>${lT(ini)}`, fT(ini), 1)}${barras.map((x) => bar(x.l, x.a, x.b, col(x), `<b>${esc(x.l)}</b><br>${sg(x.d)}${largo(x.d)}${x.tip ? '<br>' + x.tip : ''}`, sg(x.d) + fmt(x.d), 0, x.own != null && !op.sinPc ? pT(x.own) : '')).join('')}${bar(perTxt, aT, fin, '#1e293b', `<b>${esc(perTxt)}</b><br>${lT(fin)}${op.pct ? '' : ' · ' + vs(fin, ini)}`, fT(fin), 1)}</div>
       <p class="sub">${op.nota || `Para que se vean bien las subidas y bajadas, las barras no empiezan en cero (la marca rayada lo indica): ${esc(cmpTxt)} ${largo(ini)} y ${esc(perTxt)} ${largo(fin)}, ${vs(fin, ini)}.`}${/en curso/.test(perTxt) ? ' Ojo: el mes en curso aún no está completo.' : ''}</p>
-      <div class="rk-lst"><div class="eq-row"><span>${esc(cmpTxt)}</span><span class="v">${lT(ini)}</span></div>${pasos.map((x) => `<div class="eq-row"><span>${esc(x.l)}</span><span class="v ${x.r ? '' : x.d > 0 ? 'eq-ok' : 'eq-bad'}">${sg(x.d)}${largo(x.d)}${x.extra ? ` <span class="sub">${x.extra}</span>` : ''}</span></div>`).join('')}<div class="eq-row"><span><b>${esc(perTxt)}</b></span><span class="v"><b>${lT(fin)}</b>${op.pct ? '' : ` <span class="${cls(fin, ini)}">${vs(fin, ini)}</span>`}</span></div></div>`;
+      <details class="rk-lst"><summary>Ver el detalle</summary><div class="eq-row"><span>${esc(cmpTxt)}</span><span class="v">${lT(ini)}</span></div>${pasos.map((x) => `<div class="eq-row"><span>${esc(x.l)}</span><span class="v ${x.r ? '' : x.d > 0 ? 'eq-ok' : 'eq-bad'}">${sg(x.d)}${largo(x.d)}${x.extra ? ` <span class="sub">${x.extra}</span>` : ''}</span></div>`).join('')}<div class="eq-row"><span><b>${esc(perTxt)}</b></span><span class="v"><b>${lT(fin)}</b>${op.pct ? '' : ` <span class="${cls(fin, ini)}">${vs(fin, ini)}</span>`}</span></div></details>`;
   };
   // Puente por producto o servicio: lo que más sube, lo que más baja y el resto. modo 'u' = en número de servicios.
   const pasosPuente = (items, ini, fin, modo) => {
@@ -187,7 +189,8 @@ export async function render(el, x) {
     const iniU = esP || op.soloEur ? 0 : items.reduce((u, f) => u + (+f.uc || 0), 0), finU = items.reduce((u, f) => u + (+f.u || 0), 0);
     const uB = iniU > 0 ? `<div data-pv="u"${pv === 'u' ? '' : ' hidden'}><p class="sub">Cómo se pasa de ${nf(iniU)} servicios a ${nf(finU)}: los que más suben (verde), los que más bajan (rojo) y el resto (gris). Maxneo no da los servicios del año anterior de los que este año no se han hecho, así que «${esc(cmpTxt)}» puede quedarse algo corto.</p>${cascada(pasosPuente(items, iniU, finU, 'u'), iniU, finU, cortoU, (v) => nf(Math.round(v)) + ' servicios')}</div>` : '';
     const eurOut = !uB && pv === 'u' ? eurB.replace(' hidden>', '>') : eurB;
-    const sel = `<label class="rk-pvsel">Ver en <select data-pvsel><option value="eur"${pv === 'eur' ? ' selected' : ''}>euros</option><option value="pct"${pv === 'pct' ? ' selected' : ''}>% de crecimiento</option>${uB ? `<option value="u"${pv === 'u' ? ' selected' : ''}>${esP ? 'unidades' : 'número de servicios'}</option>` : ''}</select></label>`;
+    const opc = [['eur', 'Euros'], ['pct', '%'], ...(uB ? [['u', esP ? 'Unidades' : 'Servicios']] : [])];
+    const sel = `<span class="rk-pvsel">${opc.map(([k, t]) => `<button type="button" data-pvk="${k}" class="${pv === k || (k === 'eur' && !uB && pv === 'u') ? 'on' : ''}">${t}</button>`).join('<i>/</i>')}</span>`;
     return `<div class="card rk-pv"><h3>Puente de ${esc(que)} ${sel}</h3>${eurOut}${pctB}${uB}</div>`;
   };
   // Las 4 palancas de una familia de servicios: facturación = clientes atendidos × % que se la llevan × servicios por cliente × precio medio.
@@ -213,7 +216,7 @@ export async function render(el, x) {
       frase = `<p class="rk-frase"><b>${esc(que)} ${v >= vc ? 'crece' : 'cae'} ${sg(v - vc)}${eur(v - vc)} (${vs(v, vc)}).</b> ${up.length ? `Lo que más empuja: <b>${esc(up[0].l.toLowerCase())}</b> (${sg(up[0].d)}${corto(up[0].d)})${up[1] ? ` y ${esc(up[1].l.toLowerCase())} (${sg(up[1].d)}${corto(up[1].d)})` : ''}.` : ''} ${dn.length ? `Lo que más frena: <b>${esc(dn[0].l.toLowerCase())}</b> (${corto(dn[0].d)})${dn[1] ? ` y ${esc(dn[1].l.toLowerCase())} (${corto(dn[1].d)})` : ''}.` : ''}</p>`;
     }
     const k = (x) => `<div><div class="t">${esc(x.l)}</div><div class="v">${x.a != null ? x.f(x.a) : '—'}</div><div class="s ${conPy ? (x.d >= 0 ? 'eq-ok' : 'eq-bad') : ''}">${cmp && x.b != null ? `${dif(x)} vs ${esc(cmpTxt)} (${x.f(x.b)})${conPy ? `<br><b>${sg(x.d)}${eur(x.d)}</b> de facturación` : ''}` : ''}</div></div>`;
-    return `<div class="card"><h3>¿Por qué ${v >= vc || !cmp ? 'crece' : 'cae'} ${esc(que)}? Las 4 palancas</h3><div class="rk-grid"><div>${conPy ? cascada(filas.map((x) => ({ l: x.l, d: x.d, tip: `${x.f(x.b)} → ${x.f(x.a)}` })), vc, v, corto, eur) : ''}</div><div>${frase}<div class="eq-k">${filas.map(k).join('')}</div></div></div>
+    return `<div class="card"><h3>¿Por qué ${v >= vc || !cmp ? 'crece' : 'cae'} ${esc(que)}? Las 4 palancas</h3><div class="rk-grid"><div>${conPy ? cascada(filas.map((x) => ({ l: x.l, d: x.d, tip: `${x.f(x.b)} → ${x.f(x.a)}` })), vc, v, corto, eur) : ''}</div><div>${frase}<div class="eq-k" style="grid-template-columns:repeat(2,minmax(0,1fr))">${filas.map(k).join('')}</div></div></div>
       <p class="sub">Facturación = clientes atendidos × % que se llevan ${esc(que)} × servicios por cliente × precio medio. Cada euro de diferencia se reparte entre las 4 palancas según cuánto cambia cada una.${pc && Math.abs(vc - vcm) >= 1 ? ` Maxneo no da los servicios del año anterior de los que este año no se han hecho (${eur(vc - vcm)} de ${esc(cmpTxt)}); se estiman a su precio medio.` : ''}</p></div>`;
   };
   // ¿Crece por unidades o por precio? Solo con los que tienen unidades del periodo de comparación (servicios).
@@ -296,7 +299,7 @@ export async function render(el, x) {
   } catch (e) {
     body.innerHTML = `<div class="card"><h3>No se han podido leer los datos</h3><p class="sub">${esc(e.message || String(e))}</p></div>`;
   }
-  body.querySelectorAll('select[data-pvsel]').forEach((sl) => sl.addEventListener('change', () => { R.pv = sl.value; sl.closest('.rk-pv').querySelectorAll('[data-pv]').forEach((d) => { d.hidden = d.dataset.pv !== sl.value; }); }));
+  body.querySelectorAll('.rk-pvsel button').forEach((bt) => bt.addEventListener('click', () => { const k = bt.dataset.pvk; R.pv = k; const c = bt.closest('.rk-pv'); c.querySelectorAll('.rk-pvsel button').forEach((x) => x.classList.toggle('on', x === bt)); c.querySelectorAll('[data-pv]').forEach((d) => { d.hidden = d.dataset.pv !== k; }); }));
   body.querySelectorAll('tr[data-go]').forEach((tr) => {
     const go = () => { apilar(); const g = JSON.parse(tr.dataset.go); if (Array.isArray(g)) T.path = g; else if (g.salon) { R.salon = g.salon; const sh = D.shops.find((z) => z.id === g.salon); if (sh && R.marca && sh.marca !== R.marca) R.marca = ''; } T.q = ''; redraw(); window.scrollTo(0, 0); };
     tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
