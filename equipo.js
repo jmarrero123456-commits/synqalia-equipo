@@ -50,6 +50,9 @@ function css() {
   .eq-row { display:grid; grid-template-columns:10em minmax(0,1fr) 6.5em; gap:8px; align-items:center; font-size:13px; padding:3px 0; }
   .eq-ct { display:flex; justify-content:space-between; align-items:center; gap:8px; } .eq-ct select { width:auto; font-size:12px; padding:4px 8px; }
   .eq-row4 { display:grid; grid-template-columns:10em minmax(0,1fr) 7em 9em; gap:8px; align-items:center; font-size:13px; padding:3px 0; } .eq-row4 .r { height:12px; background:#0f766e; border-radius:999px; } .eq-row4 .v { text-align:right; font-variant-numeric:tabular-nums; } .eq-row4 .p { color:var(--muted); font-size:12px; } .eq-hd { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .eq-row5 { display:grid; grid-template-columns:10em minmax(0,1fr) 7.5em 10em; gap:8px; align-items:center; font-size:13px; padding:3px 0; }
+  .eq-row5 .bt { position:relative; height:12px; } .eq-row5 .r { height:12px; background:#0f766e; border-radius:999px; } .eq-row5 .mk { position:absolute; top:-3px; width:2px; height:18px; background:#f59e0b; border-radius:1px; }
+  .eq-row5 .v { text-align:right; font-variant-numeric:tabular-nums; } .eq-row5 .p { font-size:12px; } .eq-row5 em { font-style:normal; font-size:11px; } .mk-l { display:inline-block; width:2px; height:11px; background:#f59e0b; vertical-align:middle; margin-right:4px; }
   .eq-row .r { height:12px; background:#0f766e; border-radius:3px; } .eq-row .v { text-align:right; }
   .eq-ev { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:4px; align-items:end; height:140px; border-bottom:1px solid var(--line); }
   .eq-ev div { display:flex; gap:2px; align-items:end; height:100%; } .eq-ev i { flex:1; border-radius:3px 3px 0 0; }
@@ -65,7 +68,7 @@ async function todo(q) { const out = []; for (let f = 0; ; f += 1000) { const { 
 async function cargarDatos(anio) {
   const co = EMPRESA(); const d0 = `${anio}-01-01`, d1 = `${anio}-12-31`;
   let [sal, prof, des, locs, cg, fr] = await Promise.all([
-    todo(() => C.sb.from('equipo_salon_mes').select('mx_shop,local_id,salon,marca,mes,facturacion,facturacion_py,tickets,tickets_py,carga_id').eq('company_id', co).gte('mes', d0).lte('mes', d1).order('id')),
+    todo(() => C.sb.from('equipo_salon_mes').select('mx_shop,local_id,salon,marca,cluster,mes,facturacion,facturacion_py,tickets,tickets_py,carga_id').eq('company_id', co).gte('mes', d0).lte('mes', d1).order('id')),
     todo(() => C.sb.from('equipo_prof_mes').select('mx_shop,local_id,mes,prof_id,nombre,categoria,servicios,productos,total_py,servicios_py,productos_py,ocupacion,ocupacion_py,horas,horas_ocupadas,horas_py,tickets,tickets_py,tickets_producto,unidades_producto,tickets_mujer,tickets_hombre').eq('company_id', co).gte('mes', d0).lte('mes', d1).order('id')),
     todo(() => C.sb.from('equipo_desglose_mes').select('mx_shop,mes,tipo,prof_id,etiqueta,importe,importe_py,unidades,extra').eq('company_id', co).eq('prof_id', '').gte('mes', d0).lte('mes', d1).order('id')),
     todo(() => C.sb.from('locales').select('id,nombre,marca,ciudad,responsable,responsable_email,propio').eq('company_id', co).order('id')),
@@ -79,7 +82,7 @@ async function cargarDatos(anio) {
   const shops = new Map();
   for (const r of sal) {
     const l = L.get(r.local_id) || {};
-    if (!shops.has(r.mx_shop)) shops.set(r.mx_shop, { id: r.mx_shop, local_id: r.local_id, n: l.nombre || r.salon, marca: l.marca || r.marca || 'Sin marca', city: l.ciudad || '', am: l.responsable || 'Sin área manager', am_email: (l.responsable_email || '').toLowerCase(), m: {} });
+    if (!shops.has(r.mx_shop)) shops.set(r.mx_shop, { id: r.mx_shop, local_id: r.local_id, n: l.nombre || r.salon, marca: l.marca || r.marca || 'Sin marca', city: l.ciudad || '', am: l.responsable || 'Sin área manager', am_email: (l.responsable_email || '').toLowerCase(), cluster: r.cluster || '', m: {} });
     shops.get(r.mx_shop).m[r.mes.slice(0, 7)] = { t: +r.facturacion || 0, py: +r.facturacion_py || 0, tk: r.tickets || 0, tkpy: r.tickets_py || 0, st: [], fam: [], br: [] };
   }
   for (const r of prof) { const s = shops.get(r.mx_shop); const m = s?.m[r.mes.slice(0, 7)]; if (m) { r.salon = s.n; m.st.push(r); } }
@@ -153,19 +156,30 @@ export async function renderDashboard(el, sid, ctx) {
       list.sort((x, y) => y.a.tot - x.a.tot); const mx = Math.max(1, ...list.map((r) => r.a.tot)); const off = rows.length; rows.push(...list);
       return `<div class="eq-wrap"><table class="eq-t"><thead><tr><th class="l">${head}</th><th>Facturación</th><th>vs ${F.anio - 1}</th><th>Servicios</th><th>Producto</th><th>Ocupación</th><th>€/hora</th><th>Ticket medio</th><th>Tickets con producto</th></tr></thead><tbody>${list.map((r, i) => `<tr data-i="${off + i}" tabindex="0"><td class="l"><b>${esc(r.l)}</b><span class="c">${esc(r.c)}</span>${barra(r, mx)}</td><td>${eur(r.a.tot)}</td><td class="${cls(r.a.tot, r.a.py)}">${vs(r.a.tot, r.a.py)}</td><td>${eur(r.a.s)}</td><td>${eur(r.a.p)}<span class="c">${r.a.tot ? nf(r.a.p / r.a.tot * 100, 1) + ' %' : ''}</span></td><td>${pct(r.a.occ)}</td><td>${eur(r.a.eh)}</td><td>${eur(r.a.tm)}</td><td>${pct(r.a.tpp)}</td></tr>`).join('')}</tbody></table></div>`;
     };
-    // Peso de cada familia / marca: por facturación o por tickets (familias) / unidades (marcas). Se elige en la tarjeta.
-    const barras = (items, tit, kind, tkTot) => {
+    // Mezcla de un grupo de salones: cuota de cada familia/marca por facturación (pf) y por tickets/unidades (pq).
+    const mezcla = (ss, key) => { const it = sumBy(ss, key); const tv = it.reduce((u, x) => u + x[1], 0); const tq = key === 'br' ? it.reduce((u, x) => u + (+x[3] || 0), 0) : tkDe(ss);
+      return new Map(it.map(([l, v, , q]) => [l, { pf: tv ? v / tv * 100 : null, pq: tq && q != null ? q / tq * 100 : null }])); };
+    // Familias / marcas: peso por facturación o por tickets (familias) / unidades (marcas), con la línea de la media de comparación.
+    const barras = (items, tit, kind, tkTot, bench) => {
       items = items.filter((x) => x[1] > 0 || x[3] > 0); if (!items.length) return '';
       const hasQ = items.some((x) => x[3] != null);
       const modos = kind === 'br' ? [['fact', 'Por facturación'], ['uds', 'Por unidades']] : [['fact', 'Por facturación'], ['tick', 'Por tickets']];
       const modo = hasQ ? (F.modo[kind] || 'fact') : 'fact';
       const totV = items.reduce((u, x) => u + x[1], 0); const totQ = kind === 'br' ? items.reduce((u, x) => u + (+x[3] || 0), 0) : (tkTot || 0);
-      const w = (x) => (modo === 'fact' ? x[1] : +x[3] || 0);
-      items = items.sort((x, y) => w(y) - w(x)).slice(0, 12); const mx = Math.max(1, ...items.map(w));
-      const qTxt = kind === 'br' ? 'uds' : 'tickets';
+      const own = (x) => (modo === 'fact' ? (totV ? x[1] / totV * 100 : 0) : (totQ && x[3] != null ? x[3] / totQ * 100 : 0));
+      const bm = (l) => { const b2 = bench?.map.get(l); return b2 ? (modo === 'fact' ? b2.pf : b2.pq) : null; };
+      items = items.sort((x, y) => own(y) - own(x)).slice(0, 12);
+      const mx = Math.max(1, ...items.map((x) => Math.max(own(x), bm(x[0]) || 0)));
+      const qTxt = kind === 'br' ? 'uds' : 'tickets'; const base = modo === 'fact' ? totV : totQ;
       const sel = hasQ ? `<select class="input eq-modo" data-k="${kind}">${modos.map(([k2, l2]) => `<option value="${k2}" ${k2 === modo ? 'selected' : ''}>${l2}</option>`).join('')}</select>` : '';
-      return `<div class="card"><div class="eq-ct"><h3>${tit}</h3>${sel}</div>${hasQ ? `<div class="eq-row4 eq-hd"><span></span><span></span><span class="v">${modo === 'fact' ? 'Facturación' : kind === 'br' ? 'Unidades' : 'Tickets'}</span><span class="v">% fact. · % ${kind === 'br' ? 'uds.' : 'tickets'}</span></div>` : ''}${items.map((x) => { const [l, v, py, q] = x; const pf = totV ? v / totV * 100 : 0; const pq = totQ && q != null ? q / totQ * 100 : null;
-        return `<div class="${hasQ ? 'eq-row4' : 'eq-row'}" data-tip="${esc(`<b>${esc(l)}</b><br>Facturación ${eur(v)} · <b>${nf(pf, 1)} %</b>${q != null ? `<br>${nf(q)} ${qTxt}${pq != null ? ` · <b>${nf(pq, 1)} %</b>${kind === 'br' ? '' : ' de los tickets'}` : ''}` : ''}${py ? `<br>${F.anio - 1}: ${eur(py)} · ${vs(v, py)}` : ''}`)}"><span>${esc(l)}</span><div class="r" style="width:${(w(x) / mx * 100).toFixed(1)}%"></div><span class="v">${modo === 'fact' ? eur(v) : nf(q) + ' ' + qTxt}</span>${hasQ ? `<span class="v p">${nf(pf, 1)} % · ${pq == null ? '—' : nf(pq, 1) + ' %'}</span>` : ''}</div>`; }).join('')}</div>`;
+      const fmtB = (n) => (modo === 'fact' ? eur(n) : nf(n) + ' ' + qTxt);
+      let oport = 0;
+      const filas = items.map((x) => { const [l, v, py, q] = x; const pf = totV ? v / totV * 100 : 0; const pq = totQ && q != null ? q / totQ * 100 : null; const o = own(x); const b2 = bm(l);
+        const gap = b2 != null ? b2 - o : null; const pot = gap > 0 ? gap / 100 * base : 0; oport += modo === 'fact' ? pot : 0;
+        const tip = `<b>${esc(l)}</b><br>Facturación ${eur(v)} · <b>${nf(pf, 1)} %</b>${q != null ? `<br>${nf(q)} ${qTxt}${pq != null ? ` · <b>${nf(pq, 1)} %</b>${kind === 'br' ? '' : ' de los tickets'}` : ''}` : ''}${b2 != null ? `<br>Media ${esc(bench.label)}: <b>${nf(b2, 1)} %</b> (${gap > 0 ? '−' : '+'}${nf(Math.abs(gap), 1)} pp)${pot ? ` · oportunidad ${fmtB(pot)}` : ''}` : ''}${py ? `<br>${F.anio - 1}: ${eur(py)} · ${vs(v, py)}` : ''}`;
+        return `<div class="eq-row5" data-tip="${esc(tip)}"><span>${esc(l)}</span><div class="bt"><div class="r" style="width:${(o / mx * 100).toFixed(1)}%"></div>${b2 != null ? `<b class="mk" style="left:${(b2 / mx * 100).toFixed(1)}%"></b>` : ''}</div><span class="v">${modo === 'fact' ? eur(v) : nf(q) + ' ' + qTxt}</span><span class="v p">${nf(o, 1)} %${b2 != null ? ` <em class="${gap > 0.05 ? 'eq-bad' : 'eq-ok'}">vs ${nf(b2, 1)} %</em>` : ''}</span></div>`; }).join('');
+      const hd = `<div class="eq-row5 eq-hd"><span></span><span>${bench ? `<b class="mk-l"></b> media ${esc(bench.label)}` : ''}</span><span class="v">${modo === 'fact' ? 'Facturación' : kind === 'br' ? 'Unidades' : 'Tickets'}</span><span class="v">% ${modo === 'fact' ? 'fact.' : kind === 'br' ? 'uds.' : 'tickets'}${bench ? ' vs media' : ''}</span></div>`;
+      return `<div class="card"><div class="eq-ct"><h3>${tit}</h3>${sel}</div>${hd}${filas}${bench && modo === 'fact' && oport > 0 ? `<p class="sub" style="margin-top:8px">Oportunidad: si ${kind === 'br' ? 'las marcas' : 'las familias'} por debajo llegaran a la media ${esc(bench.label)}, serían <b>${eur(oport)}</b> más en este periodo (sin quitar de las demás).</p>` : ''}</div>`;
     };
     const sumBy = (ss, key) => { const m = {}; for (const x of ss) for (const k of MS) for (const [l, v, py, q] of (x.m[k]?.[key] || [])) { m[l] ||= [l, 0, 0, null]; m[l][1] += v; m[l][2] += py; if (q != null) m[l][3] = (m[l][3] || 0) + +q; } return Object.values(m); };
     const tkDe = (ss) => ss.reduce((u, x) => u + MS.reduce((w, k) => w + (x.m[k]?.tk || 0), 0), 0);
@@ -174,6 +188,11 @@ export async function renderDashboard(el, sid, ctx) {
     // Profesionales de un salón en el periodo (un profesional = una fila, sumando sus meses)
     const profsDe = (s) => { const m = new Map(); for (const k of MS) for (const r of s.m[k]?.st || []) { if (!m.has(r.prof_id)) m.set(r.prof_id, { nombre: r.nombre, categoria: r.categoria, rs: [] }); m.get(r.prof_id).rs.push(r); } return [...m.entries()]; };
     const P = F.path;
+    // Con quién se compara la mezcla de familias y marcas (la línea naranja es su media)
+    const grupo = (k, s0) => { const all = D.shops; if (k === 'red') return [all, 'de la red']; if (k === 'marca') return [all.filter((x) => x.marca === s0.marca), 'de ' + s0.marca]; if (k === 'cluster') return [all.filter((x) => x.cluster && x.cluster === s0.cluster), 'del clúster ' + (s0.cluster || '')]; if (k === 'salon') return [[s0], 'del salón']; return [null, ''];};
+    const opcCmp = P.length === 0 ? [] : P.length === 1 ? [['red', 'Toda la red']] : P.length === 2 ? [['marca', 'Su marca'], ['cluster', 'Su clúster de precio'], ['red', 'Toda la red'], ['', 'Sin comparar']] : [['salon', 'Su salón'], ['marca', 'Su marca'], ['cluster', 'Su clúster de precio'], ['', 'Sin comparar']];
+    const cmpK = opcCmp.some(([k2]) => k2 === F.cmp) ? F.cmp : (opcCmp[0]?.[0] || '');
+    const benchDe = (s0, key) => { if (!cmpK || !s0) return null; const [ss, lab] = grupo(cmpK, s0); if (!ss?.length) return null; return { label: lab, map: mezcla(ss, key) }; };
     if (!P.length) {
       a = shopAgg(S, MS); const marcas = [...new Set(S.map((s) => s.marca))];
       body = `<h3>Por marca</h3>` + tabla(marcas.map((m) => { const ss = S.filter((s) => s.marca === m); return { l: m, c: ss.length + ' salones', a: shopAgg(ss, MS), go: [m] }; }), 'Marca')
@@ -183,7 +202,7 @@ export async function renderDashboard(el, sid, ctx) {
     } else if (P.length === 1) {
       const ss = S.filter((s) => s.marca === P[0]); crumbs.push([P[0], 1]); a = shopAgg(ss, MS);
       body = tabla(ss.map((s) => ({ l: s.n, c: `${s.city} · ${s.am}`, a: shopAgg([s], MS), go: [s.marca, s.id] })), 'Salón')
-        + `<div class="eq-ch">${barras(sumBy(ss, 'fam'), 'Servicios por familia', 'fam', tkDe(ss))}${barras(sumBy(ss, 'br'), 'Producto por marca', 'br')}</div>`
+        + `<div class="eq-ch">${barras(sumBy(ss, 'fam'), 'Servicios por familia', 'fam', tkDe(ss), benchDe(ss[0], 'fam'))}${barras(sumBy(ss, 'br'), 'Producto por marca', 'br', 0, benchDe(ss[0], 'br'))}</div>`
         + evo(MES.map((_, k) => [ss.reduce((u, x) => u + (x.m[mkOf(k)]?.t || 0), 0), ss.reduce((u, x) => u + (x.m[mkOf(k)]?.py || 0), 0)]));
     } else {
       const s = D.shops.find((x) => x.id === P[1]); if (!s) { F.path = []; draw(); return; }
@@ -191,7 +210,7 @@ export async function renderDashboard(el, sid, ctx) {
       if (P.length === 2) {
         a = shopAgg([s], MS);
         body = tabla(profsDe(s).map(([id, x]) => ({ l: x.nombre, c: x.categoria || '', a: agg(x.rs), go: [s.marca, s.id, id] })), 'Profesional')
-          + `<div class="eq-ch">${barras(sumBy([s], 'fam'), 'Servicios por familia', 'fam', tkDe([s]))}${barras(sumBy([s], 'br'), 'Producto por marca', 'br')}</div>`
+          + `<div class="eq-ch">${barras(sumBy([s], 'fam'), 'Servicios por familia', 'fam', tkDe([s]), benchDe(s, 'fam'))}${barras(sumBy([s], 'br'), 'Producto por marca', 'br', 0, benchDe(s, 'br'))}</div>`
           + evo(MES.map((_, k) => [s.m[mkOf(k)]?.t || 0, s.m[mkOf(k)]?.py || 0]));
       } else {
         const id = P[2];
@@ -205,6 +224,7 @@ export async function renderDashboard(el, sid, ctx) {
         const dd = (det?.des || []).filter((r) => MS.includes(r.mes.slice(0, 7))); const exOf = (mk2) => (det?.ex || []).filter((r) => r.mes.slice(0, 7) === mk2).map((r) => r.extra).filter(Boolean);
         const suma = (tipo) => { const m = new Map(); for (const r of dd.filter((x) => x.tipo === tipo)) { const k = r.etiqueta; if (!m.has(k)) m.set(k, { l: k, v: 0, py: 0, u: 0, ex: r.extra || {}, ts: 0, mg: 0 }); const o = m.get(k); o.v += +r.importe || 0; o.py += +r.importe_py || 0; o.u += +r.unidades || 0; o.ts += (+r.extra?.pct_tickets || 0) * (+r.unidades || 0); o.mg += (+r.extra?.margen || 0) * (+r.importe || 0); } return [...m.values()].sort((x, y) => y.v - x.v); };
         const fam = suma('familia_servicio').map((o) => [o.l, o.v, 0, null]);
+        const brm = new Map(); for (const o of suma('producto')) { const k2 = o.ex.marca || 'Otras'; const z = brm.get(k2) || [k2, 0, 0, 0]; z[1] += o.v; z[3] += o.u; brm.set(k2, z); } const brs = [...brm.values()];
         const srv = suma('servicio').slice(0, 12); const prd = suma('producto').slice(0, 10);
         const tTk = enPer.reduce((u, r) => u + (r.tickets || 0), 0);
         const mw = enPer.reduce((u, r) => u + (r.tickets_mujer || 0), 0), hw = enPer.reduce((u, r) => u + (r.tickets_hombre || 0), 0);
@@ -222,7 +242,8 @@ export async function renderDashboard(el, sid, ctx) {
         const tbl = (list, cab, fila) => list.length ? `<div class="eq-wrap"><table class="eq-t"><thead><tr>${cab}</tr></thead><tbody>${list.map(fila).join('')}</tbody></table></div>` : '';
         body = `<div class="card"><h3>${esc(nom)} · ${esc(una ? una.categoria || '' : '')}</h3><p class="sub">Ha facturado en ${F.anio} en: ${esc(salones.join(', '))}.${tTk ? ` Tickets: ${nf(tTk)} (mujer ${nf(mw)}, hombre ${nf(hw)}).` : ''} ${(() => { const e = exOf(mk).find((x) => x.estrella); return e ? `Producto estrella (${MES[mi]}): ${esc(e.estrella)}.` : ''; })()}</p></div>`
           + dia
-          + `<div class="eq-ch">${barras(fam, `Servicios por familia · ${perTxt}`, 'fam') || (det ? '<div class="card"><h3>Servicios por familia</h3><p class="sub">Sin detalle de Maxneo para este periodo.</p></div>' : '<div class="card"><p class="sub">Cargando el detalle…</p></div>')}</div>`
+          + `<div class="eq-ch">${barras(fam, `Servicios por familia · ${perTxt}`, 'fam', 0, benchDe(s, 'fam')) || (det ? '<div class="card"><h3>Servicios por familia</h3><p class="sub">Sin detalle de Maxneo para este periodo.</p></div>' : '<div class="card"><p class="sub">Cargando el detalle…</p></div>')}</div>`
+          + (brs.length ? `<div class="eq-ch">${barras(brs, `Producto por marca · ${perTxt}`, 'br', 0, benchDe(s, 'br'))}</div>` : '')
           + (srv.length ? `<h3>Servicios más vendidos · ${perTxt}</h3>` + tbl(srv, `<th class="l">Servicio</th><th>Servicios</th><th>% tickets</th><th>Facturación</th><th>vs ${F.anio - 1}</th><th>Precio medio</th>`, (o) => `<tr><td class="l">${esc(o.l)}<span class="c">${esc(o.ex.familia || '')}</span></td><td>${nf(o.u)}</td><td>${o.u ? nf(o.ts / o.u, 1) + ' %' : '—'}</td><td>${eur(o.v)}</td><td class="${cls(o.v, o.py)}">${vs(o.v, o.py)}</td><td>${o.u ? eur(o.v / o.u) : '—'}</td></tr>`) : '')
           + (prd.length ? `<h3>Productos más vendidos · ${perTxt}</h3>` + tbl(prd, `<th class="l">Producto</th><th>Unidades</th><th>Facturación</th><th>Margen</th>`, (o) => `<tr><td class="l">${esc(o.l)}<span class="c">${esc(o.ex.marca || '')}</span></td><td>${nf(o.u)}</td><td>${eur(o.v)}</td><td>${o.v ? nf(o.mg / o.v, 1) + ' %' : '—'}</td></tr>`) : '')
           + `<h3>Mes a mes</h3><div class="eq-wrap"><table class="eq-t"><thead><tr><th class="l">Mes</th><th>Facturación</th><th>vs ${F.anio - 1}</th><th>Servicios</th><th>Producto</th><th>Ocupación</th><th>€/hora</th><th>Ticket medio</th><th>Tickets con producto</th></tr></thead><tbody>${porMes.map((l, k) => { if (!l.length) return ''; const x = agg(l); return `<tr><td class="l">${MES[k]}</td><td>${eur(x.tot)}</td><td class="${cls(x.tot, x.py)}">${vs(x.tot, x.py)}</td><td>${eur(x.s)}</td><td>${eur(x.p)}</td><td>${pct(x.occ)}</td><td>${eur(x.eh)}</td><td>${eur(x.tm)}</td><td>${pct(x.tpp)}</td></tr>`; }).join('')}</tbody></table></div>`
@@ -236,7 +257,8 @@ export async function renderDashboard(el, sid, ctx) {
         ${isAdmin() ? `<label>Área manager<select class="input" id="eq-am"><option value="">Toda la red propia</option>${ams.map((x) => `<option ${x === F.am ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>` : ''}
         <label>Periodo<select class="input" id="eq-per"><option value="mes" ${F.per === 'mes' ? 'selected' : ''}>Solo el mes</option><option value="ytd" ${F.per === 'ytd' ? 'selected' : ''}>Acumulado del año</option></select></label>
         <label>${F.per === 'ytd' ? 'Hasta' : 'Mes'}<select class="input" id="eq-mes">${D.meses.map((m) => `<option value="${m}" ${m === mk ? 'selected' : ''}>${MES[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}</option>`).join('')}</select></label>
-        <span class="eq-ley"><i class="sv"></i> Servicio <i class="pr"></i> Producto</span>
+        ${opcCmp.length ? `<label>Comparar con<select class="input" id="eq-cmp">${opcCmp.map(([k2, l2]) => `<option value="${k2}" ${k2 === cmpK ? 'selected' : ''}>${l2}</option>`).join('')}</select></label>` : ''}
+        <span class="eq-ley"><i class="sv"></i> Servicio <i class="pr"></i> Producto${opcCmp.length && cmpK ? ' <b class="mk-l"></b> Media' : ''}</span>
       </div>
       <nav class="eq-crumbs">${crumbs.map(([l, d], i) => i === crumbs.length - 1 ? `<b>${esc(l)}</b>` : `<button data-d="${d}">${esc(l)}</button> ›`).join(' ')}</nav>
       <div class="eq-k">${k('Facturación', eur(a.tot), vs(a.tot, a.py) + ' vs ' + (F.anio - 1), cls(a.tot, a.py))}${k('Servicios', eur(a.s), a.tot ? nf(a.s / a.tot * 100, 1) + ' % del total' : '')}${k('Producto', eur(a.p), a.tot ? nf(a.p / a.tot * 100, 1) + ' % del total' : '')}${k('Ocupación', pct(a.occ), a.h ? `${nf(a.hb)} h ocupadas de ${nf(a.h)} h` : '')}${k('€ / hora trabajada', eur(a.eh), '')}${k('Ticket medio', eur(a.tm), a.tk ? nf(a.tk) + ' tickets' : '')}${k('Tickets con producto', pct(a.tpp), '')}${k('Profesionales con venta', nf(a.n), '')}</div>
@@ -253,6 +275,7 @@ export async function renderDashboard(el, sid, ctx) {
     tip.style.display = 'none';
     el.querySelector('#eq-am')?.addEventListener('change', (e) => { F.am = e.target.value; F.path = []; draw(); });
     el.querySelectorAll('.eq-modo').forEach((x) => x.addEventListener('change', () => { F.modo[x.dataset.k] = x.value; draw(); }));
+    el.querySelector('#eq-cmp')?.addEventListener('change', (e) => { F.cmp = e.target.value; draw(); });
     el.querySelector('#eq-per').addEventListener('change', (e) => { F.per = e.target.value; draw(); });
     el.querySelector('#eq-mes').addEventListener('change', (e) => { F.mes = e.target.value; draw(); });
     el.querySelectorAll('.eq-crumbs button').forEach((b) => b.addEventListener('click', () => { F.path = F.path.slice(0, +b.dataset.d); draw(); }));
@@ -275,7 +298,7 @@ export function filasDesdePanel(d) {
     if (!it.value && !perf.length) continue;
     meses.add(mes);
     const nt = g('sales.revenue').items?.[1] || {};
-    salones.push({ mx_shop: sid, salon: (s.name || '').trim(), marca: s.brandName, mes, facturacion: it.value, facturacion_py: it.compare?.value ?? null, facturacion_neta: nt.value ?? null, facturacion_neta_py: nt.compare?.value ?? null, tickets: tk.value ?? null, tickets_py: tk.compare?.value ?? null });
+    salones.push({ mx_shop: sid, salon: (s.name || '').trim(), marca: s.brandName, cluster: s.clusterName || null, mes, facturacion: it.value, facturacion_py: it.compare?.value ?? null, facturacion_neta: nt.value ?? null, facturacion_neta_py: nt.compare?.value ?? null, tickets: tk.value ?? null, tickets_py: tk.compare?.value ?? null });
     const tp = new Map((g('team.products')?.rows || []).map((r) => [String(r.id), r]));
     for (const r of perf) {
       const id = String(r.id); const c = r.cur, p = r.cmp || {}; const t = tp.get(id) || {}; const x = DET[`${sid}|${mk}|${id}`];
