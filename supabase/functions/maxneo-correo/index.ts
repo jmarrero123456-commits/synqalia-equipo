@@ -9,6 +9,7 @@
 //            MAXNEO_REMITENTE (por defecto noreply@grupoprovalliance.es), MAXNEO_EMPRESA (por defecto provalliance).
 // Portable: solo fetch, variables de entorno, lib/auth, lib/storage y SQL estándar; Deno.serve se cambia por Node.
 import * as XLSX from 'npm:xlsx@0.18.5';
+import { unzipSync } from 'npm:fflate@0.8.2';
 import { clienteServicio, usuarioDePeticion } from '../_shared/auth.ts';
 import { almacen, nombreSeguro } from '../_shared/storage.ts';
 import { tokenDe } from '../_shared/correo-graph.ts';
@@ -38,11 +39,29 @@ async function cronValido(dado: string): Promise<boolean> {
 }
 
 function tipoDe(nombre: string, asunto: string): string {
-  const n = (nombre + ' ' + asunto).toLowerCase();
-  if (/stock|movimiento/.test(nombre.toLowerCase())) return 'stock';
-  if (/cobro/.test(nombre.toLowerCase())) return 'cobros';
-  if (/venta/.test(nombre.toLowerCase())) return 'venta';
+  const n = (nombre + ' ' + asunto).toLowerCase(), f = nombre.toLowerCase();
+  if (/\.zip$/i.test(nombre)) return 'zip';                  // Maxneo junta los informes en un .zip
+  if (/stock|movimiento/.test(f)) return 'stock';
+  if (/cobro|pagos-del-pos|pagos del pos/.test(f)) return 'cobros';
+  if (/venta|contribucion/.test(f)) return 'venta';
+  if (/^productos|^variantes/.test(f)) return 'catalogo';
   return /\.(xlsx|xls|csv)$/i.test(nombre) && /informe jaime/.test(n) ? 'otro' : 'ignorado';
+}
+// CSV de Maxneo (separador «;», comillas dobles, UTF-8 con BOM) → filas, como sheet_to_json(header:1).
+function filasCsv(bytes: Uint8Array): (string | null)[][] {
+  const t = new TextDecoder('utf-8').decode(bytes).replace(/^\uFEFF/, '');
+  const sep = (t.split('\n', 1)[0].match(/;/g) || []).length >= (t.split('\n', 1)[0].match(/,/g) || []).length ? ';' : ',';
+  const rows: (string | null)[][] = []; let r: (string | null)[] = [], f = '', q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === sep) { r.push(f === '' ? null : f); f = ''; }
+    else if (c === '\n') { f = f.replace(/\r$/, ''); r.push(f === '' ? null : f); rows.push(r); r = []; f = ''; }
+    else f += c;
+  }
+  if (f || r.length) { r.push(f === '' ? null : f); rows.push(r); }
+  return rows;
 }
 async function sha256(b: Uint8Array) {
   const h = await crypto.subtle.digest('SHA-256', b);
@@ -102,8 +121,12 @@ async function procesarStock(a: any) {
   await db.from('maxneo_adjuntos').update({ estado: 'procesando', error: null }).eq('id', a.id);
   try {
     const bytes = await st.bajar(a.archivo_ref);
-    const wb = XLSX.read(bytes, { type: 'array', cellDates: true });
-    const hojas = wb.SheetNames.map((n: string) => ({ nombre: n, filas: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }) }));
+    let hojas: any[];
+    if (/\.csv$/i.test(a.nombre)) hojas = [{ nombre: a.nombre, filas: filasCsv(bytes) }];
+    else {
+      const wb = XLSX.read(bytes, { type: 'array', cellDates: true });
+      hojas = wb.SheetNames.map((n: string) => ({ nombre: n, filas: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }) }));
+    }
     const L = leerStockMaxneo(hojas);
     if (!L.items.length && !L.movs.length) throw new Error('El Excel no trae stock ni movimientos' + (L.avisos.length ? ': ' + L.avisos.join('; ') : ''));
     let carga: number | null = null, tot = { items: 0, movs: 0, sin_local: null as number | null };
@@ -127,13 +150,42 @@ async function procesarStock(a: any) {
   }
 }
 
+// Maxneo manda los tres Excel dentro de un .zip: se abre y cada Excel pasa a ser un adjunto más (mismo correo).
+async function expandirZips(co: string) {
+  const { data: zips } = await db.from('maxneo_adjuntos').select('*').eq('company_id', co).eq('estado', 'recibido').ilike('nombre', '%.zip').limit(10);
+  let n = 0;
+  for (const z of zips || []) {
+    try {
+      const archivos = unzipSync(await st.bajar(z.archivo_ref));
+      const dentro: string[] = [];
+      for (const [ruta, bytes] of Object.entries(archivos)) {
+        const nombre = ruta.split('/').pop() || ruta;
+        if (!nombre || !/\.(xlsx|xls|csv)$/i.test(nombre)) continue;
+        const tipo = tipoDe(nombre, z.asunto || '');
+        const archivo_ref = await st.subir(BUCKET, `${co}/${z.fecha}/${nombreSeguro(nombre)}`, bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        const { error } = await db.from('maxneo_adjuntos').insert({
+          company_id: co, mensaje_id: z.mensaje_id, recibido_at: z.recibido_at, asunto: z.asunto, nombre, tipo, fecha: z.fecha,
+          tamano: bytes.length, sha256: await sha256(bytes), archivo_ref, estado: tipo === 'ignorado' ? 'ignorado' : 'recibido',
+        });
+        if (error && !/duplicate/i.test(error.message)) throw error;
+        dentro.push(nombre); n++;
+      }
+      await db.from('maxneo_adjuntos').update({ tipo: 'zip', estado: 'procesado', resultado: { archivos: dentro }, procesado_at: new Date().toISOString() }).eq('id', z.id);
+    } catch (e) {
+      await db.from('maxneo_adjuntos').update({ tipo: 'zip', estado: 'error', error: ((e as Error).message || String(e)).slice(0, 500) }).eq('id', z.id);
+    }
+  }
+  return n;
+}
+
 async function tick() {
   const leido = await leerBuzon();
+  const del_zip = await expandirZips(EMPRESA());
   const { data: cola } = await db.from('maxneo_adjuntos').select('*').eq('company_id', EMPRESA()).eq('tipo', 'stock')
     .eq('estado', 'recibido').order('fecha').limit(3);
   const cargas = [];
   for (const a of cola || []) cargas.push({ id: a.id, fecha: a.fecha, ...(await procesarStock(a)) });
-  return { ...leido, cargas };
+  return { ...leido, del_zip, cargas };
 }
 
 Deno.serve(async (req) => {
@@ -143,6 +195,24 @@ Deno.serve(async (req) => {
     if (b.action === 'tick') {
       if (!(await cronValido(req.headers.get('x-cron-secret') || ''))) return json({ error: 'No autorizado' }, 401);
       return json(await tick());
+    }
+    if (b.action === 'url') {
+      // Carga puntual de un export de Maxneo (enlace de descarga de www.grupoprovalliance.es). Solo con el secreto del cron.
+      if (!(await cronValido(req.headers.get('x-cron-secret') || ''))) return json({ error: 'No autorizado' }, 401);
+      const url = new URL(String(b.url || ''));
+      if (url.protocol !== 'https:' || !/(^|\.)grupoprovalliance\.es$/.test(url.hostname)) return json({ error: 'URL no permitida' }, 400);
+      const r = await fetch(url.toString());
+      if (!r.ok) return json({ error: 'Descarga ' + r.status }, 502);
+      const bytes = new Uint8Array(await r.arrayBuffer());
+      const co = EMPRESA(), nombre = String(b.nombre || url.pathname.split('/').pop() || 'export.csv');
+      const fecha = String(b.fecha || diaAnterior(new Date().toISOString()));
+      const archivo_ref = await st.subir(BUCKET, `${co}/${fecha}/${nombreSeguro(nombre)}`, bytes, 'text/csv');
+      const { data: fila, error } = await db.from('maxneo_adjuntos').insert({
+        company_id: co, mensaje_id: 'manual-' + Date.now(), recibido_at: new Date().toISOString(), asunto: 'Carga manual', nombre,
+        tipo: tipoDe(nombre, ''), fecha, tamano: bytes.length, sha256: await sha256(bytes), archivo_ref, estado: 'recibido',
+      }).select('*').single();
+      if (error) throw error;
+      return json(fila.tipo === 'stock' ? { id: fila.id, ...(await procesarStock(fila)) } : { id: fila.id, tipo: fila.tipo, bytes: bytes.length });
     }
     const u = await usuarioDePeticion(req);
     if (!u || u === 'no_miembro' || u.rol !== 'admin') return json({ error: 'Solo un administrador' }, 403);
