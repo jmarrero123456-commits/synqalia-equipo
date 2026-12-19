@@ -22,6 +22,8 @@ function css() {
   table.rk-t td.n { color:var(--muted); font-size:12px; width:2em; }
   .rk-q { min-width:220px; flex:1; }
   .rk-puente { display:flex; align-items:stretch; gap:4px; height:230px; margin:28px 0 76px; border-bottom:1px solid var(--line); }
+  .rk-pvsel { float:right; font-size:12px; font-weight:400; } .rk-pvsel select { margin-left:4px; }
+  .rk-frase { font-size:14px; line-height:1.45; margin:4px 0 12px; }
   .rk-pb { flex:1; position:relative; min-width:0; } .rk-pb i { position:absolute; left:6%; right:6%; border-radius:3px; }
   .rk-pb b.val { position:absolute; left:-6px; right:-6px; text-align:center; font-size:11px; font-weight:700; white-space:nowrap; transform:translateY(-3px); }
   .rk-pb span { position:absolute; top:100%; left:-2px; right:-2px; font-size:10.5px; line-height:1.15; color:var(--muted); text-align:center; padding-top:4px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; word-break:break-word; }
@@ -142,23 +144,62 @@ export async function render(el, x) {
     return `<div class="eq-k">${k('Facturación', eur(v), cmp ? vs(v, vc) + ' vs ' + cmpTxt : '', cmp ? cls(v, vc) : '')}${k(esP ? 'Unidades' : 'Servicios hechos', nf(u), '')}${k('Precio medio', u ? eur(v / u) : '—', esP ? 'por unidad' : 'por servicio')}${extraK.map(([a, b, c]) => k(a, b, c || '')).join('')}</div>`;
   };
 
-  // Puente de facturación: año anterior › lo que sube › lo que baja › este año (por producto o servicio).
-  const puente = (items, ini, fin, que) => {
-    if (!cmp || !(ini > 0)) return '';
-    const ds = items.map((f) => ({ l: f.l, d: (+f.v || 0) - (+f.vc || 0) })).filter((x) => x.d);
-    const up = ds.filter((x) => x.d > 0).sort((a, b) => b.d - a.d).slice(0, 6), dn = ds.filter((x) => x.d < 0).sort((a, b) => a.d - b.d).slice(0, 6);
-    const resto = fin - ini - [...up, ...dn].reduce((u, x) => u + x.d, 0);
-    const pasos = [...up, ...(Math.abs(resto) >= 1 ? [{ l: 'Resto, nuevos y perdidos', d: resto, r: 1 }] : []), ...dn];
+  const corto = (v) => { const a = Math.abs(v); return a >= 1e6 ? nf(v / 1e6, 2) + ' M€' : a >= 1e4 ? nf(Math.round(v / 1e3)) + ' K€' : a >= 1e3 ? nf(v / 1e3, 1) + ' K€' : nf(Math.round(v)) + ' €'; };
+  const cortoU = (v) => nf(Math.round(v));
+  // Cascada genérica: de «ini» (periodo de comparación) a «fin» (este periodo) por pasos {l, d, r}.
+  // Las barras no empiezan en cero (marca rayada) para que se vean las subidas y bajadas.
+  const cascada = (pasos, ini, fin, fmt, largo) => {
     let run = ini; const pts = [ini, fin]; const barras = pasos.map((x) => { const a = run; run += x.d; pts.push(a, run); return { ...x, a, b: run }; });
     const lo = Math.max(0, Math.min(...pts) - (Math.max(...pts) - Math.min(...pts)) * 0.15), hi = Math.max(...pts), sc = (v) => ((v - lo) / ((hi - lo) || 1)) * 100;
     const col = (x) => (x.r ? '#94a3b8' : x.d > 0 ? '#15803d' : '#b91c1c');
-    const corto = (v) => { const a = Math.abs(v); return a >= 1e6 ? nf(v / 1e6, 2) + ' M€' : a >= 1e4 ? nf(Math.round(v / 1e3)) + ' K€' : a >= 1e3 ? nf(v / 1e3, 1) + ' K€' : nf(Math.round(v)) + ' €'; };
-    // Barras de total desde abajo con una marca de «eje cortado»: el eje no empieza en cero para que se vean las subidas y bajadas.
+    const sg = (d) => (d > 0 ? '+' : '');
     const bar = (l, a, b, c, tip, val, tot) => `<div class="rk-pb${tot ? ' tot' : ''}" data-tip="${esc(tip)}"><i style="bottom:${sc(Math.min(a, b)).toFixed(1)}%;height:${Math.max(0.8, Math.abs(sc(b) - sc(a))).toFixed(1)}%;background:${c}"></i>${tot ? '<em class="corte"></em>' : ''}<b class="val" style="bottom:${sc(Math.max(a, b)).toFixed(1)}%;color:${tot ? 'inherit' : c}">${esc(val)}</b><span title="${esc(l)}">${esc(l)}</span></div>`;
-    return `<div class="card"><h3>Puente de facturación · ${esc(que)}</h3><p class="sub">Cómo se pasa de ${esc(cmpTxt)} a ${esc(perTxt)}: los ${iTxt}s que más suben (verde), los que más bajan (rojo) y el resto (gris).</p>
-      <div class="rk-puente">${bar(cmpTxt, lo, ini, '#64748b', `<b>${esc(cmpTxt)}</b><br>${eur(ini)}`, corto(ini), 1)}${barras.map((x) => bar(x.l, x.a, x.b, col(x), `<b>${esc(x.l)}</b><br>${x.d > 0 ? '+' : ''}${eur(x.d)}`, (x.d > 0 ? '+' : '') + corto(x.d))).join('')}${bar(perTxt, lo, fin, '#1e293b', `<b>${esc(perTxt)}</b><br>${eur(fin)} · ${vs(fin, ini)}`, corto(fin), 1)}</div>
-      <p class="sub">Para que se vean bien las subidas y bajadas, las barras no empiezan en cero (la marca rayada lo indica): ${esc(cmpTxt)} ${eur(ini)} y ${esc(perTxt)} ${eur(fin)}, ${vs(fin, ini)}.${/en curso/.test(perTxt) ? ' Ojo: el mes en curso aún no está completo.' : ''}</p>
-      <div class="eq-row"><span>${esc(cmpTxt)}</span><span class="v">${eur(ini)}</span></div>${pasos.map((x) => `<div class="eq-row"><span>${esc(x.l)}</span><span class="v ${x.r ? '' : x.d > 0 ? 'eq-ok' : 'eq-bad'}">${x.d > 0 ? '+' : ''}${eur(x.d)}</span></div>`).join('')}<div class="eq-row"><span><b>${esc(perTxt)}</b></span><span class="v"><b>${eur(fin)}</b> <span class="${cls(fin, ini)}">${vs(fin, ini)}</span></span></div></div>`;
+    return `<div class="rk-puente">${bar(cmpTxt, lo, ini, '#64748b', `<b>${esc(cmpTxt)}</b><br>${largo(ini)}`, fmt(ini), 1)}${barras.map((x) => bar(x.l, x.a, x.b, col(x), `<b>${esc(x.l)}</b><br>${sg(x.d)}${largo(x.d)}${x.tip ? '<br>' + x.tip : ''}`, sg(x.d) + fmt(x.d))).join('')}${bar(perTxt, lo, fin, '#1e293b', `<b>${esc(perTxt)}</b><br>${largo(fin)} · ${vs(fin, ini)}`, fmt(fin), 1)}</div>
+      <p class="sub">Para que se vean bien las subidas y bajadas, las barras no empiezan en cero (la marca rayada lo indica): ${esc(cmpTxt)} ${largo(ini)} y ${esc(perTxt)} ${largo(fin)}, ${vs(fin, ini)}.${/en curso/.test(perTxt) ? ' Ojo: el mes en curso aún no está completo.' : ''}</p>
+      <div class="eq-row"><span>${esc(cmpTxt)}</span><span class="v">${largo(ini)}</span></div>${pasos.map((x) => `<div class="eq-row"><span>${esc(x.l)}</span><span class="v ${x.r ? '' : x.d > 0 ? 'eq-ok' : 'eq-bad'}">${sg(x.d)}${largo(x.d)}</span></div>`).join('')}<div class="eq-row"><span><b>${esc(perTxt)}</b></span><span class="v"><b>${largo(fin)}</b> <span class="${cls(fin, ini)}">${vs(fin, ini)}</span></span></div>`;
+  };
+  // Puente por producto o servicio: lo que más sube, lo que más baja y el resto. modo 'u' = en número de servicios.
+  const pasosPuente = (items, ini, fin, modo) => {
+    const ds = items.map((f) => ({ l: f.l, d: modo === 'u' ? (+f.u || 0) - (+f.uc || 0) : (+f.v || 0) - (+f.vc || 0) })).filter((x) => x.d);
+    const up = ds.filter((x) => x.d > 0).sort((a, b) => b.d - a.d).slice(0, 6), dn = ds.filter((x) => x.d < 0).sort((a, b) => a.d - b.d).slice(0, 6);
+    const resto = fin - ini - [...up, ...dn].reduce((u, x) => u + x.d, 0);
+    return [...up, ...(Math.abs(resto) >= 1 ? [{ l: 'Resto, nuevos y perdidos', d: resto, r: 1 }] : []), ...dn];
+  };
+  const puente = (items, ini, fin, que) => {
+    if (!cmp || !(ini > 0)) return '';
+    const eurB = `<div data-pv="eur"><p class="sub">Cómo se pasa de ${esc(cmpTxt)} a ${esc(perTxt)}: los ${iTxt}s que más suben (verde), los que más bajan (rojo) y el resto (gris).</p>${cascada(pasosPuente(items, ini, fin), ini, fin, corto, eur)}</div>`;
+    // En servicios, el mismo puente en número de servicios (solo los que tienen servicios del periodo de comparación).
+    const iniU = esP ? 0 : items.reduce((u, f) => u + (+f.uc || 0), 0), finU = items.reduce((u, f) => u + (+f.u || 0), 0);
+    const uB = iniU > 0 ? `<div data-pv="u" hidden><p class="sub">Cómo se pasa de ${nf(iniU)} servicios a ${nf(finU)}: los que más suben (verde), los que más bajan (rojo) y el resto (gris). Maxneo no da los servicios del año anterior de los que este año no se han hecho, así que «${esc(cmpTxt)}» puede quedarse algo corto.</p>${cascada(pasosPuente(items, iniU, finU, 'u'), iniU, finU, cortoU, (v) => nf(Math.round(v)) + ' servicios')}</div>` : '';
+    const sel = uB ? `<label class="rk-pvsel">Ver en <select data-pvsel><option value="eur">facturación (€)</option><option value="u">número de servicios</option></select></label>` : '';
+    return `<div class="card rk-pv"><h3>Puente de ${esc(que)} ${sel}</h3>${eurB}${uB}</div>`;
+  };
+  // Las 4 palancas de una familia de servicios: facturación = clientes atendidos × % que se la llevan × servicios por cliente × precio medio.
+  const palancas = (q, v, vc, items, que) => {
+    if (!q || !q.tt) return '';
+    const u = items.reduce((s, f) => s + (+f.u || 0), 0);
+    let ucm = 0, vcm = 0; for (const f of items) if (+f.uc > 0 && +f.vc > 0) { ucm += +f.uc; vcm += +f.vc; }
+    const pc = ucm ? vcm / ucm : null; // precio medio del periodo de comparación (servicios que se hicieron en los dos)
+    const ucE = pc ? vc / pc : null; // servicios del periodo de comparación, estimados a ese precio medio
+    const filas = [
+      { l: 'Clientes atendidos en los salones', a: q.tt, b: q.ttc, f: (x) => nf(x) },
+      { l: `% de clientes que se llevan ${que}`, a: q.tk / q.tt * 100, b: q.ttc ? q.tkc / q.ttc * 100 : null, f: (x) => nf(x, 1) + ' %', pp: 1 },
+      { l: 'Servicios por cliente', a: q.tk ? u / q.tk : null, b: q.tkc && ucE ? ucE / q.tkc : null, f: (x) => nf(x, 2) },
+      { l: 'Precio medio por servicio', a: u ? v / u : null, b: pc, f: (x) => eur(x) },
+    ];
+    const conPy = cmp && vc > 0 && v > 0 && filas.every((x) => x.a > 0 && x.b > 0);
+    if (conPy) { const L = Math.abs(v - vc) < 0.5 ? v : (v - vc) / Math.log(v / vc); for (const x of filas) x.d = L * Math.log(x.a / x.b); }
+    const sg = (d) => (d > 0 ? '+' : '');
+    const dif = (x) => (x.b > 0 ? (x.pp ? `${sg(x.a - x.b)}${nf(x.a - x.b, 1)} pp` : vs(x.a, x.b)) : '');
+    let frase = '';
+    if (conPy) {
+      const ord = [...filas].sort((p, r) => r.d - p.d); const up = ord.filter((x) => x.d > 0), dn = ord.filter((x) => x.d < 0).reverse();
+      frase = `<p class="rk-frase"><b>${esc(que)} ${v >= vc ? 'crece' : 'cae'} ${sg(v - vc)}${eur(v - vc)} (${vs(v, vc)}).</b> ${up.length ? `Lo que más empuja: <b>${esc(up[0].l.toLowerCase())}</b> (${sg(up[0].d)}${corto(up[0].d)})${up[1] ? ` y ${esc(up[1].l.toLowerCase())} (${sg(up[1].d)}${corto(up[1].d)})` : ''}.` : ''} ${dn.length ? `Lo que más frena: <b>${esc(dn[0].l.toLowerCase())}</b> (${corto(dn[0].d)})${dn[1] ? ` y ${esc(dn[1].l.toLowerCase())} (${corto(dn[1].d)})` : ''}.` : ''}</p>`;
+    }
+    const k = (x) => `<div><div class="t">${esc(x.l)}</div><div class="v">${x.a != null ? x.f(x.a) : '—'}</div><div class="s ${conPy ? (x.d >= 0 ? 'eq-ok' : 'eq-bad') : ''}">${cmp && x.b != null ? `${dif(x)} vs ${esc(cmpTxt)} (${x.f(x.b)})${conPy ? `<br><b>${sg(x.d)}${eur(x.d)}</b> de facturación` : ''}` : ''}</div></div>`;
+    return `<div class="card"><h3>¿Por qué ${v >= vc || !cmp ? 'crece' : 'cae'} ${esc(que)}? Las 4 palancas</h3>${frase}<div class="eq-k">${filas.map(k).join('')}</div>
+      ${conPy ? `<div style="max-width:720px">${cascada(filas.map((x) => ({ l: x.l, d: x.d, tip: `${x.f(x.b)} → ${x.f(x.a)}` })), vc, v, corto, eur)}</div>` : ''}
+      <p class="sub">Facturación = clientes atendidos × % que se llevan ${esc(que)} × servicios por cliente × precio medio. Cada euro de diferencia se reparte entre las 4 palancas según cuánto cambia cada una.${pc && Math.abs(vc - vcm) >= 1 ? ` Maxneo no da los servicios del año anterior de los que este año no se han hecho (${eur(vc - vcm)} de ${esc(cmpTxt)}); se estiman a su precio medio.` : ''}</p></div>`;
   };
   // ¿Crece por unidades o por precio? Solo con los que tienen unidades del periodo de comparación (servicios).
   const volPrecio = (items, ini, fin) => {
@@ -177,14 +218,11 @@ export async function render(el, x) {
       ${k('Nuevos, perdidos y resto', (otros >= 0 ? '+' : '') + eur(otros), `${iTxt}s que solo se vendieron en uno de los dos periodos`)}
     </div><p class="sub">Unidades: diferencia de ${uTxt} a precio del periodo anterior. Precio: lo que cambia el precio medio de cada ${iTxt}, por lo que se vende ahora.</p></div>`;
   };
-  // % de clientes atendidos que se llevan la familia (solo servicios).
+  // Clientes con la familia y clientes atendidos (solo servicios).
   const penetra = async (grupo) => {
-    if (esP || !grupo) return '';
+    if (esP || !grupo) return null;
     const { data: q, error } = await C.sb.rpc('equipo_penetracion', { p: { grupo, d0: base.d0, d1: base.d1, cmp: base.cmp, c0: base.c0, c1: base.c1, shops: base.shops } });
-    if (error || !q || !q.tt) return '';
-    const a = q.tk / q.tt * 100, b = q.ttc ? q.tkc / q.ttc * 100 : null;
-    return `<div class="card"><h3>Clientes que se llevan ${esc(grupo)}</h3><div class="eq-k"><div><div class="t">De cada 100 clientes atendidos</div><div class="v">${nf(a, 1)} %</div><div class="s ${b != null ? (a >= b ? 'eq-ok' : 'eq-bad') : ''}">${b != null && cmp ? `${a >= b ? '+' : ''}${nf(a - b, 1)} pp vs ${esc(cmpTxt)} (${nf(b, 1)} %)` : ''}</div></div>
-      <div><div class="t">Clientes con ${esc(grupo)}</div><div class="v">${nf(q.tk)}</div><div class="s">${q.tkc && cmp ? vs(q.tk, q.tkc) + ' vs ' + esc(cmpTxt) : ''}</div></div><div><div class="t">Clientes atendidos</div><div class="v">${nf(q.tt)}</div><div class="s">${q.ttc && cmp ? vs(q.tt, q.ttc) + ' vs ' + esc(cmpTxt) : ''}</div></div></div></div>`;
+    return error ? null : q;
   };
   const body = el.querySelector('#rk-body');
   try {
@@ -217,9 +255,10 @@ export async function render(el, x) {
       // El año anterior del total de la marca o familia sale de su fila de grupo (completo); el de cada producto, solo si se vendió también este año.
       const fg = (g.filas || []).find((f) => f.k === fl.grupo);
       const tot = { ...it.total, vc: cmp === 'py' && !agrF && fg ? fg.vc : it.total?.vc };
-      const [pen] = await Promise.all([penetra(fl.grupo)]);
+      const q = await penetra(fl.grupo);
+      const pal = esP ? '' : palancas(q, +tot.v || 0, +tot.vc || 0, todos.filas || [], titulo);
       h = kpis(tot, it.filas, [[`Peso en ${esP ? 'el producto' : 'los servicios'}`, pct(peso), ''], [esP ? 'Productos vendidos' : 'Servicios distintos', nf(it.n), ''], ['Salones que la venden', nf(sa.n), '']])
-        + pen + `<div class="rk-grid"><div>${puente(todos.filas || [], +tot.vc || 0, +tot.v || 0, titulo)}</div><div>${volPrecio(todos.filas || [], +tot.vc || 0, +tot.v || 0)}${await evo(fl)}</div></div>`
+        + pal + `<div class="rk-grid"><div>${puente(todos.filas || [], +tot.vc || 0, +tot.v || 0, titulo)}</div><div>${pal ? '' : volPrecio(todos.filas || [], +tot.vc || 0, +tot.v || 0)}${await evo(fl)}</div></div>`
         + `<div class="rk-grid"><div><h3>${esc(titulo)} por ${s2} <span class="sub">· pulsa una para profundizar</span></h3>${tabla(sb.filas, S2, (f) => [...P, { t: 's', v: f.l }], { tk: true })}${notaPy}</div><div></div></div>`
         + `<div class="rk-grid"><div>${estil(pr, esc(titulo))}</div><div>${salones(sa, esc(titulo))}</div></div>`
         + `<h3>${esP ? 'Productos' : 'Servicios'} de ${esc(titulo)} <span class="sub">· pulsa uno para ver quién lo vende</span></h3>${tabla(it.filas, IT, (f) => [...P, { t: 'i', v: f.l }], { ns: true, tk: true })}`;
@@ -242,6 +281,7 @@ export async function render(el, x) {
   } catch (e) {
     body.innerHTML = `<div class="card"><h3>No se han podido leer los datos</h3><p class="sub">${esc(e.message || String(e))}</p></div>`;
   }
+  body.querySelectorAll('select[data-pvsel]').forEach((sl) => sl.addEventListener('change', () => { sl.closest('.rk-pv').querySelectorAll('[data-pv]').forEach((d) => { d.hidden = d.dataset.pv !== sl.value; }); }));
   body.querySelectorAll('tr[data-go]').forEach((tr) => {
     const go = () => { apilar(); const g = JSON.parse(tr.dataset.go); if (Array.isArray(g)) T.path = g; else if (g.salon) { R.salon = g.salon; const sh = D.shops.find((z) => z.id === g.salon); if (sh && R.marca && sh.marca !== R.marca) R.marca = ''; } T.q = ''; redraw(); window.scrollTo(0, 0); };
     tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
