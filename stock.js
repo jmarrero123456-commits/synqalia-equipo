@@ -236,14 +236,18 @@ async function tabSalon(body, B) {
 /* Stock del salón por familia → subfamilia → referencia (o por marca → familia → referencia) → ficha del producto.
    Ruta arriba, Volver y columnas ordenables, como el Dashboard de salones. */
 function drill(box, items, limite, B, localId) {
-  const D = (C.S.skDr ||= { agr: 'familia', path: [], ord: 'valor', dir: -1, prod: null });
+  const D = (C.S.skDr ||= { agr: 'familia', path: [], ord: 'valor', dir: -1, prod: null, q: '' });
   const re = () => drill(box, items, limite, B, localId);
   if (D.prod) { fichaProducto(box, D, B, localId, re); return; }
   const niveles = D.agr === 'marca' ? ['marca', 'familia', 'producto'] : ['familia', 'subfamilia', 'producto'];
   const NOM = { familia: 'Familia', subfamilia: 'Subfamilia', marca: 'Marca', producto: 'Referencia' };
   const val = (r, k) => r[k] || 'Sin ' + k;
-  const rows = items.filter((r) => D.path.every((v, i) => val(r, niveles[i]) === v));
-  const nivel = niveles[Math.min(D.path.length, 2)];
+  const sinAc = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const palabras = sinAc(D.q).split(/\s+/).filter(Boolean);
+  const rows = palabras.length
+    ? items.filter((r) => { const t = sinAc([r.producto, r.marca, r.familia, r.subfamilia].join(' ')); return palabras.every((w) => t.includes(w)); })
+    : items.filter((r) => D.path.every((v, i) => val(r, niveles[i]) === v));
+  const nivel = palabras.length ? 'producto' : niveles[Math.min(D.path.length, 2)];
   const total = rows.reduce((a, r) => a + Number(r.valor || 0), 0);
   const ordenar = (arr, key) => arr.sort((a, b) => { const x = a[key], y = b[key]; return (typeof x === 'string' || typeof y === 'string' ? String(x ?? '').localeCompare(String(y ?? '')) : (Number(x || 0) - Number(y || 0))) * D.dir; });
   const th = (key, txt, n) => `<th class="${n ? 'n' : ''}"><button class="sk-ord" data-ord="${key}">${txt}${D.ord === key ? (D.dir < 0 ? ' ▼' : ' ▲') : ''}</button></th>`;
@@ -259,20 +263,24 @@ function drill(box, items, limite, B, localId) {
     const arr = ordenar(rows.slice(), key);
     tabla = `<table class="sk-t"><thead><tr>${th('producto', 'Referencia')}${th('marca', 'Marca')}${th('cantidad', 'Uds', 1)}${th('maximo', 'Máx.', 1)}${th('valor', 'Valor', 1)}${th('ult_venta', 'Última venta o consumo')}</tr></thead><tbody>${arr.map((r) => `<tr><td><button class="sk-in" data-prod="${esc(r.producto)}">${esc(r.producto)}</button></td><td>${esc(r.marca || '')}</td><td class="n">${nf(r.cantidad)}</td><td class="n">${r.maximo ? nf(r.maximo) : '—'}</td><td class="n">${eur(r.valor)}</td><td>${r.ult_venta ? C.fmtD(r.ult_venta) : '<span class="sk-chip a">nunca</span>'}${r.ult_venta && r.ult_venta < limite ? ' <span class="sk-chip a">parado</span>' : ''}</td></tr>`).join('')}</tbody></table>`;
   }
-  const ruta = ['Todo el stock', ...D.path];
+  const ruta = palabras.length ? ['Todo el stock', `Buscando «${D.q.trim()}»`] : ['Todo el stock', ...D.path];
   const sinCat = items.length && items.every((r) => !r.familia || r.familia === 'Sin familia');
   box.innerHTML = `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;margin-bottom:8px">
       <h3 style="margin:0">Stock por ${D.agr === 'marca' ? 'marca' : 'familia'}</h3>
       <div class="sk-tabs" style="margin:0"><button data-agr="familia" aria-selected="${D.agr === 'familia'}">Por familia</button><button data-agr="marca" aria-selected="${D.agr === 'marca'}">Por marca</button></div></div>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">${D.path.length ? '<button class="btn" data-volver>‹ Volver</button>' : ''}
+    <div style="margin-bottom:8px"><input type="search" id="sk-q" placeholder="Buscar referencia, marca o familia en este salón" value="${esc(D.q)}" aria-label="Buscar en el stock del salón" style="width:100%;max-width:460px"></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">${D.path.length || palabras.length ? '<button class="btn" data-volver>‹ Volver</button>' : ''}
       <span class="sub">${ruta.map((t, i) => i < ruta.length - 1 ? `<button class="sk-in" data-nivel="${i}">${esc(t)}</button> › ` : `<b>${esc(t)}</b>`).join('')} · ${nf(rows.length)} referencias · ${eur(total)}</span></div>
     ${sinCat ? '<p class="sub">Aún no está cargado el catálogo de Maxneo (familias y marcas): llega con el correo de esta noche.</p>' : ''}
-    <div class="sk-wrap">${tabla}</div>`;
+    <div class="sk-wrap">${rows.length ? tabla : '<p class="sub">Ninguna referencia de este salón coincide.</p>'}</div>`;
   box.querySelectorAll('[data-agr]').forEach((b) => b.onclick = () => { D.agr = b.dataset.agr; D.path = []; re(); });
   box.querySelectorAll('[data-in]').forEach((b) => b.onclick = () => { D.path.push(b.dataset.in); re(); });
   box.querySelectorAll('[data-prod]').forEach((b) => b.onclick = () => { D.prod = b.dataset.prod; re(); });
-  box.querySelectorAll('[data-nivel]').forEach((b) => b.onclick = () => { D.path = D.path.slice(0, Number(b.dataset.nivel)); re(); });
-  const v = box.querySelector('[data-volver]'); if (v) v.onclick = () => { D.path.pop(); re(); };
+  box.querySelectorAll('[data-nivel]').forEach((b) => b.onclick = () => { D.q = ''; D.path = D.path.slice(0, Number(b.dataset.nivel)); re(); });
+  const v = box.querySelector('[data-volver]'); if (v) v.onclick = () => { if (D.q.trim()) D.q = ''; else D.path.pop(); re(); };
+  const qi = box.querySelector('#sk-q'); let tq;
+  qi.oninput = () => { clearTimeout(tq); tq = setTimeout(() => { D.q = qi.value; D.foco = true; re(); }, 250); };
+  if (D.foco) { D.foco = false; qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); return; }
   box.querySelectorAll('[data-ord]').forEach((b) => b.onclick = () => { const k = b.dataset.ord; if (D.ord === k) D.dir = -D.dir; else { D.ord = k; D.dir = ['nombre', 'producto', 'marca'].includes(k) ? 1 : -1; } re(); });
   box.scrollIntoView({ block: 'nearest' });
 }
