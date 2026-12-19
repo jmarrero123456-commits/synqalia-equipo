@@ -22,6 +22,9 @@ function css() {
   table.rk-t td.n { color:var(--muted); font-size:12px; width:2em; }
   .rk-q { min-width:220px; flex:1; }
   .rk-puente { display:flex; align-items:stretch; gap:4px; height:230px; margin:28px 0 76px; border-bottom:1px solid var(--line); }
+  .rk-tw { width:fit-content; max-width:100%; } .rk-tw table.rk-t { width:auto; } table.rk-t td.l { min-width:200px; max-width:340px; }
+  .rk-lst { max-width:520px; } .rk-lst .eq-row { grid-template-columns:minmax(0,1fr) auto; }
+  .rk-pb span em.pc { display:block; font-style:normal; font-weight:700; font-size:10.5px; }
   .rk-pvsel { float:right; font-size:12px; font-weight:400; } .rk-pvsel select { margin-left:4px; }
   .rk-frase { font-size:14px; line-height:1.45; margin:4px 0 12px; }
   .rk-pb { flex:1; position:relative; min-width:0; } .rk-pb i { position:absolute; left:6%; right:6%; border-radius:3px; }
@@ -127,7 +130,7 @@ export async function render(el, x) {
   const tabla = (filas, cab, go, extra = {}) => {
     if (!filas.length) return `<p class="sub">Nada en este periodo.</p>`;
     const mx = Math.max(1, ...filas.map((f) => +f.v || 0)); const tv = filas.reduce((u, f) => u + (+f.v || 0), 0);
-    return `<div class="eq-wrap"><table class="eq-t rk-t"><thead><tr><th class="l" colspan="2">${cab}</th><th>Facturación</th>${cmp ? `<th>vs ${esc(cmpTxt)}</th>` : ''}<th>${esP ? 'Unidades' : 'Servicios'}</th><th>Precio medio</th>${esP ? '<th>Margen</th>' : (extra.tk ? '<th>Tickets</th>' : '')}${extra.ns ? '<th>Salones</th>' : ''}</tr></thead><tbody>${filas.map((f, i) => `<tr ${go ? `data-go="${esc(JSON.stringify(go(f)))}" tabindex="0"` : ''}><td class="n">${i + 1}</td><td class="l"><b>${esc(f.l)}</b>${f.sub ? `<span class="c">${esc(f.sub)}</span>` : ''}<span class="c">${pct(tv ? (+f.v || 0) / tv * 100 : null)} del total</span><div class="bar"><i style="width:${((+f.v || 0) / mx * 100).toFixed(1)}%"></i></div></td><td>${eur(+f.v)}</td>${dlt(f.v, f.vc)}<td>${nf(+f.u)}</td><td>${f.u ? eur((+f.v || 0) / f.u) : '—'}</td>${esP ? `<td>${f.mg != null ? nf(+f.mg, 1) + ' %' : '—'}</td>` : (extra.tk ? `<td>${f.t != null ? nf(+f.t) : '—'}</td>` : '')}${extra.ns ? `<td>${nf(+f.ns)}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+    return `<div class="eq-wrap rk-tw"><table class="eq-t rk-t"><thead><tr><th class="l" colspan="2">${cab}</th><th>Facturación</th>${cmp ? `<th>vs ${esc(cmpTxt)}</th>` : ''}<th>${esP ? 'Unidades' : 'Servicios'}</th><th>Precio medio</th>${esP ? '<th>Margen</th>' : (extra.tk ? '<th>Tickets</th>' : '')}${extra.ns ? '<th>Salones</th>' : ''}</tr></thead><tbody>${filas.map((f, i) => `<tr ${go ? `data-go="${esc(JSON.stringify(go(f)))}" tabindex="0"` : ''}><td class="n">${i + 1}</td><td class="l"><b>${esc(f.l)}</b>${f.sub ? `<span class="c">${esc(f.sub)}</span>` : ''}<span class="c">${pct(tv ? (+f.v || 0) / tv * 100 : null)} del total</span><div class="bar"><i style="width:${((+f.v || 0) / mx * 100).toFixed(1)}%"></i></div></td><td>${eur(+f.v)}</td>${dlt(f.v, f.vc)}<td>${nf(+f.u)}</td><td>${f.u ? eur((+f.v || 0) / f.u) : '—'}</td>${esP ? `<td>${f.mg != null ? nf(+f.mg, 1) + ' %' : '—'}</td>` : (extra.tk ? `<td>${f.t != null ? nf(+f.t) : '—'}</td>` : '')}${extra.ns ? `<td>${nf(+f.ns)}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
   };
   const evo = async (filtro) => {
     const y = a1.slice(0, 4);
@@ -148,31 +151,44 @@ export async function render(el, x) {
   const cortoU = (v) => nf(Math.round(v));
   // Cascada genérica: de «ini» (periodo de comparación) a «fin» (este periodo) por pasos {l, d, r}.
   // Las barras no empiezan en cero (marca rayada) para que se vean las subidas y bajadas.
-  const cascada = (pasos, ini, fin, fmt, largo) => {
+  const pT = (v) => (v > 0 ? '+' : '') + nf(v, 1).replace('-', '−') + ' %';
+  const cascada = (pasos, ini, fin, fmt, largo, op = {}) => {
     let run = ini; const pts = [ini, fin]; const barras = pasos.map((x) => { const a = run; run += x.d; pts.push(a, run); return { ...x, a, b: run }; });
-    const lo = Math.max(0, Math.min(...pts) - (Math.max(...pts) - Math.min(...pts)) * 0.15), hi = Math.max(...pts), sc = (v) => ((v - lo) / ((hi - lo) || 1)) * 100;
+    const mn = Math.min(...pts), mx = Math.max(...pts);
+    const lo = op.pct ? mn - (mx - mn) * 0.08 : Math.max(0, mn - (mx - mn) * 0.15), hi = mx, sc = (v) => ((v - lo) / ((hi - lo) || 1)) * 100;
     const col = (x) => (x.r ? '#94a3b8' : x.d > 0 ? '#15803d' : '#b91c1c');
     const sg = (d) => (d > 0 ? '+' : '');
-    const bar = (l, a, b, c, tip, val, tot) => `<div class="rk-pb${tot ? ' tot' : ''}" data-tip="${esc(tip)}"><i style="bottom:${sc(Math.min(a, b)).toFixed(1)}%;height:${Math.max(0.8, Math.abs(sc(b) - sc(a))).toFixed(1)}%;background:${c}"></i>${tot ? '<em class="corte"></em>' : ''}<b class="val" style="bottom:${sc(Math.max(a, b)).toFixed(1)}%;color:${tot ? 'inherit' : c}">${esc(val)}</b><span title="${esc(l)}">${esc(l)}</span></div>`;
-    return `<div class="rk-puente">${bar(cmpTxt, lo, ini, '#64748b', `<b>${esc(cmpTxt)}</b><br>${largo(ini)}`, fmt(ini), 1)}${barras.map((x) => bar(x.l, x.a, x.b, col(x), `<b>${esc(x.l)}</b><br>${sg(x.d)}${largo(x.d)}${x.tip ? '<br>' + x.tip : ''}`, sg(x.d) + fmt(x.d))).join('')}${bar(perTxt, lo, fin, '#1e293b', `<b>${esc(perTxt)}</b><br>${largo(fin)} · ${vs(fin, ini)}`, fmt(fin), 1)}</div>
-      <p class="sub">Para que se vean bien las subidas y bajadas, las barras no empiezan en cero (la marca rayada lo indica): ${esc(cmpTxt)} ${largo(ini)} y ${esc(perTxt)} ${largo(fin)}, ${vs(fin, ini)}.${/en curso/.test(perTxt) ? ' Ojo: el mes en curso aún no está completo.' : ''}</p>
-      <div class="eq-row"><span>${esc(cmpTxt)}</span><span class="v">${largo(ini)}</span></div>${pasos.map((x) => `<div class="eq-row"><span>${esc(x.l)}</span><span class="v ${x.r ? '' : x.d > 0 ? 'eq-ok' : 'eq-bad'}">${sg(x.d)}${largo(x.d)}</span></div>`).join('')}<div class="eq-row"><span><b>${esc(perTxt)}</b></span><span class="v"><b>${largo(fin)}</b> <span class="${cls(fin, ini)}">${vs(fin, ini)}</span></span></div>`;
+    const fT = op.fTot || fmt, lT = op.lTot || largo;
+    const bar = (l, a, b, c, tip, val, tot, sub) => `<div class="rk-pb${tot ? ' tot' : ''}" data-tip="${esc(tip)}"><i style="bottom:${sc(Math.min(a, b)).toFixed(1)}%;height:${Math.max(0.8, Math.abs(sc(b) - sc(a))).toFixed(1)}%;background:${c}"></i>${tot && !op.pct ? '<em class="corte"></em>' : ''}<b class="val" style="bottom:${sc(Math.max(a, b)).toFixed(1)}%;color:${tot ? 'inherit' : c}">${esc(val)}</b><span title="${esc(l)}">${esc(l)}${sub ? `<em class="pc ${sub[0] === '−' || sub[0] === '-' ? 'eq-bad' : 'eq-ok'}">${esc(sub)}</em>` : ''}</span></div>`;
+    const aT = op.pct ? 0 : lo; // en %, las barras de total salen del 0
+    return `<div class="rk-puente">${bar(cmpTxt, aT, ini, '#64748b', `<b>${esc(cmpTxt)}</b><br>${lT(ini)}`, fT(ini), 1)}${barras.map((x) => bar(x.l, x.a, x.b, col(x), `<b>${esc(x.l)}</b><br>${sg(x.d)}${largo(x.d)}${x.tip ? '<br>' + x.tip : ''}`, sg(x.d) + fmt(x.d), 0, x.own != null && !op.sinPc ? pT(x.own) : '')).join('')}${bar(perTxt, aT, fin, '#1e293b', `<b>${esc(perTxt)}</b><br>${lT(fin)}${op.pct ? '' : ' · ' + vs(fin, ini)}`, fT(fin), 1)}</div>
+      <p class="sub">${op.nota || `Para que se vean bien las subidas y bajadas, las barras no empiezan en cero (la marca rayada lo indica): ${esc(cmpTxt)} ${largo(ini)} y ${esc(perTxt)} ${largo(fin)}, ${vs(fin, ini)}.`}${/en curso/.test(perTxt) ? ' Ojo: el mes en curso aún no está completo.' : ''}</p>
+      <div class="rk-lst"><div class="eq-row"><span>${esc(cmpTxt)}</span><span class="v">${lT(ini)}</span></div>${pasos.map((x) => `<div class="eq-row"><span>${esc(x.l)}</span><span class="v ${x.r ? '' : x.d > 0 ? 'eq-ok' : 'eq-bad'}">${sg(x.d)}${largo(x.d)}${x.extra ? ` <span class="sub">${x.extra}</span>` : ''}</span></div>`).join('')}<div class="eq-row"><span><b>${esc(perTxt)}</b></span><span class="v"><b>${lT(fin)}</b>${op.pct ? '' : ` <span class="${cls(fin, ini)}">${vs(fin, ini)}</span>`}</span></div></div>`;
   };
   // Puente por producto o servicio: lo que más sube, lo que más baja y el resto. modo 'u' = en número de servicios.
   const pasosPuente = (items, ini, fin, modo) => {
-    const ds = items.map((f) => ({ l: f.l, d: modo === 'u' ? (+f.u || 0) - (+f.uc || 0) : (+f.v || 0) - (+f.vc || 0) })).filter((x) => x.d);
+    const ds = items.map((f) => ({ l: f.l, d: modo === 'u' ? (+f.u || 0) - (+f.uc || 0) : (+f.v || 0) - (+f.vc || 0), own: modo === 'u' ? (+f.uc > 0 ? (f.u / f.uc - 1) * 100 : null) : (+f.vc > 0 ? (f.v / f.vc - 1) * 100 : null) })).filter((x) => x.d);
     const up = ds.filter((x) => x.d > 0).sort((a, b) => b.d - a.d).slice(0, 6), dn = ds.filter((x) => x.d < 0).sort((a, b) => a.d - b.d).slice(0, 6);
     const resto = fin - ini - [...up, ...dn].reduce((u, x) => u + x.d, 0);
     return [...up, ...(Math.abs(resto) >= 1 ? [{ l: 'Resto, nuevos y perdidos', d: resto, r: 1 }] : []), ...dn];
   };
+  const pp = (v) => nf(v, 1) + ' pt';
   const puente = (items, ini, fin, que, op = {}) => {
     if (!cmp || !(ini > 0)) return '';
-    const eurB = `<div data-pv="eur"><p class="sub">Cómo se pasa de ${esc(cmpTxt)} a ${esc(perTxt)}: ${op.los ? `las ${op.los}` : `los ${iTxt}s`} que más suben (verde), ${op.los ? 'las' : 'los'} que más bajan (rojo) y el resto (gris).</p>${cascada(pasosPuente(items, ini, fin), ini, fin, corto, eur)}</div>`;
+    const losTxt = op.los ? `las ${op.los}` : `los ${iTxt}s`, art = op.los ? 'las' : 'los';
+    const pv = R.pv || 'eur';
+    const pE = pasosPuente(items, ini, fin);
+    const eurB = `<div data-pv="eur"${pv === 'eur' ? '' : ' hidden'}><p class="sub">Cómo se pasa de ${esc(cmpTxt)} a ${esc(perTxt)}: ${losTxt} que más suben (verde), ${art} que más bajan (rojo) y el resto (gris).</p>${cascada(pE, ini, fin, corto, eur)}</div>`;
+    // En %: cuántos puntos del crecimiento total aporta cada uno (suman el total); su crecimiento propio, al lado.
+    const g = (fin / ini - 1) * 100;
+    const pPct = pE.map((x) => ({ ...x, d: x.d / ini * 100, tip: x.r ? '' : `Por sí ${art === 'las' ? 'misma' : 'mismo'}: ${pT(x.own ?? NaN)}`, extra: x.r ? '' : `(${x.own != null ? 'crece ' + pT(x.own) : 'nuevo'})` }));
+    const pctB = `<div data-pv="pct"${pv === 'pct' ? '' : ' hidden'}><p class="sub">Cuántos puntos del crecimiento total (${pT(g)}) aporta cada ${op.los ? op.los.slice(0, -1) : iTxt}: verde suma, rojo resta. Al lado, cuánto crece cada uno por sí mismo.</p>${cascada(pPct, 0, g, (v) => nf(v, 1), pp, { pct: 1, fTot: pT, lTot: pT, nota: `${esc(cmpTxt)} = 0 %. ${esc(perTxt)}: ${pT(g)} (${eur(fin)} frente a ${eur(ini)}). Las barras suman el crecimiento total.` })}</div>`;
     // En servicios, el mismo puente en número de servicios (solo los que tienen servicios del periodo de comparación).
     const iniU = esP || op.soloEur ? 0 : items.reduce((u, f) => u + (+f.uc || 0), 0), finU = items.reduce((u, f) => u + (+f.u || 0), 0);
-    const uB = iniU > 0 ? `<div data-pv="u" hidden><p class="sub">Cómo se pasa de ${nf(iniU)} servicios a ${nf(finU)}: los que más suben (verde), los que más bajan (rojo) y el resto (gris). Maxneo no da los servicios del año anterior de los que este año no se han hecho, así que «${esc(cmpTxt)}» puede quedarse algo corto.</p>${cascada(pasosPuente(items, iniU, finU, 'u'), iniU, finU, cortoU, (v) => nf(Math.round(v)) + ' servicios')}</div>` : '';
-    const sel = uB ? `<label class="rk-pvsel">Ver en <select data-pvsel><option value="eur">facturación (€)</option><option value="u">número de servicios</option></select></label>` : '';
-    return `<div class="card rk-pv"><h3>Puente de ${esc(que)} ${sel}</h3>${eurB}${uB}</div>`;
+    const uB = iniU > 0 ? `<div data-pv="u"${pv === 'u' ? '' : ' hidden'}><p class="sub">Cómo se pasa de ${nf(iniU)} servicios a ${nf(finU)}: los que más suben (verde), los que más bajan (rojo) y el resto (gris). Maxneo no da los servicios del año anterior de los que este año no se han hecho, así que «${esc(cmpTxt)}» puede quedarse algo corto.</p>${cascada(pasosPuente(items, iniU, finU, 'u'), iniU, finU, cortoU, (v) => nf(Math.round(v)) + ' servicios')}</div>` : '';
+    const eurOut = !uB && pv === 'u' ? eurB.replace(' hidden>', '>') : eurB;
+    const sel = `<label class="rk-pvsel">Ver en <select data-pvsel><option value="eur"${pv === 'eur' ? ' selected' : ''}>euros</option><option value="pct"${pv === 'pct' ? ' selected' : ''}>% de crecimiento</option>${uB ? `<option value="u"${pv === 'u' ? ' selected' : ''}>${esP ? 'unidades' : 'número de servicios'}</option>` : ''}</select></label>`;
+    return `<div class="card rk-pv"><h3>Puente de ${esc(que)} ${sel}</h3>${eurOut}${pctB}${uB}</div>`;
   };
   // Las 4 palancas de una familia de servicios: facturación = clientes atendidos × % que se la llevan × servicios por cliente × precio medio.
   const palancas = (q, v, vc, items, que) => {
@@ -197,8 +213,7 @@ export async function render(el, x) {
       frase = `<p class="rk-frase"><b>${esc(que)} ${v >= vc ? 'crece' : 'cae'} ${sg(v - vc)}${eur(v - vc)} (${vs(v, vc)}).</b> ${up.length ? `Lo que más empuja: <b>${esc(up[0].l.toLowerCase())}</b> (${sg(up[0].d)}${corto(up[0].d)})${up[1] ? ` y ${esc(up[1].l.toLowerCase())} (${sg(up[1].d)}${corto(up[1].d)})` : ''}.` : ''} ${dn.length ? `Lo que más frena: <b>${esc(dn[0].l.toLowerCase())}</b> (${corto(dn[0].d)})${dn[1] ? ` y ${esc(dn[1].l.toLowerCase())} (${corto(dn[1].d)})` : ''}.` : ''}</p>`;
     }
     const k = (x) => `<div><div class="t">${esc(x.l)}</div><div class="v">${x.a != null ? x.f(x.a) : '—'}</div><div class="s ${conPy ? (x.d >= 0 ? 'eq-ok' : 'eq-bad') : ''}">${cmp && x.b != null ? `${dif(x)} vs ${esc(cmpTxt)} (${x.f(x.b)})${conPy ? `<br><b>${sg(x.d)}${eur(x.d)}</b> de facturación` : ''}` : ''}</div></div>`;
-    return `<div class="card"><h3>¿Por qué ${v >= vc || !cmp ? 'crece' : 'cae'} ${esc(que)}? Las 4 palancas</h3>${frase}<div class="eq-k">${filas.map(k).join('')}</div>
-      ${conPy ? `<div style="max-width:720px">${cascada(filas.map((x) => ({ l: x.l, d: x.d, tip: `${x.f(x.b)} → ${x.f(x.a)}` })), vc, v, corto, eur)}</div>` : ''}
+    return `<div class="card"><h3>¿Por qué ${v >= vc || !cmp ? 'crece' : 'cae'} ${esc(que)}? Las 4 palancas</h3><div class="rk-grid"><div>${conPy ? cascada(filas.map((x) => ({ l: x.l, d: x.d, tip: `${x.f(x.b)} → ${x.f(x.a)}` })), vc, v, corto, eur) : ''}</div><div>${frase}<div class="eq-k">${filas.map(k).join('')}</div></div></div>
       <p class="sub">Facturación = clientes atendidos × % que se llevan ${esc(que)} × servicios por cliente × precio medio. Cada euro de diferencia se reparte entre las 4 palancas según cuánto cambia cada una.${pc && Math.abs(vc - vcm) >= 1 ? ` Maxneo no da los servicios del año anterior de los que este año no se han hecho (${eur(vc - vcm)} de ${esc(cmpTxt)}); se estiman a su precio medio.` : ''}</p></div>`;
   };
   // ¿Crece por unidades o por precio? Solo con los que tienen unidades del periodo de comparación (servicios).
@@ -245,10 +260,10 @@ export async function render(el, x) {
       const [g, pr, sa] = await Promise.all([rpc(C, { ...base, dim: 'grupo' }), rpc(C, { ...base, dim: 'prof', limite: 15 }), rpc(C, { ...base, dim: 'salon', limite: 15 })]);
       const crece = (g.filas || []).filter((f) => +f.vc > 0 && +f.v > 0).map((f) => ({ ...f, d: f.v / f.vc - 1 })).sort((p, q) => q.d - p.d);
       h = kpis(g.total, g.filas, [[G === 'Marca' ? 'Marcas vendidas' : 'Familias', nf(g.n), ''], ['Estilistas que venden', nf(pr.n), '']])
-        + `<div class="rk-grid"><div>${puente(g.filas || [], +g.total?.vc || 0, +g.total?.v || 0, esP ? 'producto' : 'servicios', { los: gPl, soloEur: 1 })}</div><div></div></div>`
-        + `<div class="rk-grid"><div><h3>Ranking de ${gPl} <span class="sub">· pulsa una para profundizar</span></h3>${tabla(g.filas, G, (f) => [{ t: 'g', v: f.l }], { ns: true, tk: true })}</div>
+        + `<div class="rk-grid"><div>${puente(g.filas || [], +g.total?.vc || 0, +g.total?.v || 0, esP ? 'producto' : 'servicios', { los: gPl, soloEur: 1 })}</div>
            <div>${await evo({})}${cmp && crece.length ? `<div class="card"><h3>Lo que más crece</h3>${crece.slice(0, 5).map((f) => `<div class="eq-row"><span>${esc(f.l)}</span><span class="eq-ok">${vs(f.v, f.vc)}</span><span class="v">${eur(+f.v)}</span></div>`).join('')}<h3 style="margin-top:12px">Lo que más cae</h3>${crece.slice(-5).reverse().filter((f) => f.d < 0).map((f) => `<div class="eq-row"><span>${esc(f.l)}</span><span class="eq-bad">${vs(f.v, f.vc)}</span><span class="v">${eur(+f.v)}</span></div>`).join('') || '<p class="sub">Nada cae.</p>'}</div>` : ''}</div></div>`
-        + `<div class="rk-grid"><div>${estil(pr, esP ? 'producto' : 'servicios')}</div><div>${salones(sa, esP ? 'producto' : 'servicios')}</div></div>`;
+        + `<div class="rk-grid"><div><h3>Ranking de ${gPl} <span class="sub">· pulsa una para profundizar</span></h3>${tabla(g.filas, G, (f) => [{ t: 'g', v: f.l }], { ns: true, tk: true })}</div><div>${estil(pr, esP ? 'producto' : 'servicios')}${salones(sa, esP ? 'producto' : 'servicios')}</div></div>`;
+
     } else if (nivel === 'g') {
       // Una marca (o familia): por familia (o marca), estilistas y salones; los productos, al final.
       const [sb, it, pr, sa, g, todos] = await Promise.all([rpc(C, { ...base, ...fl, dim: 'sub' }), rpc(C, { ...base, ...fl, dim: 'item', limite: 50 }), rpc(C, { ...base, ...fl, dim: 'prof', limite: 15 }), rpc(C, { ...base, ...fl, dim: 'salon', limite: 15 }), rpc(C, { ...base, dim: 'grupo' }), rpc(C, { ...base, ...fl, dim: 'item', limite: 1000 })]);
@@ -260,9 +275,8 @@ export async function render(el, x) {
       const pal = esP ? '' : palancas(q, +tot.v || 0, +tot.vc || 0, todos.filas || [], titulo);
       h = kpis(tot, it.filas, [[`Peso en ${esP ? 'el producto' : 'los servicios'}`, pct(peso), ''], [esP ? 'Productos vendidos' : 'Servicios distintos', nf(it.n), ''], ['Salones que la venden', nf(sa.n), '']])
         + pal + `<div class="rk-grid"><div>${puente(todos.filas || [], +tot.vc || 0, +tot.v || 0, titulo)}</div><div>${pal ? '' : volPrecio(todos.filas || [], +tot.vc || 0, +tot.v || 0)}${await evo(fl)}</div></div>`
-        + `<div class="rk-grid"><div><h3>${esc(titulo)} por ${s2} <span class="sub">· pulsa una para profundizar</span></h3>${tabla(sb.filas, S2, (f) => [...P, { t: 's', v: f.l }], { tk: true })}${notaPy}</div><div></div></div>`
-        + `<div class="rk-grid"><div>${estil(pr, esc(titulo))}</div><div>${salones(sa, esc(titulo))}</div></div>`
-        + `<h3>${esP ? 'Productos' : 'Servicios'} de ${esc(titulo)} <span class="sub">· pulsa uno para ver quién lo vende</span></h3>${tabla(it.filas, IT, (f) => [...P, { t: 'i', v: f.l }], { ns: true, tk: true })}`;
+        + `<div class="rk-grid"><div><h3>${esc(titulo)} por ${s2} <span class="sub">· pulsa una para profundizar</span></h3>${tabla(sb.filas, S2, (f) => [...P, { t: 's', v: f.l }], { tk: true })}${notaPy}</div><div>${estil(pr, esc(titulo))}</div></div>`
+        + `<div class="rk-grid"><div><h3>${esP ? 'Productos' : 'Servicios'} de ${esc(titulo)} <span class="sub">· pulsa uno para ver quién lo vende</span></h3>${tabla(it.filas, IT, (f) => [...P, { t: 'i', v: f.l }], { ns: true, tk: true })}</div><div>${salones(sa, esc(titulo))}</div></div>`;
     } else if (nivel === 's') {
       const [it, pr, sa] = await Promise.all([rpc(C, { ...base, ...fl, dim: 'item' }), rpc(C, { ...base, ...fl, dim: 'prof', limite: 15 }), rpc(C, { ...base, ...fl, dim: 'salon', limite: 15 })]);
       h = kpis(it.total, it.filas, [[esP ? 'Productos vendidos' : 'Servicios distintos', nf(it.n), ''], ['Salones que lo venden', nf(sa.n), '']])
@@ -282,7 +296,7 @@ export async function render(el, x) {
   } catch (e) {
     body.innerHTML = `<div class="card"><h3>No se han podido leer los datos</h3><p class="sub">${esc(e.message || String(e))}</p></div>`;
   }
-  body.querySelectorAll('select[data-pvsel]').forEach((sl) => sl.addEventListener('change', () => { sl.closest('.rk-pv').querySelectorAll('[data-pv]').forEach((d) => { d.hidden = d.dataset.pv !== sl.value; }); }));
+  body.querySelectorAll('select[data-pvsel]').forEach((sl) => sl.addEventListener('change', () => { R.pv = sl.value; sl.closest('.rk-pv').querySelectorAll('[data-pv]').forEach((d) => { d.hidden = d.dataset.pv !== sl.value; }); }));
   body.querySelectorAll('tr[data-go]').forEach((tr) => {
     const go = () => { apilar(); const g = JSON.parse(tr.dataset.go); if (Array.isArray(g)) T.path = g; else if (g.salon) { R.salon = g.salon; const sh = D.shops.find((z) => z.id === g.salon); if (sh && R.marca && sh.marca !== R.marca) R.marca = ''; } T.q = ''; redraw(); window.scrollTo(0, 0); };
     tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
