@@ -11,7 +11,7 @@ let C;
 const esc = (s) => C.esc(s);
 const EMPRESA = () => C.S.me?.company_id || 'provalliance';
 const isAdmin = () => C.S.me?.role === 'admin';
-const eur = (n) => (n == null || n === '' ? '' : new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(+n));
+const eur = (n) => (n == null || n === '' ? '' : new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' }).format(+n));
 const pct = (n) => (n == null || !isFinite(n) ? '' : Math.round(n * 100) + '%');
 export const PROV = { central: 'Central de compras', loreal: "L'Oréal", wella: 'Wella', ghd: 'GHD' };
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -26,6 +26,12 @@ function css() {
   if (document.getElementById('cp-css')) return;
   const s = document.createElement('style'); s.id = 'cp-css';
   s.textContent = `
+  table.cp-xl { width:100%; border-collapse:collapse; font-size:12.5px; font-variant-numeric:tabular-nums; }
+  table.cp-xl th { text-align:right; font-size:11px; text-transform:uppercase; color:var(--muted); padding:6px 6px; border-bottom:1px solid var(--line); background:var(--panel); white-space:nowrap; }
+  table.cp-xl td { text-align:right; padding:5px 6px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  table.cp-xl tr.ant td { color:var(--muted); font-size:11.5px; border-bottom:1px solid var(--line); }
+  table.cp-xl tr:not(.ant) td { border-bottom:none; }
+  table.cp-xl tr.tot td { background:rgba(44,95,208,.06); }
   table.cp-t { width:100%; border-collapse:collapse; font-size:13px; }
   table.cp-t th { text-align:right; font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); font-weight:700; padding:8px 6px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--panel); z-index:1; white-space:nowrap; }
   table.cp-t th.l, table.cp-t td.l { text-align:left; }
@@ -48,7 +54,12 @@ async function todo(q) { const out = []; for (let f = 0; ; f += 1000) { const { 
 
 /* ---------- vista de la red: una fila por local, como en Locales ---------- */
 const TABS = { todos: 'Todos los proveedores', ...PROV };
-const PERIODOS = [['mes', 'Un mes'], ['ytd', 'Acumulado del año'], ['12m', 'Últimos 12 meses'], ['libre', 'Entre dos meses']];
+const PERIODOS = [['curso', 'Mes en curso'], ['mes', 'Un mes'], ['3m', 'Últimos 3 meses'], ['6m', 'Últimos 6 meses'], ['q', 'Trimestre'], ['ytd', 'Acumulado del año'], ['12m', 'Últimos 12 meses'], ['libre', 'Entre dos meses']];
+/* Trimestres: los de Provalliance son los del año natural. Wella y GHD (grupo Coty/Wella) cierran su año fiscal en junio: oct–dic = su Q2. */
+const FISCAL = { wella: 6, ghd: 6 }; // mes (1–12) en que empieza su año fiscal: julio
+const qTxt = (i) => `Q${Math.floor((i % 12) / 3) + 1} ${Math.floor(i / 12)}`;
+const qFiscal = (p, i) => { const m0 = FISCAL[p]; if (m0 == null) return ''; const k = (i % 12) - m0; const yF = Math.floor(i / 12) + (k >= 0 ? 1 : 0); const q = Math.floor(((k + 12) % 12) / 3) + 1; return `${PROV[p]}: Q${q} FY${String(yF).slice(2)}`; };
+const VERPOR = [['local', 'Local'], ['modelo', 'Propios / franquicias'], ['am', 'Área manager']];
 const ix = (mes) => +mes.slice(0, 4) * 12 + +mes.slice(5, 7) - 1;          // 'YYYY-MM-..' → nº de mes
 const ixMes = (i) => ym(Math.floor(i / 12), (i % 12) + 1);
 const ixTxt = (i) => `${MESES[i % 12]} ${Math.floor(i / 12)}`;
@@ -65,7 +76,7 @@ export async function renderCompras(el, sid, ctx) {
   el.innerHTML = `<div class="page">${C.headHtml('Compras y objetivos', 'Cargando…')}</div>`;
   const fijo = sid === 'propios' ? 'propio' : sid === 'franquicias' ? 'franquicia' : null;
   const F = RL.filtros(C, 'cpF3', fijo);
-  F.prov ||= 'todos'; F.per ||= 'ytd';
+  F.prov ||= 'todos'; F.per ||= 'ytd'; F.ver ||= 'local';
   let all, rows, objs, cargas;
   try {
     [all, rows, objs, cargas] = await Promise.all([
@@ -93,8 +104,10 @@ export async function renderCompras(el, sid, ctx) {
     const P = F.prov; const ps = P === 'todos' ? provs : [P];
     const fin = Math.max(...ps.map(ultimo));
     if (F.hasta == null || F.provHasta !== P) { F.hasta = fin >= 0 ? fin : ix(ym(new Date().getFullYear(), new Date().getMonth() + 1)); F.provHasta = P; }
-    const h = F.hasta;
-    const d = F.per === 'mes' ? h : F.per === 'ytd' ? h - (h % 12) : F.per === '12m' ? h - 11 : Math.min(F.desde ?? h - (h % 12), h);
+    const hoyIx = ix(ym(new Date().getFullYear(), new Date().getMonth() + 1));
+    if (F.per === 'q' && F.trim == null) F.trim = F.hasta - (F.hasta % 3);
+    const h = F.per === 'curso' ? hoyIx : F.per === 'q' ? F.trim + 2 : F.hasta;
+    const d = { curso: h, mes: h, '3m': h - 2, '6m': h - 5, q: F.trim, ytd: h - (h % 12), '12m': h - 11 }[F.per] ?? Math.min(F.desde ?? h - (h % 12), h);
     const meses = rango(d, h);
     // Para comparar con el año anterior solo cuentan los meses completos en los dos años.
     const comparables = {}; const faltan = {}; const parciales = {};
@@ -103,7 +116,7 @@ export async function renderCompras(el, sid, ctx) {
       faltan[p] = meses.filter((i) => !estado(p, i)); parciales[p] = meses.filter((i) => estado(p, i) === 'part');
     }
     const acc = new Map();
-    const fila = (k, base) => { if (!acc.has(k)) acc.set(k, { ...base, m: {}, tot: 0, cmpA: 0, cmpB: 0, prov: {}, obj: 0, anual: 0 }); return acc.get(k); };
+    const fila = (k, base) => { if (!acc.has(k)) acc.set(k, { ...base, m: {}, tot: 0, cmpA: 0, cmpB: 0, prov: {}, obj: 0, anual: 0, objP: {} }); return acc.get(k); };
     const Y = Math.floor(h / 12);
     for (const r of rows) {
       if (!ps.includes(r.proveedor)) continue;
@@ -115,33 +128,51 @@ export async function renderCompras(el, sid, ctx) {
       if (antes && comparables[r.proveedor].has(r.i + 12)) s.cmpB += v;
       if (Math.floor(r.i / 12) === Y - 1) s.anual += v;
     }
-    for (const o of objs) if (o.anio === Y && ps.includes(o.proveedor)) fila('L' + o.local_id, { local_id: o.local_id }).obj += +o.importe || 0;
+    for (const o of objs) if (o.anio === Y && ps.includes(o.proveedor)) { const f = fila('L' + o.local_id, { local_id: o.local_id }); f.obj += +o.importe || 0; f.objP[o.proveedor] = 1; }
+    // Cumplimiento: solo cuentan las compras de los proveedores que tienen objetivo.
+    for (const f of acc.values()) f.totO = Object.keys(f.objP).reduce((t, p) => t + (f.prov[p] || 0), 0);
     for (const l of all) fila('L' + l.id, { local_id: l.id });
     const sinLocal = [...acc.values()].filter((s) => !s.local_id && s.tot);
     let list = [...acc.values()].filter((s) => s.local_id && RL.pasa(L.get(s.local_id), F));
-    list = RL.ordenar(list, F, (s, k) => (k === 'dni' ? L.get(s.local_id)?.dni : k === 'local' ? L.get(s.local_id)?.nombre : k === 'var' ? (s.cmpB ? s.cmpA / s.cmpB - 1 : -9) : k === 'cump' ? (s.obj ? s.tot / s.obj : -1) : k.startsWith('p:') ? s.prov[k.slice(2)] || 0 : k.startsWith('m:') ? s.m[+k.slice(2)] || 0 : s[k]));
-    if (!F.sort) list.sort((a, z) => z.tot - a.tot || String(L.get(a.local_id)?.nombre).localeCompare(String(L.get(z.local_id)?.nombre)));
+    const nLoc = list.length;
+    if (F.ver !== 'local') {
+      // Ver por propios/franquicias o por área manager: una fila por grupo con la suma de sus locales.
+      const G = new Map();
+      for (const s of list) {
+        const l = L.get(s.local_id);
+        const [g, nom] = F.ver === 'modelo' ? (l.propio ? ['propio', 'Propios'] : ['franquicia', 'Franquicias']) : [(l.responsable_email || l.responsable || '').toLowerCase(), l.responsable || l.responsable_email || 'Sin asignar'];
+        if (!G.has(g)) G.set(g, { grupo: g, nombre: nom, n: 0, m: {}, tot: 0, cmpA: 0, cmpB: 0, prov: {}, obj: 0, anual: 0, totO: 0 });
+        const t = G.get(g); t.n++;
+        for (const k of ['tot', 'cmpA', 'cmpB', 'obj', 'anual', 'totO']) t[k] += s[k] || 0;
+        for (const [k, v] of Object.entries(s.m)) t.m[k] = (t.m[k] || 0) + v;
+        for (const [k, v] of Object.entries(s.prov)) t.prov[k] = (t.prov[k] || 0) + v;
+      }
+      list = [...G.values()];
+    }
+    list = RL.ordenar(list, F, (s, k) => (s.grupo != null && (k === 'dni' || k === 'local') ? s.nombre : k === 'dni' ? L.get(s.local_id)?.dni : k === 'local' ? L.get(s.local_id)?.nombre : k === 'var' ? (s.cmpB ? s.cmpA / s.cmpB - 1 : -9) : k === 'cump' ? (s.obj ? (s.totO ?? s.tot) / s.obj : -1) : k.startsWith('p:') ? s.prov[k.slice(2)] || 0 : k.startsWith('m:') ? s.m[+k.slice(2)] || 0 : s[k]));
+    if (!F.sort) list.sort((a, z) => z.tot - a.tot || String(a.nombre || L.get(a.local_id)?.nombre).localeCompare(String(z.nombre || L.get(z.local_id)?.nombre)));
     const T = (f) => list.reduce((t, s) => t + (f(s) || 0), 0);
-    const tA = T((s) => s.tot), cA = T((s) => s.cmpA), cB = T((s) => s.cmpB), tO = T((s) => s.obj);
+    const tA = T((s) => s.tot), tAO = T((s) => s.totO), cA = T((s) => s.cmpA), cB = T((s) => s.cmpB), tO = T((s) => s.obj);
     const conObj = F.per === 'ytd';
+    const fiscTxt = F.per === 'q' ? ps.map((p) => qFiscal(p, d)).filter(Boolean).join(' · ') : '';
     const ritmo = ((h % 12) + 1) / 12;
-    const perTxt = F.per === 'mes' ? ixTxt(h) : `${ixTxt(d)} – ${ixTxt(h)}`;
+    const perTxt = d === h ? ixTxt(h) + (F.per === 'curso' ? ' (en curso)' : '') : F.per === 'q' ? `${qTxt(d)} (${MESES[d % 12]}–${MESES[h % 12]})${fiscTxt ? ' · ' + fiscTxt : ''}` : `${ixTxt(d)} – ${ixTxt(h)}`;
     const algunoCmp = ps.some((p) => comparables[p].size);
     const th = (k, t, cls = 'n') => `<th class="${cls}" data-sort="${k}">${t}${RL.flecha(F, k)}</th>`;
     const varC = (a, b) => (b ? `<td class="n ${a < b ? 'bad' : 'ok'}">${a >= b ? '+' : ''}${pct(a / b - 1)}</td>` : '<td class="n muted">—</td>');
-    const cumpC = (s) => { if (!s.obj) return '<td class="n muted">—</td>'; const c = s.tot / s.obj; const cls = c >= ritmo ? '' : c >= ritmo * 0.85 ? 'low' : 'bad'; return `<td class="n">${pct(c)}<span class="cp-bar ${cls}" title="Al ritmo, a ${ixTxt(h)} tocaría ${pct(ritmo)}"><i style="width:${Math.min(100, Math.round(c * 100))}%"></i></span></td>`; };
+    const cumpC = (s) => { if (!s.obj) return '<td class="n muted">—</td>'; const c = (s.totO ?? s.tot) / s.obj; const cls = c >= ritmo ? '' : c >= ritmo * 0.85 ? 'low' : 'bad'; return `<td class="n">${pct(c)}<span class="cp-bar ${cls}" title="Al ritmo, a ${ixTxt(h)} tocaría ${pct(ritmo)}"><i style="width:${Math.min(100, Math.round(c * 100))}%"></i></span></td>`; };
     const nI = RL.nColsIzq(ctxL);
     const dash = (v) => (v ? eur(v) : '—');
     let head, body, foot, nCols;
     if (P === 'todos') {
-      head = `${provs.map((p) => th('p:' + p, PROV[p])).join('')}${th('tot', 'Total', 'n sep')}${th('cmpB', 'Mismos meses ' + (Y - 1))}${th('var', 'Var.')}`;
-      body = (s) => `${provs.map((p) => `<td class="n ${s.prov[p] ? '' : 'muted'}">${dash(s.prov[p])}</td>`).join('')}<td class="n sep"><b>${eur(s.tot)}</b></td><td class="n">${dash(s.cmpB)}</td>${varC(s.cmpA, s.cmpB)}`;
-      foot = `${provs.map((p) => `<td class="n">${dash(T((s) => s.prov[p]))}</td>`).join('')}<td class="n sep">${eur(tA)}</td><td class="n">${dash(cB)}</td>${varC(cA, cB)}`;
-      nCols = nI + provs.length + 3;
+      head = `${provs.map((p) => th('p:' + p, PROV[p])).join('')}${th('tot', 'Total', 'n sep')}${th('cmpB', 'Mismos meses ' + (Y - 1))}${th('var', 'Var.')}${conObj ? th('obj', 'Objetivo ' + Y) + th('cump', 'Cumplimiento') : ''}`;
+      body = (s) => `${provs.map((p) => `<td class="n ${s.prov[p] ? '' : 'muted'}">${dash(s.prov[p])}</td>`).join('')}<td class="n sep"><b>${eur(s.tot)}</b></td><td class="n">${dash(s.cmpB)}</td>${varC(s.cmpA, s.cmpB)}${conObj ? `<td class="n" title="Suma de los objetivos de cada proveedor">${dash(s.obj)}</td>${cumpC(s)}` : ''}`;
+      foot = `${provs.map((p) => `<td class="n">${dash(T((s) => s.prov[p]))}</td>`).join('')}<td class="n sep">${eur(tA)}</td><td class="n">${dash(cB)}</td>${varC(cA, cB)}${conObj ? `<td class="n">${tO ? eur(tO) : ''}</td>${cumpC({ tot: tA, totO: tAO, obj: tO })}` : ''}`;
+      nCols = nI + provs.length + 3 + (conObj ? 2 : 0);
     } else {
       head = `${meses.map((i) => th('m:' + i, meses.length > 12 || Math.floor(d / 12) !== Y ? `${MESES[i % 12]}-${String(Math.floor(i / 12)).slice(2)}` : MESES[i % 12])).join('')}${th('tot', 'Total periodo', 'n sep')}${th('cmpB', 'Mismos meses ' + (Y - 1))}${th('var', 'Var.')}${conObj ? th('obj', 'Objetivo ' + Y) + th('cump', 'Cumplimiento') : th('anual', 'Total ' + (Y - 1))}`;
-      body = (s) => `${meses.map((i) => `<td class="n ${s.m[i] ? '' : 'muted'}">${dash(s.m[i])}</td>`).join('')}<td class="n sep"><b>${eur(s.tot)}</b></td><td class="n">${dash(s.cmpB)}</td>${varC(s.cmpA, s.cmpB)}${conObj ? `<td class="n">${isAdmin() ? `<input class="input cp-obj" data-obj="${s.local_id}" inputmode="decimal" value="${s.obj || ''}" placeholder="${s.anual ? Math.round(s.anual) : ''}">` : dash(s.obj)}</td>${cumpC(s)}` : `<td class="n">${dash(s.anual)}</td>`}`;
-      foot = `${meses.map((i) => { const v = T((s) => s.m[i]); return `<td class="n ${v ? '' : 'muted'}">${dash(v)}</td>`; }).join('')}<td class="n sep">${eur(tA)}</td><td class="n">${dash(cB)}</td>${varC(cA, cB)}${conObj ? `<td class="n">${tO ? eur(tO) : ''}</td>${cumpC({ tot: tA, obj: tO })}` : `<td class="n">${dash(T((s) => s.anual))}</td>`}`;
+      body = (s) => `${meses.map((i) => `<td class="n ${s.m[i] ? '' : 'muted'}">${dash(s.m[i])}</td>`).join('')}<td class="n sep"><b>${eur(s.tot)}</b></td><td class="n">${dash(s.cmpB)}</td>${varC(s.cmpA, s.cmpB)}${conObj ? `<td class="n">${isAdmin() && !s.grupo ? `<input class="input cp-obj" data-obj="${s.local_id}" inputmode="decimal" value="${s.obj || ''}" placeholder="${s.anual ? Math.round(s.anual) : ''}">` : dash(s.obj)}</td>${cumpC(s)}` : `<td class="n">${dash(s.anual)}</td>`}`;
+      foot = `${meses.map((i) => { const v = T((s) => s.m[i]); return `<td class="n ${v ? '' : 'muted'}">${dash(v)}</td>`; }).join('')}<td class="n sep">${eur(tA)}</td><td class="n">${dash(cB)}</td>${varC(cA, cB)}${conObj ? `<td class="n">${tO ? eur(tO) : ''}</td>${cumpC({ tot: tA, totO: tAO, obj: tO })}` : `<td class="n">${dash(T((s) => s.anual))}</td>`}`;
       nCols = nI + meses.length + 5;
     }
     // avisos: meses del periodo que faltan o están incompletos (no entran en la comparación)
@@ -150,9 +181,10 @@ export async function renderCompras(el, sid, ctx) {
     // mapa de meses cargados: 24 meses hasta el último dato
     const finMapa = Math.max(h, ...provs.map(ultimo)); const mapa = rango(finMapa - 23, finMapa);
     const optsMes = rango(primero, Math.max(finMapa, h)).reverse().map((i) => [i, ixTxt(i)]);
-    el.innerHTML = `<div class="page">${C.headHtml('Compras y objetivos', `${esc(TABS[P])} · ${perTxt} · ${list.length} locales`, isAdmin() ? '<button class="btn primary" id="cp-up">Cargar compras</button><input type="file" id="cp-file" accept=".xlsx,.xlsm,.xls,.csv" hidden>' : '')}
+    const optsQ = rango(primero - (primero % 3), Math.max(finMapa, h, hoyIx)).filter((i) => i % 3 === 0).reverse().map((i) => [i, `${qTxt(i)} · ${MESES[i % 12]}–${MESES[(i + 2) % 12]}${ps.some((p) => FISCAL[p] != null) ? ' (' + ps.map((p) => qFiscal(p, i)).filter(Boolean).join(', ') + ')' : ''}`]);
+    el.innerHTML = `<div class="page">${C.headHtml('Compras y objetivos', `${esc(TABS[P])} · ${perTxt} · ${nLoc} locales`, isAdmin() ? '<button class="btn primary" id="cp-up">Cargar compras</button><input type="file" id="cp-file" accept=".xlsx,.xlsm,.xls,.csv" hidden>' : '')}
       <div class="rl-tabs" role="tablist">${Object.entries(TABS).map(([k, t]) => `<button role="tab" data-prov="${k}" aria-selected="${P === k}">${t}</button>`).join('')}</div>
-      ${RL.barra(C, F, ctxL, all, { antes: RL.sel(C, 'cp-per', 'Periodo', F.per, PERIODOS) + (F.per === 'libre' ? RL.sel(C, 'cp-desde', 'Desde', d, optsMes) : '') + RL.sel(C, 'cp-hasta', F.per === 'mes' ? 'Mes' : 'Hasta', h, optsMes) })}
+      ${RL.barra(C, F, ctxL, all, { antes: RL.sel(C, 'cp-per', 'Periodo', F.per, PERIODOS) + (F.per === 'libre' ? RL.sel(C, 'cp-desde', 'Desde', d, optsMes) : '') + (F.per === 'q' ? RL.sel(C, 'cp-trim', 'Trimestre', d, optsQ) : F.per === 'curso' ? '' : RL.sel(C, 'cp-hasta', F.per === 'mes' ? 'Mes' : 'Hasta', h, optsMes)), extra: RL.sel(C, 'cp-ver', 'Ver por', F.ver, VERPOR) })}
       <details class="card rl-cov-card" style="margin-bottom:12px;padding:10px 14px" ${F.verMapa ? 'open' : ''}><summary style="cursor:pointer;font-size:13px"><b>Datos cargados</b> · ${ps.map((p) => `${esc(PROV[p])} hasta ${ultimo(p) >= 0 ? ixTxt(ultimo(p)) : '—'}`).join(' · ')}</summary>
         <div class="rl-cov" style="--n:${mapa.length};margin-top:10px">
           <div class="row hd"><span></span>${mapa.map((i) => `<span>${i % 12 === 0 || i === mapa[0] ? MESES[i % 12] + '-' + String(Math.floor(i / 12)).slice(2) : MESES[i % 12][0]}</span>`).join('')}<span></span></div>
@@ -164,11 +196,11 @@ export async function renderCompras(el, sid, ctx) {
         <div><span>Compras · ${perTxt}</span><b>${eur(tA)}</b><small>${meses.length} ${meses.length === 1 ? 'mes' : 'meses'}</small></div>
         <div><span>Mismos meses de ${Y - 1}</span><b>${cB ? eur(cB) : '—'}</b>${cB ? `<small class="${cA < cB ? 'bad' : 'ok'}">${cA >= cB ? '+' : ''}${pct(cA / cB - 1)} (${eur(cA)} en ${Y})</small>` : '<small>sin meses comparables</small>'}</div>
         <div><span>Objetivo ${Y}</span><b>${conObj && tO ? eur(tO) : '—'}</b><small>${conObj ? (P === 'todos' ? 'suma de los proveedores' : 'anual') : 'elige «Acumulado del año»'}</small></div>
-        <div><span>Cumplimiento</span><b>${conObj && tO ? pct(tA / tO) : '—'}</b>${conObj && tO ? `<small>al ritmo tocaría ${pct(ritmo)}</small>` : '<small>&nbsp;</small>'}</div>
+        <div><span>Cumplimiento</span><b>${conObj && tO ? pct(tAO / tO) : '—'}</b>${conObj && tO ? `<small>al ritmo tocaría ${pct(ritmo)}</small>` : '<small>&nbsp;</small>'}</div>
       </div>
       <div class="lc-wrap"><table class="lc-t"><thead><tr>${RL.colsHead(ctxL).replace('<th>ID de salón</th>', `<th data-sort="dni">ID de salón${RL.flecha(F, 'dni')}</th>`).replace('<th>Local</th>', `<th data-sort="local">Local${RL.flecha(F, 'local')}</th>`)}${head}</tr></thead>
-      <tbody>${list.map((s) => `<tr data-l="${s.local_id}">${RL.colsRow(C, L.get(s.local_id), ctxL)}${body(s)}</tr>`).join('') || `<tr><td colspan="${nCols}"><div class="empty">No hay locales con estos filtros.</div></td></tr>`}</tbody>
-      ${list.length ? `<tfoot><tr><td colspan="${nI}">Total (${list.length} locales)</td>${foot}</tr></tfoot>` : ''}</table></div>
+      <tbody>${list.map((s) => (s.grupo != null ? `<tr data-g="${esc(s.grupo)}" title="Ver sus locales"><td colspan="${nI}"><b>${esc(s.nombre)}</b><span class="rl-sub">${s.n} ${s.n === 1 ? 'local' : 'locales'}</span></td>${body(s)}</tr>` : `<tr data-l="${s.local_id}">${RL.colsRow(C, L.get(s.local_id), ctxL)}${body(s)}</tr>`)).join('') || `<tr><td colspan="${nCols}"><div class="empty">No hay locales con estos filtros.</div></td></tr>`}</tbody>
+      ${list.length ? `<tfoot><tr><td colspan="${nI}">Total (${nLoc} locales)</td>${foot}</tr></tfoot>` : ''}</table></div>
       ${isAdmin() && sinLocal.length ? `<details class="card" style="margin-top:14px"><summary style="cursor:pointer;font-weight:700">Códigos sin local (${sinLocal.length}) · ${eur(sinLocal.reduce((t, s) => t + s.tot, 0))} en el periodo</summary>
         <p class="sub">Compras cuyo código no está en ninguna ficha. Al asignarlo, el código se guarda en Códigos del local y las compras pasan a la lista.</p>
         <table class="lc-t"><thead><tr><th>Proveedor</th><th>Código</th><th>Nombre en el fichero</th><th class="n">Periodo</th><th></th></tr></thead><tbody>
@@ -181,7 +213,10 @@ export async function renderCompras(el, sid, ctx) {
     const mp = S('.rl-cov-card'); if (mp) mp.ontoggle = () => { F.verMapa = mp.open; };
     el.querySelectorAll('[data-prov]').forEach((b) => b.onclick = () => { F.prov = b.dataset.prov; F.sort = null; draw(); });
     S('#cp-per').onchange = (e) => { F.per = e.target.value; if (F.per === 'libre' && F.desde == null) F.desde = h - (h % 12); draw(); };
-    S('#cp-hasta').onchange = (e) => { F.hasta = +e.target.value; draw(); };
+    const ha = S('#cp-hasta'); if (ha) ha.onchange = (e) => { F.hasta = +e.target.value; draw(); };
+    const tr_ = S('#cp-trim'); if (tr_) tr_.onchange = (e) => { F.trim = +e.target.value; draw(); };
+    S('#cp-ver').onchange = (e) => { F.ver = e.target.value; F.sort = null; draw(); };
+    el.querySelectorAll('tr[data-g]').forEach((tr) => tr.onclick = () => { if (F.ver === 'modelo') F.modelo = tr.dataset.g; else F.am = tr.dataset.g; F.ver = 'local'; F.sort = null; draw(); });
     const de = S('#cp-desde'); if (de) de.onchange = (e) => { F.desde = +e.target.value; draw(); };
     el.querySelectorAll('tr[data-l]').forEach((tr) => tr.onclick = (e) => { if (e.target.closest('input,button')) return; C.S.lcTab = 'compras'; location.hash = 'local-' + tr.dataset.l; });
     el.querySelectorAll('[data-asig]').forEach((b) => b.onclick = async () => {
@@ -357,7 +392,21 @@ export async function fichaCompras(localId, ctx) {
   if (error) return `<div class="card"><h3>Compras</h3><p class="sub">${esc(error.message)}</p></div>`;
   const provs = Object.keys(PROV).filter((p) => (data || []).some((r) => r.proveedor === p) || (obj || []).some((o) => o.proveedor === p));
   if (!provs.length) return `<div class="card"><h3>Compras</h3><p class="sub">No hay compras cargadas para este local. Revisa en Códigos que tenga su código de cada proveedor (central: CCO X3 del salón; Wella: ship-to; L'Oréal: SoldTo).</p></div>`;
-  return provs.map((p) => {
+  const tot = (pp, yy, m) => (data || []).filter((r) => (!pp || r.proveedor === pp) && r.mes === ym(yy, m)).reduce((s, r) => s + +r.importe, 0);
+  const ultG = Array.from({ length: 12 }, (_, i) => tot(null, y, i + 1)).reduce((u, x, i) => (x ? i + 1 : u), 0);
+  const fmt = (x) => (x ? Math.round(x).toLocaleString('es-ES', { useGrouping: 'always' }) : '');
+  const fila = (pp, yy, nombre, cls) => {
+    const ms = Array.from({ length: 12 }, (_, i) => tot(pp, yy, i + 1)); const t = ms.reduce((s, x) => s + x, 0);
+    let var_ = '';
+    if (yy === y) { const a = Array.from({ length: ultG }, (_, i) => tot(pp, y - 1, i + 1)).reduce((s, x) => s + x, 0); const b = ms.slice(0, ultG).reduce((s, x) => s + x, 0); var_ = a ? `<span style="color:${b >= a ? '#1a7f37' : '#c0392b'}">${b >= a ? '+' : ''}${pct(b / a - 1)}</span>` : ''; }
+    return `<tr class="${cls}"><td style="text-align:left;white-space:nowrap">${nombre}</td>${ms.map((x) => `<td>${fmt(x)}</td>`).join('')}<td><b>${fmt(t)}</b></td><td>${var_}</td></tr>`;
+  };
+  const tabla = `<div class="card"><h3>Compras por mes</h3><p class="sub">Importes en euros. La variación compara ${y} con ${y - 1} solo de enero a ${ultG ? MESES[ultG - 1] : '—'} (meses con datos en ${y}).</p>
+    <div class="tablewrap" style="overflow-x:auto"><table class="cp-xl" data-nosort><thead><tr><th style="text-align:left">Proveedor</th>${MESES.map((m) => `<th>${m}</th>`).join('')}<th>Total</th><th>Var.</th></tr></thead><tbody>
+    ${provs.map((p) => fila(p, y, `${esc(PROV[p])} ${y}`, '') + fila(p, y - 1, `<span class="sub">${y - 1}</span>`, 'ant')).join('')}
+    ${fila(null, y, `<b>Total ${y}</b>`, 'tot') + fila(null, y - 1, `<span class="sub">Total ${y - 1}</span>`, 'tot ant')}
+    </tbody></table></div></div>`;
+  return tabla + provs.map((p) => {
     const v = (yy, m) => (data || []).filter((r) => r.proveedor === p && r.mes === ym(yy, m)).reduce((s, r) => s + +r.importe, 0);
     const a = Array.from({ length: 12 }, (_, i) => v(y - 1, i + 1)); const b = Array.from({ length: 12 }, (_, i) => v(y, i + 1));
     const ult = b.reduce((u, x, i) => (x ? i + 1 : u), 0); const ytd = b.slice(0, ult).reduce((s, x) => s + x, 0); const pytd = a.slice(0, ult).reduce((s, x) => s + x, 0);

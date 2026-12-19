@@ -1,5 +1,5 @@
 import * as DD from './deuda.js?v=5';
-import * as CP from './compras.js?v=4';
+import * as CP from './compras.js?v=5';
 import * as SG from './seguimiento.js?v=3';
 import * as RT from './retro.js?v=2';
 import * as PG from './pyg.js?v=8';
@@ -210,6 +210,20 @@ export async function renderFicha(el, id, ctx) {
     const plano = (planos || [])[0];
     const esCC = l.ubicacion === 'centro_comercial';
     const carpetaOk = /^https:\/\//i.test(l.carpeta || '');
+    const { data: roy } = await sb.from('local_royalty').select('mes,importe,fuente').eq('company_id', EMPRESA()).eq('local_id', id).order('mes');
+    const royHtml = (() => {
+      const r = (roy || []).filter((x) => +x.importe); if (!r.length) return '';
+      const n = (x) => Math.round(+x).toLocaleString('es-ES', { useGrouping: 'always' }) + ' €';
+      const MS3 = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+      const anio = r[r.length - 1].mes.slice(0, 4); const ra = r.filter((x) => x.mes.startsWith(anio));
+      const tot = ra.reduce((s, x) => s + +x.importe, 0); const u = r[r.length - 1];
+      const mlab = (m) => MS3[+m.slice(5, 7) - 1] + ' ' + m.slice(2, 4);
+      return `<div class="card"><h3>Royalty</h3><p class="sub">Solo información. Fuente: ${esc(u.fuente || 'Finanzas')}.</p><div class="lc-grid">
+        <label>Último mes (${esc(mlab(u.mes))})<span class="v">${n(u.importe)}</span></label>
+        <label>Media mensual ${anio}<span class="v">${n(tot / ra.length)}</span></label>
+        <label>Total ${anio} (${ra.length} meses)<span class="v">${n(tot)}</span></label></div>
+        <div style="overflow-x:auto;margin-top:8px"><table class="lc-t" data-nosort style="font-size:12.5px"><thead><tr>${ra.map((x) => `<th style="text-align:right">${esc(mlab(x.mes))}</th>`).join('')}</tr></thead><tbody><tr>${ra.map((x) => `<td style="text-align:right">${Math.round(+x.importe).toLocaleString('es-ES', { useGrouping: 'always' })}</td>`).join('')}</tr></tbody></table></div></div>`;
+    })();
     const V = (k, t, v) => `<label>${esc(t)}${puede.has('datos') && k ? `<input class="input" data-k="${k}" value="${esc(l[k] ?? '')}">` : `<span class="v">${esc(v ?? l[k] ?? '')}</span>`}</label>`;
     body = `${petHtml}<div class="card"><h3>Datos del local</h3><div class="lc-grid">
       ${V('nombre', 'Nombre comercial')}
@@ -217,6 +231,7 @@ export async function renderFicha(el, id, ctx) {
       <label>Ubicación${puede.has('datos') ? `<select class="input" data-k="ubicacion"><option value="">— Sin indicar —</option><option value="centro_comercial" ${esCC ? 'selected' : ''}>Centro comercial</option><option value="calle" ${l.ubicacion === 'calle' ? 'selected' : ''}>Calle</option></select>` : `<span class="v">${esCC ? 'Centro comercial' : l.ubicacion === 'calle' ? 'Calle' : ''}</span>`}</label>
       ${esCC ? V('centro_comercial', 'Nombre del centro comercial') : ''}
       ${V('direccion', 'Dirección')}${V('num_local', 'Nº de local')}${V('cp', 'Código postal')}${V('ciudad', 'Ciudad')}${V('provincia', 'Provincia')}${V('zona', 'Zona')}${V('m2', 'm²')}
+      ${l.datos?.direccion_fuente ? `<p class="sub" style="grid-column:1/-1;margin:0">Dirección tomada de ${esc(l.datos.direccion_fuente)}. Corrígela si no es la del salón.</p>` : ''}
       <label>Carpeta de SharePoint${puede.has('datos') ? `<input class="input" data-k="carpeta" value="${esc(l.carpeta ?? '')}" placeholder="Pega aquí el enlace de la carpeta">` : ''}${carpetaOk ? `<a href="${esc(l.carpeta)}" target="_blank" rel="noopener" style="font-size:13px">Abrir la carpeta</a>` : puede.has('datos') ? '' : '<span class="v"></span>'}</label>
     </div></div>
     <div class="card"><h3>Plano base del local</h3><p class="sub">El PDF acotado de la planta, el que siempre se pide. Se guarda el último que se sube.</p>
@@ -233,7 +248,8 @@ export async function renderFicha(el, id, ctx) {
       ${actual?.cif ? `<label>CIF<span class="v">${esc(actual.cif)}</span></label>` : ''}
       ${l.datos?.lfl ? `<label>LFL / CL / OP<span class="v">${esc(l.datos.lfl)}</span></label>` : ''}
     </div>${l.datos?.nota ? `<p class="sub" style="margin-top:10px;white-space:pre-wrap">${esc(l.datos.nota)}</p>` : ''}
-    <p class="sub" style="margin-top:10px">Para cambiar marca, modelo, titular o quién lo lleva, se abre una etapa nueva en Historial: así el local guarda todo su recorrido.</p></div>`;
+    <p class="sub" style="margin-top:10px">Para cambiar marca, modelo, titular o quién lo lleva, se abre una etapa nueva en Historial: así el local guarda todo su recorrido.</p></div>
+    ${royHtml}`;
   } else if (tab === 'historial') {
     const form = puede.has('historial') ? `<div class="card"><h3>Anotar</h3><form class="lc-form" id="lc-evf">
       <label class="field"><span>Tipo</span><select class="input" name="tipo">${Object.entries(TIPO_EV).filter(([k]) => k !== 'cambio').map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
