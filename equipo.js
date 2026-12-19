@@ -174,6 +174,12 @@ function shopAgg(ss, MS) {
   a.tot = 0; a.py = 0; let tk = 0;
   for (const x of ss) for (const mk of MS) { a.tot += x.m[mk]?.t || 0; a.py += x.m[mk]?.py || 0; tk += x.m[mk]?.tk || 0; }
   a.ref = 0; for (const x of ss) for (const mk of MS) a.ref += refDe(x.m[mk]);
+  // Año anterior de servicios y producto: el de cada profesional solo cuenta a quien sigue este año (los que se fueron no salen),
+  // así que se toma el crecimiento del salón por familias de servicio y marcas de producto (Maxneo) y se aplica a lo de este año.
+  let fv = 0, fpy = 0, bv = 0, bpy = 0;
+  for (const x of ss) for (const mk of MS) { const m = x.m[mk]; if (!m) continue; for (const f of m.fam) { fv += f[1]; fpy += f[2]; } for (const b of m.br) { bv += b[1]; bpy += b[2]; } }
+  if (fv > 0 && fpy > 0) a.spy = a.s * fpy / fv;
+  if (bv > 0 && bpy > 0) a.ppy = a.p * bpy / bv;
   let tkpy = 0; for (const x of ss) for (const mk of MS) tkpy += x.m[mk]?.tkpy || 0;
   a.tm = tk ? a.tot / tk : null; a.tk = tk; a.tkpy = tkpy; a.tmpy = tkpy ? a.py / tkpy : null; a.ehpy = a.hpy ? a.py / a.hpy : null;
   return a;
