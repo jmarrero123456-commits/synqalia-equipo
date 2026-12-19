@@ -25,7 +25,8 @@ function css() {
   .rk-tw { width:fit-content; max-width:100%; } .rk-tw table.rk-t { width:auto; } table.rk-t td.l { min-width:200px; max-width:340px; }
   .rk-lst { max-width:520px; } .rk-lst .eq-row { grid-template-columns:minmax(0,1fr) auto; }
   .rk-pb span em.pc { display:block; font-style:normal; font-weight:700; font-size:10.5px; }
-  .rk-pvsel { float:right; font-size:12px; font-weight:400; } .rk-pvsel select { margin-left:4px; }
+  .rk-pvsel { float:right; font:inherit; font-size:14px; display:inline-flex; align-items:baseline; gap:2px; } .rk-pvsel i { color:var(--line); font-style:normal; padding:0 4px; }
+  .rk-pvsel button { font:inherit; background:none; border:0; padding:2px 2px; color:var(--muted); cursor:pointer; border-bottom:2px solid transparent; } .rk-pvsel button:hover { color:inherit; } .rk-pvsel button.on { color:inherit; font-weight:700; border-bottom-color:currentColor; }
   .rk-frase { font-size:14px; line-height:1.45; margin:4px 0 12px; }
   .rk-pb { flex:1; position:relative; min-width:0; } .rk-pb i { position:absolute; left:6%; right:6%; border-radius:3px; }
   .rk-pb b.val { position:absolute; left:-6px; right:-6px; text-align:center; font-size:11px; font-weight:700; white-space:nowrap; transform:translateY(-3px); }
@@ -187,7 +188,8 @@ export async function render(el, x) {
     const iniU = esP || op.soloEur ? 0 : items.reduce((u, f) => u + (+f.uc || 0), 0), finU = items.reduce((u, f) => u + (+f.u || 0), 0);
     const uB = iniU > 0 ? `<div data-pv="u"${pv === 'u' ? '' : ' hidden'}><p class="sub">Cómo se pasa de ${nf(iniU)} servicios a ${nf(finU)}: los que más suben (verde), los que más bajan (rojo) y el resto (gris). Maxneo no da los servicios del año anterior de los que este año no se han hecho, así que «${esc(cmpTxt)}» puede quedarse algo corto.</p>${cascada(pasosPuente(items, iniU, finU, 'u'), iniU, finU, cortoU, (v) => nf(Math.round(v)) + ' servicios')}</div>` : '';
     const eurOut = !uB && pv === 'u' ? eurB.replace(' hidden>', '>') : eurB;
-    const sel = `<label class="rk-pvsel">Ver en <select data-pvsel><option value="eur"${pv === 'eur' ? ' selected' : ''}>euros</option><option value="pct"${pv === 'pct' ? ' selected' : ''}>% de crecimiento</option>${uB ? `<option value="u"${pv === 'u' ? ' selected' : ''}>${esP ? 'unidades' : 'número de servicios'}</option>` : ''}</select></label>`;
+    const opc = [['eur', 'Euros'], ['pct', '%'], ...(uB ? [['u', esP ? 'Unidades' : 'Servicios']] : [])];
+    const sel = `<span class="rk-pvsel">${opc.map(([k, t]) => `<button type="button" data-pvk="${k}" class="${pv === k || (k === 'eur' && !uB && pv === 'u') ? 'on' : ''}">${t}</button>`).join('<i>/</i>')}</span>`;
     return `<div class="card rk-pv"><h3>Puente de ${esc(que)} ${sel}</h3>${eurOut}${pctB}${uB}</div>`;
   };
   // Las 4 palancas de una familia de servicios: facturación = clientes atendidos × % que se la llevan × servicios por cliente × precio medio.
@@ -296,7 +298,7 @@ export async function render(el, x) {
   } catch (e) {
     body.innerHTML = `<div class="card"><h3>No se han podido leer los datos</h3><p class="sub">${esc(e.message || String(e))}</p></div>`;
   }
-  body.querySelectorAll('select[data-pvsel]').forEach((sl) => sl.addEventListener('change', () => { R.pv = sl.value; sl.closest('.rk-pv').querySelectorAll('[data-pv]').forEach((d) => { d.hidden = d.dataset.pv !== sl.value; }); }));
+  body.querySelectorAll('.rk-pvsel button').forEach((bt) => bt.addEventListener('click', () => { const k = bt.dataset.pvk; R.pv = k; const c = bt.closest('.rk-pv'); c.querySelectorAll('.rk-pvsel button').forEach((x) => x.classList.toggle('on', x === bt)); c.querySelectorAll('[data-pv]').forEach((d) => { d.hidden = d.dataset.pv !== k; }); }));
   body.querySelectorAll('tr[data-go]').forEach((tr) => {
     const go = () => { apilar(); const g = JSON.parse(tr.dataset.go); if (Array.isArray(g)) T.path = g; else if (g.salon) { R.salon = g.salon; const sh = D.shops.find((z) => z.id === g.salon); if (sh && R.marca && sh.marca !== R.marca) R.marca = ''; } T.q = ''; redraw(); window.scrollTo(0, 0); };
     tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
