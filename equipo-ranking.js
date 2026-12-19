@@ -60,6 +60,7 @@ export async function render(el, x) {
   css();
   const { C, D, F, tipo, nf, eur, vs, cls, esc } = x;
   const R = (F.rk ||= { per: 'ult', cmp: 'py', marca: '', salon: '', producto: { path: [], q: '' }, servicio: { path: [], q: '' } });
+  x.ponTag?.(R.salon);
   const T = R[tipo]; const esP = tipo === 'producto';
   const meses = D.meses; const ult = meses[meses.length - 1];
   // Periodo
