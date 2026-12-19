@@ -38,6 +38,7 @@ a{color:var(--accent)}
 <header><a href="mi.html">Synq<b>alia</b></a><span style="opacity:.7;font-size:13px">Aprobación de obra</span></header>
 <main id="main"><div class="card"><p class="msg">Cargando…</p></div></main>
 <script type="module">
+import { instalar as ordenarTablas } from './ordenar.js?v=1'; ordenarTablas();
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { obrasStorage } from './storage.js?v=2';
 const sb = createClient('https://bijxbyoahhbvvegvwrlu.supabase.co', 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6');
