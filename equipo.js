@@ -219,9 +219,10 @@ export async function renderDashboard(el, sid, ctx) {
     if (isAdmin()) { if (F.am) S = S.filter((s) => s.am === F.am); }
     else { const mios = S.filter((s) => s.am_email === me); if (mios.length) S = mios; }
     // Perímetro (LFL, aperturas, cierres) y con qué se compara la facturación (año anterior o budget del P&L)
-    const PERI = [['', 'Todos los salones'], ['LFL', 'Like for like'], ['OP', 'Aperturas'], ['CL', 'Cierres']];
-    const S0 = S; const nPeri = (k2) => S0.filter((s) => s.lfl === k2).length;
-    if (F.peri && PERI.some(([k2]) => k2 === F.peri)) { const S2 = S.filter((s) => s.lfl === F.peri); if (S2.length) S = S2; else F.peri = ''; }
+    const PERI = [['', 'Todos los salones'], ['LFL', 'Like for like'], ['LFL+OP', 'Like for like + aperturas'], ['OP', 'Aperturas'], ['CL', 'Cierres']];
+    const enPeri = (s, k2) => (k2 === 'LFL+OP' ? s.lfl === 'LFL' || s.lfl === 'OP' : s.lfl === k2);
+    const S0 = S; const nPeri = (k2) => S0.filter((s) => enPeri(s, k2)).length;
+    if (F.peri && PERI.some(([k2]) => k2 === F.peri)) { const S2 = S.filter((s) => enPeri(s, F.peri)); if (S2.length) S = S2; else F.peri = ''; }
     REF = (D.escenarios || []).includes(F.ref) ? F.ref : 'py';
     const refTxt = REF === 'py' ? String(F.anio - 1) : REF.charAt(0).toUpperCase() + REF.slice(1);
     const periSel = `<label>Perímetro<select class="input" id="eq-peri">${PERI.map(([k2, l2]) => `<option value="${k2}" ${k2 === (F.peri || '') ? 'selected' : ''}>${l2}${k2 ? ` (${nf(nPeri(k2))})` : ''}</option>`).join('')}</select></label>`;
