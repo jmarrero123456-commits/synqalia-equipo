@@ -107,7 +107,7 @@ export async function renderDeuda(el, sid, ctx) {
     const th = (k, t, cls = 'n') => `<th class="${cls}" data-sort="${k}">${t}${RL.flecha(F, k)}</th>`;
     const nI = RL.nColsIzq(ctxL);
     el.innerHTML = `<div class="page">${C.headHtml('Deuda de franquiciados', c ? `Corte ${fd(c.fecha_corte)} · ${list.length} locales` : 'Aún no hay ninguna carga', isAdmin() ? '<button class="btn primary" id="dd-up">Cargar reporte del mes</button><input type="file" id="dd-file" accept=".xlsx,.xlsm,.xls" hidden>' : '')}
-      ${RL.barra(C, F, ctxL, franq, { placeholder: 'Buscar local, ID de salón, franquiciado o código', extra: `${cs.length ? `<select class="input" id="dd-corte" style="width:auto">${cs.map((x) => `<option value="${x.id}" ${x.id === F.corte ? 'selected' : ''}>Corte ${fd(x.fecha_corte)}</option>`).join('')}</select>` : ''}<div class="lc-chips">${[['deuda', 'Con deuda'], ['todos', 'Todos'], ['sinlocal', 'Sin local']].map(([k, t]) => `<button data-solo="${k}" aria-pressed="${F.solo === k}">${t}</button>`).join('')}</div>` })}
+      ${RL.barra(C, F, ctxL, franq, { placeholder: 'Local, ID de salón, franquiciado o código', antes: cs.length ? RL.sel(C, 'dd-corte', 'Corte', F.corte, cs.map((x) => [x.id, fd(x.fecha_corte)])) : '', extra: RL.sel(C, 'dd-solo', 'Mostrar', F.solo, [['deuda', 'Con deuda'], ['todos', 'Todos'], ['sinlocal', 'Sin local']]) })}
       ${c ? `<div class="rl-kpis">
         <div><span>Deuda vencida</span><b class="${T('deuda_vencida') > 0 ? 'bad' : ''}">${eur(T('deuda_vencida'))}</b>${tPrev != null ? `<small>${T('deuda_vencida') - tPrev > 0 ? '+' : ''}${eur(T('deuda_vencida') - tPrev)} desde el ${fd(prev.fecha_corte)}</small>` : '<small>royalty ' + eur(T('royalty')) + ' · producto ' + eur(T('producto')) + '</small>'}</div>
         <div><span>Más de 180 días</span><b class="${T('mas_180') > 0 ? 'bad' : ''}">${eur(T('mas_180'))}</b><small>${list.filter((a) => a.mas_180 > 0).length} locales</small></div>
@@ -124,7 +124,7 @@ export async function renderDeuda(el, sid, ctx) {
     RL.bindBarra(el, F, draw); RL.bindOrden(el, F, draw);
     const acc = S('#dd-acc'); if (acc) { if (F.accOpen) acc.open = true; acc.ontoggle = () => { F.accOpen = acc.open; if (acc.open) panelAcceso(S('#dd-acc-b')); }; if (acc.open) panelAcceso(S('#dd-acc-b')); }
     S('#dd-corte') && (S('#dd-corte').onchange = (e) => { F.corte = +e.target.value; renderDeuda(el, sid, C); });
-    el.querySelectorAll('[data-solo]').forEach((b) => b.onclick = () => { F.solo = b.dataset.solo; draw(); });
+    S('#dd-solo').onchange = (e) => { F.solo = e.target.value; draw(); };
     el.querySelectorAll('tr[data-l]').forEach((tr) => tr.onclick = (e) => { if (e.target.closest('select')) return; C.S.lcTab = 'deuda'; location.hash = 'local-' + tr.dataset.l; });
     el.querySelectorAll('[data-manos]').forEach((s) => { s.onclick = (e) => e.stopPropagation(); s.onchange = async () => {
       const id = +s.dataset.manos; let nota = null;

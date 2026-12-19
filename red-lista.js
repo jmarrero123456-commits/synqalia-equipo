@@ -27,6 +27,17 @@ export function css() {
   table.lc-t td.sep, table.lc-t th.sep { border-left:1px solid var(--line); }
   .lc-dni { font-family:ui-monospace,Menlo,monospace; font-size:12px; color:var(--muted); white-space:nowrap; }
   .lc-rev { color:var(--warn); font-weight:700; font-size:12px; }
+  .rl-bar { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:14px; padding:10px 12px; background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+  .rl-f { display:grid; gap:3px; font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); font-weight:700; }
+  .rl-f .input { width:auto; min-width:120px; font-size:13px; text-transform:none; letter-spacing:0; font-weight:400; color:var(--ink); }
+  .rl-q .input { width:240px; }
+  .rl-cov { display:grid; gap:3px; margin:0 0 14px; font-size:12px; }
+  .rl-cov .row { display:grid; grid-template-columns:140px repeat(var(--n),minmax(18px,1fr)) auto; gap:2px; align-items:center; }
+  .rl-cov .row > b { font-weight:600; } .rl-cov .row > small { color:var(--muted); padding-left:8px; white-space:nowrap; }
+  .rl-cov i { height:14px; border-radius:3px; background:#e9ecf2; display:block; }
+  .rl-cov i.ok { background:#00c875; } .rl-cov i.part { background:#fdab3d; } .rl-cov i.sel { outline:2px solid var(--ink); outline-offset:-1px; }
+  .rl-cov .hd span { font-size:10px; color:var(--muted); text-align:center; }
+  .rl-aviso { background:#fff6e5; border:1px solid #f5d08a; color:#7a4b00; border-radius:10px; padding:8px 12px; font-size:12.5px; margin-bottom:12px; }
   .rl-sub { display:block; font-size:11.5px; color:var(--muted); font-weight:400; }
   .rl-tabs { display:flex; gap:0; border-bottom:1px solid var(--line); margin-bottom:14px; overflow-x:auto; }
   .rl-tabs button { border:0; background:none; font:inherit; font-size:14px; font-weight:600; color:var(--muted); padding:10px 18px; cursor:pointer; border-bottom:3px solid transparent; margin-bottom:-1px; white-space:nowrap; }
@@ -80,23 +91,25 @@ export function pasa(l, F, extra) {
   return true;
 }
 
-/* Barra de filtros (misma en todas las listas). */
+/* Barra de filtros (misma en todas las listas): desplegables con etiqueta, sin botones sueltos. */
+export function sel(C, id, label, value, opts, attrs = '') {
+  const esc = C.esc;
+  return `<label class="rl-f"><span>${esc(label)}</span><select class="input" id="${id}" ${attrs}>${opts.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(value) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+}
 export function barra(C, F, ctx, all, opts = {}) {
   const esc = C.esc;
   const cnt = (f) => all.filter((l) => (F.modelo === 'todos' || (F.modelo === 'propio') === !!l.propio) && f(l)).length;
-  const chip = (k, v, t) => `<button data-rf="${k}" data-v="${v}" aria-pressed="${F[k] === v}">${t}</button>`;
-  return `<div class="lc-bar">
-    <input class="input" id="rl-q" placeholder="${esc(opts.placeholder || 'Buscar local, ID de salón, franquiciado…')}" value="${esc(F.q || '')}">
-    <div class="lc-chips">${chip('estado', 'vivos', `Abiertos (${cnt((l) => VIVOS.includes(l.estado))})`)}${chip('estado', 'cerrado', `Cerrados (${cnt((l) => l.estado === 'cerrado')})`)}${chip('estado', 'todos', 'Todos')}</div>
-    ${ctx.dosModelos ? `<div class="lc-chips">${chip('modelo', 'todos', 'Propios y franquicias')}${chip('modelo', 'propio', 'Propios')}${chip('modelo', 'franquicia', 'Franquicias')}</div>` : ''}
-    ${!ctx.todosMios && ctx.ams.length > 1 ? `<select class="input" id="rl-am" style="width:auto"><option value="">Todos los área managers</option>${ctx.ams.map(([e, n]) => `<option value="${esc(e)}" ${F.am === e ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}
+  return `<div class="rl-bar">
+    <label class="rl-f rl-q"><span>Buscar</span><input class="input" id="rl-q" placeholder="${esc(opts.placeholder || 'Local, ID de salón, franquiciado…')}" value="${esc(F.q || '')}"></label>
+    ${opts.antes || ''}
+    ${sel(C, 'rl-estado', 'Situación', F.estado, [['vivos', `Abiertos (${cnt((l) => VIVOS.includes(l.estado))})`], ['cerrado', `Cerrados (${cnt((l) => l.estado === 'cerrado')})`], ['todos', 'Todos']])}
+    ${ctx.dosModelos ? sel(C, 'rl-modelo', 'Tipo', F.modelo, [['todos', 'Propios y franquicias'], ['propio', 'Propios'], ['franquicia', 'Franquicias']]) : ''}
+    ${!ctx.todosMios && ctx.ams.length > 1 ? sel(C, 'rl-am', 'Área manager', F.am, [['', 'Todos'], ...ctx.ams]) : ''}
     ${opts.extra || ''}
   </div>`;
 }
-
 export function bindBarra(el, F, draw) {
-  el.querySelectorAll('[data-rf]').forEach((b) => b.onclick = () => { F[b.dataset.rf] = b.dataset.v; draw(); });
-  const am = el.querySelector('#rl-am'); if (am) am.onchange = () => { F.am = am.value; draw(); };
+  for (const [id, k] of [['#rl-estado', 'estado'], ['#rl-modelo', 'modelo'], ['#rl-am', 'am']]) { const x = el.querySelector(id); if (x) x.onchange = () => { F[k] = x.value; draw(); }; }
   const q = el.querySelector('#rl-q');
   if (q) q.oninput = () => { F.q = q.value; clearTimeout(F._t); F._t = setTimeout(() => { draw(); const n = el.querySelector('#rl-q'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 220); };
 }
