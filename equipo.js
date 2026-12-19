@@ -467,16 +467,25 @@ export async function renderCarga(el, sid, ctx) {
       const R = filasDesdePanel(JSON.parse(await f.text()));
       if (!R.salones.length) throw new Error('El archivo no trae datos de salones propios');
       let carga = null; let n = 0;
-      const lotes = [['salones', R.salones, 500], ['profesionales', R.profesionales, 1500], ['desgloses', R.desgloses, 2000]];
+      // Lotes pequeños y, si la base corta por tiempo (8 s), se reintenta con la mitad.
+      const lotes = [['salones', R.salones, 250], ['profesionales', R.profesionales, 300], ['desgloses', R.desgloses, 1000]];
       const total = R.salones.length + R.profesionales.length + R.desgloses.length;
-      for (const [k, arr, tam] of lotes) {
-        for (let i = 0; i < arr.length; i += tam) {
-          const p = { fuente: 'maxneo_panel', archivo: f.name, desde: R.desde, hasta: R.hasta, carga, [k]: arr.slice(i, i + tam) };
-          const { data, error } = await C.sb.rpc('equipo_cargar', { p }); if (error) throw error;
-          carga = data.carga; n += Math.min(tam, arr.length - i);
-          if (k === 'salones') { const r2 = await C.sb.rpc('equipo_cargar_neto', { p: { salones: arr.slice(i, i + tam) } }); if (r2.error) throw r2.error; }
-          msg.innerHTML = `<div class="card">Guardando… ${nf(n)} de ${nf(total)} filas</div>`;
+      const enviar = async (k, trozo) => {
+        const p = { fuente: 'maxneo_panel', archivo: f.name, desde: R.desde, hasta: R.hasta, carga, [k]: trozo };
+        const { data, error } = await C.sb.rpc('equipo_cargar', { p });
+        if (error) {
+          if (trozo.length > 25 && /timeout|57014|canceling/i.test(error.message + ' ' + (error.code || ''))) {
+            const m = Math.ceil(trozo.length / 2); await enviar(k, trozo.slice(0, m)); await enviar(k, trozo.slice(m)); return;
+          }
+          throw error;
         }
+        carga = data.carga;
+        if (k === 'salones') { const r2 = await C.sb.rpc('equipo_cargar_neto', { p: { salones: trozo } }); if (r2.error) throw r2.error; }
+        n += trozo.length;
+        msg.innerHTML = `<div class="card">Guardando… ${nf(n)} de ${nf(total)} filas</div>`;
+      };
+      for (const [k, arr, tam] of lotes) {
+        for (let i = 0; i < arr.length; i += tam) await enviar(k, arr.slice(i, i + tam));
       }
       C.toast?.(`Cargado: ${R.salones.length} salón-mes, ${R.profesionales.length} filas de profesionales`);
       renderCarga(el, sid, C);
