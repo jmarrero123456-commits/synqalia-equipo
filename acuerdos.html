@@ -154,7 +154,8 @@ function formulario(a) {
     <div class="tabs" style="margin-top:14px"><label><input type="radio" name="tipo" value="plan_pago" ${tipo0 === 'plan_pago' ? 'checked' : ''}>Plan de pago de deuda</label>
     <label><input type="radio" name="tipo" value="bonificacion" ${tipo0 === 'bonificacion' ? 'checked' : ''}>Bonificación de royalty</label></div></div>
     <div class="card"><h2>Franquiciado y salón</h2><div class="grid">
-      <label class="f">Sociedad<input id="sociedad" value="${esc(f.sociedad)}"></label>
+      <label class="f">Firma como<select id="ftipo"><option value="sociedad" ${f.tipo !== 'fisica' ? 'selected' : ''}>Sociedad</option><option value="fisica" ${f.tipo === 'fisica' ? 'selected' : ''}>Persona física (en su propio nombre)</option></select></label>
+      <label class="f">Sociedad (o nombre, si es persona física)<input id="sociedad" value="${esc(f.sociedad)}"></label>
       <label class="f">CIF<input id="cif" value="${esc(f.cif)}"></label>
       <label class="f" style="grid-column:1/-1">Domicilio social<input id="domicilio" value="${esc(f.domicilio)}"></label>
       <label class="f">Representante (firma)<input id="representante" value="${esc(f.representante)}"></label>
@@ -163,14 +164,20 @@ function formulario(a) {
       <label class="f">Móvil del representante<input id="movil" type="tel" value="${esc(f.movil)}"></label>
       <label class="f">Salón (busca en la ficha de locales)<input id="local" list="dl-loc" value="${esc(a?.local_nombre)}" placeholder="Nombre, ID de salón o franquiciado" autocomplete="off"><datalist id="dl-loc"></datalist></label>
       <label class="f">Tercero X3 (facturado)<input id="x3" value="${esc(a?.tercero_x3)}"></label>
+      <label class="f" style="grid-column:1/-1">Dirección del salón (como figura en el contrato)<input id="sdir" value="${esc(d.salon_direccion)}"></label>
+      <label class="f">Fecha del contrato de franquicia<input id="cfecha" type="date" value="${esc(d.contrato_fecha || '')}"></label>
+      <label class="f">Contrato resuelto el (vacío si sigue vigente)<input id="cfin" type="date" value="${esc(d.contrato_fin || '')}"></label>
       <label class="f" style="grid-column:1/-1">Empresa del grupo con la que tiene el contrato (firma el acuerdo)<select id="franq"><option value="">— Elige la sociedad —</option>${SOCS.map((x) => `<option value="${esc(x.codigo)}" ${x.codigo === d.franquiciador ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></label></div></div>
     <div class="card" id="pp"><h2>Deuda y calendario</h2><div class="grid">
       <label class="f">Deuda reconocida (€)<input id="importe" type="number" step="0.01" min="0" value="${esc(a?.importe ?? '')}"></label>
       <label class="f">Entrada (€)<input id="entrada" type="number" step="0.01" min="0" value="${esc(d.entrada ?? 0)}"></label>
       <label class="f">Número de cuotas mensuales<input id="ncuotas" type="number" min="1" max="60" value="${esc(cal.length || 12)}"></label>
       <label class="f">Primera cuota<input id="primera" type="date" value="${esc(cal[0]?.vence || '')}"></label>
-      <label class="f" style="grid-column:1/-1">Detalle de la deuda (facturas o conceptos)<textarea id="detalle" rows="2">${esc(d.detalle_deuda)}</textarea></label>
+      <div style="grid-column:1/-1"><b style="font-size:12.5px;color:var(--muted)">Facturas pendientes (salen en el documento)</b><div style="overflow-x:auto;margin-top:6px" id="fac"></div></div>
+      <label class="f" style="grid-column:1/-1">Otros conceptos de la deuda (opcional)<textarea id="detalle" rows="2">${esc(d.detalle_deuda)}</textarea></label>
+      <label class="f">Cuenta del franquiciado para domiciliar (IBAN)<input id="iban" value="${esc(d.iban)}" placeholder="ES00 0000 0000 0000 0000 0000"></label>
       <label class="f">Forma de pago<input id="forma" value="${esc(d.forma_pago || 'domiciliación bancaria')}"></label>
+      <label class="f">Tribunales de (fuero)<input id="juris" value="${esc(d.jurisdiccion || AJ?.compania?.ciudad || '')}" placeholder="Ciudad"></label>
       <label class="f">Quita (€, si se perdona algo)<input id="quita" type="number" step="0.01" min="0" value="${esc(d.quita ?? 0)}"></label></div>
       <div style="margin-top:12px;overflow-x:auto" id="cal"></div></div>
     <div class="card" id="br" hidden><h2>Bonificación</h2><div class="grid">
@@ -215,15 +222,29 @@ function formulario(a) {
       <tr><td colspan="2"><b>Entrada + cuotas</b></td><td class="n"><b style="color:${Math.abs(suma - +$('#importe').value) > 0.05 ? 'var(--bad)' : 'inherit'}">${eur(suma)}</b></td></tr></tbody></table>`;
     $$('input[data-i]', box).forEach((x) => x.onchange = () => { cal[+x.dataset.i][x.dataset.k] = x.dataset.k === 'importe' ? +x.value : x.value; pintaCal(); });
   };
+  let fac = (d.facturas || []).map((x) => ({ ...x }));
+  const FAC = [['vence', 'Vencimiento', 'date'], ['fecha', 'Fecha factura', 'date'], ['ejercicio', 'Ejercicio', 'text'], ['serie', 'Serie', 'text'], ['numero', 'Factura', 'text'], ['importe', 'Importe pendiente (€)', 'number']];
+  const pintaFac = () => {
+    const box = $('#fac'), tot = fac.reduce((t, x) => t + (+x.importe || 0), 0);
+    box.innerHTML = `<table><thead><tr>${FAC.map(([, t]) => `<th>${t}</th>`).join('')}<th></th></tr></thead><tbody>
+      ${fac.map((x, i) => `<tr>${FAC.map(([k, , ty]) => `<td><input type="${ty}" ${ty === 'number' ? 'step="0.01" style="max-width:120px;text-align:right"' : ty === 'text' ? 'style="max-width:90px"' : 'style="max-width:150px"'} data-fi="${i}" data-fk="${k}" value="${esc(x[k] ?? '')}"></td>`).join('')}<td><button class="b" data-fq="${i}" aria-label="Quitar factura">×</button></td></tr>`).join('')}
+      <tr><td colspan="5"><button class="b" id="facmas">Añadir factura</button>${fac.length ? ` <button class="b" id="facsum">Usar el total como deuda reconocida</button>` : ''}</td><td class="n"><b>${eur(tot)}</b></td><td></td></tr></tbody></table>`;
+    $$('[data-fi]', box).forEach((x) => x.onchange = () => { fac[+x.dataset.fi][x.dataset.fk] = x.type === 'number' ? +x.value : x.value; pintaFac(); });
+    $$('[data-fq]', box).forEach((b) => b.onclick = () => { fac.splice(+b.dataset.fq, 1); pintaFac(); });
+    $('#facmas').onclick = () => { fac.push({ ejercicio: String(new Date().getFullYear()) }); pintaFac(); };
+    const fs = $('#facsum'); if (fs) fs.onclick = () => { $('#importe').value = tot.toFixed(2); regen(); };
+  };
+  pintaFac();
   const regen = () => { cal = calendario($('#importe').value, $('#entrada').value, +$('#ncuotas').value, $('#primera').value); pintaCal(); };
   ['#importe', '#entrada', '#ncuotas', '#primera'].forEach((s) => $(s).onchange = regen);
   pintaCal();
   const recoger = (borrador) => {
     const t = tipo(), v = (s) => $(s).value.trim();
     const p = { id: a?.id || null, tipo: t, borrador, local_id: localId, local_nombre: v('#local'), tercero_x3: v('#x3'),
-      franquiciado: { sociedad: v('#sociedad'), cif: v('#cif'), domicilio: v('#domicilio'), representante: v('#representante'), dni: v('#dni'), email: v('#email').toLowerCase(), movil: v('#movil') },
-      datos: { condiciones: v('#condiciones'), franquiciador: $('#franq').value || null } };
-    if (t === 'plan_pago') Object.assign(p, { importe: +v('#importe') || null }), Object.assign(p.datos, { entrada: +v('#entrada') || 0, calendario: cal, detalle_deuda: v('#detalle'), forma_pago: v('#forma'), quita: +v('#quita') || 0 });
+      franquiciado: { tipo: $('#ftipo').value, sociedad: v('#sociedad'), cif: v('#cif'), domicilio: v('#domicilio'), representante: v('#representante'), dni: v('#dni'), email: v('#email').toLowerCase(), movil: v('#movil') },
+      datos: { condiciones: v('#condiciones'), salon_direccion: v('#sdir'), contrato_fecha: v('#cfecha') || null, contrato_fin: v('#cfin') || null, franquiciador: $('#franq').value || null } };
+    if (t === 'plan_pago') Object.assign(p, { importe: +v('#importe') || null }), Object.assign(p.datos, { entrada: +v('#entrada') || 0, calendario: cal, detalle_deuda: v('#detalle'), forma_pago: v('#forma'), quita: +v('#quita') || 0,
+      facturas: fac.filter((x) => x.numero || x.importe), iban: v('#iban'), jurisdiccion: v('#juris') });
     else Object.assign(p, { desde: v('#desde') || null, hasta: v('#hasta') || null, importe: null }), Object.assign(p.datos, { porcentaje: +v('#pct') || null, importe_mes: +v('#imes') || null, motivo: v('#motivo') });
     return p;
   };
@@ -410,7 +431,7 @@ async function ajustes() {
       <p class="err" id="erra"></p><button class="b ok" id="gaj">Guardar ajustes</button></div>
     ${['plan_pago', 'bonificacion'].map((t) => { const p = act(t); return `<div class="card"><h2>Plantilla: ${TIPO[t]}</h2>
       <p class="msg" style="margin-top:0">Versión ${p?.version || '—'} · ${p?.validada_por ? 'validada por ' + esc(nombreDe(p.validada_por)) + ' el ' + fd(p.validada_at) : '<b style="color:var(--warn)">pendiente de validar por jurídico</b>'}. Cada cambio crea una versión nueva; lo ya firmado no cambia.
-      Huecos: {{franquiciado.sociedad}}, {{franquiciado.cif}}, {{franquiciado.domicilio}}, {{franquiciado.representante}}, {{franquiciado.dni}}, {{compania.nombre}}, {{compania.cif}}, {{compania.domicilio}}, {{compania.firmante}}, {{local}}, {{ciudad}}, {{fecha}}, {{importe}}, {{entrada}}, {{tabla_cuotas}}, {{detalle_deuda}}, {{forma_pago}}, {{intereses}}, {{bonificacion}}, {{desde}}, {{hasta}}, {{motivo}}, {{condiciones}}. «# » título, «## » apartado.</p>
+      Huecos: {{compania.intro}}, {{franquiciado.intro}}, {{franquiciado.corto}}, {{contrato.fecha}}, {{contrato.situacion}}, {{salon.direccion}}, {{tabla_facturas}}, {{importe_letras}}, {{num_cuotas}}, {{dia_pago}}, {{primera_cuota}}, {{ultima_cuota}}, {{cuotas_texto}}, {{entrada_texto}}, {{franquiciado.iban}}, {{jurisdiccion}}, {{franquiciado.sociedad}}, {{franquiciado.cif}}, {{franquiciado.domicilio}}, {{franquiciado.representante}}, {{franquiciado.dni}}, {{compania.nombre}}, {{compania.cif}}, {{compania.domicilio}}, {{compania.firmante}}, {{local}}, {{ciudad}}, {{fecha}}, {{importe}}, {{entrada}}, {{tabla_cuotas}}, {{detalle_deuda}}, {{forma_pago}}, {{intereses}}, {{bonificacion}}, {{desde}}, {{hasta}}, {{motivo}}, {{condiciones}}. «# » título, «## » apartado.</p>
       <label class="f">Título<input data-t="${t}" data-k="titulo" value="${esc(p?.titulo)}"></label>
       <label class="f" style="margin-top:10px">Texto<textarea data-t="${t}" data-k="cuerpo" rows="16" style="font-family:ui-monospace,Consolas,monospace;font-size:13px">${esc(p?.cuerpo)}</textarea></label>
       <div class="row" style="margin-top:10px"><label class="f" style="flex-direction:row;align-items:center">Firma<select data-t="${t}" data-k="nivel" style="width:auto">

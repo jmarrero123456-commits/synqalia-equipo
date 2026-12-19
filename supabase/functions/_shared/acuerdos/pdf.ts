@@ -26,7 +26,34 @@ export interface Acuerdo {
   franquiciado: Record<string, string>; datos: Record<string, any>; importe?: number | null; desde?: string | null; hasta?: string | null;
 }
 export interface Plantilla { titulo: string; cuerpo: string; version: number }
-export interface Compania { nombre?: string; cif?: string; domicilio?: string; ciudad?: string; firmante?: string }
+export interface Compania { nombre?: string; cif?: string; domicilio?: string; ciudad?: string; firmante?: string; firmante_cargo?: string }
+
+// Importe en letras, como en los documentos firmados: «dos mil doscientos cuarenta euros con cincuenta y seis céntimos»
+const U = ['', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'trece', 'catorce', 'quince',
+  'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve', 'veinte', 'veintiuno', 'veintidós', 'veintitrés', 'veinticuatro', 'veinticinco',
+  'veintiséis', 'veintisiete', 'veintiocho', 'veintinueve'];
+const D = ['', '', '', 'treinta', 'cuarenta', 'cincuenta', 'sesenta', 'setenta', 'ochenta', 'noventa'];
+const C = ['', 'ciento', 'doscientos', 'trescientos', 'cuatrocientos', 'quinientos', 'seiscientos', 'setecientos', 'ochocientos', 'novecientos'];
+function menosDeMil(n: number): string {
+  if (n === 100) return 'cien';
+  const c = Math.floor(n / 100), r = n % 100;
+  const dec = r < 30 ? U[r] : D[Math.floor(r / 10)] + (r % 10 ? ' y ' + U[r % 10] : '');
+  return [C[c], dec].filter(Boolean).join(' ');
+}
+export function enLetras(n: number): string {
+  if (!n) return 'cero';
+  const millones = Math.floor(n / 1e6), miles = Math.floor((n % 1e6) / 1000), resto = n % 1000;
+  const out: string[] = [];
+  if (millones) out.push(millones === 1 ? 'un millón' : menosDeMil(millones).replace(/uno$/, 'un') + ' millones');
+  if (miles) out.push(miles === 1 ? 'mil' : menosDeMil(miles).replace(/uno$/, 'un') + ' mil');
+  if (resto) out.push(menosDeMil(resto));
+  return out.join(' ');
+}
+export const eurosEnLetras = (x: unknown) => {
+  const v = Math.round((+(x as number) || 0) * 100), e = Math.floor(v / 100), c = v % 100;
+  const ap = (t: string) => t.replace(/veintiuno$/, 'veintiún').replace(/uno$/, 'un');
+  return `${ap(enLetras(e))} euro${e === 1 ? '' : 's'}${c ? ` con ${ap(enLetras(c))} céntimo${c === 1 ? '' : 's'}` : ''}`;
+};
 
 // Valores que la plantilla puede usar: {{franquiciado.sociedad}}, {{importe}}, {{tabla_cuotas}}…
 export function valores(a: Acuerdo, c: Compania): Record<string, string> {
@@ -36,7 +63,7 @@ export function valores(a: Acuerdo, c: Compania): Record<string, string> {
     ciudad: c.ciudad || '[CIUDAD]', fecha: fecha(new Date().toISOString()), numero: a.numero || 'BORRADOR',
     'compania.nombre': c.nombre || '[COMPAÑÍA]', 'compania.cif': c.cif || '[CIF]', 'compania.domicilio': c.domicilio || '[DOMICILIO]', 'compania.firmante': d.firmante_compania || c.firmante || '[FIRMANTE DE LA COMPAÑÍA]',
     local: a.local_nombre || '[SALÓN]', importe: eur(a.importe), entrada: eur(d.entrada || 0),
-    detalle_deuda: d.detalle_deuda || 'las facturas pendientes según el extracto de cuenta del Franquiciado',
+    detalle_deuda: d.detalle_deuda || (d.facturas?.length ? '' : 'las facturas pendientes según el extracto de cuenta del Franquiciado'),
     forma_pago: d.forma_pago || 'domiciliación bancaria en la cuenta del Franquiciado',
     intereses: d.intereses || 'El aplazamiento no devenga intereses, salvo los de demora en caso de impago.',
     condiciones: d.condiciones || 'ninguna adicional',
@@ -44,6 +71,34 @@ export function valores(a: Acuerdo, c: Compania): Record<string, string> {
     bonificacion: d.porcentaje ? `un ${String(d.porcentaje).replace('.', ',')} %` : d.importe_mes ? `${eur(d.importe_mes)} al mes` : '',
   };
   for (const k of ['sociedad', 'cif', 'domicilio', 'representante', 'dni']) v['franquiciado.' + k] = f[k] || `[${k.toUpperCase()}]`;
+  // Partes, contrato y calendario con la redacción de los planes de pago ya firmados
+  const fis = f.tipo === 'fisica';
+  v['franquiciado.corto'] = fis ? (f.sociedad || f.representante || 'el Franquiciado') : 'el Franquiciado';
+  v['franquiciado.intro'] = fis
+    ? `${f.sociedad || f.representante || '[NOMBRE]'}, mayor de edad, con domicilio en ${f.domicilio || '[DOMICILIO]'}, provisto de NIF ${f.dni || f.cif || '[NIF]'}, actuando en su propio nombre y derecho`
+    : `${f.sociedad || '[SOCIEDAD]'}, con CIF ${f.cif || '[CIF]'} y domicilio social en ${f.domicilio || '[DOMICILIO]'}, representada por ${f.representante || '[REPRESENTANTE]'}, con DNI ${f.dni || '[DNI]'}`;
+  v['compania.intro'] = `${c.nombre || '[COMPAÑÍA]'}, con CIF ${c.cif || '[CIF]'} y domicilio social en ${c.domicilio || '[DOMICILIO]'}, representada por ${v['compania.firmante']}${c.firmante_cargo ? ', en calidad de ' + c.firmante_cargo : ''}`;
+  v['contrato.fecha'] = d.contrato_fecha ? fecha(d.contrato_fecha) : '[FECHA DEL CONTRATO]';
+  v['contrato.situacion'] = d.contrato_fin
+    ? `Que, con fecha ${fecha(d.contrato_fin)}, el Contrato de Franquicia quedó resuelto, quedando revocados, en consecuencia, todos los derechos de uso concedidos.`
+    : 'Que el Contrato de Franquicia se encuentra vigente a la fecha de este Acuerdo.';
+  v['salon.direccion'] = d.salon_direccion || a.local_nombre || '[DIRECCIÓN DEL SALÓN]';
+  v.importe_letras = eurosEnLetras(a.importe);
+  const cal: any[] = d.calendario || [];
+  const n = cal.length;
+  v.num_cuotas = n ? `${enLetras(n)} (${n})` : '[N]';
+  v.primera_cuota = fecha(cal[0]?.vence); v.ultima_cuota = fecha(cal[n - 1]?.vence);
+  v.dia_pago = cal[0]?.vence ? String(+String(cal[0].vence).slice(8, 10)) : '[DÍA]';
+  const imp = cal.map((x) => Math.round(+x.importe * 100));
+  const ult = imp[n - 1], resto = imp.slice(0, -1);
+  v.cuotas_texto = !n ? '' : imp.every((x) => x === imp[0])
+    ? `Cada uno de los pagos ascenderá a ${eurosEnLetras(imp[0] / 100)} (${eur(imp[0] / 100)}), de acuerdo con el siguiente detalle:`
+    : resto.every((x) => x === resto[0])
+      ? `Cada uno de los pagos ascenderá a ${eurosEnLetras(resto[0] / 100)} (${eur(resto[0] / 100)}), excepto el último, que será por importe de ${eurosEnLetras(ult / 100)} (${eur(ult / 100)}), de acuerdo con el siguiente detalle:`
+      : 'Los pagos serán por los importes que se detallan a continuación:';
+  v.entrada_texto = +d.entrada ? `un primer pago de ${eurosEnLetras(d.entrada)} (${eur(d.entrada)}) a la firma de este Acuerdo y el resto ` : '';
+  v['franquiciado.iban'] = d.iban || '[IBAN]';
+  v.jurisdiccion = d.jurisdiccion || c.ciudad || '[CIUDAD]';
   return v;
 }
 
@@ -113,10 +168,22 @@ export async function documento(a: Acuerdo, pl: Plantilla, c: Compania): Promise
   for (const bloque of pl.cuerpo.replace(/\r/g, '').split(/\n{2,}/)) {
     const b = bloque.trim(); if (!b) continue;
     if (b === '{{tabla_cuotas}}') {
-      m.tabla(['Cuota', 'Vencimiento', 'Importe'], cal.map((x, i) => [String(i + 1), fecha(x.vence), eur(x.importe)]), [80, 200, ANCHO - 280], [false, false, true]);
+      const tot = cal.reduce((t, x) => t + (+x.importe || 0), 0);
+      m.tabla(['Cuota', 'Vencimiento', 'Importe'], [...cal.map((x, i) => [String(i + 1), fecha(x.vence), eur(x.importe)]), ['', 'TOTAL', eur(tot)]], [80, 200, ANCHO - 280], [false, false, true]);
+      continue;
+    }
+    if (b === '{{tabla_facturas}}') {
+      const fs: any[] = a.datos?.facturas || [];
+      if (fs.length) {
+        const tot = fs.reduce((t, x) => t + (+x.importe || 0), 0);
+        m.tabla(['Vencimiento', 'Fecha factura', 'Ejercicio', 'Serie', 'Factura', 'Importe pendiente'],
+          [...fs.map((x) => [fecha(x.vence), fecha(x.fecha), String(x.ejercicio ?? ''), String(x.serie ?? ''), String(x.numero ?? ''), eur(x.importe)]), ['', '', '', '', 'TOTAL', eur(tot)]],
+          [78, 78, 62, 50, 70, ANCHO - 338], [false, false, false, false, false, true]);
+      }
       continue;
     }
     const t = b.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, k) => v[k] ?? `[${k}]`);
+    if (!t.trim()) continue; // un párrafo que solo tenía un hueco vacío no se imprime
     if (t.startsWith('# ')) m.texto(t.slice(2), { negrita: true, tam: 13, centro: true, antes: 4, interlinea: 19 });
     else if (t.startsWith('## ')) m.texto(t.slice(3), { negrita: true, tam: 10.5, antes: 8 });
     else m.texto(t, { antes: 5 });
