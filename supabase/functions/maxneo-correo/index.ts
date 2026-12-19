@@ -159,7 +159,10 @@ const normC = (x: unknown) => String(x ?? '').normalize('NFD').replace(/[\u0300-
 const COLS_CAT: Record<string, string> = {
   'nombre': 'producto', 'producto': 'producto', 'nombre del producto': 'producto', 'marca': 'marca', 'tipo': 'tipo', 'tipo de producto': 'tipo',
   'eje': 'eje', 'familia': 'familia', 'subfamilia': 'subfamilia', 'codigo de barras': 'ean', 'codigo barras': 'ean', 'ean': 'ean',
-  'solucion': 'solucion', 'tendencia': 'tendencia', 'tipo de cabello': 'tipo_cabello', 'id pos': 'id_pos', 'id en pos': 'id_pos', 'id del pos': 'id_pos', 'precio de coste': 'coste', 'precio coste': 'coste',
+  'solucion': 'solucion', 'tendencia': 'tendencia', 'tipo de cabello': 'tipo_cabello', 'id pos': 'id_pos', 'id en pos': 'id_pos', 'id del pos': 'id_pos', 'precio de coste': 'coste',
+  // Cabeceras reales del informe 188 (tabla Productos):
+  'id de pos': 'id_pos', 'eje de producto': 'eje', 'familia de producto': 'familia', 'subfamilia de producto': 'subfamilia',
+  'tipo de cabello principal de producto': 'tipo_cabello', 'precio coste': 'coste',
 };
 async function procesarCatalogo(a: any) {
   await db.from('maxneo_adjuntos').update({ estado: 'procesando', error: null }).eq('id', a.id);
