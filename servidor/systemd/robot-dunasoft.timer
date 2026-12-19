@@ -1,0 +1,11 @@
+[Unit]
+Description=Lanza el robot de Dunasoft cada noche (cierra el día anterior)
+
+[Timer]
+# Hora de Canarias: los salones ya han cerrado y Dunasoft ha recibido los datos de cada caja.
+OnCalendar=*-*-* 03:00:00 Atlantic/Canary
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

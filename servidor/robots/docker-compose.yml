@@ -1,4 +1,4 @@
-# Robots de Synqalia en el servidor de la UE. No exponen ningún puerto: solo salen a Maxneo y a Synqalia.
+# Robots de Synqalia en el servidor de la UE. No exponen ningún puerto: solo salen a Maxneo, Dunasoft y Synqalia.
 services:
   maxneo:
     build: .
@@ -12,3 +12,16 @@ services:
     mem_limit: 2g
     restart: "no"
     profiles: [tarea]   # no arranca con «up»: lo lanza el temporizador de systemd
+  dunasoft:
+    build: .
+    command: ["node", "src/dunasoft.js"]
+    env_file: .env
+    volumes:
+      - ./datos:/datos
+    read_only: true
+    tmpfs: [/tmp, /home/pwuser]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    mem_limit: 1g
+    restart: "no"
+    profiles: [tarea]

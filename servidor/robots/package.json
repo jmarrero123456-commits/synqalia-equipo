@@ -8,6 +8,7 @@
   "scripts": {
     "maxneo": "node src/maxneo.js",
     "maxneo:descubrir": "MODO=descubrir node src/maxneo.js",
+    "dunasoft": "node src/dunasoft.js",
     "latido": "node src/latido.js"
   },
   "dependencies": {

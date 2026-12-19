@@ -43,6 +43,21 @@ cualquier otro proveedor copiando la carpeta y el `.env`.
 - Recargar un mes concreto: `docker compose run --rm -e PERIODO=2026-11 maxneo`.
 - Si Maxneo cambia sus pantallas, se ajustan los pasos en `maxneo-informes.json` (no hace falta tocar código).
 
+## Dunasoft (salones de Canarias)
+
+Nuevo Look, Llongueras y JLD Las Rotondas usan Dunasoft, no Maxneo. El robot `src/dunasoft.js` no usa navegador: llama a
+la API JSON de la intranet de Dunasoft (solo consulta) y sube un JSON con las ventas del mes por salón, estilista y
+familia (con el mismo periodo del año anterior), el stock de hoy y las salidas de producto de ayer. Synqalia lo carga al
+momento (`dunasoft_cargar_servicio`): Equipo de salones y Stock de salones.
+
+1. En Dunasoft, pedir un **usuario solo de consulta** para el robot y que la intranet vaya por **https** (hoy la clave
+   viaja sin cifrar y en la propia dirección).
+2. Token del robot: `{ "accion": "nuevo_robot", "nombre": "Robot Dunasoft", "origen": "dunasoft" }` en la función `ingesta`.
+   Se guarda en `DUNASOFT_ROBOT_TOKEN` (cada robot tiene su token; el de Maxneo sigue en `SYNQALIA_ROBOT_TOKEN`).
+3. Rellenar `DUNASOFT_URL`, `DUNASOFT_USUARIO` y `DUNASOFT_CLAVE`.
+4. Probar: `docker compose run --rm -e FECHA=2026-12-18 dunasoft`. Recargar un mes: `-e MES=2026-11`.
+5. Programar: `sudo cp systemd/robot-dunasoft.* /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now robot-dunasoft.timer`.
+
 ## Pendiente
 
 - Escribir los pasos de cada informe de Maxneo tras el modo `descubrir`.
