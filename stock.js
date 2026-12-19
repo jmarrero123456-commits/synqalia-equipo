@@ -12,7 +12,7 @@ let C;
 const esc = (s) => C.esc(s);
 const EMPRESA = () => C.S.me?.company_id || 'provalliance';
 const isAdmin = () => C.S.me?.role === 'admin';
-const nf = (n, d = 0) => (n == null || !isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d }));
+const nf = (n, d = 0) => (n == null || !isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always' }) + '').replace(/^-0$/, '0');
 const eur = (n) => (n == null || !isFinite(n) ? '—' : nf(n) + ' €');
 const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const menosDias = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
@@ -89,7 +89,7 @@ export async function renderDashboard(el, sid, ctx) {
   const g = el.querySelector('#sk-gocarga'); if (g) g.onclick = () => { location.hash = 'stockcarga-agenda'; };
   el.querySelectorAll('[data-sk-tab]').forEach((b) => b.onclick = () => { C.S.skTab = b.dataset.skTab; renderDashboard(el, sid, C); });
   const body = el.querySelector('#sk-body');
-  const irSalon = (id) => { C.S.skTab = 'salon'; C.S.skLocal = Number(id); renderDashboard(el, sid, C); };
+  const irSalon = (id) => { C.S.skTab = 'salon'; C.S.skLocal = Number(id); C.S.skDr = null; if (C.S.skAm && B.amDe(Number(id)) !== C.S.skAm) C.S.skAm = ''; renderDashboard(el, sid, C); };
   try {
     if (st === 'red') await tabRed(body, B, irSalon);
     else if (st === 'buscar') await tabBuscar(body, B);
@@ -105,20 +105,37 @@ async function resumenMovs(desde, hasta) {
 }
 
 async function tabRed(body, B, irSalon) {
-  const am = C.S.skAm || '';
-  const filas = B.dia.filter((r) => !am || B.amDe(r.local_id) === am);
-  const abiertos = filas.filter((r) => !B.cerrado(r.local_id));
+  const ams0 = [...new Set(B.dia.map((r) => B.amDe(r.local_id)))];
+  if (!isAdmin() && ams0.length === 1) C.S.skAm = ams0[0];
+  const am = ams0.includes(C.S.skAm) ? C.S.skAm : ''; C.S.skAm = am;
+  const deAm = (id) => !am || B.amDe(id) === am;
+  const filas = B.dia.filter((r) => deAm(r.local_id));
   const tot = filas.reduce((a, r) => a + Number(r.valor || 0), 0);
   const enCerrados = filas.filter((r) => B.cerrado(r.local_id)).reduce((a, r) => a + Number(r.valor || 0), 0);
   const hasta = B.ult.fecha, desde = hasta.slice(0, 8) + '01';
-  const mv = (await resumenMovs(desde, hasta)).filter((m) => !B.cerrado(m.local_id) && (!am || B.amDe(m.local_id) === am));
+  const mvTodo = (await resumenMovs(desde, hasta)).filter((m) => !B.cerrado(m.local_id));
+  const mv = mvTodo.filter((m) => deAm(m.local_id));
   const g = {}; mv.forEach((m) => { g[m.grupo] = (g[m.grupo] || 0) + Number(m.coste || 0); });
-  const porAm = {}; B.dia.forEach((r) => { const a = B.amDe(r.local_id); porAm[a] = (porAm[a] || 0) + Number(r.valor || 0); });
-  const ams = Object.entries(porAm).sort((a, b) => b[1] - a[1]);
-  const sal = [...filas].sort((a, b) => b.valor - a.valor);
+  // Acumulados por área manager y por salón (valor en stock y movimientos del mes a coste, salidas en positivo).
+  const nuevo = (nombre) => ({ nombre, salones: new Set(), valor: 0, venta: 0, consumo: 0, merma: 0 });
+  const porAm = new Map(), porSal = new Map();
+  const tomar = (m, k, f) => { if (!m.has(k)) m.set(k, f()); return m.get(k); };
+  B.dia.forEach((r) => {
+    const a = tomar(porAm, B.amDe(r.local_id), () => nuevo(B.amDe(r.local_id))); a.valor += Number(r.valor || 0); a.salones.add(r.local_id || r.almacen);
+    if (deAm(r.local_id)) { const s = tomar(porSal, r.local_id || r.almacen, () => ({ ...nuevo(B.nombreDe(r)), id: r.local_id })); s.valor += Number(r.valor || 0); }
+  });
+  const sumar = (o, m) => { const c = -Number(m.coste || 0); if (m.grupo === 'venta') o.venta += c; else if (m.grupo === 'consumo') o.consumo += c; else if (m.grupo === 'merma' || m.grupo === 'ajuste') o.merma += c; };
+  mvTodo.forEach((m) => { const a = porAm.get(B.amDe(m.local_id)); if (a) sumar(a, m); if (deAm(m.local_id)) { const s = porSal.get(m.local_id); if (s) sumar(s, m); } });
+  const totRed = [...porAm.values()].reduce((a, o) => a + o.valor, 0);
   const consumo = -(g.consumo || 0), venta = -(g.venta || 0), merma = -(g.merma || 0), ajuste = -(g.ajuste || 0);
+  const celdas = (o, base) => `<td class="n">${eur(o.valor)}</td><td class="n">${base ? nf(o.valor / base * 100, 1) + ' %' : '—'}</td><td class="n">${eur(o.venta)}</td><td class="n">${eur(o.consumo)}</td><td class="n">${o.merma > 0 ? `<span style="color:#b45309">${eur(o.merma)}</span>` : eur(o.merma)}</td>`;
+  const cab = '<th class="n">Valor en stock</th><th class="n">% del stock</th><th class="n">Coste vendido (mes)</th><th class="n">Consumo interno (mes)</th><th class="n">Mermas y ajustes (mes)</th>';
+  const amsArr = [...porAm.values()].sort((a, b) => b.valor - a.valor);
+  const salArr = [...porSal.values()].sort((a, b) => b.valor - a.valor);
+  const puedeRed = isAdmin() || ams0.length > 1;
   body.innerHTML = `
-    ${isAdmin() || ams.length > 1 ? `<div class="sk-bar"><label>Área manager<select id="sk-am"><option value="">Todas</option>${ams.map(([a]) => `<option ${a === am ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></label></div>` : ''}
+    ${puedeRed ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px">${am ? '<button class="btn" data-sk-red>‹ Volver</button>' : ''}
+      <span class="sub">${am ? `<button class="sk-in" data-sk-red>Toda la red propia</button> › <b>${esc(am)}</b>` : '<b>Toda la red propia</b>'}</span></div>` : ''}
     <div class="sk-k">
       <div><div class="t">Valor en stock</div><div class="v">${eur(tot)}</div><div class="s">${nf(filas.length)} almacenes con stock</div></div>
       <div><div class="t">Coste vendido (mes)</div><div class="v">${eur(venta)}</div><div class="s">Desde el día 1 hasta el ${C.fmtD(hasta)}</div></div>
@@ -126,14 +143,16 @@ async function tabRed(body, B, irSalon) {
       <div class="${merma + Math.max(ajuste, 0) > 0 ? 'w' : ''}"><div class="t">Mermas y ajustes (mes)</div><div class="v">${eur(merma + ajuste)}</div><div class="s">Robo, rotura, caducado y ajustes netos</div></div>
       ${enCerrados > 0 ? `<div class="w"><div class="t">En salones cerrados</div><div class="v">${eur(enCerrados)}</div><div class="s">Producto a recoger</div></div>` : ''}
     </div>
-    <div class="sk-2">
-      ${!am ? `<div class="card"><h3>Valor en stock por área manager</h3>${bars(ams.map(([a, v]) => [a, v]), ams[0]?.[1])}</div>` : ''}
-      <div class="card"><h3>Valor en stock por salón</h3><div style="max-height:560px;overflow:auto">${bars(sal.map((r) => [B.nombreDe(r) + (B.cerrado(r.local_id) ? ' · cerrado' : ''), Number(r.valor || 0), B.cerrado(r.local_id), r.local_id]), sal[0]?.valor, true)}</div></div>
-      <div class="card"><h3>Movimientos del mes a coste</h3><p class="sub">Sin los salones cerrados. Salidas en positivo.</p>
-        ${bars(Object.entries(g).filter(([k]) => k !== 'reserva').map(([k, v]) => [GRUPOS[k] || k, -v, k === 'merma' || k === 'ajuste']).sort((a, b) => b[1] - a[1]), Math.max(...Object.values(g).map((v) => Math.abs(v)), 1))}
-        <p class="sub" style="margin-top:8px">Consumo interno sobre coste vendido: ${venta ? nf(consumo / venta * 100, 0) + ' %' : '—'}</p></div>
-    </div>`;
-  const s = body.querySelector('#sk-am'); if (s) s.onchange = () => { C.S.skAm = s.value; tabRed(body, B, irSalon).then(() => body.querySelectorAll('[data-sk-local]').forEach((b) => b.onclick = () => irSalon(b.dataset.skLocal))); };
+    ${!am && puedeRed ? `<div class="card" style="margin-bottom:14px"><h3>Por área manager</h3><p class="sub">Pulsa una para entrar en sus salones.</p><div class="sk-wrap"><table class="sk-t"><thead><tr><th>Área manager</th><th class="n">Salones</th>${cab}</tr></thead><tbody>
+      ${amsArr.map((o) => `<tr><td><button class="sk-in" data-sk-am="${esc(o.nombre)}">${esc(o.nombre)}</button></td><td class="n">${nf(o.salones.size)}</td>${celdas(o, totRed)}</tr>`).join('')}</tbody></table></div></div>` : ''}
+    <div class="card" style="margin-bottom:14px"><h3>${am ? 'Sus salones' : 'Directamente al salón'}</h3><p class="sub">Pulsa un salón para ver su stock por familias hasta cada producto.</p><div class="sk-wrap" style="max-height:620px;overflow:auto"><table class="sk-t"><thead><tr><th>Salón</th><th>Marca</th>${am ? '' : '<th>Área manager</th>'}${cab}</tr></thead><tbody>
+      ${salArr.map((o) => `<tr><td>${o.id ? `<button class="sk-in" data-sk-local="${o.id}">${esc(o.nombre)}</button>` : esc(o.nombre)}${o.id && B.cerrado(o.id) ? ' <span class="sk-chip r">cerrado: recoger</span>' : ''}</td><td>${esc(B.L.get(o.id)?.marca || '')}</td>${am ? '' : `<td>${esc(B.amDe(o.id))}</td>`}${celdas(o, tot)}</tr>`).join('')}</tbody></table></div></div>
+    <div class="card"><h3>Movimientos del mes a coste</h3><p class="sub">Sin los salones cerrados. Salidas en positivo.</p>
+      ${bars(Object.entries(g).filter(([k]) => k !== 'reserva').map(([k, v]) => [GRUPOS[k] || k, -v, k === 'merma' || k === 'ajuste']).sort((a, b) => b[1] - a[1]), Math.max(...Object.values(g).map((v) => Math.abs(v)), 1))}
+      <p class="sub" style="margin-top:8px">Consumo interno sobre coste vendido: ${venta ? nf(consumo / venta * 100, 0) + ' %' : '—'}</p></div>`;
+  const re = () => tabRed(body, B, irSalon).then(() => body.querySelectorAll('[data-sk-local]').forEach((b) => b.onclick = () => irSalon(b.dataset.skLocal)));
+  body.querySelectorAll('[data-sk-am]').forEach((b) => b.onclick = () => { C.S.skAm = b.dataset.skAm; re(); body.scrollIntoView({ block: 'start' }); });
+  body.querySelectorAll('[data-sk-red]').forEach((b) => b.onclick = () => { C.S.skAm = ''; re(); });
 }
 
 async function tabBuscar(body, B) {
@@ -169,7 +188,7 @@ async function tabBuscar(body, B) {
 }
 
 async function tabSalon(body, B) {
-  const conStock = [...new Map(B.dia.filter((r) => r.local_id).map((r) => [r.local_id, r])).values()].sort((a, b) => B.nombreDe(a).localeCompare(B.nombreDe(b)));
+  const conStock = [...new Map(B.dia.filter((r) => r.local_id && (!C.S.skAm || B.amDe(r.local_id) === C.S.skAm)).map((r) => [r.local_id, r])).values()].sort((a, b) => B.nombreDe(a).localeCompare(B.nombreDe(b)));
   if (!conStock.length) { body.innerHTML = '<div class="card"><div class="empty">Ningún salón tuyo tiene stock cargado.</div></div>'; return; }
   const id = conStock.some((r) => r.local_id === C.S.skLocal) ? C.S.skLocal : conStock[0].local_id; C.S.skLocal = id;
   const hasta = B.ult.fecha, desde = hasta.slice(0, 8) + '01';
@@ -184,7 +203,7 @@ async function tabSalon(body, B) {
   const m = mv.filter((x) => x.local_id === id); const g = {}; m.forEach((x) => { g[x.grupo] = (g[x.grupo] || 0) + Number(x.coste || 0); });
   const items = top || []; const limite = menosDias(hasta, 180);
   const muerto = items.filter((r) => !r.ult_venta || r.ult_venta < limite); const vMuerto = muerto.reduce((a, r) => a + Number(r.valor || 0), 0);
-  body.innerHTML = `<div class="sk-bar"><label>Salón<select id="sk-sal">${conStock.map((r) => `<option value="${r.local_id}" ${r.local_id === id ? 'selected' : ''}>${esc(B.nombreDe(r))}</option>`).join('')}</select></label>${B.cerrado(id) ? '<span class="sk-chip r">Salón cerrado: lo que se ve en Maxneo son pruebas</span>' : ''}</div>
+  body.innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><button class="btn" data-sk-volver>‹ Volver</button><span class="sub">${isAdmin() || new Set(B.dia.map((r) => B.amDe(r.local_id))).size > 1 ? '<button class="sk-in" data-sk-ir="">Toda la red propia</button>' : 'Mis salones'}${C.S.skAm ? ` › <button class="sk-in" data-sk-ir="${esc(C.S.skAm)}">${esc(C.S.skAm)}</button>` : ''} › <b>${esc(B.nombreDe({ local_id: id }))}</b></span></div><div class="sk-bar"><label>Salón<select id="sk-sal">${conStock.map((r) => `<option value="${r.local_id}" ${r.local_id === id ? 'selected' : ''}>${esc(B.nombreDe(r))}</option>`).join('')}</select></label>${B.cerrado(id) ? '<span class="sk-chip r">Salón cerrado: lo que se ve en Maxneo son pruebas</span>' : ''}</div>
     <div class="sk-k"><div><div class="t">Valor en stock</div><div class="v">${eur(hoy)}</div><div class="s">${C.fmtD(hasta)}</div></div>
       <div><div class="t">Coste vendido (mes)</div><div class="v">${eur(-(g.venta || 0))}</div></div>
       <div><div class="t">Consumo interno (mes)</div><div class="v">${eur(-(g.consumo || 0))}</div></div>
@@ -194,6 +213,9 @@ async function tabSalon(body, B) {
     <div class="sk-2"><div class="card"><h3>Evolución del valor en stock</h3>${ev.length > 1 ? '<svg class="sk-ev" id="sk-ev" role="img" aria-label="Evolución del valor en stock"></svg>' : '<p class="sub">La evolución aparece a partir del segundo día de carga.</p>'}</div>
       <div class="card"><h3>Movimientos del mes por tipo</h3>${m.length ? `<div class="sk-wrap"><table class="sk-t"><thead><tr><th>Tipo</th><th class="n">Movs.</th><th class="n">Uds</th><th class="n">Coste</th></tr></thead><tbody>${m.sort((a, b) => Math.abs(b.coste) - Math.abs(a.coste)).map((x) => `<tr><td>${esc(x.tipo)}</td><td class="n">${nf(x.movimientos)}</td><td class="n">${nf(x.unidades)}</td><td class="n">${eur(x.coste)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="sub">Sin movimientos este mes.</p>'}</div></div>
     <div class="card" style="margin-top:14px"><h3>Mermas y ajustes de los últimos 60 días</h3>${(raros.data || []).length ? `<div class="sk-wrap"><table class="sk-t"><thead><tr><th>Fecha</th><th>Producto</th><th>Movimiento</th><th class="n">Uds</th><th class="n">Coste</th><th>Quién</th></tr></thead><tbody>${raros.data.map((r) => `<tr><td>${C.fmtD(r.fecha.slice(0, 10))}</td><td>${esc(r.producto || '')}</td><td><span class="sk-chip ${r.grupo === 'merma' || Math.abs(r.coste_total || 0) >= AJUSTE_GRANDE ? 'r' : ''}">${esc(r.tipo)}</span></td><td class="n">${nf(r.cantidad)}</td><td class="n">${eur(r.coste_total)}</td><td>${esc(r.usuario || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="sub">Ninguna.</p>'}</div>`;
+  const aRed = (a) => { C.S.skAm = a; C.S.skTab = 'red'; C.S.skDr = null; document.querySelector('[data-sk-tab="red"]')?.click(); };
+  body.querySelector('[data-sk-volver]').onclick = () => aRed(C.S.skAm || '');
+  body.querySelectorAll('[data-sk-ir]').forEach((b) => b.onclick = () => aRed(b.dataset.skIr));
   body.querySelector('#sk-sal').onchange = (e) => { C.S.skLocal = Number(e.target.value); C.S.skDr = null; tabSalon(body, B); };
   drill(body.querySelector('#sk-drill'), items, limite, B, id);
   const svg = body.querySelector('#sk-ev');
