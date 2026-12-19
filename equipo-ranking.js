@@ -59,24 +59,28 @@ export async function render(el, x) {
   // Salones a la vista (área manager de la pestaña Equipo + marca + salón)
   let S = x.S; if (R.marca) S = S.filter((s) => s.marca === R.marca); if (R.salon) S = S.filter((s) => s.id === R.salon);
   const todos = S.length === D.shops.length;
-  const base = { tipo, d0: a0 + '-01', d1: a1 + '-01', cmp: cmp === 'ant' ? 'rango' : cmp, c0: c0 ? c0 + '-01' : '', c1: c1 ? c1 + '-01' : '', shops: todos ? null : S.map((s) => s.id) };
+  const agrF = esP && T.agr === 'familia';
+  const base = { tipo, agr: agrF ? 'familia' : 'marca', d0: a0 + '-01', d1: a1 + '-01', cmp: cmp === 'ant' ? 'rango' : cmp, c0: c0 ? c0 + '-01' : '', c1: c1 ? c1 + '-01' : '', shops: todos ? null : S.map((s) => s.id) };
   const P = T.path;
   const marcasSal = [...new Set(x.S.map((s) => s.marca))].sort();
   const salonesSel = x.S.filter((s) => !R.marca || s.marca === R.marca).sort((p, q) => p.n.localeCompare(q.n));
-  const gTxt = esP ? 'marca' : 'familia', iTxt = esP ? 'producto' : 'servicio', uTxt = esP ? 'uds' : 'servicios';
+  const gTxt = esP ? (agrF ? 'familia' : 'marca') : 'familia', iTxt = esP ? 'producto' : 'servicio', uTxt = esP ? 'uds' : 'servicios';
+  const gPl = esP ? (agrF ? 'familias' : 'marcas') : 'familias', g2Pl = esP ? (agrF ? 'marcas' : 'familias') : 'ejes';
+  const G = gTxt[0].toUpperCase() + gTxt.slice(1);
   const raiz = esP ? 'Todos los productos' : 'Todos los servicios';
 
   el.innerHTML = `<div class="${esP ? '' : 'rk-srv'}">
     <div class="rk-chips" role="group" aria-label="Periodo">${[['ult', 'Último mes (' + mkTxt(ult) + ')'], ['ant', 'Mes anterior'], ['3m', 'Últimos 3 meses'], ['ytd', 'Año en curso'], ['otro', 'Elegir meses']].map(([k, l]) => `<button data-per="${k}" aria-pressed="${R.per === k}">${l}</button>`).join('')}</div>
     <div class="eq-bar">
       ${R.per === 'otro' ? `<label>Desde<select class="input" id="rk-d0">${meses.map((m) => `<option value="${m}" ${m === a0 ? 'selected' : ''}>${mkTxt(m)}</option>`).join('')}</select></label><label>Hasta<select class="input" id="rk-d1">${meses.map((m) => `<option value="${m}" ${m === a1 ? 'selected' : ''}>${mkTxt(m)}</option>`).join('')}</select></label>` : ''}
+      ${esP ? `<label>Agrupar por<select class="input" id="rk-agr"><option value="marca" ${!agrF ? 'selected' : ''}>Marca</option><option value="familia" ${agrF ? 'selected' : ''}>Familia</option></select></label>` : ''}
       <label>Comparar con<select class="input" id="rk-cmp"><option value="py" ${R.cmp === 'py' ? 'selected' : ''}>Mismo periodo del año anterior</option><option value="ant" ${R.cmp === 'ant' ? 'selected' : ''}>Periodo anterior</option><option value="" ${!R.cmp ? 'selected' : ''}>Sin comparar</option></select></label>
       <label>Marca de salón<select class="input" id="rk-marca"><option value="">Todas</option>${marcasSal.map((m) => `<option ${m === R.marca ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>
       <label>Salón<select class="input" id="rk-salon"><option value="">Todos</option>${salonesSel.map((s) => `<option value="${esc(s.id)}" ${s.id === R.salon ? 'selected' : ''}>${esc(s.n)}</option>`).join('')}</select></label>
       <label class="rk-q">Buscar<input class="input" id="rk-q" type="search" placeholder="${esP ? 'Producto o marca' : 'Servicio o familia'}" value="${esc(T.q)}"></label>
     </div>
     <nav class="eq-crumbs" id="rk-crumbs"></nav>
-    <p class="sub">${perTxt}${cmpTxt ? ` comparado con ${cmpTxt}` : ''} · importes con IVA${cmp !== R.cmp && R.cmp === 'ant' ? ' · no hay datos antes de ' + mkTxt(meses[0]) + ': se compara con el año anterior' : ''}</p>
+    <p class="sub">${perTxt}${cmpTxt ? ` comparado con ${cmpTxt}` : ''} · importes con IVA${agrF && cmp === 'py' ? ' · por familia, el año anterior solo cuenta los productos que también se han vendido este año' : ''}${cmp !== R.cmp && R.cmp === 'ant' ? ' · no hay datos antes de ' + mkTxt(meses[0]) + ': se compara con el año anterior' : ''}</p>
     <div id="rk-body"><div class="card"><p class="sub">Cargando…</p></div></div></div>`;
 
   const crumbs = [[raiz, 0], ...P.map((p, i) => [p, i + 1])];
@@ -86,6 +90,7 @@ export async function render(el, x) {
   el.querySelectorAll('[data-per]').forEach((b) => b.addEventListener('click', () => { R.per = b.dataset.per; if (R.per === 'otro' && !R.desde) { R.desde = ult.slice(0, 4) + '-01'; R.hasta = ult; } redraw(); }));
   el.querySelector('#rk-d0')?.addEventListener('change', (e) => { R.desde = e.target.value; redraw(); });
   el.querySelector('#rk-d1')?.addEventListener('change', (e) => { R.hasta = e.target.value; redraw(); });
+  el.querySelector('#rk-agr')?.addEventListener('change', (e) => { T.agr = e.target.value; T.path = []; T.q = ''; redraw(); });
   el.querySelector('#rk-cmp').addEventListener('change', (e) => { R.cmp = e.target.value; redraw(); });
   el.querySelector('#rk-marca').addEventListener('change', (e) => { R.marca = e.target.value; R.salon = ''; redraw(); });
   el.querySelector('#rk-salon').addEventListener('change', (e) => { R.salon = e.target.value; redraw(); });
@@ -124,17 +129,17 @@ export async function render(el, x) {
     } else if (!P.length) {
       const [g, it] = await Promise.all([rpc(C, { ...base, dim: 'grupo' }), rpc(C, { ...base, dim: 'item', limite: 15 })]);
       const crece = (g.filas || []).filter((f) => +f.vc > 0 && +f.v > 0).map((f) => ({ ...f, d: f.v / f.vc - 1 })).sort((p, q) => q.d - p.d);
-      h = kpis(g.total, g.filas, [[esP ? 'Marcas vendidas' : 'Familias', nf(g.n), ''], [esP ? 'Productos distintos' : 'Servicios distintos', nf(it.n), '']])
-        + `<div class="rk-grid"><div><h3>Ranking de ${esP ? 'marcas' : 'familias'} <span class="sub">· pulsa una para ver sus ${esP ? 'productos' : 'servicios'}</span></h3>${tabla(g.filas, esP ? 'Marca' : 'Familia', (f) => [f.l], { ns: true, tk: true })}</div>
+      h = kpis(g.total, g.filas, [[esP ? (agrF ? 'Familias' : 'Marcas vendidas') : 'Familias', nf(g.n), ''], [esP ? 'Productos distintos' : 'Servicios distintos', nf(it.n), '']])
+        + `<div class="rk-grid"><div><h3>Ranking de ${gPl} <span class="sub">· pulsa una para ver sus ${esP ? 'productos' : 'servicios'}</span></h3>${tabla(g.filas, G, (f) => [f.l], { ns: true, tk: true })}</div>
            <div>${await evo({})}${cmp && crece.length ? `<div class="card"><h3>Lo que más crece</h3>${crece.slice(0, 5).map((f) => `<div class="eq-row"><span>${esc(f.l)}</span><span class="eq-ok">${vs(f.v, f.vc)}</span><span class="v">${eur(+f.v)}</span></div>`).join('')}<h3 style="margin-top:12px">Lo que más cae</h3>${crece.slice(-5).reverse().filter((f) => f.d < 0).map((f) => `<div class="eq-row"><span>${esc(f.l)}</span><span class="eq-bad">${vs(f.v, f.vc)}</span><span class="v">${eur(+f.v)}</span></div>`).join('') || '<p class="sub">Nada cae.</p>'}</div>` : ''}</div></div>`
         + `<h3>Los 15 ${esP ? 'productos' : 'servicios'} más vendidos</h3>` + tabla(it.filas, esP ? 'Producto' : 'Servicio', (f) => [f.sub || 'Otras', f.l], { ns: true, tk: true });
     } else if (P.length === 1) {
       const fg = { grupo: P[0] };
-      const [it, sa] = await Promise.all([rpc(C, { ...base, ...fg, dim: 'item' }), rpc(C, { ...base, ...fg, dim: 'salon', limite: 15 })]);
+      const [it, sa, sb] = await Promise.all([rpc(C, { ...base, ...fg, dim: 'item' }), rpc(C, { ...base, ...fg, dim: 'salon', limite: 15 }), rpc(C, { ...base, ...fg, dim: 'sub' })]);
       const g = await rpc(C, { ...base, dim: 'grupo' }); const peso = g.total?.v ? (+it.total?.v || 0) / g.total.v * 100 : null;
       h = kpis(it.total, it.filas, [[`Peso en ${esP ? 'el producto' : 'los servicios'}`, pct(peso), ''], [esP ? 'Productos vendidos' : 'Servicios distintos', nf(it.n), ''], ['Salones que la venden', nf(sa.n), '']])
         + `<div class="rk-grid"><div><h3>${esP ? 'Productos' : 'Servicios'} de ${esc(P[0])} <span class="sub">· pulsa uno para ver dónde se vende</span></h3>${tabla(it.filas, esP ? 'Producto' : 'Servicio', (f) => [P[0], f.l], { ns: true, tk: true })}</div>
-           <div>${await evo(fg)}<h3>Salones que más venden ${esc(P[0])}</h3>${tabla(sa.filas, 'Salón', null, { tk: true })}</div></div>`;
+           <div>${await evo(fg)}${sb.filas?.length > 1 ? `<h3>${esc(P[0])} por ${g2Pl.slice(0, -1)}</h3>${tabla(sb.filas, g2Pl[0].toUpperCase() + g2Pl.slice(1, -1), null, { tk: true })}${cmp === 'py' ? '<p class="sub">Aquí el año anterior solo cuenta lo que también se ha vendido este año.</p>' : ''}` : ''}<h3>Salones que más venden ${esc(P[0])}</h3>${tabla(sa.filas, 'Salón', null, { tk: true })}</div></div>`;
     } else {
       const fi = { grupo: P[0], item: P[1] };
       const [sa, pr] = await Promise.all([rpc(C, { ...base, ...fi, dim: 'salon', limite: 40 }), rpc(C, { ...base, ...fi, dim: 'prof', limite: 30 })]);
