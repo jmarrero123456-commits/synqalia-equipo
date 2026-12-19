@@ -86,7 +86,7 @@ async function cargarDatos(anio) {
     shops.get(r.mx_shop).m[r.mes.slice(0, 7)] = { t: +r.facturacion || 0, py: +r.facturacion_py || 0, tk: r.tickets || 0, tkpy: r.tickets_py || 0, st: [], fam: [], br: [] };
   }
   for (const r of prof) { const s = shops.get(r.mx_shop); const m = s?.m[r.mes.slice(0, 7)]; if (m) { r.salon = s.n; m.st.push(r); } }
-  for (const r of des) { const m = shops.get(r.mx_shop)?.m[r.mes.slice(0, 7)]; if (m) { if (r.tipo === 'familia_servicio') m.fam.push([r.etiqueta, +r.importe || 0, +r.importe_py || 0, r.extra?.tickets ?? null]); else m.br.push([r.etiqueta, +r.importe || 0, +r.importe_py || 0, r.unidades ?? null]); } }
+  for (const r of des) { const m = shops.get(r.mx_shop)?.m[r.mes.slice(0, 7)]; if (m) { if (r.tipo === 'familia_servicio') m.fam.push([r.etiqueta, +r.importe || 0, +r.importe_py || 0, r.extra?.tickets ?? null, r.unidades ?? null]); else m.br.push([r.etiqueta, +r.importe || 0, +r.importe_py || 0, null, r.unidades ?? null]); } }
   const meses = [...new Set(sal.map((r) => r.mes.slice(0, 7)))].sort();
   return { shops: [...shops.values()], meses, cargas: cg.data || [] };
 }
@@ -157,31 +157,36 @@ export async function renderDashboard(el, sid, ctx) {
       return `<div class="eq-wrap"><table class="eq-t"><thead><tr><th class="l">${head}</th><th>Facturación</th><th>vs ${F.anio - 1}</th><th>Servicios</th><th>Producto</th><th>Ocupación</th><th>€/hora</th><th>Ticket medio</th><th>Tickets con producto</th></tr></thead><tbody>${list.map((r, i) => `<tr data-i="${off + i}" tabindex="0"><td class="l"><b>${esc(r.l)}</b><span class="c">${esc(r.c)}</span>${barra(r, mx)}</td><td>${eur(r.a.tot)}</td><td class="${cls(r.a.tot, r.a.py)}">${vs(r.a.tot, r.a.py)}</td><td>${eur(r.a.s)}</td><td>${eur(r.a.p)}<span class="c">${r.a.tot ? nf(r.a.p / r.a.tot * 100, 1) + ' %' : ''}</span></td><td>${pct(r.a.occ)}</td><td>${eur(r.a.eh)}</td><td>${eur(r.a.tm)}</td><td>${pct(r.a.tpp)}</td></tr>`).join('')}</tbody></table></div>`;
     };
     // Mezcla de un grupo de salones: cuota de cada familia/marca por facturación (pf) y por tickets/unidades (pq).
-    const mezcla = (ss, key) => { const it = sumBy(ss, key); const tv = it.reduce((u, x) => u + x[1], 0); const tq = key === 'br' ? it.reduce((u, x) => u + (+x[3] || 0), 0) : tkDe(ss);
-      return new Map(it.map(([l, v, , q]) => [l, { pf: tv ? v / tv * 100 : null, pq: tq && q != null ? q / tq * 100 : null }])); };
-    // Familias / marcas: peso por facturación o por tickets (familias) / unidades (marcas), con la línea de la media de comparación.
+    // Mezcla de un grupo de salones: cuota de cada familia/marca por facturación (pf), unidades (pu) y tickets (pt).
+    const mezcla = (ss, key) => { const it = sumBy(ss, key); const tv = it.reduce((u, x) => u + x[1], 0); const tu = it.reduce((u, x) => u + (+x[4] || 0), 0); const tt = tkDe(ss);
+      return new Map(it.map(([l, v, , t, u]) => [l, { fact: tv ? v / tv * 100 : null, uds: tu && u != null ? u / tu * 100 : null, tick: tt && t != null ? t / tt * 100 : null }])); };
+    // Familias / marcas: peso por facturación, por unidades (servicios o productos) o por tickets (familias), con la línea de la media.
+    // items: [etiqueta, facturación, facturación año anterior, tickets, unidades]
     const barras = (items, tit, kind, tkTot, bench) => {
-      items = items.filter((x) => x[1] > 0 || x[3] > 0); if (!items.length) return '';
-      const hasQ = items.some((x) => x[3] != null);
-      const modos = kind === 'br' ? [['fact', 'Por facturación'], ['uds', 'Por unidades']] : [['fact', 'Por facturación'], ['tick', 'Por tickets']];
-      const modo = hasQ ? (F.modo[kind] || 'fact') : 'fact';
-      const totV = items.reduce((u, x) => u + x[1], 0); const totQ = kind === 'br' ? items.reduce((u, x) => u + (+x[3] || 0), 0) : (tkTot || 0);
-      const own = (x) => (modo === 'fact' ? (totV ? x[1] / totV * 100 : 0) : (totQ && x[3] != null ? x[3] / totQ * 100 : 0));
-      const bm = (l) => { const b2 = bench?.map.get(l); return b2 ? (modo === 'fact' ? b2.pf : b2.pq) : null; };
+      items = items.filter((x) => x[1] > 0 || x[3] > 0 || x[4] > 0); if (!items.length) return '';
+      const hasU = items.some((x) => x[4] != null); const hasT = kind === 'fam' && tkTot > 0 && items.some((x) => x[3] != null);
+      const uTxt = kind === 'br' ? 'uds' : 'servicios';
+      const modos = [['fact', 'Por facturación'], ...(hasU ? [['uds', kind === 'br' ? 'Por unidades' : 'Por nº de servicios']] : []), ...(hasT ? [['tick', 'Por tickets']] : [])];
+      const modo = modos.some(([k2]) => k2 === F.modo[kind]) ? F.modo[kind] : 'fact';
+      const totV = items.reduce((u, x) => u + x[1], 0); const totU = items.reduce((u, x) => u + (+x[4] || 0), 0); const totT = tkTot || 0;
+      const sh = (x, m2) => (m2 === 'fact' ? (totV ? x[1] / totV * 100 : 0) : m2 === 'uds' ? (totU && x[4] != null ? x[4] / totU * 100 : null) : (totT && x[3] != null ? x[3] / totT * 100 : null));
+      const own = (x) => sh(x, modo) || 0;
+      const bm = (l) => { const b2 = bench?.map.get(l); return b2 ? b2[modo] : null; };
       items = items.sort((x, y) => own(y) - own(x)).slice(0, 12);
       const mx = Math.max(1, ...items.map((x) => Math.max(own(x), bm(x[0]) || 0)));
-      const qTxt = kind === 'br' ? 'uds' : 'tickets'; const base = modo === 'fact' ? totV : totQ;
-      const sel = hasQ ? `<select class="input eq-modo" data-k="${kind}">${modos.map(([k2, l2]) => `<option value="${k2}" ${k2 === modo ? 'selected' : ''}>${l2}</option>`).join('')}</select>` : '';
-      const fmtB = (n) => (modo === 'fact' ? eur(n) : nf(n) + ' ' + qTxt);
+      const base = modo === 'fact' ? totV : modo === 'uds' ? totU : totT; const unit = modo === 'uds' ? uTxt : 'tickets';
+      const fmtB = (n) => (modo === 'fact' ? eur(n) : nf(n) + ' ' + unit);
+      const sel = modos.length > 1 ? `<select class="input eq-modo" data-k="${kind}">${modos.map(([k2, l2]) => `<option value="${k2}" ${k2 === modo ? 'selected' : ''}>${l2}</option>`).join('')}</select>` : '';
       let oport = 0;
-      const filas = items.map((x) => { const [l, v, py, q] = x; const pf = totV ? v / totV * 100 : 0; const pq = totQ && q != null ? q / totQ * 100 : null; const o = own(x); const b2 = bm(l);
-        const gap = b2 != null ? b2 - o : null; const pot = gap > 0 ? gap / 100 * base : 0; oport += modo === 'fact' ? pot : 0;
-        const tip = `<b>${esc(l)}</b><br>Facturación ${eur(v)} · <b>${nf(pf, 1)} %</b>${q != null ? `<br>${nf(q)} ${qTxt}${pq != null ? ` · <b>${nf(pq, 1)} %</b>${kind === 'br' ? '' : ' de los tickets'}` : ''}` : ''}${b2 != null ? `<br>Media ${esc(bench.label)}: <b>${nf(b2, 1)} %</b> (${gap > 0 ? '−' : '+'}${nf(Math.abs(gap), 1)} pp)${pot ? ` · oportunidad ${fmtB(pot)}` : ''}` : ''}${py ? `<br>${F.anio - 1}: ${eur(py)} · ${vs(v, py)}` : ''}`;
-        return `<div class="eq-row5" data-tip="${esc(tip)}"><span>${esc(l)}</span><div class="bt"><div class="r" style="width:${(o / mx * 100).toFixed(1)}%"></div>${b2 != null ? `<b class="mk" style="left:${(b2 / mx * 100).toFixed(1)}%"></b>` : ''}</div><span class="v">${modo === 'fact' ? eur(v) : nf(q) + ' ' + qTxt}</span><span class="v p">${nf(o, 1)} %${b2 != null ? ` <em class="${gap > 0.05 ? 'eq-bad' : 'eq-ok'}">vs ${nf(b2, 1)} %</em>` : ''}</span></div>`; }).join('');
-      const hd = `<div class="eq-row5 eq-hd"><span></span><span>${bench ? `<b class="mk-l"></b> media ${esc(bench.label)}` : ''}</span><span class="v">${modo === 'fact' ? 'Facturación' : kind === 'br' ? 'Unidades' : 'Tickets'}</span><span class="v">% ${modo === 'fact' ? 'fact.' : kind === 'br' ? 'uds.' : 'tickets'}${bench ? ' vs media' : ''}</span></div>`;
-      return `<div class="card"><div class="eq-ct"><h3>${tit}</h3>${sel}</div>${hd}${filas}${bench && modo === 'fact' && oport > 0 ? `<p class="sub" style="margin-top:8px">Oportunidad: si ${kind === 'br' ? 'las marcas' : 'las familias'} por debajo llegaran a la media ${esc(bench.label)}, serían <b>${eur(oport)}</b> más en este periodo (sin quitar de las demás).</p>` : ''}</div>`;
+      const filas = items.map((x) => { const [l, v, py, t, u] = x; const o = own(x); const b2 = bm(l);
+        const gap = b2 != null ? b2 - o : null; const pot = gap > 0 ? gap / 100 * base : 0; oport += pot;
+        const pf = sh(x, 'fact'), pu = sh(x, 'uds'), pt = sh(x, 'tick');
+        const tip = `<b>${esc(l)}</b><br>Facturación ${eur(v)} · <b>${nf(pf, 1)} %</b>${u != null ? `<br>${nf(u)} ${uTxt} · <b>${nf(pu, 1)} %</b>` : ''}${t != null && pt != null ? `<br>${nf(t)} tickets · <b>${nf(pt, 1)} %</b> de los tickets` : ''}${b2 != null ? `<br>Media ${esc(bench.label)}: <b>${nf(b2, 1)} %</b> (${gap > 0 ? '−' : '+'}${nf(Math.abs(gap), 1)} pp)${pot ? ` · oportunidad ${fmtB(pot)}` : ''}` : ''}${py ? `<br>${F.anio - 1}: ${eur(py)} · ${vs(v, py)}` : ''}`;
+        return `<div class="eq-row5" data-tip="${esc(tip)}"><span>${esc(l)}</span><div class="bt"><div class="r" style="width:${(o / mx * 100).toFixed(1)}%"></div>${b2 != null ? `<b class="mk" style="left:${(b2 / mx * 100).toFixed(1)}%"></b>` : ''}</div><span class="v">${modo === 'fact' ? eur(v) : nf(modo === 'uds' ? u : t) + ' ' + unit}</span><span class="v p">${nf(o, 1)} %${b2 != null ? ` <em class="${gap > 0.05 ? 'eq-bad' : 'eq-ok'}">vs ${nf(b2, 1)} %</em>` : ''}</span></div>`; }).join('');
+      const hd = `<div class="eq-row5 eq-hd"><span></span><span>${bench ? `<b class="mk-l"></b> media ${esc(bench.label)}` : ''}</span><span class="v">${modo === 'fact' ? 'Facturación' : modo === 'uds' ? (kind === 'br' ? 'Unidades' : 'Servicios') : 'Tickets'}</span><span class="v">Peso${bench ? ' vs media' : ''}</span></div>`;
+      return `<div class="card"><div class="eq-ct"><h3>${tit}</h3>${sel}</div>${hd}${filas}${bench && oport > 0 ? `<p class="sub" style="margin-top:8px">Oportunidad: si ${kind === 'br' ? 'las marcas' : 'las familias'} por debajo llegaran a la media ${esc(bench.label)}, serían <b>${fmtB(oport)}</b> más en este periodo (sin quitar de las demás).</p>` : ''}</div>`;
     };
-    const sumBy = (ss, key) => { const m = {}; for (const x of ss) for (const k of MS) for (const [l, v, py, q] of (x.m[k]?.[key] || [])) { m[l] ||= [l, 0, 0, null]; m[l][1] += v; m[l][2] += py; if (q != null) m[l][3] = (m[l][3] || 0) + +q; } return Object.values(m); };
+    const sumBy = (ss, key) => { const m = {}; for (const x of ss) for (const k of MS) for (const [l, v, py, t, u] of (x.m[k]?.[key] || [])) { m[l] ||= [l, 0, 0, null, null]; m[l][1] += v; m[l][2] += py; if (t != null) m[l][3] = (m[l][3] || 0) + +t; if (u != null) m[l][4] = (m[l][4] || 0) + +u; } return Object.values(m); };
     const tkDe = (ss) => ss.reduce((u, x) => u + MS.reduce((w, k) => w + (x.m[k]?.tk || 0), 0), 0);
     const evo = (ser, tit) => { const mx = Math.max(1, ...ser.flat()); return `<div class="card"><h3>${tit || `Mes a mes · ${F.anio} (verde) y ${F.anio - 1} (gris)`}</h3><div class="eq-ev">${ser.map(([x, y], i) => `<div data-tip="${esc(`<b>${MES[i]}</b><br>${F.anio}: ${eur(x)}<br>${F.anio - 1}: ${eur(y)}${y ? ` · ${vs(x, y)}` : ''}`)}"><i style="height:${(y / mx * 100).toFixed(1)}%;background:var(--line)"></i><i style="height:${(x / mx * 100).toFixed(1)}%;background:#0f766e"></i></div>`).join('')}</div><div class="eq-evl">${MES.map((m) => `<span>${m}</span>`).join('')}</div></div>`; };
     const mkOf = (k) => `${F.anio}-${String(k + 1).padStart(2, '0')}`;
@@ -223,8 +228,9 @@ export async function renderDashboard(el, sid, ctx) {
         if (!det) detalleProf(F.anio, id).then((d) => { F.det[id] = d; if (F.path[2] === id) draw(); }).catch(() => { F.det[id] = { des: [], ex: [] }; });
         const dd = (det?.des || []).filter((r) => MS.includes(r.mes.slice(0, 7))); const exOf = (mk2) => (det?.ex || []).filter((r) => r.mes.slice(0, 7) === mk2).map((r) => r.extra).filter(Boolean);
         const suma = (tipo) => { const m = new Map(); for (const r of dd.filter((x) => x.tipo === tipo)) { const k = r.etiqueta; if (!m.has(k)) m.set(k, { l: k, v: 0, py: 0, u: 0, ex: r.extra || {}, ts: 0, mg: 0 }); const o = m.get(k); o.v += +r.importe || 0; o.py += +r.importe_py || 0; o.u += +r.unidades || 0; o.ts += (+r.extra?.pct_tickets || 0) * (+r.unidades || 0); o.mg += (+r.extra?.margen || 0) * (+r.importe || 0); } return [...m.values()].sort((x, y) => y.v - x.v); };
-        const fam = suma('familia_servicio').map((o) => [o.l, o.v, 0, null]);
-        const brm = new Map(); for (const o of suma('producto')) { const k2 = o.ex.marca || 'Otras'; const z = brm.get(k2) || [k2, 0, 0, 0]; z[1] += o.v; z[3] += o.u; brm.set(k2, z); } const brs = [...brm.values()];
+        const uFam = new Map(); for (const o of suma('servicio')) { const k2 = o.ex.familia || ''; uFam.set(k2, (uFam.get(k2) || 0) + o.u); }
+        const fam = suma('familia_servicio').map((o) => [o.l, o.v, 0, null, uFam.has(o.l) ? uFam.get(o.l) : null]);
+        const brm = new Map(); for (const o of suma('producto')) { const k2 = o.ex.marca || 'Otras'; const z = brm.get(k2) || [k2, 0, 0, null, 0]; z[1] += o.v; z[4] += o.u; brm.set(k2, z); } const brs = [...brm.values()];
         const srv = suma('servicio').slice(0, 12); const prd = suma('producto').slice(0, 10);
         const tTk = enPer.reduce((u, r) => u + (r.tickets || 0), 0);
         const mw = enPer.reduce((u, r) => u + (r.tickets_mujer || 0), 0), hw = enPer.reduce((u, r) => u + (r.tickets_hombre || 0), 0);
