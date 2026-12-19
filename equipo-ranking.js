@@ -178,8 +178,12 @@ export async function render(el, x) {
   };
   // Puente por producto o servicio: lo que más sube, lo que más baja y el resto. modo 'u' = en número de servicios.
   const pasosPuente = (items, ini, fin, modo) => {
-    const ds = items.map((f) => ({ l: f.l, d: modo === 'u' ? (+f.u || 0) - (+f.uc || 0) : (+f.v || 0) - (+f.vc || 0), own: modo === 'u' ? (+f.uc > 0 ? (f.u / f.uc - 1) * 100 : null) : (+f.vc > 0 ? (f.v / f.vc - 1) * 100 : null) })).filter((x) => x.d);
-    const up = ds.filter((x) => x.d > 0).sort((a, b) => b.d - a.d).slice(0, 6), dn = ds.filter((x) => x.d < 0).sort((a, b) => a.d - b.d).slice(0, 6);
+    // Salud capilar (objetivo transversal de la compañía) sale siempre con su barra en los servicios, nunca dentro de «Resto».
+    const fijo = (x) => !esP && /salud\s*capilar/i.test(x.l || '');
+    const ds = items.map((f) => ({ l: f.l, d: modo === 'u' ? (+f.u || 0) - (+f.uc || 0) : (+f.v || 0) - (+f.vc || 0), own: modo === 'u' ? (+f.uc > 0 ? (f.u / f.uc - 1) * 100 : null) : (+f.vc > 0 ? (f.v / f.vc - 1) * 100 : null) })).filter((x) => x.d || fijo(x));
+    const fx = ds.filter(fijo), lb = ds.filter((x) => !fijo(x));
+    const up = [...lb.filter((x) => x.d > 0).sort((a, b) => b.d - a.d).slice(0, 6), ...fx.filter((x) => x.d >= 0)].sort((a, b) => b.d - a.d);
+    const dn = [...lb.filter((x) => x.d < 0).sort((a, b) => a.d - b.d).slice(0, 6), ...fx.filter((x) => x.d < 0)].sort((a, b) => a.d - b.d);
     const resto = fin - ini - [...up, ...dn].reduce((u, x) => u + x.d, 0);
     return [...up, ...(Math.abs(resto) >= 1 ? [{ l: 'Resto, nuevos y perdidos', d: resto, r: 1 }] : []), ...dn];
   };
