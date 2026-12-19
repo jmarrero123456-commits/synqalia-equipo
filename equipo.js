@@ -1,4 +1,4 @@
-/* Synqalia · Equipo de salones (facturación por profesional desde Maxneo)
+/* Synqalia · Dashboard de salones (facturación por profesional desde Maxneo)
    - Árbol: área manager › marca › salón › profesional (su ficha mes a mes), o directo al salón.
    - Datos: equipo_salon_mes, equipo_prof_mes, equipo_desglose_mes (RLS: admin todo; cada área manager solo los locales que lleva hoy).
    - Carga (solo admin, Red › Carga de Maxneo): el JSON que se saca de Maxneo › Estadísticas › Análisis de salones.
@@ -125,13 +125,13 @@ function shopAgg(ss, MS) {
 /* ---------- pantalla ---------- */
 export async function renderDashboard(el, sid, ctx) {
   C = ctx || C; css();
-  el.innerHTML = `<div class="page">${C.headHtml('Equipo de salones', 'Cargando…')}</div>`;
+  el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', 'Cargando…')}</div>`;
   const F = (C.S.eqF ||= { anio: new Date().getFullYear(), am: '', mes: '', per: 'mes', path: [] });
   F.per ||= 'mes'; F.det ||= {}; F.modo ||= {};
   let D;
-  try { D = await cargarDatos(F.anio); } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('Equipo de salones', '')}<div class="card"><h3>No puedes ver estos datos</h3><p class="sub">${esc(e.message || '')}</p></div></div>`; return; }
+  try { D = await cargarDatos(F.anio); } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', '')}<div class="card"><h3>No puedes ver estos datos</h3><p class="sub">${esc(e.message || '')}</p></div></div>`; return; }
   if (!D.shops.length) {
-    el.innerHTML = `<div class="page">${C.headHtml('Equipo de salones', '')}<div class="card"><h3>Aún no hay datos de Maxneo de ${F.anio}</h3><p class="sub">${isAdmin() ? 'Súbelos en Red › Carga de Maxneo.' : 'Jaime los carga a cada cierre de mes y aquí verás tus salones.'}</p></div></div>`;
+    el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', '')}<div class="card"><h3>Aún no hay datos de Maxneo de ${F.anio}</h3><p class="sub">${isAdmin() ? 'Súbelos en Red › Carga de Maxneo.' : 'Jaime los carga a cada cierre de mes y aquí verás tus salones.'}</p></div></div>`;
     C.bindMenu?.(el); return;
   }
   if (!F.mes || !D.meses.includes(F.mes)) F.mes = D.meses[D.meses.length - 1];
@@ -258,7 +258,7 @@ export async function renderDashboard(el, sid, ctx) {
     }
     const k = (t, v, s, c = '') => `<div><div class="t">${t}</div><div class="v">${v}</div><div class="s ${c}">${s}</div></div>`;
     const carga = D.cargas.find((c) => c.fuente !== 'maxneo_franquicias') || D.cargas[0];
-    el.innerHTML = `<div class="page">${C.headHtml('Equipo de salones', `Datos de Maxneo, importes con IVA · ${perTxt}${carga ? ` · cargado el ${C.fmtD(carga.created_at.slice(0, 10))}` : ''}`)}
+    el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', `Datos de Maxneo, importes con IVA · ${perTxt}${carga ? ` · cargado el ${C.fmtD(carga.created_at.slice(0, 10))}` : ''}`)}
       <div class="eq-bar">
         ${isAdmin() ? `<label>Área manager<select class="input" id="eq-am"><option value="">Toda la red propia</option>${ams.map((x) => `<option ${x === F.am ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>` : ''}
         <label>Periodo<select class="input" id="eq-per"><option value="mes" ${F.per === 'mes' ? 'selected' : ''}>Solo el mes</option><option value="ytd" ${F.per === 'ytd' ? 'selected' : ''}>Acumulado del año</option></select></label>
