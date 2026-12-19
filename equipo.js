@@ -26,6 +26,7 @@ function css() {
   .eq-salon { display:inline-block; align-self:flex-end; padding:4px 14px; border-radius:8px; background:var(--soft, #f1f5f9); font-size:20px; font-weight:700; line-height:1.3; } .eq-salon[hidden] { display:none; }
   .eq-crumbs { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:12px; font-size:14px; }
   .eq-crumbs button { border:0; background:none; color:var(--accent, #0f766e); cursor:pointer; font:inherit; padding:4px 0; text-decoration:underline; }
+  .eq-agenda { align-self:center; text-decoration:none; white-space:nowrap; } .eq-agenda[hidden] { display:none; }
   .eq-plh { margin:4px 0 8px; font-size:15px; } .eq-plh .sub { font-weight:400; }
   .eq-k { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; margin-bottom:14px; }
   .eq-k > div { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; }
@@ -230,9 +231,12 @@ export async function renderDashboard(el, sid, ctx) {
     const salonAct = (F.tab === 'producto' || F.tab === 'servicio') ? F.rk?.salon : (F.path[1] && F.path[1] !== '@local' ? F.path[1] : '');
     const sAct = salonAct ? D.shops.find((x) => x.id === salonAct) : null;
     const tagHtml = (s0) => (s0 ? esc(s0.n) : '');
-    const salonTag = `<span class="eq-salon" id="eq-salon"${sAct ? '' : ' hidden'}>${tagHtml(sAct)}</span>`;
+    // «Ver agenda»: abre la agenda del salón en Maxneo (solo salones con Maxneo; los de Canarias van por Dunasoft).
+    const agendaUrl = (s0) => (s0 && /^\d+$/.test(s0.id) ? `https://hub.grupoprovalliance.es/agenda/?s=${s0.id}` : '');
+    const salonTag = `<span class="eq-salon" id="eq-salon"${sAct ? '' : ' hidden'}>${tagHtml(sAct)}</span><a class="btn eq-agenda" id="eq-agenda" target="_blank" rel="noopener" href="${agendaUrl(sAct) || '#'}"${agendaUrl(sAct) ? '' : ' hidden'}>Ver agenda ↗</a>`;
     // Productos y Servicios cambian de salón sin redibujar la página: actualizan esta etiqueta.
-    const ponTag = (id) => { const t = el.querySelector('#eq-salon'); if (!t) return; const s0 = id ? D.shops.find((x) => x.id === id) : null; t.innerHTML = tagHtml(s0); t.hidden = !s0; };
+    const ponTag = (id) => { const t = el.querySelector('#eq-salon'); if (!t) return; const s0 = id ? D.shops.find((x) => x.id === id) : null; t.innerHTML = tagHtml(s0); t.hidden = !s0;
+      const ag = el.querySelector('#eq-agenda'); if (ag) { const u = agendaUrl(s0); ag.href = u || '#'; ag.hidden = !u; } };
     const bindTabs = () => {
       el.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
         // El salón elegido se mantiene al pasar entre Equipo, Productos y Servicios.
