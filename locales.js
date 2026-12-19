@@ -282,10 +282,13 @@ export async function renderFicha(el, id, ctx) {
       ${puede.has('codigos') ? `<form class="lc-form" id="lc-cof" style="margin-top:12px"><label class="field"><span>Sistema</span><select class="input" name="sistema">${Object.entries(SISTEMA).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select></label><label class="field"><span>Código</span><input class="input" name="codigo" required></label><label class="field"><span>Nombre en ese sistema</span><input class="input" name="nombre"></label><div><button class="btn primary">Añadir código</button></div></form>` : ''}</div>`;
   }
   const back = C.S.lcBack || 'locales-agenda';
-  el.innerHTML = `<div class="page">${C.headHtml(l.nombre || 'Local', '', `<a class="btn" href="#${esc(back)}">← Locales</a>`)}
+  const backTxt = C.S.lcBack ? C.S.lcBackTxt || 'Locales' : 'Locales';
+  el.innerHTML = `<div class="page">${C.headHtml(l.nombre || 'Local', '', `<a class="btn" id="lc-back" href="#${esc(back)}">← Volver a ${esc(backTxt)}</a>`)}
     <div class="lc-head"><span class="lc-dni" style="font-size:13px">${esc(l.dni || '')}</span><span class="lc-st"><i style="background:${et_c}"></i>${esc(et_t)}</span><span>${esc(l.marca || '')}</span><span>${l.propio ? 'Propio' : 'Franquicia'}</span>${l.ciudad ? `<span>${esc(l.ciudad)}</span>` : ''}${l.responsable ? `<span>Lo lleva ${esc(l.responsable)}</span>` : ''}</div>
     ${l.revisar ? `<div class="lc-note"><span><b>Por revisar.</b> ${esc(l.revisar_nota || '')}</span>${puede.has('datos') ? '<button class="btn sm" id="lc-revok">Ya está revisado</button>' : ''}</div>` : ''}
     <div class="lc-tabs" role="tablist">${tabs.map(([k, t]) => `<button data-tab="${k}" aria-selected="${k === tab}">${esc(t)}</button>`).join('')}</div>${body}</div>`;
+  // volver con el historial del navegador (mantiene filtros, orden y posición de la pantalla anterior)
+  const bk = el.querySelector('#lc-back'); if (bk) bk.onclick = (e) => { if (C.S.lcBackHist && history.length > 1) { e.preventDefault(); history.back(); } };
   const again = () => renderFicha(el, id, C);
   el.querySelectorAll('[data-arch]').forEach((b) => b.onclick = async () => { try { window.open(await st.url(b.dataset.arch, 600), '_blank', 'noopener'); } catch (e) { C.err(e); } });
   el.querySelectorAll('img[data-foto]').forEach(async (im) => { try { im.src = await st.url(im.dataset.foto, 3600); im.onclick = () => window.open(im.src, '_blank', 'noopener'); } catch (e) { im.alt = 'sin acceso'; } });
