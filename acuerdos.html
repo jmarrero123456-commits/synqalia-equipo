@@ -84,7 +84,9 @@ const ERRS = {
 };
 const errTxt = (e) => { const m = String(e?.message || e); const k = Object.keys(ERRS).find((x) => m.includes(x)); return k ? ERRS[k] : m; };
 const main = $('#main');
-let YO = null, ADMIN = false, CONTACTOS = [], AJ = null, CFG = { sms: false };
+let YO = null, ADMIN = false, CONTACTOS = [], AJ = null, CFG = { sms: false }, SOCS = [];
+const socDe = (cod) => SOCS.find((x) => x.codigo === cod);
+const cargarSocs = async () => { SOCS = (await sb.from('grupo_sociedades').select('*').eq('activa', true).order('nombre')).data || []; };
 
 async function fn(op, extra = {}, crudo = false) {
   const r = await fetch(Ses.urlFuncion('acuerdos'), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: Ses.clave(), Authorization: 'Bearer ' + await Ses.token() }, body: JSON.stringify({ op, ...extra }) });
@@ -100,7 +102,7 @@ async function init() {
   if (!YO) { main.innerHTML = '<div class="card"><p class="msg">Entra en Synqalia y vuelve a abrir esta página. <a href="./">Entrar</a></p></div>'; return; }
   const [m, c, aj, cfg] = await Promise.all([
     sb.from('members').select('email,name,role').ilike('email', YO.email).maybeSingle(),
-    sb.rpc('acuerdo_contactos'), sb.from('acuerdo_ajustes').select('*').maybeSingle(), fn('config').catch(() => ({ sms: false })),
+    sb.rpc('acuerdo_contactos'), sb.from('acuerdo_ajustes').select('*').maybeSingle(), fn('config').catch(() => ({ sms: false })), cargarSocs(),
   ]);
   ADMIN = m.data?.role === 'admin'; CONTACTOS = c.data || []; AJ = aj.data; CFG = cfg;
   $('#navAj').hidden = !ADMIN;
@@ -160,7 +162,8 @@ function formulario(a) {
       <label class="f">Correo del representante<input id="email" type="email" value="${esc(f.email)}"></label>
       <label class="f">Móvil del representante<input id="movil" type="tel" value="${esc(f.movil)}"></label>
       <label class="f">Salón (busca en la ficha de locales)<input id="local" list="dl-loc" value="${esc(a?.local_nombre)}" placeholder="Nombre, ID de salón o franquiciado" autocomplete="off"><datalist id="dl-loc"></datalist></label>
-      <label class="f">Tercero X3 (facturado)<input id="x3" value="${esc(a?.tercero_x3)}"></label></div></div>
+      <label class="f">Tercero X3 (facturado)<input id="x3" value="${esc(a?.tercero_x3)}"></label>
+      <label class="f" style="grid-column:1/-1">Empresa del grupo con la que tiene el contrato (firma el acuerdo)<select id="franq"><option value="">— Elige la sociedad —</option>${SOCS.map((x) => `<option value="${esc(x.codigo)}" ${x.codigo === d.franquiciador ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></label></div></div>
     <div class="card" id="pp"><h2>Deuda y calendario</h2><div class="grid">
       <label class="f">Deuda reconocida (€)<input id="importe" type="number" step="0.01" min="0" value="${esc(a?.importe ?? '')}"></label>
       <label class="f">Entrada (€)<input id="entrada" type="number" step="0.01" min="0" value="${esc(d.entrada ?? 0)}"></label>
@@ -192,6 +195,7 @@ function formulario(a) {
       if (!$('#sociedad').value) $('#sociedad').value = elegido.sociedad || '';
       if (!$('#cif').value) $('#cif').value = elegido.cif || '';
       if (!$('#x3').value) $('#x3').value = elegido.tercero_x3 || '';
+      if (elegido.franquiciador) $('#franq').value = elegido.franquiciador;
       return;
     }
     tBus = setTimeout(async () => {
@@ -218,13 +222,14 @@ function formulario(a) {
     const t = tipo(), v = (s) => $(s).value.trim();
     const p = { id: a?.id || null, tipo: t, borrador, local_id: localId, local_nombre: v('#local'), tercero_x3: v('#x3'),
       franquiciado: { sociedad: v('#sociedad'), cif: v('#cif'), domicilio: v('#domicilio'), representante: v('#representante'), dni: v('#dni'), email: v('#email').toLowerCase(), movil: v('#movil') },
-      datos: { condiciones: v('#condiciones') } };
+      datos: { condiciones: v('#condiciones'), franquiciador: $('#franq').value || null } };
     if (t === 'plan_pago') Object.assign(p, { importe: +v('#importe') || null }), Object.assign(p.datos, { entrada: +v('#entrada') || 0, calendario: cal, detalle_deuda: v('#detalle'), forma_pago: v('#forma'), quita: +v('#quita') || 0 });
     else Object.assign(p, { desde: v('#desde') || null, hasta: v('#hasta') || null, importe: null }), Object.assign(p.datos, { porcentaje: +v('#pct') || null, importe_mes: +v('#imes') || null, motivo: v('#motivo') });
     return p;
   };
   const valida = (p) => {
     if (!p.franquiciado.sociedad) return 'Falta la sociedad del franquiciado.';
+    if (SOCS.length && !p.datos.franquiciador) return 'Elige la empresa del grupo con la que el franquiciado tiene el contrato.';
     if (p.tipo === 'plan_pago' && (!p.importe || !p.datos.calendario.length)) return 'Falta el importe o el calendario.';
     if (p.tipo === 'bonificacion' && (!p.desde || !p.hasta || !(p.datos.porcentaje || p.datos.importe_mes))) return 'Falta el periodo o la bonificación.';
     if (p.tipo === 'bonificacion' && p.desde > p.hasta) return 'La fecha «hasta» es anterior a «desde».';
@@ -262,7 +267,7 @@ async function ver(id) {
   const lector = ADMIN || (AJ && [...AJ.juridico, ...AJ.financiero].includes(yo));
   const nomF = new Map((fs || []).map((x) => [x.id, x.nombre]));
   let h = `<div class="card"><div class="row" style="justify-content:space-between"><div><p class="sub">${TIPO[a.tipo]}${a.numero ? ' · ' + esc(a.numero) : ''}</p>
-    <h1>${esc(f.sociedad || 'Sin franquiciado')}</h1><p class="sub">${esc(a.local_nombre || '')}${a.tercero_x3 ? ' · X3 ' + esc(a.tercero_x3) : ''}</p></div>${pill(a.estado)}</div>
+    <h1>${esc(f.sociedad || 'Sin franquiciado')}</h1><p class="sub">${esc(a.local_nombre || '')}${a.tercero_x3 ? ' · X3 ' + esc(a.tercero_x3) : ''}${d.franquiciador ? ' · firma con ' + esc(socDe(d.franquiciador)?.nombre || d.franquiciador) : ''}</p></div>${pill(a.estado)}</div>
     <div class="kp" style="margin-top:14px">${a.tipo === 'plan_pago'
       ? `<div>Deuda reconocida<b>${eur(a.importe)}</b></div><div>Entrada<b>${eur(d.entrada || 0)}</b></div><div>Cuotas<b>${(d.calendario || []).length}</b></div><div>Primera cuota<b>${fd(d.calendario?.[0]?.vence)}</b></div>`
       : `<div>Bonificación<b>${d.porcentaje ? d.porcentaje + ' %' : eur(d.importe_mes) + '/mes'}</b></div><div>Desde<b>${fd(a.desde)}</b></div><div>Hasta<b>${fd(a.hasta)}</b></div>`}</div>
@@ -336,7 +341,8 @@ function engancharSelector(box, lista, repintar) {
 }
 function formFirma(a, f) {
   const faltan = !AJ || !AJ.juridico?.length || !AJ.financiero?.length;
-  const comp = AJ?.compania || {};
+  const s0 = socDe(a.datos?.franquiciador) || {};
+  const comp = { ...(AJ?.compania || {}), ...(s0.firmante_email ? { firmante_email: s0.firmante_email, firmante_cargo: s0.firmante_cargo } : {}) };
   return `<div class="card" id="ff"><h2>Enviar a firmar</h2>
     <p class="msg" style="margin-top:0">Firman en este orden: primero el franquiciado y después la compañía. Cada uno recibe un enlace personal por correo y confirma con un código${a.nivel_firma === 'reforzada' ? ' por correo y otro por SMS' : ' por correo'}.</p>
     <div class="grid"><label class="f">1 · Nombre (franquiciado)<input id="f1n" value="${esc(f.representante)}"></label><label class="f">Correo<input id="f1e" type="email" value="${esc(f.email)}"></label>
@@ -391,6 +397,11 @@ async function ajustes() {
       <label class="f">Ciudad de firma<input id="cci" value="${esc(c.ciudad)}"></label>
       <label class="f">Firma por la compañía (por defecto)<select id="cf"><option value="">—</option>${CONTACTOS.map((x) => `<option value="${esc(x.email)}" ${x.email === c.firmante_email ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></label>
       <label class="f">Cargo del firmante<input id="cfc" value="${esc(c.firmante_cargo)}"></label></div></div>
+    <div class="card"><h2>Sociedades del grupo</h2><p class="msg" style="margin-top:0">Cada franquiciado tiene el contrato con una de estas sociedades (se elige en la ficha del local) y sus acuerdos salen a nombre de ella, con su CIF, su domicilio y su firmante. Si una sociedad no tiene firmante, firma el de arriba.</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Sociedad</th><th>CIF</th><th>Domicilio social</th><th>Firma por ella</th><th>Cargo</th></tr></thead><tbody>
+      ${SOCS.map((x) => `<tr data-soc="${esc(x.codigo)}"><td><b>${esc(x.nombre)}</b><br><span class="sub">Sociedad ${esc(x.codigo)} en X3</span></td><td><input data-sk="cif" value="${esc(x.cif)}" style="max-width:120px"></td><td><input data-sk="domicilio" value="${esc(x.domicilio)}" style="min-width:220px"></td>
+        <td><select data-sk="firmante_email"><option value="">— El de arriba —</option>${CONTACTOS.map((cc) => `<option value="${esc(cc.email)}" ${cc.email === x.firmante_email ? 'selected' : ''}>${esc(cc.nombre)}</option>`).join('')}</select></td><td><input data-sk="firmante_cargo" value="${esc(x.firmante_cargo)}" style="max-width:150px"></td></tr>`).join('')}
+      </tbody></table></div><p class="err" id="errs"></p></div>
     <div class="card"><h2>Destinatarios del documento firmado</h2><div class="grid"><label class="f">Jurídico<span id="sj"></span></label><label class="f">Financiero<span id="sf"></span></label></div></div>
     <div class="card"><h2>Revisión de jurídico</h2><div class="grid">
       <label class="f">Más de este número de cuotas<input id="lc" type="number" min="1" value="${esc(lim.max_cuotas)}"></label>
@@ -399,7 +410,7 @@ async function ajustes() {
       <p class="err" id="erra"></p><button class="b ok" id="gaj">Guardar ajustes</button></div>
     ${['plan_pago', 'bonificacion'].map((t) => { const p = act(t); return `<div class="card"><h2>Plantilla: ${TIPO[t]}</h2>
       <p class="msg" style="margin-top:0">Versión ${p?.version || '—'} · ${p?.validada_por ? 'validada por ' + esc(nombreDe(p.validada_por)) + ' el ' + fd(p.validada_at) : '<b style="color:var(--warn)">pendiente de validar por jurídico</b>'}. Cada cambio crea una versión nueva; lo ya firmado no cambia.
-      Huecos: {{franquiciado.sociedad}}, {{franquiciado.cif}}, {{franquiciado.domicilio}}, {{franquiciado.representante}}, {{franquiciado.dni}}, {{compania.nombre}}, {{compania.cif}}, {{compania.firmante}}, {{local}}, {{ciudad}}, {{fecha}}, {{importe}}, {{entrada}}, {{tabla_cuotas}}, {{detalle_deuda}}, {{forma_pago}}, {{intereses}}, {{bonificacion}}, {{desde}}, {{hasta}}, {{motivo}}, {{condiciones}}. «# » título, «## » apartado.</p>
+      Huecos: {{franquiciado.sociedad}}, {{franquiciado.cif}}, {{franquiciado.domicilio}}, {{franquiciado.representante}}, {{franquiciado.dni}}, {{compania.nombre}}, {{compania.cif}}, {{compania.domicilio}}, {{compania.firmante}}, {{local}}, {{ciudad}}, {{fecha}}, {{importe}}, {{entrada}}, {{tabla_cuotas}}, {{detalle_deuda}}, {{forma_pago}}, {{intereses}}, {{bonificacion}}, {{desde}}, {{hasta}}, {{motivo}}, {{condiciones}}. «# » título, «## » apartado.</p>
       <label class="f">Título<input data-t="${t}" data-k="titulo" value="${esc(p?.titulo)}"></label>
       <label class="f" style="margin-top:10px">Texto<textarea data-t="${t}" data-k="cuerpo" rows="16" style="font-family:ui-monospace,Consolas,monospace;font-size:13px">${esc(p?.cuerpo)}</textarea></label>
       <div class="row" style="margin-top:10px"><label class="f" style="flex-direction:row;align-items:center">Firma<select data-t="${t}" data-k="nivel" style="width:auto">
@@ -409,6 +420,12 @@ async function ajustes() {
         <button class="b ok" data-gp="${t}">Guardar nueva versión</button></div></div>`; }).join('')}`;
   const pinta = () => { $('#sj').innerHTML = selectorContactos('j', J); $('#sf').innerHTML = selectorContactos('f', F); engancharSelector($('#sj'), J, pinta); engancharSelector($('#sf'), F, pinta); };
   pinta();
+  $$('[data-soc]').forEach((tr) => $$('[data-sk]', tr).forEach((x) => x.onchange = async () => {
+    const s = socDe(tr.dataset.soc), g = (k) => $(`[data-sk="${k}"]`, tr).value.trim();
+    const p = { ...s, cif: g('cif'), domicilio: g('domicilio'), firmante_email: g('firmante_email'), firmante: g('firmante_email') ? nombreDe(g('firmante_email')) : '', firmante_cargo: g('firmante_cargo') };
+    const { error } = await sb.rpc('grupo_sociedad_guardar', { p });
+    $('#errs').textContent = error ? errTxt(error) : ''; if (!error) { $('#errs').innerHTML = '<span style="color:var(--okd)">Guardado.</span>'; await cargarSocs(); }
+  }));
   $('#gaj').onclick = async () => {
     const p = { juridico: J, financiero: F, compania: { nombre: $('#cn').value.trim(), cif: $('#cc').value.trim(), ciudad: $('#cci').value.trim(), firmante_email: $('#cf').value, firmante: $('#cf').value ? nombreDe($('#cf').value) : '', firmante_cargo: $('#cfc').value.trim() },
       limites: { max_cuotas: +$('#lc').value || 24, max_bonif_pct: +$('#lb').value || 50 } };

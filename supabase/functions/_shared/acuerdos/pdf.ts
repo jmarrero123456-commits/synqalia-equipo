@@ -26,7 +26,7 @@ export interface Acuerdo {
   franquiciado: Record<string, string>; datos: Record<string, any>; importe?: number | null; desde?: string | null; hasta?: string | null;
 }
 export interface Plantilla { titulo: string; cuerpo: string; version: number }
-export interface Compania { nombre?: string; cif?: string; ciudad?: string; firmante?: string }
+export interface Compania { nombre?: string; cif?: string; domicilio?: string; ciudad?: string; firmante?: string }
 
 // Valores que la plantilla puede usar: {{franquiciado.sociedad}}, {{importe}}, {{tabla_cuotas}}…
 export function valores(a: Acuerdo, c: Compania): Record<string, string> {
@@ -34,7 +34,7 @@ export function valores(a: Acuerdo, c: Compania): Record<string, string> {
   const f = a.franquiciado || {};
   const v: Record<string, string> = {
     ciudad: c.ciudad || '[CIUDAD]', fecha: fecha(new Date().toISOString()), numero: a.numero || 'BORRADOR',
-    'compania.nombre': c.nombre || '[COMPAÑÍA]', 'compania.cif': c.cif || '[CIF]', 'compania.firmante': d.firmante_compania || c.firmante || '[FIRMANTE DE LA COMPAÑÍA]',
+    'compania.nombre': c.nombre || '[COMPAÑÍA]', 'compania.cif': c.cif || '[CIF]', 'compania.domicilio': c.domicilio || '[DOMICILIO]', 'compania.firmante': d.firmante_compania || c.firmante || '[FIRMANTE DE LA COMPAÑÍA]',
     local: a.local_nombre || '[SALÓN]', importe: eur(a.importe), entrada: eur(d.entrada || 0),
     detalle_deuda: d.detalle_deuda || 'las facturas pendientes según el extracto de cuenta del Franquiciado',
     forma_pago: d.forma_pago || 'domiciliación bancaria en la cuenta del Franquiciado',

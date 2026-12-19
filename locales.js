@@ -171,14 +171,17 @@ export async function renderFicha(el, id, ctx) {
   id = +id;
   el.innerHTML = `<div class="page">${C.headHtml('Local', 'Cargando…')}</div>`;
   const sb = C.sb;
-  const [lo, et, co, ev, pu, xr] = await Promise.all([
+  const [lo, et, co, ev, pu, xr, gs] = await Promise.all([
     sb.from('locales').select('*').eq('company_id', EMPRESA()).eq('id', id).maybeSingle(),
     sb.from('local_etapas').select('*').eq('company_id', EMPRESA()).eq('local_id', id).order('desde', { ascending: false, nullsFirst: false }),
     sb.from('local_codigos').select('*').eq('company_id', EMPRESA()).eq('local_id', id).order('sistema'),
     sb.from('local_eventos').select('*').eq('company_id', EMPRESA()).eq('local_id', id).order('fecha', { ascending: false }).order('created_at', { ascending: false }).limit(300),
     sb.rpc('local_secciones', { p_id: id }),
     sb.from('xima_docs').select('id, nombre:data->>nombre, modo:data->>modo, estado:data->>estado').eq('company_id', EMPRESA()).eq('col', 'projects').eq('data->>local_id', String(id)),
+    sb.from('grupo_sociedades').select('codigo,nombre').eq('company_id', EMPRESA()).eq('activa', true).order('nombre'),
   ]);
+  const SOCS = gs.data || [];
+  const socNom = (c) => SOCS.find((x) => x.codigo === c)?.nombre || c || '';
   const xima = (xr.data || []);
   const l = lo.data;
   if (!l) { el.innerHTML = `<div class="page">${C.headHtml('Local', '')}<div class="card"><h3>No puedes ver este local</h3><p class="sub">O no existe, o no está entre los locales que llevas. Si crees que deberías verlo, díselo a Jaime.</p></div></div>`; return; }
@@ -244,6 +247,7 @@ export async function renderFicha(el, id, ctx) {
       <label>Modelo<span class="v">${l.propio ? 'Propio' : 'Franquicia'}</span></label>
       <label>${l.propio ? 'Sociedad' : 'Franquiciado'}<span class="v">${esc((l.propio ? l.sociedad : l.franquiciado) || actual?.titular || '')}</span></label>
       <label>Lo lleva${puede.has('etapas') || isAdmin() ? `<select class="input" id="lc-resp"><option value="">— Sin asignar —</option>${(C.S.members || []).slice().sort((a, z) => String(a.name).localeCompare(String(z.name))).map((m) => `<option value="${esc(m.email.toLowerCase())}" ${(l.responsable_email || '').toLowerCase() === m.email.toLowerCase() ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}${l.responsable && !l.responsable_email ? `<option value="" selected>${esc(l.responsable)} (sin usuario)</option>` : ''}</select>` : `<span class="v">${esc(l.responsable || '')}</span>`}</label>
+      ${!l.propio && actual ? `<label>Franquiciador (empresa del grupo del contrato)${puede.has('etapas') || isAdmin() ? `<select class="input" id="lc-franq"><option value="">— Sin indicar —</option>${SOCS.map((x) => `<option value="${esc(x.codigo)}" ${x.codigo === actual.franquiciador ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select>` : `<span class="v">${esc(socNom(actual.franquiciador))}</span>`}</label>` : ''}
       ${actual?.tercero_x3 ? `<label>Tercero X3 facturado (cliente)<span class="v">${esc(actual.tercero_x3)}</span></label>` : ''}
       ${actual?.cif ? `<label>CIF<span class="v">${esc(actual.cif)}</span></label>` : ''}
       ${l.datos?.lfl ? `<label>LFL / CL / OP<span class="v">${esc(l.datos.lfl)}</span></label>` : ''}
@@ -262,6 +266,7 @@ export async function renderFicha(el, id, ctx) {
       <label class="field"><span>Modelo</span><select class="input" name="modelo"><option value="propio" ${l.propio ? 'selected' : ''}>Propio</option><option value="franquicia" ${!l.propio ? 'selected' : ''}>Franquicia</option></select></label>
       <label class="field"><span>Titular (sociedad o franquiciado)</span><input class="input" name="titular" value="${esc(actual?.titular || '')}"></label>
       <label class="field"><span>Tercero X3 facturado</span><input class="input" name="tercero_x3" value="${esc(actual?.tercero_x3 || '')}"></label>
+      <label class="field"><span>Franquiciador (si es franquicia)</span><select class="input" name="franquiciador"><option value="">—</option>${SOCS.map((x) => `<option value="${esc(x.codigo)}" ${x.codigo === actual?.franquiciador ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></label>
       <label class="field"><span>Lo lleva</span><select class="input" name="resp"><option value="">—</option>${(C.S.members || []).map((m) => `<option value="${esc(m.email)}" ${(actual?.responsable_email || '').toLowerCase() === m.email.toLowerCase() ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
       <label class="field"><span>Renta €/mes</span><input class="input" name="renta" inputmode="decimal" value="${esc(actual?.renta ?? '')}"></label>
       <textarea class="input" name="notas" placeholder="Notas de esta etapa (motivo del cambio, condiciones…)"></textarea>
@@ -355,13 +360,20 @@ export async function renderFicha(el, id, ctx) {
     if (error) return C.err(error);
     C.toast('Cambiado'); again();
   };
+  const fq = el.querySelector('#lc-franq');
+  if (fq && actual) fq.onchange = async () => {
+    const { error } = await sb.from('local_etapas').update({ franquiciador: fq.value || null, updated_by: C.S.me.email }).eq('company_id', EMPRESA()).eq('id', actual.id);
+    if (error) { C.err(error); again(); return; }
+    await sb.from('local_eventos').insert({ company_id: EMPRESA(), local_id: id, tipo: 'cambio', fecha: hoy(), texto: 'Franquiciador: ' + (fq.value ? socNom(fq.value) : 'sin indicar'), autor_email: C.S.me.email.toLowerCase(), autor: C.S.me.name });
+    C.toast('Guardado');
+  };
   const rv = el.querySelector('#lc-revok'); if (rv) rv.onclick = async () => { if (await upd({ revisar: false })) again(); };
   const evf = el.querySelector('#lc-evf');
   if (evf) evf.onsubmit = async (e) => { e.preventDefault(); const f = new FormData(evf); const { error } = await sb.from('local_eventos').insert({ company_id: EMPRESA(), local_id: id, tipo: f.get('tipo'), fecha: f.get('fecha') || hoy(), texto: String(f.get('texto') || '').trim(), autor_email: C.S.me.email.toLowerCase(), autor: C.S.me.name }); if (error) return C.err(error); again(); };
   const etf = el.querySelector('#lc-etf');
   if (etf) etf.onsubmit = async (e) => {
     e.preventDefault(); const f = new FormData(etf); const re = f.get('resp'); const mm = (C.S.members || []).find((x) => x.email === re);
-    const row = { company_id: EMPRESA(), local_id: id, desde: f.get('desde'), marca: f.get('marca') || null, modelo: f.get('modelo'), titular: f.get('titular') || null, tercero_x3: f.get('tercero_x3') || null, responsable: mm?.name || null, responsable_email: re ? re.toLowerCase() : null, renta: f.get('renta') ? +String(f.get('renta')).replace(',', '.') : null, notas: f.get('notas') || null, origen: 'synqalia', updated_by: C.S.me.email };
+    const row = { company_id: EMPRESA(), local_id: id, desde: f.get('desde'), marca: f.get('marca') || null, modelo: f.get('modelo'), titular: f.get('titular') || null, tercero_x3: f.get('tercero_x3') || null, franquiciador: f.get('modelo') === 'franquicia' ? (f.get('franquiciador') || null) : null, responsable: mm?.name || null, responsable_email: re ? re.toLowerCase() : null, renta: f.get('renta') ? +String(f.get('renta')).replace(',', '.') : null, notas: f.get('notas') || null, origen: 'synqalia', updated_by: C.S.me.email };
     if (!(await C.confirmBox('Abrir etapa', 'La etapa actual se cerrará con esta fecha y el local pasará a mostrar estos datos.'))) return;
     const { error } = await sb.from('local_etapas').insert(row); if (error) return C.err(error); again();
   };
