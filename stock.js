@@ -63,7 +63,11 @@ async function base() {
   ]);
   const ult = (cg.data || [])[0] || null;
   const L = new Map(locs.map((l) => [l.id, l]));
-  const dia = ult ? await todo(() => C.sb.from('stock_dia').select('almacen,local_id,referencias,unidades,valor').eq('company_id', co).eq('fecha', ult.fecha).order('id')) : [];
+  // Cada sistema (Maxneo y Dunasoft «DN …») trae su foto en días distintos: de cada uno, su último día cargado.
+  const dia0 = ult ? await todo(() => C.sb.from('stock_dia').select('fecha,almacen,local_id,referencias,unidades,valor').eq('company_id', co).gte('fecha', menosDias(ult.fecha, 10)).order('id')) : [];
+  const sis = (r) => (r.almacen || '').startsWith('DN ') ? 'dn' : 'mx';
+  const ultDe = {}; dia0.forEach((r) => { if (!ultDe[sis(r)] || r.fecha > ultDe[sis(r)]) ultDe[sis(r)] = r.fecha; });
+  const dia = dia0.filter((r) => r.fecha === ultDe[sis(r)]);
   const cerrado = (id) => (L.get(id)?.estado || '') === 'cerrado';
   const amDe = (id) => L.get(id)?.responsable || 'Sin área manager';
   const nombreDe = (r) => L.get(r.local_id)?.nombre || r.almacen;
