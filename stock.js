@@ -44,6 +44,7 @@ function css() {
   .sk-chip { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:20px; background:var(--soft); }
   .sk-chip.r { background:#fdecea; color:#b91c1c; } .sk-chip.g { background:#e7f6ec; color:#15803d; } .sk-chip.a { background:#fff3e0; color:#b45309; }
   .sk-ev { width:100%; height:200px; display:block; }
+  .sk-ord, .sk-in { border:0; background:none; padding:0; font:inherit; color:inherit; cursor:pointer; text-align:left; } .sk-ord { text-transform:uppercase; font-weight:700; font-size:11px; } .sk-in { text-decoration:underline; text-decoration-color:var(--line); }
   .sk-drop { border:2px dashed var(--line); border-radius:12px; padding:22px; text-align:center; background:var(--panel); cursor:pointer; display:block; }
   @media (max-width:600px) { .sk-row { grid-template-columns:minmax(0,9em) minmax(0,1fr) 6.5em; } }
   `;
@@ -176,23 +177,25 @@ async function tabSalon(body, B) {
     todo(() => C.sb.from('stock_dia').select('fecha,valor,unidades').eq('company_id', B.co).eq('local_id', id).gte('fecha', menosDias(hasta, 120)).order('fecha')),
     resumenMovs(desde, hasta),
     C.sb.from('stock_movs').select('fecha,producto,tipo,grupo,cantidad,coste_total,usuario').eq('company_id', B.co).eq('local_id', id).in('grupo', ['merma', 'ajuste']).gte('fecha', menosDias(hasta, 60)).order('fecha', { ascending: false }).limit(60),
-    C.sb.from('stock_actual').select('producto,cantidad,valor,maximo,ult_venta').eq('company_id', B.co).eq('local_id', id).order('valor', { ascending: false }).limit(400),
+    todo(() => C.sb.from('stock_actual_cat').select('producto,cantidad,valor,maximo,ult_venta,marca,familia,subfamilia').eq('company_id', B.co).eq('local_id', id).order('producto'))
+      .catch(() => todo(() => C.sb.from('stock_actual').select('producto,cantidad,valor,maximo,ult_venta').eq('company_id', B.co).eq('local_id', id).order('producto'))),
   ]);
   const hoy = B.dia.filter((r) => r.local_id === id).reduce((a, r) => a + Number(r.valor || 0), 0);
   const m = mv.filter((x) => x.local_id === id); const g = {}; m.forEach((x) => { g[x.grupo] = (g[x.grupo] || 0) + Number(x.coste || 0); });
-  const items = top.data || []; const limite = menosDias(hasta, 180);
+  const items = top || []; const limite = menosDias(hasta, 180);
   const muerto = items.filter((r) => !r.ult_venta || r.ult_venta < limite); const vMuerto = muerto.reduce((a, r) => a + Number(r.valor || 0), 0);
   body.innerHTML = `<div class="sk-bar"><label>Salón<select id="sk-sal">${conStock.map((r) => `<option value="${r.local_id}" ${r.local_id === id ? 'selected' : ''}>${esc(B.nombreDe(r))}</option>`).join('')}</select></label>${B.cerrado(id) ? '<span class="sk-chip r">Salón cerrado: lo que se ve en Maxneo son pruebas</span>' : ''}</div>
     <div class="sk-k"><div><div class="t">Valor en stock</div><div class="v">${eur(hoy)}</div><div class="s">${C.fmtD(hasta)}</div></div>
       <div><div class="t">Coste vendido (mes)</div><div class="v">${eur(-(g.venta || 0))}</div></div>
       <div><div class="t">Consumo interno (mes)</div><div class="v">${eur(-(g.consumo || 0))}</div></div>
       <div class="${(g.merma || 0) < 0 ? 'w' : ''}"><div class="t">Mermas (mes)</div><div class="v">${eur(-(g.merma || 0))}</div></div>
-      <div class="${vMuerto > 0 ? 'w' : ''}"><div class="t">Sin vender en 6 meses</div><div class="v">${eur(vMuerto)}</div><div class="s">${nf(muerto.length)} referencias de las ${nf(items.length)} de más valor</div></div></div>
+      <div class="${vMuerto > 0 ? 'w' : ''}"><div class="t">Sin vender en 6 meses</div><div class="v">${eur(vMuerto)}</div><div class="s">${nf(muerto.length)} de ${nf(items.length)} referencias</div></div></div>
+    <div class="card" id="sk-drill" style="margin-bottom:14px"></div>
     <div class="sk-2"><div class="card"><h3>Evolución del valor en stock</h3>${ev.length > 1 ? '<svg class="sk-ev" id="sk-ev" role="img" aria-label="Evolución del valor en stock"></svg>' : '<p class="sub">La evolución aparece a partir del segundo día de carga.</p>'}</div>
       <div class="card"><h3>Movimientos del mes por tipo</h3>${m.length ? `<div class="sk-wrap"><table class="sk-t"><thead><tr><th>Tipo</th><th class="n">Movs.</th><th class="n">Uds</th><th class="n">Coste</th></tr></thead><tbody>${m.sort((a, b) => Math.abs(b.coste) - Math.abs(a.coste)).map((x) => `<tr><td>${esc(x.tipo)}</td><td class="n">${nf(x.movimientos)}</td><td class="n">${nf(x.unidades)}</td><td class="n">${eur(x.coste)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="sub">Sin movimientos este mes.</p>'}</div></div>
-    <div class="card" style="margin-top:14px"><h3>Mermas y ajustes de los últimos 60 días</h3>${(raros.data || []).length ? `<div class="sk-wrap"><table class="sk-t"><thead><tr><th>Fecha</th><th>Producto</th><th>Movimiento</th><th class="n">Uds</th><th class="n">Coste</th><th>Quién</th></tr></thead><tbody>${raros.data.map((r) => `<tr><td>${C.fmtD(r.fecha.slice(0, 10))}</td><td>${esc(r.producto || '')}</td><td><span class="sk-chip ${r.grupo === 'merma' || Math.abs(r.coste_total || 0) >= AJUSTE_GRANDE ? 'r' : ''}">${esc(r.tipo)}</span></td><td class="n">${nf(r.cantidad)}</td><td class="n">${eur(r.coste_total)}</td><td>${esc(r.usuario || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="sub">Ninguna.</p>'}</div>
-    <div class="card" style="margin-top:14px"><h3>Producto de más valor</h3><div class="sk-wrap"><table class="sk-t"><thead><tr><th>Producto</th><th class="n">Uds</th><th class="n">Máx.</th><th class="n">Valor</th><th>Última venta o consumo</th></tr></thead><tbody>${items.slice(0, 60).map((r) => `<tr><td>${esc(r.producto)}</td><td class="n">${nf(r.cantidad)}</td><td class="n">${r.maximo ? nf(r.maximo) : '—'}</td><td class="n">${eur(r.valor)}</td><td>${r.ult_venta ? C.fmtD(r.ult_venta) : '<span class="sk-chip a">nunca</span>'}${r.ult_venta && r.ult_venta < limite ? ' <span class="sk-chip a">parado</span>' : ''}</td></tr>`).join('')}</tbody></table></div></div>`;
-  body.querySelector('#sk-sal').onchange = (e) => { C.S.skLocal = Number(e.target.value); tabSalon(body, B); };
+    <div class="card" style="margin-top:14px"><h3>Mermas y ajustes de los últimos 60 días</h3>${(raros.data || []).length ? `<div class="sk-wrap"><table class="sk-t"><thead><tr><th>Fecha</th><th>Producto</th><th>Movimiento</th><th class="n">Uds</th><th class="n">Coste</th><th>Quién</th></tr></thead><tbody>${raros.data.map((r) => `<tr><td>${C.fmtD(r.fecha.slice(0, 10))}</td><td>${esc(r.producto || '')}</td><td><span class="sk-chip ${r.grupo === 'merma' || Math.abs(r.coste_total || 0) >= AJUSTE_GRANDE ? 'r' : ''}">${esc(r.tipo)}</span></td><td class="n">${nf(r.cantidad)}</td><td class="n">${eur(r.coste_total)}</td><td>${esc(r.usuario || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="sub">Ninguna.</p>'}</div>`;
+  body.querySelector('#sk-sal').onchange = (e) => { C.S.skLocal = Number(e.target.value); C.S.skDr = null; tabSalon(body, B); };
+  drill(body.querySelector('#sk-drill'), items, limite, B, id);
   const svg = body.querySelector('#sk-ev');
   if (svg) {
     const draw = () => {
@@ -206,6 +209,80 @@ async function tabSalon(body, B) {
     };
     new ResizeObserver(draw).observe(svg); draw();
   }
+}
+
+/* Stock del salón por familia → subfamilia → referencia (o por marca → familia → referencia) → ficha del producto.
+   Ruta arriba, Volver y columnas ordenables, como el Dashboard de salones. */
+function drill(box, items, limite, B, localId) {
+  const D = (C.S.skDr ||= { agr: 'familia', path: [], ord: 'valor', dir: -1, prod: null });
+  const re = () => drill(box, items, limite, B, localId);
+  if (D.prod) { fichaProducto(box, D, B, localId, re); return; }
+  const niveles = D.agr === 'marca' ? ['marca', 'familia', 'producto'] : ['familia', 'subfamilia', 'producto'];
+  const NOM = { familia: 'Familia', subfamilia: 'Subfamilia', marca: 'Marca', producto: 'Referencia' };
+  const val = (r, k) => r[k] || 'Sin ' + k;
+  const rows = items.filter((r) => D.path.every((v, i) => val(r, niveles[i]) === v));
+  const nivel = niveles[Math.min(D.path.length, 2)];
+  const total = rows.reduce((a, r) => a + Number(r.valor || 0), 0);
+  const ordenar = (arr, key) => arr.sort((a, b) => { const x = a[key], y = b[key]; return (typeof x === 'string' || typeof y === 'string' ? String(x ?? '').localeCompare(String(y ?? '')) : (Number(x || 0) - Number(y || 0))) * D.dir; });
+  const th = (key, txt, n) => `<th class="${n ? 'n' : ''}"><button class="sk-ord" data-ord="${key}">${txt}${D.ord === key ? (D.dir < 0 ? ' ▼' : ' ▲') : ''}</button></th>`;
+  let tabla;
+  if (nivel !== 'producto') {
+    const g = new Map();
+    for (const r of rows) { const k = val(r, nivel); const o = g.get(k) || { nombre: k, refs: 0, uds: 0, valor: 0, parado: 0 }; o.refs++; o.uds += Number(r.cantidad || 0); o.valor += Number(r.valor || 0); if (!r.ult_venta || r.ult_venta < limite) o.parado += Number(r.valor || 0); g.set(k, o); }
+    const key = ['nombre', 'refs', 'uds', 'valor', 'parado'].includes(D.ord) ? D.ord : 'valor';
+    const arr = ordenar([...g.values()], key);
+    tabla = `<table class="sk-t"><thead><tr>${th('nombre', NOM[nivel])}${th('refs', 'Refs.', 1)}${th('uds', 'Uds', 1)}${th('valor', 'Valor', 1)}<th class="n">% valor</th>${th('parado', 'Sin vender 6 meses', 1)}</tr></thead><tbody>${arr.map((o) => `<tr><td><button class="sk-in" data-in="${esc(o.nombre)}">${esc(o.nombre)}</button></td><td class="n">${nf(o.refs)}</td><td class="n">${nf(o.uds)}</td><td class="n">${eur(o.valor)}</td><td class="n">${total ? nf(o.valor / total * 100, 1) + ' %' : '—'}</td><td class="n">${o.parado ? eur(o.parado) : '—'}</td></tr>`).join('')}</tbody></table>`;
+  } else {
+    const key = ['producto', 'marca', 'cantidad', 'maximo', 'valor', 'ult_venta'].includes(D.ord) ? D.ord : 'valor';
+    const arr = ordenar(rows.slice(), key);
+    tabla = `<table class="sk-t"><thead><tr>${th('producto', 'Referencia')}${th('marca', 'Marca')}${th('cantidad', 'Uds', 1)}${th('maximo', 'Máx.', 1)}${th('valor', 'Valor', 1)}${th('ult_venta', 'Última venta o consumo')}</tr></thead><tbody>${arr.map((r) => `<tr><td><button class="sk-in" data-prod="${esc(r.producto)}">${esc(r.producto)}</button></td><td>${esc(r.marca || '')}</td><td class="n">${nf(r.cantidad)}</td><td class="n">${r.maximo ? nf(r.maximo) : '—'}</td><td class="n">${eur(r.valor)}</td><td>${r.ult_venta ? C.fmtD(r.ult_venta) : '<span class="sk-chip a">nunca</span>'}${r.ult_venta && r.ult_venta < limite ? ' <span class="sk-chip a">parado</span>' : ''}</td></tr>`).join('')}</tbody></table>`;
+  }
+  const ruta = ['Todo el stock', ...D.path];
+  const sinCat = items.length && items.every((r) => !r.familia || r.familia === 'Sin familia');
+  box.innerHTML = `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;margin-bottom:8px">
+      <h3 style="margin:0">Stock por ${D.agr === 'marca' ? 'marca' : 'familia'}</h3>
+      <div class="sk-tabs" style="margin:0"><button data-agr="familia" aria-selected="${D.agr === 'familia'}">Por familia</button><button data-agr="marca" aria-selected="${D.agr === 'marca'}">Por marca</button></div></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">${D.path.length ? '<button class="btn" data-volver>‹ Volver</button>' : ''}
+      <span class="sub">${ruta.map((t, i) => i < ruta.length - 1 ? `<button class="sk-in" data-nivel="${i}">${esc(t)}</button> › ` : `<b>${esc(t)}</b>`).join('')} · ${nf(rows.length)} referencias · ${eur(total)}</span></div>
+    ${sinCat ? '<p class="sub">Aún no está cargado el catálogo de Maxneo (familias y marcas): llega con el correo de esta noche.</p>' : ''}
+    <div class="sk-wrap">${tabla}</div>`;
+  box.querySelectorAll('[data-agr]').forEach((b) => b.onclick = () => { D.agr = b.dataset.agr; D.path = []; re(); });
+  box.querySelectorAll('[data-in]').forEach((b) => b.onclick = () => { D.path.push(b.dataset.in); re(); });
+  box.querySelectorAll('[data-prod]').forEach((b) => b.onclick = () => { D.prod = b.dataset.prod; re(); });
+  box.querySelectorAll('[data-nivel]').forEach((b) => b.onclick = () => { D.path = D.path.slice(0, Number(b.dataset.nivel)); re(); });
+  const v = box.querySelector('[data-volver]'); if (v) v.onclick = () => { D.path.pop(); re(); };
+  box.querySelectorAll('[data-ord]').forEach((b) => b.onclick = () => { const k = b.dataset.ord; if (D.ord === k) D.dir = -D.dir; else { D.ord = k; D.dir = ['nombre', 'producto', 'marca'].includes(k) ? 1 : -1; } re(); });
+  box.scrollIntoView({ block: 'nearest' });
+}
+
+// Ficha de un producto: datos del catálogo de Maxneo, su stock en este salón y en el resto de la red, y sus movimientos.
+async function fichaProducto(box, D, B, localId, volver) {
+  const prod = D.prod;
+  box.innerHTML = '<div class="empty">Cargando la ficha del producto…</div>';
+  const [cat, red, mov] = await Promise.all([
+    C.sb.from('maxneo_productos').select('*').eq('company_id', B.co).eq('producto', prod).maybeSingle(),
+    C.sb.from('stock_actual').select('local_id,almacen,cantidad,valor,pmp,minimo,maximo,ult_mov,ult_venta').eq('company_id', B.co).eq('producto', prod).order('cantidad', { ascending: false }).limit(300),
+    C.sb.from('stock_movs').select('fecha,almacen,local_id,tipo,grupo,cantidad,stock_despues,coste_total,usuario').eq('company_id', B.co).eq('producto', prod).order('fecha', { ascending: false }).limit(200),
+  ]);
+  const p = cat.data || {};
+  const aqui = (red.data || []).find((r) => r.local_id === localId) || {};
+  const otros = (red.data || []).filter((r) => r.local_id !== localId);
+  const movsAqui = (mov.data || []).filter((m) => m.local_id === localId);
+  const g = {}; movsAqui.forEach((m) => { g[m.grupo] = (g[m.grupo] || 0) + Number(m.cantidad || 0); });
+  const dato = (t, v) => `<div><div class="t">${t}</div><div class="s" style="font-size:14px;color:var(--ink)">${v ? esc(v) : '—'}</div></div>`;
+  box.innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><button class="btn" data-volver>‹ Volver</button>
+      <span class="sub">${['Todo el stock', ...D.path].map((t) => esc(t)).join(' › ')} › <b>${esc(prod)}</b></span></div>
+    <h3>${esc(prod)}</h3>
+    <div class="sk-k">${dato('Marca', p.marca)}${dato('Familia', p.familia)}${dato('Subfamilia', p.subfamilia)}${dato('Tipo', p.tipo)}${dato('Eje', p.eje)}${dato('Solución', p.solucion)}${dato('Tendencia', p.tendencia)}${dato('Tipo de cabello', p.tipo_cabello)}${dato('Código de barras', p.ean)}${dato('Id en el TPV', p.id_pos)}${dato('Precio de coste', p.coste != null ? eur(p.coste) : null)}</div>
+    <div class="sk-k"><div><div class="t">Stock en este salón</div><div class="v">${nf(aqui.cantidad || 0)} uds</div><div class="s">${eur(aqui.valor || 0)} · mín. ${nf(aqui.minimo || 0)} / máx. ${nf(aqui.maximo || 0)}</div></div>
+      <div><div class="t">Última venta o consumo</div><div class="v" style="font-size:17px">${aqui.ult_venta ? C.fmtD(aqui.ult_venta) : 'nunca'}</div></div>
+      <div><div class="t">Vendido (movs. cargados)</div><div class="v">${nf(-(g.venta || 0))} uds</div></div>
+      <div><div class="t">Consumo interno</div><div class="v">${nf(-(g.consumo || 0))} uds</div></div>
+      <div class="${g.merma ? 'w' : ''}"><div class="t">Mermas</div><div class="v">${nf(-(g.merma || 0))} uds</div></div></div>
+    <div class="sk-2"><div><h3>Dónde más hay en la red</h3>${otros.length ? `<div class="sk-wrap"><table class="sk-t"><thead><tr><th>Salón</th><th class="n">Uds</th><th class="n">Máx.</th><th>Última venta</th></tr></thead><tbody>${otros.slice(0, 40).map((r) => `<tr><td>${esc(B.nombreDe(r))}${B.cerrado(r.local_id) ? ' <span class="sk-chip r">cerrado: recoger</span>' : ''}</td><td class="n">${nf(r.cantidad)}</td><td class="n">${r.maximo ? nf(r.maximo) : '—'}</td><td>${r.ult_venta ? C.fmtD(r.ult_venta) : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="sub">Ningún otro salón tuyo tiene este producto.</p>'}</div>
+      <div><h3>Movimientos en este salón</h3>${movsAqui.length ? `<div class="sk-wrap"><table class="sk-t"><thead><tr><th>Fecha</th><th>Movimiento</th><th class="n">Uds</th><th class="n">Queda</th><th>Quién</th></tr></thead><tbody>${movsAqui.slice(0, 60).map((m) => `<tr><td>${C.fmtD(m.fecha.slice(0, 10))}</td><td>${esc(m.tipo)}</td><td class="n">${nf(m.cantidad)}</td><td class="n">${nf(m.stock_despues)}</td><td>${esc(m.usuario || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="sub">Sin movimientos cargados todavía (se acumulan cada día desde el 18/12).</p>'}</div></div>`;
+  box.querySelector('[data-volver]').onclick = () => { D.prod = null; volver(); };
+  box.scrollIntoView({ block: 'nearest' });
 }
 
 async function tabAlertas(body, B, irSalon) {
