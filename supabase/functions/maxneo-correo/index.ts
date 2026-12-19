@@ -45,6 +45,9 @@ function tipoDe(nombre: string, asunto: string): string {
   if (/cobro|pagos-del-pos|pagos del pos/.test(f)) return 'cobros';
   if (/venta|contribucion/.test(f)) return 'venta';
   if (/^productos|^variantes/.test(f)) return 'catalogo';
+  if (/turno/.test(f)) return 'turnos';                       // Turnos de staff (horas, ausencias)
+  if (/reserva/.test(f)) return 'reservas';                   // Reservas (ocupación)
+  if (/compras/.test(f)) return 'compras';                    // Compras de clientes (tickets, género)
   return /\.(xlsx|xls|csv)$/i.test(nombre) && /informe jaime/.test(n) ? 'otro' : 'ignorado';
 }
 // CSV de Maxneo (separador «;», comillas dobles, UTF-8 con BOM) → filas, como sheet_to_json(header:1).
