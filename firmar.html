@@ -37,6 +37,22 @@ button:disabled{opacity:.5;cursor:default}
 .fila{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:6px 0;border-bottom:1px solid #EEF1F5}
 .fila:last-child{border:0}
 .st-firmado{color:var(--okd);font-weight:700}.st-otro{color:var(--warn);font-weight:700}
+/* Adoptar la firma: estilo manuscrito con el nombre o dibujada. Fuentes servidas desde nuestro dominio (fonts/firma). */
+@font-face{font-family:'SQ Dancing';src:url(fonts/firma/dancing-script.woff2) format('woff2');font-display:block}
+@font-face{font-family:'SQ Vibes';src:url(fonts/firma/great-vibes.woff2) format('woff2');font-display:block}
+@font-face{font-family:'SQ Allura';src:url(fonts/firma/allura.woff2) format('woff2');font-display:block}
+@font-face{font-family:'SQ Caveat';src:url(fonts/firma/caveat.woff2) format('woff2');font-display:block}
+.ftabs{display:flex;gap:6px;margin:4px 0 10px}.ftabs button{flex:1;min-height:40px;padding:8px;font-size:14px}
+.ftabs button.on{border-color:var(--ok);color:var(--okd);background:#E6F4F1}
+.estilos{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.estilo{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 10px 6px 34px;min-height:64px;cursor:pointer;position:relative;background:#fff}
+.estilo input{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:18px;height:18px;margin:0}
+.estilo:has(input:checked){border-color:var(--ok);box-shadow:0 0 0 2px #CDEAE5}
+.estilo span{font-size:30px;line-height:1.1;color:#1B2A4A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lienzo{width:100%;height:150px;border:1px dashed #AEB7C2;border-radius:10px;background:#fff;touch-action:none;cursor:crosshair;display:block}
+.muestra{border:1px solid var(--line);border-left:3px solid var(--ok);border-radius:4px;padding:6px 10px;margin-top:10px;display:inline-block;max-width:100%}
+.muestra small{display:block;color:var(--muted);font-size:11px}.muestra img{max-width:260px;max-height:70px;display:block}
+@media (max-width:520px){.estilos{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -59,10 +75,10 @@ const ERR = {
   demasiados_intentos: 'Demasiados intentos. Pide un código nuevo.', espera_un_poco: 'Espera unos segundos antes de pedir otro código.',
   falta_codigo: 'Confirma primero con el código del correo.', falta_sms: 'Confirma primero con el código del SMS.',
   no_es_tu_turno: 'Aún falta que firme otra persona antes que tú. Te avisaremos por correo.',
-  documento_cambiado: 'El documento ha cambiado. Recarga la página.', sms_no_configurado: 'El envío por SMS no está disponible ahora mismo.',
+  documento_cambiado: 'El documento ha cambiado. Recarga la página.', falta_firma: 'Dibuja o elige tu firma.', sms_no_configurado: 'El envío por SMS no está disponible ahora mismo.',
 };
 const main = $('#main');
-let S = null, paso = 1, leido = false;
+let S = null, paso = 1, leido = false, firma = null;
 
 async function llamar(op, extra = {}) {
   const r = await fetch(FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY }, body: JSON.stringify({ op, t, ...extra }) });
@@ -91,12 +107,73 @@ function cabecera() {
     <div class="pasos" style="margin-top:14px">${Array.from({ length: total }, (_, i) => `<i class="${i < actual ? 'on' : ''}"></i>`).join('')}</div></div>`;
 }
 
+/* ---------- adoptar la firma ---------- */
+const ESTILOS = [['SQ Dancing', 'Clásica'], ['SQ Vibes', 'Elegante'], ['SQ Allura', 'Fina'], ['SQ Caveat', 'A mano']];
+let fz = { tipo: 'estilo', estilo: ESTILOS[0][0], trazos: 0 };
+function zonaFirma() {
+  const n = esc(S.firmante.nombre);
+  return `<div class="paso" style="margin-top:18px">Adopta tu firma</div>
+    <p class="msg" style="margin:0 0 6px">Así aparecerá tu firma en el documento, como en una firma a mano.</p>
+    <div class="ftabs" role="tablist"><button type="button" class="on" data-ft="estilo">Elegir estilo</button><button type="button" data-ft="dibujo">Dibujarla</button></div>
+    <div id="f-estilo" class="estilos">${ESTILOS.map(([f, t], i) => `<label class="estilo" title="${t}"><input type="radio" name="estilo" value="${f}" ${f === fz.estilo ? 'checked' : ''}><span style="font-family:'${f}'">${n}</span></label>`).join('')}</div>
+    <div id="f-dibujo" hidden><canvas id="lienzo" aria-label="Dibuja tu firma con el dedo o el ratón"></canvas>
+      <button type="button" class="link" id="borrar">Borrar y volver a empezar</button></div>`;
+}
+function iniciarFirma(cambio) {
+  const tabs = document.querySelectorAll('[data-ft]');
+  const ver = (t) => {
+    fz.tipo = t; tabs.forEach((b) => b.classList.toggle('on', b.dataset.ft === t));
+    $('#f-estilo').hidden = t !== 'estilo'; $('#f-dibujo').hidden = t !== 'dibujo';
+    if (t === 'dibujo') prepararLienzo();
+    cambio();
+  };
+  tabs.forEach((b) => b.onclick = () => ver(b.dataset.ft));
+  document.querySelectorAll('input[name=estilo]').forEach((r) => r.onchange = () => { fz.estilo = r.value; cambio(); });
+  const cv = $('#lienzo'), cx = () => cv.getContext('2d');
+  let dib = false, ult = null;
+  function prepararLienzo() {
+    if (cv.dataset.listo) return;
+    const r = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+    cv.width = w * r; cv.height = h * r; const c = cx(); c.scale(r, r);
+    c.lineWidth = 2.6; c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = '#1B2A4A';
+    cv.dataset.listo = '1'; fz.trazos = 0;
+  }
+  const pt = (e) => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  cv.onpointerdown = (e) => { dib = true; ult = pt(e); cv.setPointerCapture(e.pointerId); const c = cx(); c.beginPath(); c.arc(ult[0], ult[1], 1.2, 0, 7); c.fillStyle = '#1B2A4A'; c.fill(); };
+  cv.onpointermove = (e) => { if (!dib) return; const p = pt(e), c = cx(); c.beginPath(); c.moveTo(ult[0], ult[1]); c.lineTo(p[0], p[1]); c.stroke(); ult = p; fz.trazos++; };
+  cv.onpointerup = cv.onpointercancel = () => { if (dib) { dib = false; cambio(); } };
+  $('#borrar').onclick = () => { const c = cx(); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.restore(); fz.trazos = 0; cambio(); };
+}
+const firmaLista = () => fz.tipo === 'estilo' ? !!fz.estilo : fz.trazos >= 8;
+// Recorta lo que no es tinta y deja la firma como PNG transparente
+function recortar(src) {
+  const c = src.getContext('2d'), { width: w, height: h } = src, d = c.getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  const p = 6, out = document.createElement('canvas');
+  out.width = x1 - x0 + 1 + 2 * p; out.height = y1 - y0 + 1 + 2 * p;
+  out.getContext('2d').drawImage(src, x0, y0, x1 - x0 + 1, y1 - y0 + 1, p, p, x1 - x0 + 1, y1 - y0 + 1);
+  return out;
+}
+async function firmaPng() {
+  if (fz.tipo === 'dibujo') { const r = recortar($('#lienzo')); return r && { tipo: 'dibujo', img: r.toDataURL('image/png') }; }
+  await document.fonts.load(`96px '${fz.estilo}'`, S.firmante.nombre);
+  const cv = document.createElement('canvas'); cv.width = 1400; cv.height = 300;
+  const c = cv.getContext('2d'); let t = 120;
+  do { c.font = `${t}px '${fz.estilo}'`; t -= 4; } while (c.measureText(S.firmante.nombre).width > 1300 && t > 30);
+  c.fillStyle = '#1B2A4A'; c.textBaseline = 'middle'; c.fillText(S.firmante.nombre, 40, 150);
+  const r = recortar(cv);
+  return r && { tipo: 'estilo', estilo: fz.estilo, img: r.toDataURL('image/png') };
+}
+
 function pintar() {
   if (paso === 1) {
     main.innerHTML = cabecera() + `<div class="card"><div class="paso">Paso 1 · Lee el documento</div>
       <div id="doc"><p class="msg">Cargando el PDF…</p></div>
       <p class="msg" style="margin:8px 0 0">¿No se ve bien? <a href="${esc(S.pdf)}" target="_blank" rel="noopener">Abrir el PDF</a></p>
       <label class="ck"><input type="checkbox" id="acepto"><span>He leído el documento completo y estoy de acuerdo con su contenido.</span></label>
+      ${zonaFirma()}
       <div class="paso" style="margin-top:18px">Confirma con el código de tu correo</div>
       <p class="msg" style="margin:0 0 10px">Te lo enviamos a <b>${esc(S.firmante.email)}</b>.</p>
       <button id="pedir">Enviarme el código</button>
@@ -107,8 +184,8 @@ function pintar() {
       <button class="ok" id="seguir" disabled style="margin-top:6px">${S.reforzada ? 'Continuar' : 'Firmar el documento'}</button>
       <button class="link" id="rech" style="margin-top:10px">No quiero firmar</button></div>`;
     pintarPdf();
-    const ok = () => { $('#seguir').disabled = !($('#acepto').checked && $('#c1').value.replace(/\D/g, '').length === 6); };
-    $('#acepto').onchange = ok; $('#c1').oninput = ok;
+    const ok = () => { $('#seguir').disabled = !($('#acepto').checked && firmaLista() && $('#c1').value.replace(/\D/g, '').length === 6); };
+    $('#acepto').onchange = ok; $('#c1').oninput = ok; iniciarFirma(ok);
     const pedir = async () => {
       $('#err').textContent = '';
       try { await llamar('codigo'); $('#cod').hidden = false; $('#pedir').hidden = true; $('#c1').focus(); }
@@ -118,6 +195,8 @@ function pintar() {
     $('#seguir').onclick = async () => {
       $('#seguir').disabled = true; $('#err').textContent = '';
       try {
+        firma = await firmaPng();
+        if (!firma) throw new Error('Dibuja o elige tu firma.');
         await llamar('verificar', { codigo: $('#c1').value });
         leido = true;
         if (S.reforzada) { paso = 2; return pintar(); }
@@ -133,6 +212,7 @@ function pintar() {
         <input id="c2" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7">
         <button class="link" id="otro">Reenviar SMS</button></div>
       <div class="err" id="err"></div>
+      ${firma ? `<div class="muestra"><small>Tu firma</small><img src="${firma.img}" alt="Tu firma"></div>` : ''}
       <p class="msg" style="background:var(--bg);border-radius:10px;padding:12px">Al pulsar «Firmar», tu firma queda unida a este documento exacto y no se podrá cambiar sin que se note.</p>
       <button class="ok" id="seguir" disabled>Firmar el documento</button></div>`;
     const pedir = async () => { $('#err').textContent = ''; try { await llamar('sms'); $('#cod').hidden = false; $('#pedir').hidden = true; $('#c2').focus(); } catch (e) { $('#err').textContent = e.message; } };
@@ -147,14 +227,16 @@ function pintar() {
     // Volvió con el código ya verificado: solo falta firmar
     main.innerHTML = cabecera() + `<div class="card"><div class="paso">Último paso</div>
       <label class="ck"><input type="checkbox" id="acepto"><span>He leído el documento completo y estoy de acuerdo con su contenido. <a href="${esc(S.pdf)}" target="_blank" rel="noopener">Ver el PDF</a></span></label>
+      ${firma ? '' : zonaFirma()}
       <div class="err" id="err"></div><button class="ok" id="seguir" disabled>Firmar el documento</button></div>`;
-    $('#acepto').onchange = () => { $('#seguir').disabled = !$('#acepto').checked; leido = $('#acepto').checked; };
-    $('#seguir').onclick = async () => { $('#seguir').disabled = true; try { await firmar(); } catch (e) { $('#err').textContent = e.message; if (e.code === 'falta_codigo') { paso = 1; pintar(); } } };
+    const ok = () => { $('#seguir').disabled = !($('#acepto').checked && (firma || firmaLista())); leido = $('#acepto').checked; };
+    $('#acepto').onchange = ok; if (!firma) iniciarFirma(ok);
+    $('#seguir').onclick = async () => { $('#seguir').disabled = true; try { firma = firma || await firmaPng(); if (!firma) throw new Error('Dibuja o elige tu firma.'); await firmar(); } catch (e) { $('#err').textContent = e.message; if (e.code === 'falta_codigo') { paso = 1; pintar(); } } };
   }
 }
 
 async function firmar() {
-  await llamar('firmar', { acepto: true, sha256: S.sha256 });
+  await llamar('firmar', { acepto: true, sha256: S.sha256, firma });
   S = await llamar('ver');
   pintarHecho();
 }

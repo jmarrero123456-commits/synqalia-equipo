@@ -1,0 +1,3 @@
+Fuentes manuscritas para adoptar la firma en firmar.html (servidas desde nuestro propio dominio, sin llamar a terceros).
+Dancing Script, Great Vibes, Allura y Caveat: Google Fonts, licencia SIL Open Font License 1.1 (https://openfontlicense.org).
+Solo el subconjunto «latin» (incluye acentos y ñ).
