@@ -25,6 +25,18 @@ export function almacen(db: SupabaseClient) {
       if (error || !data) throw error || new Error('sin enlace de subida');
       return { url: data.signedUrl, ref: ref(bucket, path) };
     },
+    // Guarda bytes generados en el servidor (p. ej. adjuntos de un correo). Devuelve la referencia.
+    async subir(bucket: string, path: string, bytes: Uint8Array, tipo = 'application/octet-stream'): Promise<string> {
+      const { error } = await db.storage.from(bucket).upload(path, bytes, { contentType: tipo, upsert: true });
+      if (error) throw error;
+      return ref(bucket, path);
+    },
+    async bajar(r: string): Promise<Uint8Array> {
+      const x = deRef(r); if (!x) throw new Error('Referencia no válida');
+      const { data, error } = await db.storage.from(x.bucket).download(x.path);
+      if (error || !data) throw error || new Error('sin archivo');
+      return new Uint8Array(await data.arrayBuffer());
+    },
     async existe(r: string): Promise<boolean> {
       const x = deRef(r); if (!x) return false;
       const dir = x.path.split('/').slice(0, -1).join('/'), name = x.path.split('/').pop()!;

@@ -1,0 +1,161 @@
+// synqalia · función «maxneo-correo» (19/12/2026): lee en segundo plano el correo diario de Maxneo (envío 9, 00:00 de Madrid)
+// que llega al buzón de Jaime con tres Excel: venta (informe 188), cobros (189) y stock y movimientos (190).
+// 1. Busca por Microsoft Graph los correos de noreply@grupoprovalliance.es con asunto «Informe Jaime» que no se hayan leído aquí.
+// 2. Guarda cada adjunto en el bucket privado «maxneo» (lib/storage) y lo apunta en maxneo_adjuntos.
+// 3. El de stock se carga ya (stock_cargar_servicio, en trozos). Venta y cobros quedan en cola (estado 'recibido') para su cargador.
+// Llamadas:  programada (cabecera x-cron-secret = MAXNEO_CRON_SECRET o prov_ajustes.maxneo_cron_secret): { action: 'tick' }
+//            equipo (sesión de Synqalia, rol admin): { action: 'leer' } (lo mismo, a mano) · { action: 'reprocesar', id }
+// Variables: MAXNEO_BUZON (correo con Microsoft conectado que recibe el envío; por defecto j.marrero@correo-provalliance.es),
+//            MAXNEO_REMITENTE (por defecto noreply@grupoprovalliance.es), MAXNEO_EMPRESA (por defecto provalliance).
+// Portable: solo fetch, variables de entorno, lib/auth, lib/storage y SQL estándar; Deno.serve se cambia por Node.
+import * as XLSX from 'npm:xlsx@0.18.5';
+import { clienteServicio, usuarioDePeticion } from '../_shared/auth.ts';
+import { almacen, nombreSeguro } from '../_shared/storage.ts';
+import { tokenDe } from '../_shared/correo-graph.ts';
+import { env } from '../_shared/env.ts';
+import { leerStockMaxneo } from '../_shared/maxneo-stock.js';
+
+const db = clienteServicio();
+const st = almacen(db);
+const G = 'https://graph.microsoft.com/v1.0';
+const BUCKET = 'maxneo';
+const BUZON = () => (env('MAXNEO_BUZON') || 'j.marrero@correo-provalliance.es').toLowerCase();
+const REMITENTE = () => (env('MAXNEO_REMITENTE') || 'noreply@grupoprovalliance.es').toLowerCase();
+const EMPRESA = () => env('MAXNEO_EMPRESA') || 'provalliance';
+const TROZO = 2500;
+
+const cors = {
+  'Access-Control-Allow-Origin': env('APP_ORIGEN') || 'https://app.synqalia.com',
+  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, 'Content-Type': 'application/json' } });
+
+async function cronValido(dado: string): Promise<boolean> {
+  if (dado.length < 20) return false;
+  const sec = env('MAXNEO_CRON_SECRET') || (await db.from('prov_ajustes').select('valor').eq('clave', 'maxneo_cron_secret').maybeSingle()).data?.valor;
+  return !!sec && sec === dado;
+}
+
+function tipoDe(nombre: string, asunto: string): string {
+  const n = (nombre + ' ' + asunto).toLowerCase();
+  if (/stock|movimiento/.test(nombre.toLowerCase())) return 'stock';
+  if (/cobro/.test(nombre.toLowerCase())) return 'cobros';
+  if (/venta/.test(nombre.toLowerCase())) return 'venta';
+  return /\.(xlsx|xls|csv)$/i.test(nombre) && /informe jaime/.test(n) ? 'otro' : 'ignorado';
+}
+async function sha256(b: Uint8Array) {
+  const h = await crypto.subtle.digest('SHA-256', b);
+  return [...new Uint8Array(h)].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+const diaAnterior = (iso: string) => {
+  // El correo sale a las 00:00 de Madrid con los datos del día anterior.
+  const madrid = new Date(new Date(iso).toLocaleString('en-US', { timeZone: 'Europe/Madrid' }));
+  madrid.setDate(madrid.getDate() - 1);
+  return `${madrid.getFullYear()}-${String(madrid.getMonth() + 1).padStart(2, '0')}-${String(madrid.getDate()).padStart(2, '0')}`;
+};
+function b64aBytes(s: string): Uint8Array {
+  const bin = atob(s); const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+
+// ---------- 1 y 2: leer el buzón y guardar los adjuntos ----------
+async function leerBuzon() {
+  const co = EMPRESA();
+  const token = await tokenDe(BUZON());
+  const H = { Authorization: `Bearer ${token}` };
+  const desde = new Date(Date.now() - 4 * 86400000).toISOString();
+  const filtro = `receivedDateTime ge ${desde} and from/emailAddress/address eq '${REMITENTE()}' and hasAttachments eq true`;
+  const r = await fetch(`${G}/me/messages?$filter=${encodeURIComponent(filtro)}&$select=id,subject,receivedDateTime&$top=25`, { headers: H });
+  if (!r.ok) throw new Error('Graph ' + r.status + ' ' + (await r.text()).slice(0, 200));
+  const mensajes = ((await r.json()).value || []).filter((m: any) => /informe jaime/i.test(m.subject || ''));
+  let nuevos = 0;
+  for (const m of mensajes) {
+    const { data: ya } = await db.from('maxneo_adjuntos').select('id').eq('company_id', co).eq('mensaje_id', m.id).limit(1);
+    if (ya?.length) continue;
+    const ra = await fetch(`${G}/me/messages/${encodeURIComponent(m.id)}/attachments`, { headers: H });
+    if (!ra.ok) throw new Error('Graph adjuntos ' + ra.status);
+    const fecha = diaAnterior(m.receivedDateTime);
+    for (const a of (await ra.json()).value || []) {
+      if (a['@odata.type'] !== '#microsoft.graph.fileAttachment' || !a.contentBytes) continue;
+      const nombre = String(a.name || 'adjunto');
+      const tipo = tipoDe(nombre, m.subject || '');
+      const bytes = b64aBytes(a.contentBytes);
+      const huella = await sha256(bytes);
+      let archivo_ref: string | null = null;
+      if (tipo !== 'ignorado') archivo_ref = await st.subir(BUCKET, `${co}/${fecha}/${nombreSeguro(nombre)}`, bytes, a.contentType || 'application/octet-stream');
+      const { error } = await db.from('maxneo_adjuntos').insert({
+        company_id: co, mensaje_id: m.id, recibido_at: m.receivedDateTime, asunto: m.subject, nombre, tipo, fecha,
+        tamano: bytes.length, sha256: huella, archivo_ref, estado: tipo === 'ignorado' ? 'ignorado' : 'recibido',
+      });
+      if (error && !/duplicate/i.test(error.message)) throw error;
+      nuevos++;
+    }
+    await db.from('audit_log').insert({ company_id: co, accion: 'maxneo.correo', detalle: { asunto: m.subject, recibido: m.receivedDateTime, fecha } });
+  }
+  return { correos: mensajes.length, adjuntos_nuevos: nuevos };
+}
+
+// ---------- 3: cargar el stock ----------
+async function procesarStock(a: any) {
+  await db.from('maxneo_adjuntos').update({ estado: 'procesando', error: null }).eq('id', a.id);
+  try {
+    const bytes = await st.bajar(a.archivo_ref);
+    const wb = XLSX.read(bytes, { type: 'array', cellDates: true });
+    const hojas = wb.SheetNames.map((n: string) => ({ nombre: n, filas: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }) }));
+    const L = leerStockMaxneo(hojas);
+    if (!L.items.length && !L.movs.length) throw new Error('El Excel no trae stock ni movimientos' + (L.avisos.length ? ': ' + L.avisos.join('; ') : ''));
+    let carga: number | null = null, tot = { items: 0, movs: 0, sin_local: null as number | null };
+    const base = { fuente: 'maxneo_correo', archivo: a.nombre, fecha: a.fecha || L.fecha };
+    const partes: any[] = [];
+    for (let i = 0; i < L.items.length; i += TROZO) partes.push({ items: L.items.slice(i, i + TROZO) });
+    for (let i = 0; i < L.movs.length; i += TROZO) partes.push({ movs: L.movs.slice(i, i + TROZO) });
+    if (!partes.length) partes.push({});
+    for (let i = 0; i < partes.length; i++) {
+      const { data, error } = await db.rpc('stock_cargar_servicio', { p_company: a.company_id, p: { ...base, ...partes[i], carga, final: i === partes.length - 1 } });
+      if (error) throw error;
+      carga = data.carga; tot.items += data.items || 0; tot.movs += data.movs || 0; tot.sin_local = data.sin_local ?? tot.sin_local;
+    }
+    const res = { carga, ...tot, avisos: L.avisos };
+    await db.from('maxneo_adjuntos').update({ estado: 'procesado', resultado: res, procesado_at: new Date().toISOString() }).eq('id', a.id);
+    return res;
+  } catch (e) {
+    const msg = (e as Error).message || String(e);
+    await db.from('maxneo_adjuntos').update({ estado: 'error', error: msg.slice(0, 500) }).eq('id', a.id);
+    return { error: msg };
+  }
+}
+
+async function tick() {
+  const leido = await leerBuzon();
+  const { data: cola } = await db.from('maxneo_adjuntos').select('*').eq('company_id', EMPRESA()).eq('tipo', 'stock')
+    .eq('estado', 'recibido').order('fecha').limit(3);
+  const cargas = [];
+  for (const a of cola || []) cargas.push({ id: a.id, fecha: a.fecha, ...(await procesarStock(a)) });
+  return { ...leido, cargas };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  try {
+    const b = await req.json().catch(() => ({}));
+    if (b.action === 'tick') {
+      if (!(await cronValido(req.headers.get('x-cron-secret') || ''))) return json({ error: 'No autorizado' }, 401);
+      return json(await tick());
+    }
+    const u = await usuarioDePeticion(req);
+    if (!u || u === 'no_miembro' || u.rol !== 'admin') return json({ error: 'Solo un administrador' }, 403);
+    if (u.companyId !== EMPRESA()) return json({ error: 'Empresa no válida' }, 403);
+    if (b.action === 'leer') return json(await tick());
+    if (b.action === 'reprocesar') {
+      const { data: a } = await db.from('maxneo_adjuntos').select('*').eq('id', Number(b.id)).eq('company_id', u.companyId).maybeSingle();
+      if (!a || a.tipo !== 'stock') return json({ error: 'Adjunto de stock no encontrado' }, 404);
+      return json(await procesarStock(a));
+    }
+    return json({ error: 'Acción desconocida' }, 400);
+  } catch (e) {
+    console.error(e);
+    return json({ error: (e as Error).message || 'Error' }, 500);
+  }
+});

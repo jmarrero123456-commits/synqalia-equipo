@@ -255,15 +255,15 @@ const TABS = [['general', 'General'], ['fte', 'FTE y productividad'], ['producto
 
 export async function renderDashboard(el, sid, ctx) {
   C = ctx || C; css();
-  el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', 'Cargando…')}</div>`;
+  el.innerHTML = `<div class="page">${C.headHtml('Resultados de salones', 'Cargando…')}</div>`;
   let D;
-  try { D = await cargarDatos(true); } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', '')}<div class="card"><h3>No puedes ver el P&amp;L</h3><p class="sub">${esc(e.message || '')}</p></div></div>`; return; }
+  try { D = await cargarDatos(true); } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('Resultados de salones', '')}<div class="card"><h3>No puedes ver el P&amp;L</h3><p class="sub">${esc(e.message || '')}</p></div></div>`; return; }
   const F = (C.S.pgF ||= { comp: 'budget', periodo: 'ytd', tab: 'general', am: '' });
   const me = C.S.me.email.toLowerCase();
   const draw = async () => {
     const P = preparar(D.rows, F, D.red);
     if (!P) {
-      el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', '')}<div class="card"><h3>Aún no hay P&amp;L cargado</h3><p class="sub">${isAdmin() ? 'Súbelo en Red › Carga del P&amp;L.' : 'Jaime lo cargará cada mes y aquí verás tus salones.'}</p>${isAdmin() ? '<button class="btn primary" id="pg-gocarga">Ir a la carga</button>' : ''}</div></div>`;
+      el.innerHTML = `<div class="page">${C.headHtml('Resultados de salones', '')}<div class="card"><h3>Aún no hay P&amp;L cargado</h3><p class="sub">${isAdmin() ? 'Súbelo en Red › Carga del P&amp;L.' : 'Jaime lo cargará cada mes y aquí verás tus salones.'}</p>${isAdmin() ? '<button class="btn primary" id="pg-gocarga">Ir a la carga</button>' : ''}</div></div>`;
       const g = el.querySelector('#pg-gocarga'); if (g) g.onclick = () => { location.hash = 'pygcarga-agenda'; };
       C.bindMenu?.(el); return;
     }
@@ -526,7 +526,7 @@ export async function bloqueResumen(el, sid, ctx) {
       ${k('Alquiler / ventas', pc(Ay.alq_pct), 'acumulado del año', Ay.alq_pct > 0.18 ? 'pg-warn' : '')}
       ${k('En negativo', neg.length + (neg.length === 1 ? ' salón' : ' salones'), neg.slice(0, 2).map((x) => x.nombre).join(', ') || 'ninguno', neg.length ? 'pg-bad' : 'pg-ok')}
     </div>
-    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:13px"><span><b class="pg-ok">Mejor margen:</b> ${esc(mejor.map((x) => `${x.nombre} (${pc(x.A.margen, 0)})`).join(' · '))}</span><button class="btn sm primary" id="pg-godash">Ver dashboard</button></div></div>`;
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:13px"><span><b class="pg-ok">Mejor margen:</b> ${esc(mejor.map((x) => `${x.nombre} (${pc(x.A.margen, 0)})`).join(' · '))}</span><button class="btn sm primary" id="pg-godash">Ver resultados</button></div></div>`;
   const ref = page.querySelector('.lc-bar') || page.querySelector('.band')?.nextSibling;
   if (ref) page.insertBefore(box, ref); else page.append(box);
   box.querySelector('#pg-godash').onclick = () => { try { localStorage.setItem('sq-pyg-visto:' + me, String(carga?.id || '')); } catch {} location.hash = 'pyg-' + sid; };
@@ -550,7 +550,7 @@ export async function renderCarga(el, sid, ctx) {
       ${cqA.length ? `<div class="pg-wrap" style="border:0"><table class="pg-t"><thead><tr><th class="l">Salón</th><th class="l">Mes</th><th>P&amp;L</th><th>Maxneo</th><th>Diferencia</th><th>%</th></tr></thead><tbody>${cqA.map((o) => `<tr data-l="${o.local_id}"><td class="l">${esc(nomL(o.local_id))}</td><td class="l">${MESES[+o.mes.slice(5, 7) - 1]} ${o.mes.slice(0, 4)}</td><td>${o.pyg == null ? 'no está' : eur(o.pyg)}</td><td>${o.mx == null ? 'no está' : eur(o.mx)}</td><td class="pg-bad">${o.dif > 0 ? '+' : ''}${eur(o.dif)}</td><td>${o.pct == null ? '—' : var_(o.pct)}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
   const sin = [...new Map((sl.data || []).map((r) => [r.cco, r])).values()];
   const ult = cargas[0];
-  el.innerHTML = `<div class="page">${C.headHtml('Carga mensual del P&L de salones', 'Sube cada mes el pack de dashboards (HTML) o su JSON: se guardan real, budget y año anterior de cada salón.', '<button class="btn" id="pg-godash">Ver dashboard</button>')}
+  el.innerHTML = `<div class="page">${C.headHtml('Carga mensual del P&L de salones', 'Sube cada mes el pack de dashboards (HTML) o su JSON: se guardan real, budget y año anterior de cada salón.', '<button class="btn" id="pg-godash">Ver resultados</button>')}
     <label class="pg-drop" style="display:block"><input type="file" id="pg-file" accept=".html,.htm,.json" hidden><b>Elegir el archivo del pack</b><br><span class="sub">Por ejemplo Provalliance_Dashboard_General_Noviembre_2026.html (todos los HTML del pack llevan los mismos datos)</span></label>
     <div id="pg-prev" style="margin-top:14px">${st.msg || ''}</div>
     ${cuadreHtml}
