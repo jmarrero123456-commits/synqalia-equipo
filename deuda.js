@@ -1,8 +1,10 @@
 /* Synqalia · Red · Deuda de franquiciados
    Cada mes se carga el «Reporte de deuda» de contabilidad (cartera Sage X3). Se lee en el navegador
    la hoja «Deuda por Salón» y se guarda una fila por salón y fecha de corte (deuda_cortes / deuda_salon).
-   Vista mensual por franquiciado con su evolución y «En manos de» (Financiero, Legal, Franquicias, En plan de pago).
+   Vista mensual con una fila por local (ID de salón), su evolución y «En manos de» (Financiero, Legal, Franquicias, En plan de pago).
    La ficha del local muestra la deuda de ese salón. Quién ve qué lo decide el servidor (RLS). */
+
+import * as RL from './red-lista.js?v=1';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -56,79 +58,83 @@ async function filas(corteIds) {
   }
   return out;
 }
-async function gestion() {
-  const { data } = await C.sb.from('deuda_gestion').select('*').eq('company_id', EMPRESA());
-  return Object.fromEntries((data || []).map((g) => [g.tercero, g]));
+async function gestionLocal() {
+  const { data } = await C.sb.from('deuda_gestion_local').select('*').eq('company_id', EMPRESA());
+  return Object.fromEntries((data || []).map((g) => [g.local_id, g]));
 }
 
-/* ---------- vista mensual por franquiciado ---------- */
+/* ---------- vista mensual: una fila por local (ID de salón), como en Locales ---------- */
 export async function renderDeuda(el, sid, ctx) {
-  C = ctx || C; css();
+  C = ctx || C; css(); RL.css();
   el.innerHTML = `<div class="page">${C.headHtml('Deuda de franquiciados', 'Cargando…')}</div>`;
-  let cs;
-  try { cs = await cortes(); } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('Deuda de franquiciados', '')}<div class="card"><h3>No puedes ver la deuda</h3><p class="sub">${esc(e.message || '')}</p></div></div>`; return; }
-  const F = (C.S.ddF ||= { corte: cs[0]?.id || null, am: '', solo: 'deuda', q: '', abiertos: {} });
+  let cs, all;
+  try { [cs, all] = await Promise.all([cortes(), RL.locales(C, EMPRESA())]); } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('Deuda de franquiciados', '')}<div class="card"><h3>No puedes ver la deuda</h3><p class="sub">${esc(e.message || '')}</p></div></div>`; return; }
+  const F = RL.filtros(C, 'ddF2', null);
+  F.solo ||= 'deuda';
   if (!cs.some((c) => c.id === F.corte)) F.corte = cs[0]?.id || null;
   const idx = cs.findIndex((c) => c.id === F.corte);
-  const hist = cs.slice(Math.max(0, idx), Math.max(0, idx) + 6).reverse();      // hasta 6 meses, del más antiguo al elegido
-  const [rows, G] = await Promise.all([filas(hist.map((c) => c.id)), gestion()]);
-  const cur = rows.filter((r) => r.corte_id === F.corte);
+  const hist = cs.slice(Math.max(0, idx), Math.max(0, idx) + 6).reverse();
+  const [rows, G] = await Promise.all([filas(hist.map((c) => c.id)), gestionLocal()]);
   const prev = idx >= 0 && cs[idx + 1] ? cs[idx + 1] : null;
-  const ams = [...new Set(cur.map((r) => r.area_manager).filter(Boolean))].sort();
+  const L = new Map(all.map((l) => [l.id, l]));
+  const franq = all.filter((l) => !l.propio);
+  const ctxL = RL.contexto(C, franq, 'franquicia');
+  const key = (r) => (r.local_id ? 'L' + r.local_id : 'C' + r.codigo);
+  // una fila por local y corte (un local puede tener más de un código de salón)
+  const porCorte = new Map();
+  for (const r of rows) {
+    const k = key(r) + '|' + r.corte_id;
+    const a = porCorte.get(k) || { k: key(r), corte_id: r.corte_id, local_id: r.local_id, codigo: r.codigo, salon: r.salon, franquiciado: r.razon_social || r.franquiciado, am: r.area_manager, deuda_vencida: 0, royalty: 0, producto: 0, plan_vencido: 0, mas_180: 0, no_vencido: 0, total_pendiente: 0, alertas: new Set(), plan: new Set() };
+    for (const f of ['deuda_vencida', 'royalty', 'producto', 'plan_vencido', 'mas_180', 'no_vencido', 'total_pendiente']) a[f] += +r[f] || 0;
+    if (r.alerta) a.alertas.add(r.alerta); if (r.plan_pagos) a.plan.add(r.plan_pagos);
+    porCorte.set(k, a);
+  }
+  const de = (k, corte) => porCorte.get(k + '|' + corte);
+  const cur = [...porCorte.values()].filter((a) => a.corte_id === F.corte);
   const draw = () => {
-    const q = F.q.trim().toLowerCase();
-    let list = cur.filter((r) => (!F.am || r.area_manager === F.am) && (F.solo !== 'deuda' || +r.deuda_vencida > 0 || +r.total_pendiente > 0) && (F.solo !== 'sinlocal' || !r.local_id)
-      && (!q || [r.salon, r.franquiciado, r.razon_social, r.codigo].some((x) => String(x || '').toLowerCase().includes(q))));
-    // agrupar por franquiciado (razón social)
-    const by = new Map();
-    for (const r of list) { const k = r.razon_social || r.franquiciado || r.codigo; if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
-    const sum = (a, k) => a.reduce((s, r) => s + (+r[k] || 0), 0);
-    const evo = (rs) => hist.map((c) => sum(rows.filter((r) => r.corte_id === c.id && rs.some((x) => x.codigo === r.codigo)), 'deuda_vencida'));
-    const spark = (v) => { const mx = Math.max(1, ...v.map((x) => Math.abs(x))); return `<span class="dd-spark" title="${esc(hist.map((c, i) => mes(c.fecha_corte) + ': ' + eur(v[i])).join(' · '))}">${v.map((x) => `<i style="height:${Math.max(2, Math.round(20 * Math.abs(x) / mx))}px;${x <= 0 ? 'opacity:.25' : ''}"></i>`).join('')}</span>`; };
-    const prevDe = (rs) => prev ? sum(rows.filter((r) => r.corte_id === prev.id && rs.some((x) => x.codigo === r.codigo)), 'deuda_vencida') : null;
-    const grupos = [...by.entries()].map(([k, rs]) => ({ k, rs, v: sum(rs, 'deuda_vencida') })).sort((a, z) => z.v - a.v);
-    const tot = { v: sum(list, 'deuda_vencida'), r: sum(list, 'royalty'), p: sum(list, 'producto'), pl: sum(list, 'plan_vencido'), nv: sum(list, 'no_vencido'), m180: sum(list, 'mas_180') };
-    const manosSel = (t) => { const g = G[t]; const v = g?.en_manos_de || ''; return puedeGestionar() ? `<select class="dd-sel" data-manos="${esc(t)}"><option value="">—</option>${MANOS.map((m) => `<option ${m === v ? 'selected' : ''}>${m}</option>`).join('')}</select>` : v ? `<span class="dd-pill" style="background:${MANOS_COL[v]}">${esc(v)}</span>` : ''; };
+    let list = cur.filter((a) => (F.solo !== 'deuda' || a.deuda_vencida > 0 || a.total_pendiente > 0) && (F.solo !== 'sinlocal' || !a.local_id)
+      && (a.local_id ? RL.pasa(L.get(a.local_id), { ...F, modelo: 'todos' }, a.codigo + ' ' + (a.franquiciado || '')) : !F.am && (!F.q || norm([a.salon, a.franquiciado, a.codigo].join(' ')).includes(norm(F.q)))));
+    const pv = (a) => (prev ? de(a.k, prev.id)?.deuda_vencida || 0 : null);
+    list = RL.ordenar(list, F, (a, k) => (k === 'dni' ? L.get(a.local_id)?.dni || a.codigo : k === 'local' ? L.get(a.local_id)?.nombre || a.salon : k === 'manos' ? G[a.local_id]?.en_manos_de || '' : k === 'delta' ? (pv(a) == null ? 0 : a.deuda_vencida - pv(a)) : a[k]));
+    if (!F.sort) list.sort((a, z) => z.deuda_vencida - a.deuda_vencida || z.total_pendiente - a.total_pendiente);
+    const T = (f) => list.reduce((t, a) => t + (+a[f] || 0), 0);
+    const tPrev = prev ? list.reduce((t, a) => t + (pv(a) || 0), 0) : null;
     const c = cs.find((x) => x.id === F.corte);
-    el.innerHTML = `<div class="page">${C.headHtml('Deuda de franquiciados', c ? `Corte ${fd(c.fecha_corte)} · cargado ${fd(c.created_at)} · ${esc(c.archivo || '')}` : 'Aún no hay ninguna carga')}
-      <div class="lc-bar">
-        ${cs.length ? `<select class="input" id="dd-corte" style="width:auto">${cs.map((x) => `<option value="${x.id}" ${x.id === F.corte ? 'selected' : ''}>Corte ${fd(x.fecha_corte)}</option>`).join('')}</select>` : ''}
-        <select class="input" id="dd-am" style="width:auto"><option value="">Todos los área managers</option>${ams.map((a) => `<option ${a === F.am ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>
-        <div class="lc-chips">${[['deuda', 'Con deuda'], ['todos', 'Todos'], ['sinlocal', 'Sin local']].map(([k, t]) => `<button data-solo="${k}" aria-pressed="${F.solo === k}">${t}</button>`).join('')}</div>
-        <input class="input" id="dd-q" placeholder="Buscar salón, franquiciado o código" value="${esc(F.q)}">
-        ${isAdmin() ? `<button class="btn primary" id="dd-up">Cargar reporte del mes</button><input type="file" id="dd-file" accept=".xlsx,.xlsm,.xls" hidden>` : ''}
+    const spark = (k) => { const v = hist.map((h) => de(k, h.id)?.deuda_vencida || 0); const mx = Math.max(1, ...v.map(Math.abs)); return `<span class="dd-spark" title="${esc(hist.map((h, i) => mes(h.fecha_corte) + ': ' + eur(v[i])).join(' · '))}">${v.map((x) => `<i style="height:${Math.max(2, Math.round(20 * Math.abs(x) / mx))}px;${x <= 0 ? 'opacity:.25' : ''}"></i>`).join('')}</span>`; };
+    const manos = (a) => { if (!a.local_id) return '<span class="muted" title="Asigna su código en Códigos del local">—</span>'; const g = G[a.local_id]; const v = g?.en_manos_de || '';
+      const sel = puedeGestionar() ? `<select class="dd-sel" data-manos="${a.local_id}"><option value="">—</option>${MANOS.map((m) => `<option ${m === v ? 'selected' : ''}>${m}</option>`).join('')}</select>` : v ? `<span class="dd-pill" style="background:${MANOS_COL[v]}">${esc(v)}</span>` : '<span class="muted">—</span>';
+      return sel + (g?.nota ? `<span class="rl-sub" style="white-space:normal;max-width:220px">${esc(g.nota)}</span>` : ''); };
+    const th = (k, t, cls = 'n') => `<th class="${cls}" data-sort="${k}">${t}${RL.flecha(F, k)}</th>`;
+    const nI = RL.nColsIzq(ctxL);
+    el.innerHTML = `<div class="page">${C.headHtml('Deuda de franquiciados', c ? `Corte ${fd(c.fecha_corte)} · ${list.length} locales` : 'Aún no hay ninguna carga', isAdmin() ? '<button class="btn primary" id="dd-up">Cargar reporte del mes</button><input type="file" id="dd-file" accept=".xlsx,.xlsm,.xls" hidden>' : '')}
+      ${RL.barra(C, F, ctxL, franq, { placeholder: 'Local, ID de salón, franquiciado o código', antes: cs.length ? RL.sel(C, 'dd-corte', 'Corte', F.corte, cs.map((x) => [x.id, fd(x.fecha_corte)])) : '', extra: RL.sel(C, 'dd-solo', 'Mostrar', F.solo, [['deuda', 'Con deuda'], ['todos', 'Todos'], ['sinlocal', 'Sin local']]) })}
+      ${c ? `<div class="rl-kpis">
+        <div><span>Deuda vencida</span><b class="${T('deuda_vencida') > 0 ? 'bad' : ''}">${eur(T('deuda_vencida'))}</b>${tPrev != null ? `<small>${T('deuda_vencida') - tPrev > 0 ? '+' : ''}${eur(T('deuda_vencida') - tPrev)} desde el ${fd(prev.fecha_corte)}</small>` : '<small>royalty ' + eur(T('royalty')) + ' · producto ' + eur(T('producto')) + '</small>'}</div>
+        <div><span>Más de 180 días</span><b class="${T('mas_180') > 0 ? 'bad' : ''}">${eur(T('mas_180'))}</b><small>${list.filter((a) => a.mas_180 > 0).length} locales</small></div>
+        <div><span>Plan de pagos vencido</span><b>${eur(T('plan_vencido'))}</b><small>${list.filter((a) => a.plan.size).length} locales con plan</small></div>
+        <div><span>No vencido</span><b>${eur(T('no_vencido'))}</b><small>total pendiente ${eur(T('total_pendiente'))}</small></div>
       </div>
-      ${c ? `<div class="dd-kpis">
-        <div><span>Deuda vencida</span><b class="${tot.v > 0 ? 'bad' : ''}">${eur(tot.v)}</b>${prev ? `<small class="muted">${fd(prev.fecha_corte)}: ${eur(prevDe(list))}</small>` : ''}</div>
-        <div><span>Royalty vencido</span><b>${eur(tot.r)}</b></div><div><span>Producto vencido</span><b>${eur(tot.p)}</b></div>
-        <div><span>Plan de pagos vencido</span><b>${eur(tot.pl)}</b></div><div><span>Más de 180 días</span><b>${eur(tot.m180)}</b></div>
-        <div><span>No vencido</span><b>${eur(tot.nv)}</b></div><div><span>Franquiciados · salones</span><b>${grupos.length} · ${list.length}</b></div>
-      </div>
-      <div class="lc-wrap"><table class="dd-t"><thead><tr><th class="l">Franquiciado / salón</th><th class="l">Área manager</th><th>Vencida</th><th>Royalty</th><th>Producto</th><th>Plan vencido</th><th>&gt;180 d</th><th>No vencido</th><th>Evolución</th><th class="l">En manos de</th><th class="l">Alertas</th></tr></thead><tbody>
-      ${grupos.map((g) => { const open = F.abiertos[g.k] ?? g.rs.length === 1; const t = g.rs[0].codigo; const pv = prevDe(g.rs); const dv = pv == null ? '' : g.v - pv;
-        return `<tr class="g" data-g="${esc(g.k)}"><td class="l">${g.rs.length > 1 ? (open ? '▾ ' : '▸ ') : ''}${esc(g.k)}${g.rs.length > 1 ? ` <span class="muted">(${g.rs.length})</span>` : ''}</td><td class="l">${esc([...new Set(g.rs.map((r) => r.area_manager))].join(', '))}</td><td class="${g.v > 0 ? 'bad' : ''}">${eur(g.v)}${dv ? `<div class="muted" style="font-size:11px;font-weight:400">${dv > 0 ? '+' : ''}${eur(dv)}</div>` : ''}</td><td>${eur(sum(g.rs, 'royalty'))}</td><td>${eur(sum(g.rs, 'producto'))}</td><td>${eur(sum(g.rs, 'plan_vencido'))}</td><td>${eur(sum(g.rs, 'mas_180'))}</td><td>${eur(sum(g.rs, 'no_vencido'))}</td><td>${spark(evo(g.rs))}</td><td class="l">${manosSel(t)}${G[t]?.nota ? `<div class="muted" style="font-size:11px;font-weight:400;white-space:normal">${esc(G[t].nota)}</div>` : ''}</td><td class="l"><div class="dd-al">${esc([...new Set(g.rs.map((r) => r.alerta).filter(Boolean))].join(' · '))}</div></td></tr>`
-          + (open ? g.rs.map((r) => `<tr class="s" ${r.local_id ? `data-l="${r.local_id}"` : ''}><td class="l">${esc(r.salon || '')} <span class="lc-dni">${esc(r.codigo)}</span>${r.local_id ? '' : ' <span class="lc-rev" title="El código del salón no está en ninguna ficha: añádelo en Códigos de su local">sin local</span>'}</td><td class="l">${esc(r.marca || '')} · ${esc(r.categoria || '')}</td><td class="${+r.deuda_vencida > 0 ? 'bad' : ''}">${eur(r.deuda_vencida)}</td><td>${eur(r.royalty)}</td><td>${eur(r.producto)}</td><td>${eur(r.plan_vencido)}</td><td>${eur(r.mas_180)}</td><td>${eur(r.no_vencido)}</td><td>${spark(hist.map((c) => +(rows.find((x) => x.corte_id === c.id && x.codigo === r.codigo)?.deuda_vencida || 0)))}</td><td class="l muted">${esc(r.plan_pagos || '')}</td><td class="l"><div class="dd-al">${esc(r.alerta || '')}</div></td></tr>`).join('') : '');
-      }).join('') || '<tr><td colspan="11" class="l"><div class="empty">No hay salones con estos filtros.</div></td></tr>'}
-      </tbody></table></div>` : `<div class="card"><h3>Carga el primer reporte</h3><p class="sub">Sube el «Reporte de deuda» que prepara contabilidad cada mes (Excel con la hoja «Deuda por Salón»). Cada corte queda guardado, así se ve la evolución mes a mes.</p></div>`}
+      <div class="lc-wrap"><table class="lc-t"><thead><tr>${RL.colsHead(ctxL).replace('<th>ID de salón</th>', `<th data-sort="dni">ID de salón${RL.flecha(F, 'dni')}</th>`).replace('<th>Local</th>', `<th data-sort="local">Local${RL.flecha(F, 'local')}</th>`)}${th('deuda_vencida', 'Vencida', 'n sep')}${prev ? th('delta', 'Vs. ' + mes(prev.fecha_corte)) : ''}${th('royalty', 'Royalty')}${th('producto', 'Producto')}${th('plan_vencido', 'Plan vencido')}${th('mas_180', '&gt;180 d')}${th('no_vencido', 'No vencido')}<th>Evolución</th>${th('manos', 'En manos de', '')}<th>Alertas</th></tr></thead><tbody>
+      ${list.map((a) => { const l = L.get(a.local_id); const p = pv(a); const d = p == null ? null : a.deuda_vencida - p;
+        return `<tr ${a.local_id ? `data-l="${a.local_id}"` : ''}>${RL.colsRow(C, l, ctxL, { codigo: a.codigo, nombre: a.salon, titular: a.franquiciado, am: a.am })}<td class="n sep ${a.deuda_vencida > 0 ? 'bad' : ''}"><b>${eur(a.deuda_vencida)}</b></td>${prev ? `<td class="n ${d > 0 ? 'bad' : d < 0 ? 'ok' : 'muted'}">${d ? (d > 0 ? '+' : '') + eur(d) : '—'}</td>` : ''}<td class="n">${eur(a.royalty)}</td><td class="n">${eur(a.producto)}</td><td class="n">${eur(a.plan_vencido)}</td><td class="n ${a.mas_180 > 0 ? 'bad' : ''}">${eur(a.mas_180)}</td><td class="n">${eur(a.no_vencido)}</td><td>${spark(a.k)}</td><td>${manos(a)}</td><td><div class="dd-al">${esc([...a.alertas, ...[...a.plan].map((x) => 'Plan: ' + x)].join(' · '))}</div></td></tr>`; }).join('') || `<tr><td colspan="${nI + 10}"><div class="empty">No hay locales con estos filtros.</div></td></tr>`}
+      </tbody>${list.length ? `<tfoot><tr><td colspan="${nI}">Total (${list.length} locales)</td><td class="n sep">${eur(T('deuda_vencida'))}</td>${prev ? `<td class="n">${tPrev != null ? eur(T('deuda_vencida') - tPrev) : ''}</td>` : ''}<td class="n">${eur(T('royalty'))}</td><td class="n">${eur(T('producto'))}</td><td class="n">${eur(T('plan_vencido'))}</td><td class="n">${eur(T('mas_180'))}</td><td class="n">${eur(T('no_vencido'))}</td><td></td><td></td><td></td></tr></tfoot>` : ''}</table></div>` : `<div class="card"><h3>Carga el primer reporte</h3><p class="sub">Sube el «Reporte de deuda» que prepara contabilidad cada mes (Excel con la hoja «Deuda por Salón»). Cada corte queda guardado, así se ve la evolución mes a mes.</p></div>`}
       ${isAdmin() ? '<details class="card" id="dd-acc" style="margin-top:14px"><summary style="cursor:pointer;font-weight:700">Quién ve qué deuda</summary><div id="dd-acc-b" class="sub" style="margin-top:8px">Cargando…</div></details>' : ''}
     </div>`;
     const S = (id) => el.querySelector(id);
+    RL.bindBarra(el, F, draw); RL.bindOrden(el, F, draw);
     const acc = S('#dd-acc'); if (acc) { if (F.accOpen) acc.open = true; acc.ontoggle = () => { F.accOpen = acc.open; if (acc.open) panelAcceso(S('#dd-acc-b')); }; if (acc.open) panelAcceso(S('#dd-acc-b')); }
     S('#dd-corte') && (S('#dd-corte').onchange = (e) => { F.corte = +e.target.value; renderDeuda(el, sid, C); });
-    S('#dd-am').onchange = (e) => { F.am = e.target.value; draw(); };
-    S('#dd-q').oninput = (e) => { F.q = e.target.value; clearTimeout(F._t); F._t = setTimeout(() => { draw(); const i = el.querySelector('#dd-q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
-    el.querySelectorAll('[data-solo]').forEach((b) => b.onclick = () => { F.solo = b.dataset.solo; draw(); });
-    el.querySelectorAll('tr.g').forEach((tr) => tr.onclick = (e) => { if (e.target.closest('select')) return; const k = tr.dataset.g; const g = grupos.find((x) => x.k === k); F.abiertos[k] = !(F.abiertos[k] ?? g.rs.length === 1); draw(); });
-    el.querySelectorAll('tr.s[data-l]').forEach((tr) => tr.onclick = () => { C.S.lcTab = 'deuda'; location.hash = 'local-' + tr.dataset.l; });
-    el.querySelectorAll('[data-manos]').forEach((s) => s.onchange = async () => {
-      const t = s.dataset.manos; let nota = null;
-      if (s.value) nota = await C.ask('En manos de ' + s.value, 'Nota (opcional): qué se ha hecho o se espera', G[t]?.nota || '');
-      const { error } = await C.sb.rpc('deuda_en_manos_de', { p_company: EMPRESA(), p_tercero_x3: t, p_valor: s.value, p_nota: nota || null });
+    S('#dd-solo').onchange = (e) => { F.solo = e.target.value; draw(); };
+    el.querySelectorAll('tr[data-l]').forEach((tr) => tr.onclick = (e) => { if (e.target.closest('select')) return; C.S.lcTab = 'deuda'; location.hash = 'local-' + tr.dataset.l; });
+    el.querySelectorAll('[data-manos]').forEach((s) => { s.onclick = (e) => e.stopPropagation(); s.onchange = async () => {
+      const id = +s.dataset.manos; let nota = null;
+      if (s.value) nota = await C.ask('En manos de ' + s.value, 'Nota (opcional): qué se ha hecho o se espera', G[id]?.nota || '');
+      const { error } = await C.sb.rpc('deuda_en_manos_local', { p_local: id, p_valor: s.value, p_nota: nota || null });
       if (error) return C.err(error);
-      G[t] = { ...(G[t] || {}), tercero: t, en_manos_de: s.value || null, nota: nota ?? G[t]?.nota };
+      G[id] = { ...(G[id] || {}), local_id: id, en_manos_de: s.value || null, nota: nota ?? G[id]?.nota };
       C.toast('Guardado'); draw();
-    });
-    const up = S('#dd-up'); if (up) { const fi = S('#dd-file'); up.onclick = () => fi.click(); fi.onchange = () => fi.files[0] && importar(fi.files[0], () => { C.S.ddF.corte = null; renderDeuda(el, sid, C); }); }
+    }; });
+    const up = S('#dd-up'); if (up) { const fi = S('#dd-file'); up.onclick = () => fi.click(); fi.onchange = () => fi.files[0] && importar(fi.files[0], () => { F.corte = null; renderDeuda(el, sid, C); }); }
   };
   draw();
 }
@@ -232,7 +238,7 @@ export async function fichaDeuda(localId, ctx) {
   const { data, error } = await C.sb.from('deuda_salon').select('*').eq('company_id', EMPRESA()).eq('local_id', localId).order('fecha_corte', { ascending: false }).limit(24);
   if (error) return `<div class="card"><h3>Deuda</h3><p class="sub">${esc(error.message)}</p></div>`;
   if (!data?.length) return `<div class="card"><h3>Deuda</h3><p class="sub">No hay deuda cargada para este local. Si es una franquicia, revisa que tenga su código de salón (tercero X3 pedido) en Códigos.</p></div>`;
-  const u = data[0]; const G = await gestion(); const g = G[u.codigo];
+  const u = data[0]; const G = await gestionLocal(); const g = G[localId];
   const facts = (u.facturas || []).filter((f) => f.vencida || f.no_vencido);
   return `<div class="dd-kpis">
       <div><span>Deuda vencida · ${fd(u.fecha_corte)}</span><b class="${+u.deuda_vencida > 0 ? 'bad' : ''}">${eur(u.deuda_vencida)}</b></div>
