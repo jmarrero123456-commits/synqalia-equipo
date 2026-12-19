@@ -4,7 +4,7 @@
    - Carga (solo admin, Red › Carga de Maxneo): el JSON que se saca de Maxneo › Estadísticas › Análisis de salones.
      Se lee en el navegador y se guarda en trozos con equipo_cargar(). Más adelante: el Excel diario de Maxneo y su API. */
 
-import * as RK from './equipo-ranking.js?v=7';
+import * as RK from './equipo-ranking.js?v=8';
 
 let C;
 const esc = (s) => C.esc(s);

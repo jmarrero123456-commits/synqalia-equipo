@@ -165,11 +165,11 @@ export async function render(el, x) {
     const resto = fin - ini - [...up, ...dn].reduce((u, x) => u + x.d, 0);
     return [...up, ...(Math.abs(resto) >= 1 ? [{ l: 'Resto, nuevos y perdidos', d: resto, r: 1 }] : []), ...dn];
   };
-  const puente = (items, ini, fin, que) => {
+  const puente = (items, ini, fin, que, op = {}) => {
     if (!cmp || !(ini > 0)) return '';
-    const eurB = `<div data-pv="eur"><p class="sub">Cómo se pasa de ${esc(cmpTxt)} a ${esc(perTxt)}: los ${iTxt}s que más suben (verde), los que más bajan (rojo) y el resto (gris).</p>${cascada(pasosPuente(items, ini, fin), ini, fin, corto, eur)}</div>`;
+    const eurB = `<div data-pv="eur"><p class="sub">Cómo se pasa de ${esc(cmpTxt)} a ${esc(perTxt)}: ${op.los ? `las ${op.los}` : `los ${iTxt}s`} que más suben (verde), ${op.los ? 'las' : 'los'} que más bajan (rojo) y el resto (gris).</p>${cascada(pasosPuente(items, ini, fin), ini, fin, corto, eur)}</div>`;
     // En servicios, el mismo puente en número de servicios (solo los que tienen servicios del periodo de comparación).
-    const iniU = esP ? 0 : items.reduce((u, f) => u + (+f.uc || 0), 0), finU = items.reduce((u, f) => u + (+f.u || 0), 0);
+    const iniU = esP || op.soloEur ? 0 : items.reduce((u, f) => u + (+f.uc || 0), 0), finU = items.reduce((u, f) => u + (+f.u || 0), 0);
     const uB = iniU > 0 ? `<div data-pv="u" hidden><p class="sub">Cómo se pasa de ${nf(iniU)} servicios a ${nf(finU)}: los que más suben (verde), los que más bajan (rojo) y el resto (gris). Maxneo no da los servicios del año anterior de los que este año no se han hecho, así que «${esc(cmpTxt)}» puede quedarse algo corto.</p>${cascada(pasosPuente(items, iniU, finU, 'u'), iniU, finU, cortoU, (v) => nf(Math.round(v)) + ' servicios')}</div>` : '';
     const sel = uB ? `<label class="rk-pvsel">Ver en <select data-pvsel><option value="eur">facturación (€)</option><option value="u">número de servicios</option></select></label>` : '';
     return `<div class="card rk-pv"><h3>Puente de ${esc(que)} ${sel}</h3>${eurB}${uB}</div>`;
@@ -245,6 +245,7 @@ export async function render(el, x) {
       const [g, pr, sa] = await Promise.all([rpc(C, { ...base, dim: 'grupo' }), rpc(C, { ...base, dim: 'prof', limite: 15 }), rpc(C, { ...base, dim: 'salon', limite: 15 })]);
       const crece = (g.filas || []).filter((f) => +f.vc > 0 && +f.v > 0).map((f) => ({ ...f, d: f.v / f.vc - 1 })).sort((p, q) => q.d - p.d);
       h = kpis(g.total, g.filas, [[G === 'Marca' ? 'Marcas vendidas' : 'Familias', nf(g.n), ''], ['Estilistas que venden', nf(pr.n), '']])
+        + `<div class="rk-grid"><div>${puente(g.filas || [], +g.total?.vc || 0, +g.total?.v || 0, esP ? 'producto' : 'servicios', { los: gPl, soloEur: 1 })}</div><div></div></div>`
         + `<div class="rk-grid"><div><h3>Ranking de ${gPl} <span class="sub">· pulsa una para profundizar</span></h3>${tabla(g.filas, G, (f) => [{ t: 'g', v: f.l }], { ns: true, tk: true })}</div>
            <div>${await evo({})}${cmp && crece.length ? `<div class="card"><h3>Lo que más crece</h3>${crece.slice(0, 5).map((f) => `<div class="eq-row"><span>${esc(f.l)}</span><span class="eq-ok">${vs(f.v, f.vc)}</span><span class="v">${eur(+f.v)}</span></div>`).join('')}<h3 style="margin-top:12px">Lo que más cae</h3>${crece.slice(-5).reverse().filter((f) => f.d < 0).map((f) => `<div class="eq-row"><span>${esc(f.l)}</span><span class="eq-bad">${vs(f.v, f.vc)}</span><span class="v">${eur(+f.v)}</span></div>`).join('') || '<p class="sub">Nada cae.</p>'}</div>` : ''}</div></div>`
         + `<div class="rk-grid"><div>${estil(pr, esP ? 'producto' : 'servicios')}</div><div>${salones(sa, esP ? 'producto' : 'servicios')}</div></div>`;
