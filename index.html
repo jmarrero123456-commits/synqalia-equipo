@@ -714,6 +714,7 @@ import * as SG from './seguimiento.js?v=3';
 import * as RT from './retro.js?v=2';
 import * as RR from './red-resumen.js?v=1';
 import * as AQ from './adquisiciones.js?v=4';
+import * as MO from './menu-orden.js?v=1';
 { const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
 ORD.instalar();   // toda tabla se ordena pulsando su cabecera
 
@@ -1148,6 +1149,8 @@ function renderSide() {
   el.querySelectorAll('[data-newboard]').forEach((b) => b.onclick = () => newBoard(b.dataset.newboard));
   const gs = el.querySelector('#gsel'); if (gs) gs.onchange = () => { try { localStorage.setItem('sq-cur-grp', gs.value); } catch {} S.view = { kind: 'space', id: gs.value }; location.hash = 'space-' + gs.value; };
   const ns = el.querySelector('#newspace'); if (ns) ns.onclick = newSpace;
+  // cada persona puede ordenar arrastrando las pestañas dentro de cada epígrafe (menu-orden.js)
+  if (curG) MO.aplicar(el.querySelector('.nav'), curG.id, { S, sb, err, renderSide });
 }
 function headHtml(title, sub, right = '') {
   return `<div class="band"><a class="mi-switch" href="mi.html" title="Volver a Mi trabajo (correo, reuniones, tareas)">← Mi trabajo</a><div class="head"><button class="btn menu-btn" id="menu" aria-label="Menú">☰</button><div class="grow"><h2>${esc(title)}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${right}</div></div>`;
