@@ -32,7 +32,9 @@ function css() {
   .eq-k > div { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; }
   .eq-k .t { font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); font-weight:700; }
   .eq-k .v { font-size:21px; font-weight:800; margin-top:4px; }
-  .eq-k .s { font-size:12px; color:var(--muted); margin-top:3px; }
+  .eq-k .s { font-size:13px; color:var(--muted); margin-top:4px; line-height:1.45; }
+  .eq-k .s .eq-ok, .eq-k .s .eq-bad { font-size:16px; font-weight:800; }
+  .eq-k .s b { color:var(--ink); font-size:14px; }
   .eq-ok { color:#15803d !important; } .eq-bad { color:#b91c1c !important; }
   .eq-wrap { overflow-x:auto; background:var(--panel); border:1px solid var(--line); border-radius:12px; margin-bottom:14px; }
   table.eq-t { width:100%; border-collapse:collapse; font-size:13px; }
@@ -453,8 +455,8 @@ export async function renderDashboard(el, sid, ctx) {
     const kpis = (a, prof) => {
       const tkT = (a.tw || 0) + (a.tmn || 0) + (a.tx || 0);
       return k('Facturación', eur(a.tot), a.ref != null && REF !== 'py' ? (a.ref ? `<span class="${cls(a.tot, a.ref)}">${vs(a.tot, a.ref)}</span> vs ${esc(refTxt)} (${eur(a.ref)})` : `Sin ${esc(refTxt.toLowerCase())} de este periodo`) : dv(a.tot, a.py))
-        + k('Servicios', eur(a.s), (a.tot ? nf(a.s / a.tot * 100, 1) + ' % · ' : '') + dv(a.s, a.spy))
-        + k('Producto', eur(a.p), (a.tot ? nf(a.p / a.tot * 100, 1) + ' % · ' : '') + dv(a.p, a.ppy))
+        + k('Servicios', eur(a.s), dv(a.s, a.spy) + (a.s + a.p ? `<br>Peso <b>${nf(a.s / (a.s + a.p) * 100, 1)} %</b>` : ''))
+        + k('Producto', eur(a.p), dv(a.p, a.ppy) + (a.s + a.p ? `<br>Peso <b>${nf(a.p / (a.s + a.p) * 100, 1)} %</b>` : ''))
         + k('Ocupación', pct(a.occ), dpp(a.occ, a.occpy) || (a.h ? `${nf(a.hb)} h de ${nf(a.h)} h` : ''))
         + k('Horas trabajadas', a.h ? nf(a.h) + ' h' : '—', a.h ? `Ocupadas ${nf(a.hb, 1)} h · desocupadas ${nf(Math.max(0, a.h - a.hb), 1)} h` : '')
         + k('€ / hora trabajada', eur(a.eh), dv(a.eh || 0, a.ehpy))
