@@ -24,11 +24,14 @@ function valor(td) {
   if (/^ayer\b/i.test(s)) return { n: -1, t: '' };
   m = s.match(/^hace (\d+) d[ií]as?/i); if (m) return { n: -+m[1], t: '' };
   // números: 1.234,56 € · -12% · +3 · 1,2 M€ · 45 K€
-  m = s.match(/^([+-−]?)\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?\s*(%|€|m€|k€|m|k)?/i);
+  // flechas de variación: «↑ 3,2 %» suma, «↓ 4,4 %» resta
+  let sgn = 1; const fl = s.match(/^([↑↓▲▼])\s*/); if (fl) { if (fl[1] === '↓' || fl[1] === '▼') sgn = -1; s = s.slice(fl[0].length); }
+  m = s.match(/^([+\-−]?)\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?\s*(%|€|m€|k€|m|k|pp|pt)?/i);
   if (m && (s.length < 24 || /[€%]/.test(s.slice(0, 20)))) {
     let n = +(m[2].replace(/\./g, '') + (m[3] ? '.' + m[3] : ''));
     const u = (m[4] || '').toLowerCase(); if (u[0] === 'm') n *= 1e6; else if (u[0] === 'k') n *= 1e3;
     if (m[1] === '-' || m[1] === '−') n = -n;
+    n *= sgn;
     return { n, t: '' };
   }
   return { n: null, t: s.toLowerCase() };
