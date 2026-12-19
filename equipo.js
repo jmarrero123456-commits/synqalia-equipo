@@ -50,6 +50,13 @@ function css() {
   .eq-dd { display:flex; gap:2px; align-items:end; height:130px; border-bottom:1px solid var(--line); } .eq-dd > div { flex:1; position:relative; height:100%; display:flex; align-items:end; }
   .eq-dd > div > i { position:absolute; left:0; right:0; bottom:0; opacity:.7; } .eq-dd b { position:relative; width:100%; display:flex; flex-direction:column-reverse; height:100%; justify-content:flex-start; } .eq-dd b i { width:100%; }
   .eq-ddl { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); }
+  .hh { display:grid; grid-template-columns:34px minmax(0,1fr); gap:6px; margin-top:6px; } .hh-y { position:relative; height:120px; } .hh-y span { position:absolute; right:0; transform:translateY(50%); font-size:10px; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .hh-p { position:relative; } .hh-g { position:absolute; left:0; right:0; top:0; height:120px; pointer-events:none; } .hh-g i { position:absolute; left:0; right:0; border-top:1px dashed #e5e7eb; } .hh-g i:first-child { border-top:1px solid #d1d5db; border-top-style:solid; }
+  .hh-cols { position:relative; display:grid; gap:4px; height:120px; align-items:end; } .hh-c { height:100%; display:flex; align-items:flex-end; justify-content:center; border-radius:6px; cursor:default; } .hh-c.fin { background:#f8fafc; } .hh-c:hover { background:#f1f5f9; }
+  .hh-t { width:min(14px,70%); background:#e3f1ee; border-radius:7px; display:flex; align-items:flex-end; overflow:hidden; box-shadow:inset 0 0 0 1px #cfe5e0; } .hh-b { width:100%; background:linear-gradient(#14917f,#0f766e); border-radius:7px; }
+  .hh-off { width:5px; height:5px; border-radius:50%; background:#d1d5db; margin-bottom:2px; }
+  .hh-x { display:grid; gap:4px; margin-top:4px; text-align:center; font-size:10px; color:var(--muted); line-height:1.15; } .hh-x b { display:block; font-weight:600; color:#374151; } .hh-x .fin b, .hh-x .fin span { color:#9ca3af; }
+  .hh-ley { display:flex; gap:16px; font-size:12px; color:var(--muted); margin-top:8px; } .hh-ley i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px; } .hh-ley .b { background:#0f766e; } .hh-ley .t { background:#e3f1ee; box-shadow:inset 0 0 0 1px #cfe5e0; } .hh-ley .o { width:6px; height:6px; border-radius:50%; background:#d1d5db; vertical-align:1px; }
   .eq-ch { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:14px; margin-bottom:14px; }
   .eq-row { display:grid; grid-template-columns:10em minmax(0,1fr) 6.5em; gap:8px; align-items:center; font-size:13px; padding:3px 0; }
   .eq-ct { display:flex; justify-content:space-between; align-items:center; gap:8px; } .eq-ct select { width:auto; font-size:12px; padding:4px 8px; }
@@ -347,7 +354,7 @@ export async function renderDashboard(el, sid, ctx) {
               const n = Math.max(...ex.map((x) => (x.sh || []).length)); const sh = Array(n).fill(0), bk = Array(n).fill(0);
               for (const x of ex) for (let i = 0; i < n; i++) { sh[i] += +x.sh?.[i] || 0; bk[i] += +x.bk?.[i] || 0; }
               dias = sh.filter((v) => v > 0).length; const mx = Math.max(1, ...sh, ...bk);
-              barrasH = `<div class="eq-dd">${sh.map((v, i) => `<div data-tip="${esc(`<b>Día ${i + 1}</b><br>Turno ${nf(v, 1)} h<br>Ocupadas ${nf(bk[i], 1)} h${v ? ` · ${nf(bk[i] / v * 100, 0)} %` : ''}`)}"><i style="height:${(v / mx * 100).toFixed(1)}%;background:#99d5cc"></i><b><i class="sv" style="height:${(bk[i] / mx * 100).toFixed(1)}%"></i></b></div>`).join('')}</div><div class="eq-ddl"><span>1</span><span>${n}</span></div>`;
+              barrasH = horasDia(sh, bk, +mk.slice(0, 4), +mk.slice(5, 7));
             }
           } else {
             const ser = porMes.map((l) => { const x = agg(l); return [x.h || 0, x.hb || 0]; }); const mx = Math.max(1, ...ser.flat());
@@ -355,7 +362,7 @@ export async function renderDashboard(el, sid, ctx) {
           }
           if (hT || barrasH) {
             const sem = F.per === 'mes' ? new Date(+mk.slice(0, 4), +mk.slice(5, 7), 0).getDate() / 7 : MS.reduce((u, k2) => u + new Date(+k2.slice(0, 4), +k2.slice(5, 7), 0).getDate(), 0) / 7;
-            horas = `<div class="card"><h3>Horas · ${perTxt} <span class="sub">· turno (claro) y ocupadas (verde)</span></h3>
+            horas = `<div class="card"><h3>Horas · ${perTxt}${F.per === 'mes' ? '' : ' <span class="sub">· trabajadas (claro) y ocupadas (verde)</span>'}</h3>
               <div class="eq-k" style="margin-bottom:8px"><div><div class="t">Trabajadas</div><div class="v">${nf(hT, 1)} h</div><div class="s">${a.hpy ? dv(hT, a.hpy) : ''}</div></div><div><div class="t">Ocupadas</div><div class="v">${nf(hB, 1)} h</div><div class="s">${pct(a.occ)} de ocupación</div></div><div><div class="t">Desocupadas</div><div class="v">${nf(hD, 1)} h</div><div class="s">${a.eh ? '≈ ' + eur(hD * a.eh) + ' sin facturar' : ''}</div></div>${dias != null ? `<div><div class="t">Días trabajados</div><div class="v">${nf(dias)}</div><div class="s">${dias ? nf(hT / dias, 1) + ' h por día' : ''}</div></div>` : ''}<div><div class="t">Horas por semana</div><div class="v">${sem ? nf(hT / sem, 1) : '—'}</div><div class="s">media del periodo</div></div><div><div class="t">Facturación por hora</div><div class="v">${eur(a.eh)}</div><div class="s">${a.ehpy ? dv(a.eh, a.ehpy) : ''}</div></div></div>${barrasH}</div>`;
           }
         }
@@ -413,6 +420,25 @@ export async function renderDashboard(el, sid, ctx) {
     el.querySelectorAll('tr[data-i]').forEach((tr) => { tr.addEventListener('click', () => open(tr)); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(tr); }); });
   };
   draw();
+}
+
+/* Horas día a día del estilista: cada día una cápsula con el turno (claro) y lo ocupado (verde) por dentro,
+   rejilla de horas a la izquierda, número y letra del día debajo; fines de semana sombreados, días libres con un punto. */
+const DSEM = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
+function horasDia(sh, bk, y, m) {
+  const n = sh.length; const top = Math.max(8, Math.ceil(Math.max(...sh, ...bk) / 4) * 4); const H = 120;
+  const ticks = []; for (let t = 0; t <= top; t += 4) ticks.push(t);
+  const cols = sh.map((v, i) => {
+    const w = new Date(y, m - 1, i + 1).getDay(); const fin = w === 0 || w === 6; const b = Math.min(bk[i] || 0, v || bk[i] || 0);
+    const pc = v ? Math.round(b / v * 100) : 0;
+    const tip = `<b>${['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'][w]} ${i + 1}</b><br>` + (v ? `Turno ${nf(v, 1)} h<br>Ocupadas ${nf(b, 1)} h · ${pc} %` : 'Libre');
+    return `<div class="hh-c${fin ? ' fin' : ''}" data-tip="${esc(tip)}">${v ? `<span class="hh-t" style="height:${(v / top * H).toFixed(1)}px"><span class="hh-b" style="height:${(v ? b / v * 100 : 0).toFixed(1)}%"></span></span>` : '<span class="hh-off"></span>'}</div>`;
+  }).join('');
+  const labs = sh.map((_, i) => { const w = new Date(y, m - 1, i + 1).getDay(); return `<div class="${w === 0 || w === 6 ? 'fin' : ''}"><b>${i + 1}</b><span>${DSEM[w]}</span></div>`; }).join('');
+  return `<div class="hh"><div class="hh-y">${ticks.map((t) => `<span style="bottom:${(t / top * H).toFixed(1)}px">${t} h</span>`).join('')}</div>
+    <div class="hh-p"><div class="hh-g">${ticks.map((t) => `<i style="bottom:${(t / top * H).toFixed(1)}px"></i>`).join('')}</div><div class="hh-cols" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${cols}</div>
+    <div class="hh-x" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${labs}</div></div></div>
+    <div class="hh-ley"><span><i class="b"></i>Ocupadas</span><span><i class="t"></i>Turno sin ocupar</span><span><i class="o"></i>Libre</span></div>`;
 }
 
 /* ---------- carga (solo admin) ---------- */
