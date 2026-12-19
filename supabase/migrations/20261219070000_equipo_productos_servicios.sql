@@ -108,3 +108,7 @@ begin
 end $$;
 revoke all on function public.equipo_cargar_neto(jsonb) from public;
 grant execute on function public.equipo_cargar_neto(jsonb) to authenticated;
+
+-- Los servicios y productos (del estilista y del salón) también van en equipo_desglose_mes.
+alter table public.equipo_desglose_mes drop constraint if exists equipo_desglose_mes_tipo_check;
+alter table public.equipo_desglose_mes add constraint equipo_desglose_mes_tipo_check check (tipo in ('familia_servicio', 'marca_producto', 'servicio', 'producto'));

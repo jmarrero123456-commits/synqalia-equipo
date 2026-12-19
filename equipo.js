@@ -466,7 +466,7 @@ export async function renderCarga(el, sid, ctx) {
       const R = filasDesdePanel(JSON.parse(await f.text()));
       if (!R.salones.length) throw new Error('El archivo no trae datos de salones propios');
       let carga = null; let n = 0;
-      const lotes = [['salones', R.salones, 500], ['profesionales', R.profesionales, 1500], ['desgloses', R.desgloses, 3000]];
+      const lotes = [['salones', R.salones, 500], ['profesionales', R.profesionales, 1500], ['desgloses', R.desgloses, 2000]];
       const total = R.salones.length + R.profesionales.length + R.desgloses.length;
       for (const [k, arr, tam] of lotes) {
         for (let i = 0; i < arr.length; i += tam) {
