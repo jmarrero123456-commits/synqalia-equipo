@@ -12,7 +12,7 @@ import { env } from '../_shared/env.ts';
 import { enviarCorreo, escHtml } from '../_shared/correo-graph.ts';
 import { proveedorSms, smsDisponible } from '../_shared/sms.ts';
 import { almacenAcuerdos, sha256Hex } from '../_shared/acuerdos/storage.ts';
-import { documento, conEvidencias, eur, fecha, fechaHora, type Acuerdo } from '../_shared/acuerdos/pdf.ts';
+import { documento, conEvidencias, eur, fecha, fechaHora, type Acuerdo, type Sobre, type Sello } from '../_shared/acuerdos/pdf.ts';
 
 const APP = env('APP_URL') || 'https://app.synqalia.com';
 const cors = {
@@ -28,6 +28,15 @@ const DIAS_ENLACE = 30, MIN_CODIGO = 10, MAX_INTENTOS = 5;
 const rnd = (n: number) => { const b = new Uint8Array(n); crypto.getRandomValues(b); return b; };
 const b64url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const codigo6 = () => String(new DataView(rnd(4).buffer).getUint32(0) % 1_000_000).padStart(6, '0');
+// Firma adoptada: PNG en data URL, como mucho ~290 KB
+function dePng(u: unknown): Uint8Array | null {
+  const t = String(u || '');
+  if (!t.startsWith('data:image/png;base64,') || t.length > 400000) return null;
+  try {
+    const b = Uint8Array.from(atob(t.slice(22)), (c) => c.charCodeAt(0));
+    return b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 ? b : null;
+  } catch { return null; }
+}
 const ipDe = (req: Request) => (req.headers.get('x-forwarded-for') || req.headers.get('cf-connecting-ip') || '').split(',')[0].trim() || null;
 
 async function evento(acuerdo: number, tipo: string, o: { actor?: string; firmante?: number; ip?: string | null; ua?: string | null; detalle?: any } = {}) {
@@ -70,11 +79,12 @@ async function generar(id: number, company: string) {
   if (a.company_id !== company) throw new Error('empresa no coincide');
   if (a.estado !== 'aprobado' || a.pdf_ref) return;
   const { data: pl } = await db().from('acuerdo_plantillas').select('titulo,cuerpo,version').eq('id', a.plantilla_id).single();
-  const bytes = await documento(a as Acuerdo, pl!, await companiaDe(a.company_id, a.datos, aj.compania));
+  const sobre: Sobre = { id: crypto.randomUUID().toUpperCase(), cajas: [] };
+  const bytes = await documento(a as Acuerdo, pl!, await companiaDe(a.company_id, a.datos, aj.compania), sobre);
   const sha = await sha256Hex(bytes);
   const ref = await almacenAcuerdos.guardar(a.company_id, a.id, 'documento', bytes);
-  await db().from('acuerdos').update({ pdf_ref: ref, pdf_sha256: sha, updated_at: new Date().toISOString() }).eq('id', id);
-  await evento(id, 'documento_generado', { actor: 'synqalia', detalle: { sha256: sha, plantilla_version: pl!.version } });
+  await db().from('acuerdos').update({ pdf_ref: ref, pdf_sha256: sha, firma_cajas: sobre, updated_at: new Date().toISOString() }).eq('id', id);
+  await evento(id, 'documento_generado', { actor: 'synqalia', detalle: { sha256: sha, plantilla_version: pl!.version, id_documento: sobre.id } });
   await db().rpc('acuerdo_aviso_sistema', { p_id: id, p_email: a.propuesto_por, p_titulo: 'Acuerdo listo para enviar a firmar',
     p_texto: `${a.numero} · ${a.franquiciado?.sociedad || ''}` });
 }
@@ -122,9 +132,15 @@ async function cerrar(id: number, company: string) {
     if (await sha256Hex(original) !== a.pdf_sha256) throw new Error('el documento guardado no coincide con su huella');
     const { data: evs } = await db().from('acuerdo_eventos').select('at,tipo,actor,ip,user_agent,detalle,hash,firmante_id').eq('acuerdo_id', id).order('id');
     const nom = new Map(fs.map((f: any) => [f.id, f.nombre]));
-    bytes = await conEvidencias(original, { numero: a.numero, titulo: pl!.titulo, sha256: a.pdf_sha256 },
-      fs.map((f: any) => ({ nombre: f.nombre, email: f.email, parte: f.parte, firmado_at: f.firmado_at, ip: f.ip, sms: !!f.sms_ok_at })),
-      (evs || []).map((e: any) => ({ ...e, firmante: e.firmante_id ? nom.get(e.firmante_id) : undefined })));
+    // Sello de cada firmante: su firma adoptada y, como identificador, el comienzo de la huella de su paso «Firma»
+    const sellos: Sello[] = fs.map((f: any) => ({
+      parte: f.parte, nombre: f.nombre, firmado_at: f.firmado_at, png: dePng(f.firma_img),
+      id: String((evs || []).filter((e: any) => e.tipo === 'firmado' && e.firmante_id === f.id).at(-1)?.hash || '').slice(0, 16).toUpperCase(),
+    }));
+    bytes = await conEvidencias(original, { numero: a.numero, titulo: pl!.titulo, sha256: a.pdf_sha256, sobre: a.firma_cajas },
+      fs.map((f: any) => ({ nombre: f.nombre, email: f.email, parte: f.parte, firmado_at: f.firmado_at, ip: f.ip, sms: !!f.sms_ok_at,
+        firma: f.firma_tipo === 'dibujo' ? 'dibujada' : f.firma_tipo === 'estilo' ? 'con estilo' : undefined })),
+      (evs || []).map((e: any) => ({ ...e, firmante: e.firmante_id ? nom.get(e.firmante_id) : undefined })), sellos);
     const sha = await sha256Hex(bytes);
     ref = await almacenAcuerdos.guardar(a.company_id, a.id, 'firmado', bytes);
     await db().from('acuerdos').update({ firmado_ref: ref, firmado_sha256: sha, firmado_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', id);
@@ -267,12 +283,18 @@ async function publica(req: Request, b: any) {
     if (!f.otp_ok_at || Date.now() - new Date(f.otp_ok_at).getTime() > 30 * 6e4) return json({ error: 'falta_codigo' }, 400);
     if (reforzada && (!f.sms_ok_at || Date.now() - new Date(f.sms_ok_at).getTime() > 30 * 6e4)) return json({ error: 'falta_sms' }, 400);
     if (b.sha256 && b.sha256 !== a.pdf_sha256) return json({ error: 'documento_cambiado' }, 409);
+    // Firma adoptada (estilo o dibujada). Si no llega (página antigua en caché), el sello lleva el nombre escrito.
+    const tipoFirma = b.firma ? (b.firma.tipo === 'dibujo' ? 'dibujo' : 'estilo') : null;
+    const png = b.firma ? dePng(b.firma.img) : null;
+    if (b.firma && !png) return json({ error: 'falta_firma' }, 400);
     // Solo firma quien toca (orden)
     const { data: antes } = await db().from('acuerdo_firmantes').select('id').eq('acuerdo_id', a.id).lt('orden', f.orden).neq('estado', 'firmado');
     if (antes?.length) return json({ error: 'no_es_tu_turno' }, 409);
     const ahora = new Date().toISOString();
-    await db().from('acuerdo_firmantes').update({ estado: 'firmado', firmado_at: ahora, ip, user_agent: ua?.slice(0, 300) }).eq('id', f.id);
-    await evento(a.id, 'firmado', { firmante: f.id, ip, ua, detalle: { sha256: a.pdf_sha256, acepto: true, nivel: a.nivel_firma, email: f.email } });
+    await db().from('acuerdo_firmantes').update({ estado: 'firmado', firmado_at: ahora, ip, user_agent: ua?.slice(0, 300),
+      firma_img: png ? String(b.firma.img) : null, firma_tipo: tipoFirma }).eq('id', f.id);
+    await evento(a.id, 'firmado', { firmante: f.id, ip, ua, detalle: { sha256: a.pdf_sha256, acepto: true, nivel: a.nivel_firma, email: f.email,
+      firma: png ? { tipo: tipoFirma, estilo: tipoFirma === 'estilo' ? String(b.firma?.estilo || '').slice(0, 40) : undefined, sha256: await sha256Hex(png) } : null } });
     await encolar(a.company_id, 'acuerdos.enviar', { acuerdo_id: a.id });
     tick().catch((e) => console.error('tick', e)); // el cron lo recoge si esto no termina
     return json({ ok: true, firmado_at: ahora });
