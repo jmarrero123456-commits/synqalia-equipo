@@ -41,6 +41,7 @@ function css() {
   table.pg-t th { text-align:right; font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); font-weight:700; padding:8px; border-bottom:1px solid var(--line); white-space:nowrap; background:var(--panel); position:sticky; top:0; }
   table.pg-t td { text-align:right; padding:7px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
   table.pg-t th.l, table.pg-t td.l { text-align:left; }
+  table.pg-t th.pg-so { cursor:pointer; user-select:none; } table.pg-t th.pg-so:hover { color:var(--ink, inherit); }
   table.pg-t tr[data-l] { cursor:pointer; } table.pg-t tr[data-l]:hover td { background:var(--soft); }
   table.pg-t tr.g td { background:var(--soft); font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); text-align:left; }
   table.pg-t tr.tot td { font-weight:800; }
@@ -338,23 +339,32 @@ export async function renderDashboard(el, sid, ctx) {
       ? (difMx.length ? `<div class="pg-att" style="background:#fef2f2;border-color:#fecaca"><b>Ventas del P&amp;L que no cuadran con Maxneo (${difMx.length}) · manda Maxneo</b>${difMx.slice(0, 10).map(({ x, al, pyg, mx, dif }) => `<div><a data-gl="${x.local_id}">${esc(x.nombre)}</a>: P&amp;L ${keur(pyg)} · Maxneo ${keur(mx)} (${dif > 0 ? '+' : '−'}${keur(Math.abs(dif))}) · ${al.length === 1 ? 'en ' + MESES[+al[0].mes.slice(5, 7) - 1].toLowerCase() : al.length + ' meses'}</div>`).join('')}${difMx.length > 10 ? `<div class="sub">Y ${difMx.length - 10} más${isAdmin() ? ' en Red › Carga del P&amp;L' : ''}.</div>` : ''}</div>` : '<div class="sub" style="margin-bottom:10px">✓ Las ventas del P&amp;L cuadran con Maxneo en todos los salones que salen en Maxneo.</div>')
       : (isAdmin() ? '<div class="sub" style="margin-bottom:10px">Aún no hay datos de Maxneo para comprobar las ventas (Red › Carga de Maxneo).</div>' : '');
     // tabla
+    // cada columna: [título, cómo se pinta, valor para ordenar]
+    const cv = (x, v) => (F.comp !== 'budget' && x.lfl !== 'LFL' ? null : v);
     const cols = {
-      general: [['Fact.', (x) => keur(x.A.ventas)], ['vs ' + P.compTxt, (x) => cmp(x, rel(x.A.ventas, x.Cc.ventas))], ['EBITDA', (x) => `<span class="${x.A.ebitda < 0 ? 'pg-bad' : ''}">${keur(x.A.ebitda)}</span>`], ['Margen', (x) => `<span class="${x.A.margen < 0 ? 'pg-bad' : x.A.margen > 0.15 ? 'pg-ok' : ''}">${pc(x.A.margen)}</span>`], ['Masa sal.', (x) => pc(x.A.masa_pct)], ['Alq./ventas', (x) => `<span class="${x.A.alq_pct > 0.25 ? 'pg-bad' : x.A.alq_pct > 0.18 ? 'pg-warn' : ''}">${pc(x.A.alq_pct)}</span>`], ['Fact./FTE', (x) => eur(x.A.fact_fte)], ['Producto', (x) => pc(x.A.prod_pct)]],
-      fte: [['FTE medios', (x) => nf(x.A.fte_medio, 1)], ['Fact./FTE/mes', (x) => eur(x.A.fact_fte)], ['vs ' + P.compTxt, (x) => cmp(x, rel(x.A.fact_fte, x.Cc.fact_fte))], ['Visitas/FTE', (x) => nf(x.A.vis_fte, 1)], ['Masa sal.', (x) => keur(x.A.masa)], ['Masa %', (x) => pc(x.A.masa_pct)], ['vs ' + P.compTxt, (x) => (x.lfl === 'LFL' || F.comp === 'budget' ? `<span class="${cl(x.A.masa_pct - x.Cc.masa_pct, true)}">${pp(x.A.masa_pct - x.Cc.masa_pct)}</span>` : '—')]],
-      producto: [['Producto', (x) => keur(x.A.producto)], ['% ventas', (x) => pc(x.A.prod_pct)], ['vs ' + P.compTxt, (x) => cmp(x, rel(x.A.producto, x.Cc.producto))], ['Prod./FTE', (x) => eur(x.A.fte ? x.A.producto / x.A.fte : null)], ['Prod./visita', (x) => eur(x.A.visitas ? x.A.producto / x.A.visitas : null)], ['COGS', (x) => pc(x.A.cogs_pct)]],
-      visitas: [['Visitas', (x) => nf(x.A.visitas)], ['vs ' + P.compTxt, (x) => cmp(x, rel(x.A.visitas, x.Cc.visitas))], ['Visitas/FTE', (x) => nf(x.A.vis_fte, 1)], ['Ticket', (x) => eur(x.A.ticket)], ['Ticket vs ' + P.compTxt, (x) => cmp(x, rel(x.A.ticket, x.Cc.ticket))]],
-      alquiler: [['Renta mes', (x) => eur(x.renta)], ['Alquiler periodo', (x) => keur(-x.A.alquiler)], ['vs ' + P.compTxt, (x) => cmp(x, rel(-x.A.alquiler, -x.Cc.alquiler), true)], ['Tasa esfuerzo', (x) => `<span class="${x.A.alq_pct > 0.25 ? 'pg-bad' : x.A.alq_pct > 0.18 ? 'pg-warn' : ''}">${pc(x.A.alq_pct)}</span>`], ['Fact.', (x) => keur(x.A.ventas)], ['EBITDA', (x) => keur(x.A.ebitda)]],
+      general: [['Fact.', (x) => keur(x.A.ventas), (x) => x.A.ventas], ['vs ' + P.compTxt, (x) => cmp(x, rel(x.A.ventas, x.Cc.ventas)), (x) => cv(x, rel(x.A.ventas, x.Cc.ventas))], ['EBITDA', (x) => `<span class="${x.A.ebitda < 0 ? 'pg-bad' : ''}">${keur(x.A.ebitda)}</span>`, (x) => x.A.ebitda], ['Margen', (x) => `<span class="${x.A.margen < 0 ? 'pg-bad' : x.A.margen > 0.15 ? 'pg-ok' : ''}">${pc(x.A.margen)}</span>`, (x) => x.A.margen], ['Masa sal.', (x) => pc(x.A.masa_pct), (x) => x.A.masa_pct], ['Alq./ventas', (x) => `<span class="${x.A.alq_pct > 0.25 ? 'pg-bad' : x.A.alq_pct > 0.18 ? 'pg-warn' : ''}">${pc(x.A.alq_pct)}</span>`, (x) => x.A.alq_pct], ['Fact./FTE', (x) => eur(x.A.fact_fte), (x) => x.A.fact_fte], ['Producto', (x) => pc(x.A.prod_pct), (x) => x.A.prod_pct]],
+      fte: [['FTE medios', (x) => nf(x.A.fte_medio, 1), (x) => x.A.fte_medio], ['Fact./FTE/mes', (x) => eur(x.A.fact_fte), (x) => x.A.fact_fte], ['vs ' + P.compTxt, (x) => cmp(x, rel(x.A.fact_fte, x.Cc.fact_fte)), (x) => cv(x, rel(x.A.fact_fte, x.Cc.fact_fte))], ['Visitas/FTE', (x) => nf(x.A.vis_fte, 1), (x) => x.A.vis_fte], ['Masa sal.', (x) => keur(x.A.masa), (x) => x.A.masa], ['Masa %', (x) => pc(x.A.masa_pct), (x) => x.A.masa_pct], ['vs ' + P.compTxt, (x) => (x.lfl === 'LFL' || F.comp === 'budget' ? `<span class="${cl(x.A.masa_pct - x.Cc.masa_pct, true)}">${pp(x.A.masa_pct - x.Cc.masa_pct)}</span>` : '—'), (x) => cv(x, x.A.masa_pct - x.Cc.masa_pct)]],
+      producto: [['Producto', (x) => keur(x.A.producto), (x) => x.A.producto], ['% ventas', (x) => pc(x.A.prod_pct), (x) => x.A.prod_pct], ['vs ' + P.compTxt, (x) => cmp(x, rel(x.A.producto, x.Cc.producto)), (x) => cv(x, rel(x.A.producto, x.Cc.producto))], ['Prod./FTE', (x) => eur(x.A.fte ? x.A.producto / x.A.fte : null), (x) => (x.A.fte ? x.A.producto / x.A.fte : null)], ['Prod./visita', (x) => eur(x.A.visitas ? x.A.producto / x.A.visitas : null), (x) => (x.A.visitas ? x.A.producto / x.A.visitas : null)], ['COGS', (x) => pc(x.A.cogs_pct), (x) => x.A.cogs_pct]],
+      visitas: [['Visitas', (x) => nf(x.A.visitas), (x) => x.A.visitas], ['vs ' + P.compTxt, (x) => cmp(x, rel(x.A.visitas, x.Cc.visitas)), (x) => cv(x, rel(x.A.visitas, x.Cc.visitas))], ['Visitas/FTE', (x) => nf(x.A.vis_fte, 1), (x) => x.A.vis_fte], ['Ticket', (x) => eur(x.A.ticket), (x) => x.A.ticket], ['Ticket vs ' + P.compTxt, (x) => cmp(x, rel(x.A.ticket, x.Cc.ticket)), (x) => cv(x, rel(x.A.ticket, x.Cc.ticket))]],
+      alquiler: [['Renta mes', (x) => eur(x.renta), (x) => x.renta], ['Alquiler periodo', (x) => keur(-x.A.alquiler), (x) => -x.A.alquiler], ['vs ' + P.compTxt, (x) => cmp(x, rel(-x.A.alquiler, -x.Cc.alquiler), true), (x) => cv(x, rel(-x.A.alquiler, -x.Cc.alquiler))], ['Tasa esfuerzo', (x) => `<span class="${x.A.alq_pct > 0.25 ? 'pg-bad' : x.A.alq_pct > 0.18 ? 'pg-warn' : ''}">${pc(x.A.alq_pct)}</span>`, (x) => x.A.alq_pct], ['Fact.', (x) => keur(x.A.ventas), (x) => x.A.ventas], ['EBITDA', (x) => keur(x.A.ebitda), (x) => x.A.ebitda]],
     };
     function cmp(x, v, inv) { if (F.comp !== 'budget' && x.lfl !== 'LFL') return '—'; return `<span class="${cl(v, inv)}">${var_(v)}</span>`; }
     let body = '';
     if (tab === 'comisiones') body = '<div id="pg-com"><div class="card"><div class="empty">Cargando…</div></div></div>';
     else {
       const cs = cols[tab];
-      const orden = { general: (a, b) => b.A.margen - a.A.margen, fte: (a, b) => b.A.fact_fte - a.A.fact_fte, producto: (a, b) => b.A.prod_pct - a.A.prod_pct, visitas: (a, b) => b.A.vis_fte - a.A.vis_fte, alquiler: (a, b) => b.A.alq_pct - a.A.alq_pct }[tab];
+      const porDefecto = { general: (a, b) => b.A.margen - a.A.margen, fte: (a, b) => b.A.fact_fte - a.A.fact_fte, producto: (a, b) => b.A.prod_pct - a.A.prod_pct, visitas: (a, b) => b.A.vis_fte - a.A.vis_fte, alquiler: (a, b) => b.A.alq_pct - a.A.alq_pct }[tab];
+      // ordenar pulsando la cabecera: primero de mayor a menor, otra vez de menor a mayor (dentro de cada grupo LFL/aperturas/cerrados)
+      const so = F.sort && F.sort.tab === tab ? F.sort : null;
+      const num = (v) => (v == null || !isFinite(v) ? null : +v);
+      const orden = !so ? porDefecto : so.col === 'salon' || so.col === 'am'
+        ? (a, b) => { const k = so.col === 'salon' ? 'nombre' : 'am'; return so.dir * String(a[k] || '').localeCompare(String(b[k] || ''), 'es'); }
+        : (a, b) => { const f = cs[so.col][2]; const va = num(f(a)); const vb = num(f(b)); if (va == null && vb == null) return 0; if (va == null) return 1; if (vb == null) return -1; return so.dir * (vb - va); };
+      const flecha = (c) => (so && so.col === c ? (so.dir === 1 ? ' ▼' : ' ▲') : '');
       const fila = (x) => `<tr ${x.local_id ? `data-l="${x.local_id}"` : ''}><td class="l"><b>${esc(x.nombre)}</b>${x.cerrado && x.lfl !== 'CL' ? ' <span class="sub" style="font-size:12px">· cerrado</span>' : ''}${x.local_id ? '' : ' <span class="pg-warn" style="font-size:12px">· sin local</span>'}</td>${isAdmin() && !F.am ? `<td class="l">${esc(x.am || '—')}</td>` : ''}${cs.map(([, f]) => `<td>${f(x)}</td>`).join('')}</tr>`;
       const grupos = ['LFL', 'OP', 'CL'].map((g) => [g, L.filter((x) => (x.lfl || 'OP') === g).sort(orden)]).filter(([, a]) => a.length);
       const totA = { A, Cc, lfl: 'LFL', renta: L.reduce((s, x) => s + (x.renta || 0), 0) }; totA.A.fte_medio = A.fte / Math.max(1, P.M - P.desde + 1);
-      body = `<div class="pg-wrap"><table class="pg-t"><thead><tr><th class="l">Salón</th>${isAdmin() && !F.am ? '<th class="l">Área manager</th>' : ''}${cs.map(([t]) => `<th>${esc(t)}</th>`).join('')}</tr></thead><tbody>
+      body = `<div class="pg-wrap"><table class="pg-t"><thead><tr><th class="l pg-so" data-so="salon">Salón${flecha('salon')}</th>${isAdmin() && !F.am ? `<th class="l pg-so" data-so="am">Área manager${flecha('am')}</th>` : ''}${cs.map(([t], i) => `<th class="pg-so" data-so="${i}" title="Ordenar">${esc(t)}${flecha(i)}</th>`).join('')}</tr></thead><tbody>
         ${grupos.map(([g, a]) => `<tr class="g"><td colspan="${cs.length + 1 + (isAdmin() && !F.am ? 1 : 0)}">${LFL_TXT[g] || g} (${a.length})</td></tr>${a.map(fila).join('')}`).join('')}
         <tr class="tot"><td class="l">Total</td>${isAdmin() && !F.am ? '<td></td>' : ''}${cs.map(([, f]) => `<td>${f(totA)}</td>`).join('')}</tr>
         </tbody></table></div>`;
@@ -372,6 +382,12 @@ export async function renderDashboard(el, sid, ctx) {
       <p class="sub" style="margin-top:10px">Las comparativas con ${P.Y - 1} solo se hacen en los salones comparables (LFL); aperturas y cerrados van aparte. ${isAdmin() ? 'Cada área manager ve solo los salones que lleva hoy en su ficha.' : 'Ves los salones que llevas hoy.'}</p></div>`;
     C.bindMenu?.(el);
     el.querySelectorAll('[data-pgt]').forEach((b) => b.onclick = () => { F.tab = b.dataset.pgt; draw(); });
+    el.querySelectorAll('th[data-so]').forEach((th) => th.onclick = () => {
+      const col = th.dataset.so === 'salon' || th.dataset.so === 'am' ? th.dataset.so : +th.dataset.so;
+      const prev = F.sort && F.sort.tab === tab && F.sort.col === col ? F.sort.dir : 0;
+      // primer clic: números de mayor a menor, texto de la A a la Z; segundo clic, al revés
+      F.sort = { tab, col, dir: prev ? -prev : 1 }; draw();
+    });
     const on = (id, k2) => { const s = el.querySelector(id); if (s) s.onchange = () => { F[k2] = s.value; draw(); }; };
     on('#pg-am', 'am'); on('#pg-comp', 'comp'); on('#pg-per', 'periodo'); on('#pg-hasta', 'hasta');
     const g = el.querySelector('#pg-gocarga'); if (g) g.onclick = () => { location.hash = 'pygcarga-agenda'; };
