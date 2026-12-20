@@ -5,7 +5,7 @@
      Se lee en el navegador y se guarda en trozos con equipo_cargar(). Más adelante: el Excel diario de Maxneo y su API. */
 
 import * as RK from './equipo-ranking.js?v=15';
-import * as DIA from './equipo-dia.js?v=1';
+import * as DIA from './equipo-dia.js?v=2';
 
 let C;
 const esc = (s) => C.esc(s);
