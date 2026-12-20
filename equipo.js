@@ -501,7 +501,7 @@ export async function renderDashboard(el, sid, ctx) {
         + (prof ? '' : k('Profesionales', nf(a.n), 'con venta'));
     };
     const carga = D.cargas.find((c) => c.fuente !== 'maxneo_franquicias') || D.cargas[0];
-    const fichaLocal = F.path.length >= 2 ? (D.shops.find((x) => x.id === F.path[1])?.local_id || null) : null;
+    const fichaLocal = F.path.length === 2 ? (D.shops.find((x) => x.id === F.path[1])?.local_id || null) : null;
     el.innerHTML = `<div class="page eq-dash">${C.headHtml('Dashboard de salones', `Datos de Maxneo, importes con IVA · ${perTxt}${carga ? ` · cargado el ${C.fmtD(carga.created_at.slice(0, 10))}` : ''}`)}
       ${tabsH}
       <div class="eq-bar">
@@ -536,15 +536,18 @@ export async function renderDashboard(el, sid, ctx) {
   // (Dunasoft: prof_id «dn-centro-código» ↔ trabajadores.codigos_tpv). Solo admin: las nóminas son suyas.
   const enlaceTrabajador = async (root, profId) => {
     if (!isAdmin()) return;
-    const m = /^dn-(\d+)-(.+)$/.exec(profId || ''); if (!m) return;
+    const m = /^dn-(\d+)-(.+)$/.exec(profId || '');
     F.trab ||= {};
     if (!(profId in F.trab)) {
-      const { data } = await C.sb.from('trabajadores').select('id').eq('company_id', EMPRESA()).contains('codigos_tpv', JSON.stringify([{ centro: m[1], codigo: m[2] }])).limit(1);
+      // Canarias (Dunasoft) por código del TPV; Maxneo por sistema_id = id del profesional en Maxneo.
+      const q = C.sb.from('trabajadores').select('id').eq('company_id', EMPRESA());
+      const { data } = await (m ? q.contains('codigos_tpv', JSON.stringify([{ centro: m[1], codigo: m[2] }])) : q.eq('sistema', 'maxneo').eq('sistema_id', String(profId))).limit(1);
       F.trab[profId] = data?.[0]?.id || null;
     }
     const tid = F.trab[profId]; const nav = root.querySelector('.eq-crumbs');
-    if (!tid || !nav || F.path[2] !== profId || nav.querySelector('.eq-ftrab')) return;
+    if (!nav || F.path[2] !== profId || nav.querySelector('.eq-ftrab')) return;
     const b = document.createElement('button'); b.className = 'eq-ftrab'; b.style.marginLeft = 'auto'; b.textContent = 'Ficha del trabajador ›';
+    if (!tid) { b.disabled = true; b.style.cursor = 'default'; b.style.color = 'var(--muted)'; b.style.textDecoration = 'none'; b.textContent = 'Sin ficha de trabajador'; b.title = 'Todavía no tiene ficha en Trabajadores'; nav.appendChild(b); return; }
     b.addEventListener('click', () => { C.S.trF = { ...(C.S.trF || {}), sel: tid, vista: null, volver: location.hash }; location.hash = 'trabajadores-' + sid; });
     nav.appendChild(b);
   };
