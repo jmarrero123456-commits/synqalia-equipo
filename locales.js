@@ -77,6 +77,7 @@ export function sideButtons(sid, cur, ctx) {
   if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="pyg" aria-current="${cur('pyg', sid)}">Resultados de salones</button>`;
   if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="equipo" aria-current="${cur('equipo', sid)}">Dashboard de salones</button>`;
   if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="stock" aria-current="${cur('stock', sid)}">Stock de salones</button>`;
+  if ((sid === 'propios' || sid === 'agenda') && isAdmin()) h += `<button data-lcv="trabajadores" aria-current="${cur('trabajadores', sid)}">Trabajadores</button>`;
   if (sid === 'franquicias' || (sid === 'agenda' && (isAdmin() || (C.S.spaces || []).some((x) => x.id === 'franquicias')))) h += `<button data-lcv="deuda" aria-current="${cur('deuda', sid)}">Deuda</button>`;
   h += `<button data-lcv="seguimiento" aria-current="${cur('seguimiento', sid)}">Seguimiento mensual</button>`;
   h += `<button data-lcv="retro" aria-current="${cur('retro', sid)}">Retroplanning</button>`;
@@ -91,7 +92,8 @@ export function cargasButtons(sid, cur) {
   return '<div class="sec">Cargas</div>'
     + `<button data-lcv="pygcarga" aria-current="${cur('pygcarga', sid)}">Carga del P&amp;L</button>`
     + `<button data-lcv="equipocarga" aria-current="${cur('equipocarga', sid)}">Carga de Maxneo</button>`
-    + `<button data-lcv="stockcarga" aria-current="${cur('stockcarga', sid)}">Carga del stock</button>`;
+    + `<button data-lcv="stockcarga" aria-current="${cur('stockcarga', sid)}">Carga del stock</button>`
+    + `<button data-lcv="nominascarga" aria-current="${cur('nominascarga', sid)}">Carga de nóminas</button>`;
 }
 export function goView(kind, sid) { C.S.view = { kind, id: sid }; location.hash = kind + '-' + sid; }
 export function goLocal(id) { location.hash = 'local-' + id; }
