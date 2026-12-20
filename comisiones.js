@@ -35,10 +35,42 @@ export function nlkVacaciones(serv, prod, semanas) {
   return { servicios: r2(P + Q + S + plus[i]), bono: 0, productos: r2(pr), total: r2(P + Q + S + plus[i] + pr) };
 }
 
-export const VARIANTES = { mes_completo: 'Mes completo', vac1: '1 semana de vacaciones', vac2: '2 semanas de vacaciones', producto10: 'Producto al 10 %' };
+/* LL Mesa y López: hoja propia para cuatro personas (desde ene-26; el resto usa la hoja NLK).
+   Base = servicios sin IGIC × 0,88 (coste de aplicación) × 0,96 (coste de producto). El % sale de la tabla
+   (tramos × 1,1) mirando la base llevada a 30 días; comisión = base × % − salario base. Producto al 10 %. */
+const R2 = (x) => Math.round(x * 100) / 100;
+const TAB_MYL = {
+  a: [[5400.736, 0.22], [6184.321, 0.25], [20020.121, 0.304], [24008.193, 0.34], [Infinity, 0.381]],
+  b: [[5400.736, 0.22], [6184.321, 0.25], [20020.121, 0.27], [24008.193, 0.29], [Infinity, 0.32]],
+  est: [[2533.938, 0.25], [3097.006, 0.26], [3660.107, 0.27], [4631.198, 0.28], [6193.99, 0.29], [7883.293, 0.31], [Infinity, 0.33]],
+};
+const pctTab = (t, x) => t.find(([h]) => x <= h)[1];
+export function myl(tipo, serv, prod, { vacaciones = 0, base } = {}) {
+  const H = serv * 0.88 * 0.96;
+  const productos = R2(prod * 0.10);
+  if (tipo === 'diez') { const s = R2(H * 0.10); return { servicios: s, bono: 0, productos, total: R2(s + productos), pct: 0.10 }; }
+  const pct = pctTab(TAB_MYL[tipo], H / (30 - vacaciones) * 30);
+  let s = H * pct;
+  if (tipo === 'est') s += 220 / 30 * (30 - vacaciones) + 1040 / 30 * vacaciones - (base ?? 1080); // plus de presencia y días de vacaciones
+  else s -= base ?? (tipo === 'a' ? 1350 : 1250);
+  s = Math.max(0, R2(s));
+  return { servicios: s, bono: 0, productos, total: R2(s + productos), pct };
+}
+
+export const VARIANTES = {
+  mes_completo: 'Mes completo', vac1: '1 semana de vacaciones', vac2: '2 semanas de vacaciones', producto10: 'Producto al 10 %',
+  myl_est: 'Hoja MyL · tabla esteticistas', myl_a: 'Hoja MyL · tabla A', myl_b: 'Hoja MyL · tabla B', myl_10: 'Hoja MyL · 10 %',
+};
 export function calcular(variante, serv, prod, mes) {
   if (variante === 'vac1') return nlkVacaciones(serv, prod, 1);
   if (variante === 'vac2') return nlkVacaciones(serv, prod, 2);
+  if (variante === 'myl_est') return myl('est', serv, prod);
+  if (variante === 'myl_a') return myl('a', serv, prod);
+  if (variante === 'myl_b') return myl('b', serv, prod);
+  if (variante === 'myl_10') return myl('diez', serv, prod);
   return nlk(serv, prod, { mes, productoPct: variante === 'producto10' ? 0.10 : null });
 }
-export const SISTEMAS = { nlk: 'Tabla NLK de Canarias (exponencial sobre servicios sin IGIC)' };
+export const SISTEMAS = {
+  nlk: 'Tabla NLK de Canarias (exponencial sobre servicios sin IGIC)',
+  myl: 'Hoja propia de LL Mesa y López (servicios × 0,88 × 0,96 × % de su tabla − salario base; producto al 10 %)',
+};
