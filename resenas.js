@@ -6,7 +6,10 @@
    - Retos: «N reseñas positivas que te nombren = X €». Al cerrar, el premio pasa a la ficha del trabajador como incentivo.
    - Salones sin ficha conectada: la función busca su ficha en Google (Places API) y lee cada semana la nota, el número
      de reseñas y 5 reseñas destacadas («solo lectura»). Si el salón tiene ficha conectada, manda la conectada.
-   Quién ve qué: el administrador toda la red; cada área manager sus salones (RLS con pyg_locales()). */
+   Quién ve qué: el administrador toda la red; cada área manager sus salones (RLS con pyg_locales()).
+   Fase 2 (resenas-gestion.js, función google-gestion): Casos (1-3★: marketing → AM → publicar), Bandeja con respuesta en bloque,
+   Ficha (datos, horario, festivos, cambios de Google), Fotos, Publicaciones, Estadísticas, QR y Ajustes. Marketing = google_gestores. */
+import * as GG from './resenas-gestion.js?v=1';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -186,24 +189,34 @@ export async function render(el, sid, ctx) {
   if (qs) { P.tab = 'conexion'; C.toast(qs === 'ok' ? 'Cuenta de Google conectada. Pulsa «Traer fichas de Google».' : qs); history.replaceState(null, '', location.pathname + location.search.replace(/([?&])gr=[^&]*&?/, '$1').replace(/[?&]$/, '') + location.hash); }
   el.innerHTML = `<div class="page">${C.headHtml('Reseñas de Google', 'Cargando…')}</div>`;
   const again = () => render(el, sid, C);
-  const tabs = [['salones', 'Salones'], ['alarmas', 'Alarmas'], ['resenas', 'Reseñas'], ['equipo', 'Equipo'], ['retos', 'Retos']];
-  if (isAdmin()) tabs.push(['conexion', 'Conexión']);
-  if (!tabs.some(([k]) => k === P.tab)) P.tab = 'salones';
-  let body = '';
+  if (P.tab === 'alarmas') P.tab = 'casos'; if (P.tab === 'resenas') P.tab = 'bandeja';
+  let body = '', tabs = [['salones', 'Salones']], gestor = isAdmin(), amPublica = isAdmin();
   try {
-    const { data: L } = await C.sb.from('locales').select('id,nombre,marca,propio,responsable,estado,ciudad').eq('company_id', EMPRESA()).limit(5000);
+    const [{ data: L0 }, eg, rg, mg] = await Promise.all([
+      C.sb.from('locales').select('id,nombre,marca,propio,responsable,responsable_email,estado,ciudad').eq('company_id', EMPRESA()).limit(5000),
+      isAdmin() ? Promise.resolve({ data: true }) : C.sb.rpc('google_es_gestor'),
+      C.sb.from('google_reglas').select('am_publica').eq('company_id', EMPRESA()).maybeSingle(),
+      C.sb.from('google_gestores').select('rol').eq('company_id', EMPRESA()).eq('email', String(C.S.me?.email || '').toLowerCase()),
+    ]);
+    let L = L0;
+    gestor = isAdmin() || eg.data === true;
+    if (gestor && !isAdmin()) { const { data: GL, error: eL } = await C.sb.rpc('google_locales'); if (eL) throw eL; L = GL; }
+    amPublica = gestor || !!rg.data?.am_publica || (mg.data || []).some((x) => x.rol === 'am_publica');
+    tabs = [['salones', 'Salones'], ['casos', 'Casos'], ['bandeja', 'Bandeja'], ...(gestor ? [['ficha', 'Ficha'], ['fotos', 'Fotos'], ['posts', 'Publicaciones']] : [['fotos', 'Fotos']]),
+      ['stats', 'Estadísticas'], ['equipo', 'Equipo'], ['retos', 'Retos'], ['qr', 'QR'], ...(gestor ? [['ajustes', 'Ajustes']] : []), ...(isAdmin() ? [['conexion', 'Conexión']] : [])];
+    if (!tabs.some(([k]) => k === P.tab)) P.tab = 'salones';
     const locs = new Map((L || []).map((l) => [l.id, l.nombre]));
     const locInfo = new Map((L || []).map((l) => [l.id, l]));
-    // cada área manager solo ve sus salones (propios o franquiciados); el admin, todos
+    // cada área manager solo ve sus salones (propios o franquiciados); el admin y marketing, todos
     let mios = null;
-    if (!isAdmin()) { const { data: M, error: eM } = await C.sb.rpc('pyg_locales'); if (eM) throw eM; mios = new Set((M || []).map((x) => +(x?.pyg_locales ?? x))); }
+    if (!gestor) { const { data: M, error: eM } = await C.sb.rpc('pyg_locales'); if (eM) throw eM; mios = new Set((M || []).map((x) => +(x?.pyg_locales ?? x))); }
     const enAmbito = (id) => { const l = locInfo.get(id); if (!l || (mios && !mios.has(id))) return false; return sid === 'propios' ? !!l.propio : sid === 'franquicias' ? !l.propio : true; };
+    C.S.grH = { C, locs, locInfo, enAmbito, gestor, amPublica, isAdmin, empresa: EMPRESA, esc, nf, fecha, estrellas, haceDias, menciones, revHtml, todas, fn };
     if (P.tab === 'salones') body = await vSalones(locInfo, enAmbito, P);
-    else if (P.tab === 'alarmas') body = await vAlarmas(locs, enAmbito, P);
-    else if (P.tab === 'resenas') body = await vResenas(locs, enAmbito, P);
     else if (P.tab === 'equipo') body = await vEquipo(locs, enAmbito, P);
     else if (P.tab === 'retos') body = await vRetos(locs, P, L || []);
     else if (P.tab === 'conexion') body = await vConexion(L || []);
+    else body = await GG.vista(P.tab, C.S.grH, P);
   } catch (e) { body = `<div class="card"><div class="empty">${esc(e.message || e)}</div></div>`; }
   el.innerHTML = `<div class="page">${C.headHtml('Reseñas de Google', 'Nota, reseñas y menciones del equipo de cada salón, leídas cada mañana de Google.')}
     <div class="gr-tabs" role="tablist">${tabs.map(([k, t]) => `<button data-grt="${k}" aria-selected="${k === P.tab}">${esc(t)}</button>`).join('')}</div>${body}</div>`;
@@ -218,6 +231,7 @@ export async function render(el, sid, ctx) {
   bindAlarmas(el, again);
   if (P.tab === 'retos') bindRetos(el, again);
   if (P.tab === 'conexion') bindConexion(el, again, L_cache);
+  GG.bind(P.tab, el, again, P);
 }
 let L_cache = [];
 
@@ -292,37 +306,6 @@ async function vSalones(locInfo, enAmbito, P) {
       <td data-v="${r.d90 ?? ''}" class="${r.d90 > 0 ? 'pg-ok' : r.d90 < 0 ? 'pg-bad' : ''}">${r.d90 == null ? '—' : (r.d90 > 0 ? '+' : '') + nf(r.d90, 2)}</td><td data-v="${r.total ?? ''}">${r.total == null ? '—' : nf(r.total)}</td>${r.con ? `<td>${r.r30}</td>
       <td>${r.neg ? `<span class="gr-tag bad">${r.neg}</span>` : '0'}</td><td>${r.sin}</td><td>${r.al ? `<span class="gr-tag bad">${r.al}</span>` : '0'}</td>` : '<td>—</td><td>—</td><td>—</td><td>—</td>'}</tr>`).join('') || '<tr><td colspan="12"><div class="empty">Ningún salón con estos filtros.</div></td></tr>'}
     </tbody></table></div>`;
-}
-
-async function vAlarmas(locs, enAmbito, P) {
-  const est = P.alEst || 'abierta';
-  let q = () => C.sb.from('google_alarmas').select('id,resena_id,local_id,motivo,estado,nota,cerrada_por,cerrada_at,created_at').eq('company_id', EMPRESA()).order('created_at', { ascending: false });
-  const A = (await todas(() => est === 'todas' ? q() : q().eq('estado', est))).filter((a) => enAmbito(a.local_id));
-  const R = A.length ? (await C.sb.from('google_resenas').select('id,local_id,estrellas,texto,autor,creada,respuesta,respuesta_estado,tono,temas,borrada_at').in('id', A.map((a) => a.resena_id).slice(0, 300))).data || [] : [];
-  const men = await menciones(R.map((r) => r.id));
-  C.S.grRevs = R;
-  const rm = new Map(R.map((r) => [r.id, r]));
-  return `<div class="gr-f"><label>Estado<select class="input" data-grd="alEst">${[['abierta', 'Abiertas'], ['hablada', 'Habladas'], ['descartada', 'Descartadas'], ['todas', 'Todas']].map(([k, t]) => `<option value="${k}" ${k === est ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
-    ${A.map((a) => { const r = rm.get(a.resena_id); return `<div class="card gr-alarm" style="margin-bottom:12px"><div class="gr-row" style="justify-content:space-between"><b>${esc(locs.get(a.local_id) || '')}</b><span class="muted" style="font-size:12px">${fecha(a.created_at)}</span></div>
-      ${r ? revHtml(r, men, locs, false) : ''}
-      ${a.estado === 'abierta' ? `<div class="gr-row"><button class="btn sm primary" data-alc="${a.id}" data-e="hablada">Hablado con la trabajadora</button><button class="btn sm ghost" data-alc="${a.id}" data-e="descartada">Descartar</button></div>`
-        : `<div class="muted" style="font-size:13px">${a.estado === 'hablada' ? 'Hablado' : 'Descartada'} por ${esc(a.cerrada_por || '')} el ${fecha(a.cerrada_at)}${a.nota ? ': ' + esc(a.nota) : ''} <button class="btn sm ghost" data-alc="${a.id}" data-e="abierta">Reabrir</button></div>`}</div>`; }).join('') || '<div class="card"><div class="empty">No hay alarmas en este estado.</div></div>'}`;
-}
-
-async function vResenas(locs, enAmbito, P) {
-  const dias = +P.dias || 30, est = P.est || 'todas', loc = P.loc || '';
-  let q = C.sb.from('google_resenas').select('id,local_id,estrellas,texto,autor,creada,respuesta,respuesta_estado,tono,temas,borrada_at').eq('company_id', EMPRESA()).gte('creada', haceDias(dias)).order('creada', { ascending: false }).limit(300);
-  if (est === 'neg') q = q.lte('estrellas', 2); if (est === 'pos') q = q.gte('estrellas', 4); if (est === 'sin') q = q.is('respuesta', null);
-  if (loc) q = q.eq('local_id', +loc);
-  const { data, error } = await q; if (error) throw error;
-  const R = (data || []).filter((r) => enAmbito(r.local_id));
-  const men = await menciones(R.map((r) => r.id));
-  C.S.grRevs = R;
-  const opts = [...locs.entries()].filter(([id]) => enAmbito(id)).sort((a, b) => a[1].localeCompare(b[1]));
-  return `<div class="gr-f"><label>Periodo<select class="input" data-grd="dias">${[7, 30, 90, 365].map((d) => `<option value="${d}" ${d === dias ? 'selected' : ''}>Últimos ${d} días</option>`).join('')}</select></label>
-    <label>Cuáles<select class="input" data-grd="est">${[['todas', 'Todas'], ['neg', '1 y 2 estrellas'], ['pos', '4 y 5 estrellas'], ['sin', 'Sin responder']].map(([k, t]) => `<option value="${k}" ${k === est ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-    <label>Salón<select class="input" data-grd="loc"><option value="">Todos</option>${opts.map(([id, n]) => `<option value="${id}" ${String(id) === String(loc) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label></div>
-    <div class="card">${R.map((r) => revHtml(r, men, locs, true)).join('') || '<div class="empty">No hay reseñas con estos filtros.</div>'}</div>`;
 }
 
 async function vEquipo(locs, enAmbito, P) {

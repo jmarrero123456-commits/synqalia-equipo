@@ -117,3 +117,25 @@ export function nominasStorage(sb) {
     },
   };
 }
+
+/* Fotos para Google (fichas y publicaciones de Reseñas de Google). Bucket privado «google», ruta <empresa>/<marca>-<nombre>.
+   Las sube marketing o el admin; a Google se le pasa un enlace firmado que caduca (lo firma la función google-gestion). */
+const GG_BUCKET = 'google';
+const GG_PREFIX = 'sq:' + GG_BUCKET + '/';
+export const isGoogleRef = (v) => typeof v === 'string' && v.startsWith(GG_PREFIX);
+export function googleStorage(sb) {
+  return {
+    async upload(company, file) {
+      const path = `${safe(String(company))}/${Date.now()}-${safe(file.name)}`;
+      const { error } = await sb.storage.from(GG_BUCKET).upload(path, file, { contentType: file.type || 'image/jpeg', upsert: false });
+      if (error) throw error;
+      return GG_PREFIX + path;
+    },
+    async url(ref, seconds = 600) {
+      if (!isGoogleRef(ref)) throw new Error('referencia no válida');
+      const { data, error } = await sb.storage.from(GG_BUCKET).createSignedUrl(ref.slice(GG_PREFIX.length), seconds);
+      if (error) throw error;
+      return data.signedUrl;
+    },
+  };
+}
