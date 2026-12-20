@@ -47,6 +47,7 @@ function css() {
   .gr-men.confirmada { border-color:#86efac; } .gr-men.descartada { opacity:.5; text-decoration:line-through; }
   .gr-alarm { border-left:4px solid #b91c1c; }
   .gr-bar { height:8px; background:var(--soft); border-radius:4px; flex:1; min-width:60px; } .gr-bar i { display:block; height:100%; border-radius:4px; background:#15803d; }
+  .gr-kc { cursor:pointer; } .gr-kc:hover { outline:2px solid var(--line); }
   .gr-row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
   .gr-f { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px; }
   .gr-f label { display:grid; gap:3px; font-size:11px; color:var(--muted); font-weight:700; text-transform:uppercase; }
@@ -193,8 +194,10 @@ export async function render(el, sid, ctx) {
     const { data: L } = await C.sb.from('locales').select('id,nombre,marca,propio,responsable,estado,ciudad').eq('company_id', EMPRESA()).limit(5000);
     const locs = new Map((L || []).map((l) => [l.id, l.nombre]));
     const locInfo = new Map((L || []).map((l) => [l.id, l]));
-    const soloPropios = sid === 'propios';
-    const enAmbito = (id) => !soloPropios || locInfo.get(id)?.propio;
+    // cada área manager solo ve sus salones (propios o franquiciados); el admin, todos
+    let mios = null;
+    if (!isAdmin()) { const { data: M, error: eM } = await C.sb.rpc('pyg_locales'); if (eM) throw eM; mios = new Set((M || []).map((x) => +(x?.pyg_locales ?? x))); }
+    const enAmbito = (id) => { const l = locInfo.get(id); if (!l || (mios && !mios.has(id))) return false; return sid === 'propios' ? !!l.propio : sid === 'franquicias' ? !l.propio : true; };
     if (P.tab === 'salones') body = await vSalones(locInfo, enAmbito, P);
     else if (P.tab === 'alarmas') body = await vAlarmas(locs, enAmbito, P);
     else if (P.tab === 'resenas') body = await vResenas(locs, enAmbito, P);
@@ -208,6 +211,9 @@ export async function render(el, sid, ctx) {
   el.querySelectorAll('[data-grt]').forEach((b) => b.onclick = () => { P.tab = b.dataset.grt; again(); });
   el.querySelectorAll('tr[data-l]').forEach((r) => r.onclick = () => { C.S.lcTab = 'google'; C.S.lcBack = 'resenas-' + sid; C.S.lcBackTxt = 'Reseñas de Google'; location.hash = 'local-' + r.dataset.l; });
   el.querySelectorAll('[data-grd]').forEach((s) => s.onchange = () => { P[s.dataset.grd] = s.value; again(); });
+  el.querySelectorAll('[data-gkt]').forEach((k) => k.onclick = () => { P.sTipo = k.dataset.gkt; P.sEst = 'falta'; again(); });
+  el.querySelector('[data-gr-limpia]')?.addEventListener('click', () => { P.sTipo = P.sMarca = P.sAm = P.sEst = P.sNota = P.sQ = ''; again(); });
+  el.querySelectorAll('[data-gr-conx]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); P.tab = 'conexion'; again(); });
   bindRevs(el, C.S.grRevs || [], again);
   bindAlarmas(el, again);
   if (P.tab === 'retos') bindRetos(el, again);
@@ -217,7 +223,7 @@ let L_cache = [];
 
 async function vSalones(locInfo, enAmbito, P) {
   const [F, N, R, A] = await Promise.all([
-    todas(() => C.sb.from('google_fichas').select('id,local_id,origen,place_id,nota,total,leida_at').eq('company_id', EMPRESA()).not('local_id', 'is', null)),
+    todas(() => C.sb.from('google_fichas').select('id,local_id,origen,place_id,nota,total,leida_at,busqueda').eq('company_id', EMPRESA()).not('local_id', 'is', null)),
     todas(() => C.sb.from('google_nota_dia').select('local_id,dia,nota').eq('company_id', EMPRESA()).gte('dia', haceDias(92)).lte('dia', haceDias(88))),
     todas(() => C.sb.from('google_resenas').select('local_id,estrellas,respuesta,creada').eq('company_id', EMPRESA()).gte('creada', haceDias(30)).is('borrada_at', null)),
     todas(() => C.sb.from('google_alarmas').select('local_id').eq('company_id', EMPRESA()).eq('estado', 'abierta')),
@@ -225,31 +231,66 @@ async function vSalones(locInfo, enAmbito, P) {
   // una ficha por salón: la conectada si la hay; si no, la encontrada por búsqueda
   const porLocal = new Map();
   for (const f of F) {
-    if (!enAmbito(f.local_id) || (f.origen === 'places' && !f.place_id)) continue;
+    if (!enAmbito(f.local_id)) continue;
     const y = porLocal.get(f.local_id);
-    if (!y || (y.origen !== 'gbp' && f.origen === 'gbp')) porLocal.set(f.local_id, f);
+    const peso = (x) => (x.origen === 'gbp' ? 3 : x.place_id ? 2 : 1);
+    if (!y || peso(f) > peso(y)) porLocal.set(f.local_id, f);
   }
-  const fichas = [...porLocal.values()];
-  if (!fichas.length) return `<div class="card"><div class="empty">Todavía no hay salones con su ficha de Google enlazada.${isAdmin() ? ' Empieza en la pestaña Conexión.' : ''}</div></div>`;
+  // todos los salones abiertos (y los que tengan ficha aunque no lo estén)
+  const ids = new Set([...locInfo.values()].filter((l) => l.estado === 'explotacion' && enAmbito(l.id)).map((l) => l.id));
+  porLocal.forEach((_, id) => ids.add(id));
   const n90 = new Map(); N.forEach((p) => n90.set(p.local_id, p.nota));
-  const rows = fichas.map((f) => {
-    const rs = R.filter((r) => r.local_id === f.local_id);
-    const l = locInfo.get(f.local_id) || {};
-    return { id: f.local_id, nombre: l.nombre || '', marca: l.marca || '', am: l.responsable || '', con: f.origen === 'gbp', nota: f.nota, total: f.total, d90: f.nota != null && n90.has(f.local_id) ? f.nota - n90.get(f.local_id) : null,
-      r30: rs.length, neg: rs.filter((r) => r.estrellas <= 2).length, sin: rs.filter((r) => !r.respuesta).length, al: A.filter((a) => a.local_id === f.local_id).length };
-  }).sort((a, b) => (a.nota ?? 9) - (b.nota ?? 9));
-  const con = rows.filter((r) => r.nota != null);
-  const media = con.length ? con.reduce((s, r) => s + r.nota * (r.total || 1), 0) / con.reduce((s, r) => s + (r.total || 1), 0) : null;
-  return `<div class="gr-k">
-      <div><div class="t">Nota media (ponderada)</div><div class="v">${nf(media, 2)}</div><div class="s">${rows.length} salones con ficha (${rows.filter((r) => r.con).length} conectadas)</div></div>
-      <div><div class="t">Reseñas (30 días)</div><div class="v">${nf(rows.reduce((s, r) => s + r.r30, 0))}</div><div class="s">${nf(rows.reduce((s, r) => s + r.neg, 0))} de 1 o 2 estrellas</div></div>
-      <div><div class="t">Sin responder (30 días)</div><div class="v">${nf(rows.reduce((s, r) => s + r.sin, 0))}</div><div class="s">objetivo: responder en 48 h</div></div>
-      <div><div class="t">Alarmas abiertas</div><div class="v ${rows.some((r) => r.al) ? 'pg-bad' : ''}">${nf(rows.reduce((s, r) => s + r.al, 0))}</div><div class="s">pendientes de hablar</div></div>
+  const ESTADO = { con: 'Conectada', lec: 'Solo lectura', eleg: 'Por elegir', sin: 'Sin ficha en Google', nob: 'Sin buscar aún' };
+  const all = [...ids].map((id) => {
+    const f = porLocal.get(id), l = locInfo.get(id) || {};
+    const est = !f ? 'nob' : f.origen === 'gbp' ? 'con' : f.place_id ? 'lec' : f.busqueda === 'descartada' ? 'sin' : 'eleg';
+    const rs = f ? R.filter((r) => r.local_id === id) : [];
+    return { id, nombre: l.nombre || '', marca: l.marca || '', am: l.responsable || '', ciudad: l.ciudad || '', tipo: l.propio ? 'propio' : 'franq', est, con: est === 'con',
+      nota: f?.nota ?? null, total: f?.total ?? null, d90: f?.nota != null && n90.has(id) ? f.nota - n90.get(id) : null,
+      r30: rs.length, neg: rs.filter((r) => r.estrellas <= 2).length, sin: rs.filter((r) => !r.respuesta).length, al: A.filter((a) => a.local_id === id).length };
+  });
+  if (!all.length) return `<div class="card"><div class="empty">No hay salones abiertos en este ámbito.</div></div>`;
+  // filtros
+  const tipo = P.sTipo || '', marca = P.sMarca || '', am = P.sAm || '', est = P.sEst || '', nota = P.sNota || '', q = (P.sQ || '').trim().toLowerCase();
+  const pasa = (r, sin) => (sin === 'tipo' || !tipo || r.tipo === tipo) && (sin === 'marca' || !marca || r.marca === marca) && (sin === 'am' || !am || r.am === am)
+    && (!q || (r.nombre + ' ' + r.ciudad).toLowerCase().includes(q));
+  const base = all.filter((r) => pasa(r));
+  const rows = base.filter((r) => (!est || (est === 'falta' ? !['con', 'lec'].includes(r.est) : r.est === est))
+    && (!nota || (r.nota != null && (nota === 'b4' ? r.nota < 4 : nota === '4a45' ? r.nota >= 4 && r.nota < 4.5 : r.nota >= 4.5))))
+    .sort((a, b) => (a.nota ?? 9) - (b.nota ?? 9) || a.nombre.localeCompare(b.nombre));
+  const uniq = (k, sin) => [...new Set(all.filter((r) => pasa(r, sin)).map((r) => r[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const sel = (key, label, val, opts) => `<label>${label}<select class="input" data-grd="${key}">${opts.map(([k, t]) => `<option value="${esc(k)}" ${k === val ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+  // cobertura por tipo
+  const cob = (t) => { const x = base.filter((r) => r.tipo === t); const ok = x.filter((r) => ['con', 'lec'].includes(r.est)).length; return { n: x.length, ok, falta: x.length - ok }; };
+  const cp = cob('propio'), cf = cob('franq');
+  const conNota = base.filter((r) => r.nota != null);
+  const media = conNota.length ? conNota.reduce((s, r) => s + r.nota * (r.total || 1), 0) / conNota.reduce((s, r) => s + (r.total || 1), 0) : null;
+  const kCob = (t, c, k) => `<div class="gr-kc" data-gkt="${k}" title="Ver los que faltan"><div class="t">${t}</div><div class="v">${nf(c.ok)} <span style="font-size:16px;color:var(--muted)">de ${nf(c.n)}</span></div>
+    <div class="gr-bar" style="margin:6px 0 4px"><i style="width:${c.n ? Math.round(c.ok / c.n * 100) : 0}%"></i></div><div class="s">${c.falta ? `<b class="pg-bad">faltan ${nf(c.falta)}</b> · ver cuáles` : 'todos con ficha'}</div></div>`;
+  const porEst = Object.keys(ESTADO).map((k) => [k, base.filter((r) => r.est === k).length]).filter(([, n]) => n);
+  return `<div class="gr-f">
+      ${sel('sTipo', 'Tipo', tipo, [['', 'Todos'], ['propio', 'Propios'], ['franq', 'Franquicias']])}
+      ${sel('sMarca', 'Marca', marca, [['', 'Todas'], ...uniq('marca', 'marca').map((m) => [m, m])])}
+      ${sel('sAm', 'Lo lleva', am, [['', 'Todos'], ...uniq('am', 'am').map((m) => [m, m])])}
+      ${sel('sEst', 'Ficha de Google', est, [['', 'Todas'], ['falta', 'Les falta la ficha'], ...Object.entries(ESTADO)])}
+      ${sel('sNota', 'Nota', nota, [['', 'Todas'], ['b4', 'Menos de 4'], ['4a45', 'De 4 a 4,4'], ['45', '4,5 o más']])}
+      <label>Buscar<input class="input" data-grd="sQ" value="${esc(P.sQ || '')}" placeholder="Salón o ciudad" style="width:160px"></label>
+      ${tipo || marca || am || est || nota || q ? '<button class="btn sm ghost" data-gr-limpia>Quitar filtros</button>' : ''}
     </div>
-    <div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Salón</th><th class="l">Marca</th><th class="l">Lo lleva</th><th class="l">Ficha</th><th>Nota</th><th>Variación 90 días</th><th>Reseñas totales</th><th>Reseñas 30 días</th><th>Negativas 30 días</th><th>Sin responder</th><th>Alarmas</th></tr></thead><tbody>
-    ${rows.map((r) => `<tr data-l="${r.id}"><td class="l">${esc(r.nombre)}</td><td class="l">${esc(r.marca)}</td><td class="l">${esc(r.am)}</td><td class="l">${r.con ? '<span class="gr-tag ok">Conectada</span>' : '<span class="gr-tag" title="Solo nota y 5 reseñas destacadas, leídas cada semana">Solo lectura</span>'}</td><td><b>${nf(r.nota, 1)}</b></td>
-      <td data-v="${r.d90 ?? ''}" class="${r.d90 > 0 ? 'pg-ok' : r.d90 < 0 ? 'pg-bad' : ''}">${r.d90 == null ? '—' : (r.d90 > 0 ? '+' : '') + nf(r.d90, 2)}</td><td>${nf(r.total)}</td>${r.con ? `<td>${r.r30}</td>
-      <td>${r.neg ? `<span class="gr-tag bad">${r.neg}</span>` : '0'}</td><td>${r.sin}</td><td>${r.al ? `<span class="gr-tag bad">${r.al}</span>` : '0'}</td>` : '<td>—</td><td>—</td><td>—</td><td>—</td>'}</tr>`).join('')}
+    <div class="gr-k">
+      <div><div class="t">Nota media (ponderada)</div><div class="v">${nf(media, 2)}</div><div class="s">${nf(conNota.length)} salones con nota · ${nf(conNota.reduce((s, r) => s + (r.total || 0), 0))} reseñas</div></div>
+      ${cp.n ? kCob('Propios con ficha', cp, 'propio') : ''}
+      ${cf.n ? kCob('Franquicias con ficha', cf, 'franq') : ''}
+      <div><div class="t">Por debajo de 4</div><div class="v ${conNota.some((r) => r.nota < 4) ? 'pg-bad' : ''}">${nf(conNota.filter((r) => r.nota < 4).length)}</div><div class="s">${nf(base.reduce((s, r) => s + r.al, 0))} alarmas abiertas · ${nf(base.reduce((s, r) => s + r.sin, 0))} sin responder</div></div>
+    </div>
+    <div class="muted" style="font-size:12.5px;margin:-4px 0 10px">${porEst.map(([k, n]) => `${ESTADO[k]}: <b>${nf(n)}</b>`).join(' · ')} · <b>${nf(rows.length)}</b> en la lista</div>
+    <div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Salón</th><th class="l">Tipo</th><th class="l">Marca</th><th class="l">Lo lleva</th><th class="l">Ficha</th><th>Nota</th><th>Variación 90 días</th><th>Reseñas totales</th><th>Reseñas 30 días</th><th>Negativas 30 días</th><th>Sin responder</th><th>Alarmas</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr data-l="${r.id}"><td class="l">${esc(r.nombre)}${r.ciudad ? ` <span class="muted" style="font-size:12px">${esc(r.ciudad)}</span>` : ''}</td><td class="l">${r.tipo === 'propio' ? 'Propio' : 'Franquicia'}</td><td class="l">${esc(r.marca)}</td><td class="l">${esc(r.am)}</td>
+      <td class="l">${r.est === 'con' ? '<span class="gr-tag ok">Conectada</span>' : r.est === 'lec' ? '<span class="gr-tag" title="Solo nota y 5 reseñas destacadas, leídas por Places">Solo lectura</span>'
+        : `<span class="gr-tag ${r.est === 'sin' ? '' : 'warn'}">${ESTADO[r.est]}</span>${isAdmin() && r.est !== 'con' ? ' <button class="btn sm ghost" data-gr-conx title="Elegir o buscar su ficha en Conexión">Elegir</button>' : ''}`}</td>
+      <td data-v="${r.nota ?? ''}"><b>${nf(r.nota, 1)}</b></td>
+      <td data-v="${r.d90 ?? ''}" class="${r.d90 > 0 ? 'pg-ok' : r.d90 < 0 ? 'pg-bad' : ''}">${r.d90 == null ? '—' : (r.d90 > 0 ? '+' : '') + nf(r.d90, 2)}</td><td data-v="${r.total ?? ''}">${r.total == null ? '—' : nf(r.total)}</td>${r.con ? `<td>${r.r30}</td>
+      <td>${r.neg ? `<span class="gr-tag bad">${r.neg}</span>` : '0'}</td><td>${r.sin}</td><td>${r.al ? `<span class="gr-tag bad">${r.al}</span>` : '0'}</td>` : '<td>—</td><td>—</td><td>—</td><td>—</td>'}</tr>`).join('') || '<tr><td colspan="12"><div class="empty">Ningún salón con estos filtros.</div></td></tr>'}
     </tbody></table></div>`;
 }
 
