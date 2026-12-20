@@ -539,9 +539,9 @@ export async function renderDashboard(el, sid, ctx) {
     const m = /^dn-(\d+)-(.+)$/.exec(profId || '');
     F.trab ||= {};
     if (!(profId in F.trab)) {
-      // Canarias (Dunasoft) por código del TPV; Maxneo por sistema_id = id del profesional en Maxneo.
-      const q = C.sb.from('trabajadores').select('id').eq('company_id', EMPRESA());
-      const { data } = await (m ? q.contains('codigos_tpv', JSON.stringify([{ centro: m[1], codigo: m[2] }])) : q.eq('sistema', 'maxneo').eq('sistema_id', String(profId))).limit(1);
+      // Por el código del TPV: Canarias (Dunasoft) centro + código; Maxneo centro «maxneo» + id del profesional.
+      const cod = m ? { centro: m[1], codigo: m[2] } : { centro: 'maxneo', codigo: String(profId) };
+      const { data } = await C.sb.from('trabajadores').select('id').eq('company_id', EMPRESA()).contains('codigos_tpv', JSON.stringify([cod])).limit(1);
       F.trab[profId] = data?.[0]?.id || null;
     }
     const tid = F.trab[profId]; const nav = root.querySelector('.eq-crumbs');
