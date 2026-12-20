@@ -8,6 +8,7 @@
    deja constancia en el registro de auditoría, y se abre con un enlace firmado que caduca en 2 minutos.
    Más adelante cada trabajador verá solo las suyas desde su app. */
 import { nominasStorage } from './storage.js?v=5';
+import { calcular, VARIANTES, SISTEMAS } from './comisiones.js?v=1';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -38,6 +39,7 @@ function css() {
   table.tr-t .l { text-align:left; }
   table.tr-t tbody tr[data-t] { cursor:pointer; } table.tr-t tbody tr[data-t]:hover { background:var(--soft); }
   table.tr-t tr.old td { color:var(--muted); font-size:12px; }
+  .tr-mas { color:#1f7a3d; } .tr-menos { color:#b42318; }
   .tr-k { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; margin-bottom:14px; }
   .tr-k > div { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; }
   .tr-k .t { font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); font-weight:700; }
@@ -65,19 +67,20 @@ export async function renderLista(el, sid, ctx) {
   C = ctx || C; css();
   if (!isAdmin()) { el.innerHTML = `<div class="page">${C.headHtml('Trabajadores', '')}<div class="card"><div class="empty">Solo el administrador ve las nóminas.</div></div></div>`; return; }
   el.innerHTML = `<div class="page">${C.headHtml('Trabajadores', 'Cargando…')}</div>`;
-  let T, N, L;
+  let T, N, L, CM;
   try {
-    [T, N, L] = await Promise.all([
-      todas(() => C.sb.from('trabajadores').select('id,dni,nombre,centro,local_id').eq('company_id', EMPRESA()).order('nombre')),
+    [T, N, L, CM] = await Promise.all([
+      todas(() => C.sb.from('trabajadores').select('id,dni,nombre,centro,local_id,sistema,sistema_param,codigos_tpv').eq('company_id', EMPRESA()).order('nombre')),
       todas(() => C.sb.from('trabajador_nominas').select('id,trabajador_id,mes,correo,estado,liquido,comision,conceptos,centro,origen').eq('company_id', EMPRESA()).order('mes')),
       C.sb.from('locales').select('id,nombre').eq('company_id', EMPRESA()).eq('propio', true).limit(5000),
+      todas(() => C.sb.from('trabajador_comision_mes').select('trabajador_id,mes,servicios,productos,variante,calculado,pagado').eq('company_id', EMPRESA()).order('mes')),
     ]);
   } catch (e) { C.err(e); return; }
   const locs = new Map((L.data || []).map((l) => [l.id, l.nombre]));
   const porT = new Map();
   for (const n of N) { if (!porT.has(n.trabajador_id)) porT.set(n.trabajador_id, []); porT.get(n.trabajador_id).push(n); }
   const F = (C.S.trF ||= {});
-  if (F.sel && T.some((t) => t.id === F.sel)) return renderFicha(el, sid, T.find((t) => t.id === F.sel), porT.get(F.sel) || [], locs);
+  if (F.sel && T.some((t) => t.id === F.sel)) return renderFicha(el, sid, T.find((t) => t.id === F.sel), porT.get(F.sel) || [], locs, CM.filter((c) => c.trabajador_id === F.sel));
 
   const fin = N.filter((n) => n.estado === 'final');
   const totCom = fin.reduce((s, n) => s + (+n.comision || 0), 0);
@@ -106,7 +109,7 @@ export async function renderLista(el, sid, ctx) {
   pinta();
 }
 
-function renderFicha(el, sid, t, ns, locs) {
+function renderFicha(el, sid, t, ns, locs, cm = []) {
   const F = C.S.trF;
   const fin = ns.filter((n) => n.estado === 'final').sort((a, b) => b.mes.localeCompare(a.mes) || b.correo.localeCompare(a.correo));
   const old = ns.filter((n) => n.estado !== 'final');
@@ -118,6 +121,8 @@ function renderFicha(el, sid, t, ns, locs) {
   for (const n of fin) { rows.push(fila(n, '')); old.filter((o) => o.mes === n.mes).sort((a, b) => b.correo.localeCompare(a.correo)).forEach((o) => rows.push(fila(o, 'old'))); }
   el.innerHTML = `<div class="page">${C.headHtml(capital(t.nombre), `DNI ${esc(t.dni)} · ${esc(capital(t.centro || ''))}${locs.get(t.local_id) ? ' · ' + esc(locs.get(t.local_id)) : ''}`, '<button class="btn" id="tr-back">‹ Volver</button>')}
     <div class="tr-k"><div><div class="t">Nóminas 2026</div><div class="v">${fin.length}</div></div><div><div class="t">Líquido cobrado</div><div class="v">${eur(liq)}</div></div><div><div class="t">Comisiones en nómina</div><div class="v">${eur(com)}</div></div></div>
+    ${comisionesHtml(t, fin, cm)}
+    <h3 style="margin:18px 0 8px">Nóminas</h3>
     <div class="tr-wrap"><table class="tr-t" data-nosort><thead><tr><th class="l">Mes</th><th>Líquido</th><th>Comisión</th><th class="l">Conceptos de comisión</th><th class="l">Centro</th><th class="l">Correo de RRHH</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
     <p class="sub" style="margin-top:10px">Si RRHH mandó una nómina corregida en un correo posterior, manda la última; la anterior se queda debajo como «sustituida». Cada vez que se abre una nómina queda registrado.</p>
   </div>`;
@@ -133,6 +138,51 @@ function renderFicha(el, sid, t, ns, locs) {
       if (w) w.location.href = url; else location.href = url;
     } catch (e) { w?.close(); C.err(e); }
   });
+}
+
+/* ---------- comisiones: calculado frente a pagado ---------- */
+// Desglose de la nómina: «Comisiones e incentivos» = servicios, «Comisiones» = producto,
+// «Comisión servicios» = fijo de responsable de salón (100 o 50 €), «Comisiones manager» aparte.
+function desglose(n) {
+  const o = { servicios: 0, productos: 0, fijo: 0, otros: 0 };
+  for (const c of (n?.conceptos || [])) {
+    const k = String(c.concepto).toUpperCase();
+    if (/INCENTIVOS/.test(k)) o.servicios += +c.importe || 0;
+    else if (/SERVICIOS|MANAGER/.test(k)) o.fijo += +c.importe || 0;
+    else if (/^COMISIONES$/.test(k)) o.productos += +c.importe || 0;
+    else o.otros += +c.importe || 0;
+  }
+  return o;
+}
+const mesSig = (m) => { const y = +m.slice(0, 4), mm = +m.slice(5, 7); return mm === 12 ? `${y + 1}-01-01` : `${y}-${String(mm + 1).padStart(2, '0')}-01`; };
+function comisionesHtml(t, fin, cm) {
+  const cod = (t.codigos_tpv || []).map((c) => `${esc(c.codigo)} · ${esc(capital(c.nombre))}`).join(', ');
+  const sis = t.sistema ? (SISTEMAS[t.sistema] || t.sistema) + (t.sistema_param?.producto_pct ? ` · producto al ${nf(t.sistema_param.producto_pct * 100, 0)} %` : '') : 'Sin sistema asignado todavía';
+  const porMes = new Map(fin.map((n) => [n.mes, n]));
+  // Lo calculado con su tabla es la comisión teórica. Lo que la nómina paga de más o de menos es un
+  // ajuste de dirección (acuerdo personal, premio, sanción por un servicio devuelto…): se enseña aparte.
+  const cuenta = { sin: 0, mas: 0, menos: 0, eMas: 0, eMenos: 0 };
+  const difTd = (v) => v == null ? '<td data-v="">—</td>' : `<td data-v="${v}" class="${Math.abs(v) <= 5 ? '' : v > 0 ? 'tr-mas' : 'tr-menos'}">${Math.abs(v) <= 5 ? '—' : (v > 0 ? '+' : '') + eur(v)}</td>`;
+  const filas = cm.slice().sort((a, b) => b.mes.localeCompare(a.mes)).map((c) => {
+    const r = calcular(c.variante, +c.servicios, +c.productos, c.mes.slice(0, 7));
+    const nom = porMes.get(mesSig(c.mes)); const d = nom ? desglose(nom) : null;
+    const cs = r.servicios + r.bono;
+    const pag = d ? d.servicios + d.productos : null;
+    const dif = pag == null ? null : pag - r.total;
+    const dS = d ? d.servicios - cs : null, dP = d ? d.productos - r.productos : null;
+    if (dif != null) { if (Math.abs(dif) <= 5) cuenta.sin++; else if (dif > 0) { cuenta.mas++; cuenta.eMas += dif; } else { cuenta.menos++; cuenta.eMenos += dif; } }
+    const tipo = dif == null ? '' : Math.abs(dif) <= 5 ? '<span class="pg-ok">Según tabla</span>' : dif > 0 ? '<span class="tr-mas">Ajuste a favor</span>' : (pag <= 0.005 && r.total > 0 ? '<span class="tr-menos">Sin comisión (¿sanción?)</span>' : '<span class="tr-menos">Ajuste en contra</span>');
+    return `<tr><td class="l" data-v="${c.mes.replace(/-/g, '')}">${mesTxt(c.mes)}</td><td data-v="${c.servicios}">${eur(+c.servicios)}</td><td data-v="${c.productos}">${eur(+c.productos)}</td><td class="l">${esc(VARIANTES[c.variante] || c.variante || '')}</td>
+      <td data-v="${cs}">${eur(cs)}</td><td data-v="${r.productos}">${eur(r.productos)}</td><td data-v="${r.total}"><b>${eur(r.total)}</b></td>
+      ${difTd(dS)}${difTd(dP)}<td data-v="${dif ?? ''}" class="${dif == null || Math.abs(dif) <= 5 ? '' : dif > 0 ? 'tr-mas' : 'tr-menos'}"><b>${dif == null ? '—' : Math.abs(dif) <= 5 ? '0' : (dif > 0 ? '+' : '') + eur(dif)}</b></td>
+      <td data-v="${pag ?? ''}"><b>${pag == null ? 'sin nómina' : eur(pag)}</b></td><td data-v="${d?.fijo ?? ''}">${d && d.fijo ? eur(d.fijo) : '—'}</td><td class="l">${tipo}</td></tr>`;
+  });
+  const n = cuenta.sin + cuenta.mas + cuenta.menos;
+  const resumen = n ? ` · <b>${cuenta.sin} de ${n} meses según tabla</b>${cuenta.mas ? ` · ${cuenta.mas} con ajuste a favor (<span class="tr-mas">+${eur(cuenta.eMas)}</span>)` : ''}${cuenta.menos ? ` · ${cuenta.menos} con ajuste en contra (<span class="tr-menos">${eur(cuenta.eMenos)}</span>)` : ''}` : '';
+  return `<h3 style="margin:6px 0 8px">Comisiones: calculado con su tabla y diferencia pagada</h3>
+    <p class="sub" style="margin:0 0 8px"><b>Sistema:</b> ${esc(sis)}${cod ? ` · <b>Código en Dunasoft:</b> ${cod}` : ''}${resumen}</p>
+    ${cm.length ? `<div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Mes de venta</th><th>Servicios</th><th>Productos</th><th class="l">Cálculo</th><th>Com. servicios</th><th>Com. producto</th><th>Calculado</th><th>Diferencia servicios</th><th>Diferencia producto</th><th>Diferencia</th><th>Pagado en nómina</th><th>Fijo responsable</th><th class="l">Tipo</th></tr></thead><tbody>${filas.join('')}</tbody></table></div>
+    <p class="sub" style="margin-top:6px">Calculado = lo que sale de su tabla con las ventas sin IGIC de Dunasoft («Comisión por empleado»). Diferencia = lo que la nómina del mes siguiente paga de más (ajuste a favor: acuerdo, premio) o de menos (ajuste en contra: por ejemplo, sanción por un servicio devuelto). Hasta 5 € se da por cuadrado. El fijo de responsable de salón va aparte y no entra en la tabla.</p>` : '<div class="card"><div class="empty">Aún no hay ventas cargadas para calcular sus comisiones.</div></div>'}`;
 }
 
 /* ---------- carga ---------- */
@@ -184,9 +234,21 @@ export async function renderCarga(el, sid, ctx) {
   el.innerHTML = `<div class="page">${C.headHtml('Carga de nóminas', 'Elige la carpeta «por-trabajador» (Descargas › nominas-canarias-2026): una carpeta por trabajador, un PDF por mes y el índice.', '<button class="btn" id="tr-ver">Ver trabajadores</button>')}
     <label class="tr-drop"><input type="file" id="tr-dir" webkitdirectory directory multiple hidden><b>Elegir la carpeta «por-trabajador»</b><br><span class="sub">Se suben los PDF a un almacén privado (solo tú) y se guarda cada nómina en la ficha de su trabajador. Si vuelves a cargar, se actualiza sin duplicar.</span></label>
     <div id="tr-prev" style="margin-top:14px"></div>
+    <label class="tr-drop" style="margin-top:14px"><input type="file" id="tr-com" accept=".json" hidden><b>Cargar la comprobación de comisiones</b><br><span class="sub">Archivo comisiones-canarias-2026.json (ventas de Dunasoft por estilista y mes, variante de cálculo y lo pagado).</span></label>
+    <div id="tr-com-msg" style="margin-top:10px"></div>
   </div>`;
   C.bindMenu?.(el);
   el.querySelector('#tr-ver').onclick = () => { location.hash = 'trabajadores-' + sid; };
+  el.querySelector('#tr-com').onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const msg = el.querySelector('#tr-com-msg'); msg.innerHTML = '<div class="card"><div class="empty">Cargando…</div></div>';
+    try {
+      const p = JSON.parse(await f.text());
+      const { data, error } = await C.sb.rpc('trabajador_comisiones_cargar', { p });
+      if (error) throw error;
+      msg.innerHTML = `<div class="card"><h3>Cargado</h3><p>${nf(data.filas, 0)} meses de comisión de ${nf(data.trabajadores, 0)} trabajadores. Míralo en la ficha de cada uno.</p></div>`;
+    } catch (err) { msg.innerHTML = ''; C.err(err); }
+  };
   el.querySelector('#tr-dir').onchange = async (e) => {
     const files = [...e.target.files];
     const prev = el.querySelector('#tr-prev');
