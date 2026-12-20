@@ -11,6 +11,7 @@
 //   places_buscar (admin) busca la ficha de los salones abiertos que aún no la tienen
 //   places_leer   (admin) lee ahora la nota de un lote
 //   places_elegir (admin) elige la ficha correcta de un salón dudoso (o «no tiene ficha»)
+//   places_manual (admin) busca a mano (texto o enlace de Google Maps) y deja los resultados para elegir
 //   places_rebuscar (admin) vuelve a buscar un salón
 //
 // Portable: solo fetch y PostgreSQL. Secretos en variables de entorno: GOOGLE_PLACES_KEY (clave limitada a la Places API),
@@ -127,6 +128,59 @@ async function buscarPlaces(companyId: string, limite = LOTE_BUSCAR) {
   }
   return out;
 }
+// lee de Google la nota, el nº de reseñas y 5 reseñas destacadas de una ficha y lo guarda
+async function leerUna(companyId: string, f: { id: number; local_id: number; place_id: string; titulo?: string | null }) {
+  const p = await places(`places/${encodeURIComponent(f.place_id)}?languageCode=es`, "id,displayName,formattedAddress,googleMapsUri,rating,userRatingCount,reviews");
+  const resenas = (p.reviews || []).slice(0, 5).map((r: any) => ({
+    estrellas: r.rating ?? null, texto: r.originalText?.text || r.text?.text || null, autor: r.authorAttribution?.displayName || null,
+    autor_uri: r.authorAttribution?.uri || null, fecha: r.publishTime || null, hace: r.relativePublishTimeDescription || null, uri: r.googleMapsUri || null,
+  }));
+  const nota = p.rating ?? null, total = p.userRatingCount ?? null;
+  await db.from("google_fichas").update({ titulo: p.displayName?.text || f.titulo || null, direccion: p.formattedAddress || null, maps_uri: p.googleMapsUri || null,
+    nota, total, resenas_places: resenas, leida_at: iso(), last_error: null, updated_at: iso() }).eq("id", f.id);
+  if (nota != null) await db.from("google_nota_dia").upsert({ company_id: companyId, ficha_id: f.id, local_id: f.local_id, dia: hoy(), nota, total }, { onConflict: "ficha_id,dia" });
+  return { titulo: p.displayName?.text || null, nota, total };
+}
+
+// Búsqueda a mano: un texto («The Barber Company Las Arenas») o un enlace de Google Maps (también los cortos maps.app.goo.gl).
+// Del enlace se saca el nombre y las coordenadas y se busca alrededor de ese punto.
+async function buscarManual(texto: string) {
+  let t = String(texto || "").trim().slice(0, 2000);
+  if (!t) throw new Error("Escribe el nombre del salón o pega el enlace de Google Maps");
+  let consulta = t, cerca: { latitude: number; longitude: number } | null = null, pid: string | null = null;
+  if (/^https?:\/\//i.test(t)) {
+    let url = t;
+    // enlaces cortos: seguir las redirecciones (solo dominios de Google)
+    for (let i = 0; i < 4 && /^https?:\/\/(maps\.app\.goo\.gl|goo\.gl)\//i.test(url); i++) {
+      const r = await fetch(url, { redirect: "manual" });
+      const loc = r.headers.get("location");
+      if (!loc) break;
+      url = new URL(loc, url).toString();
+    }
+    let host = "";
+    try { host = new URL(url).hostname; } catch { throw new Error("El enlace no es válido"); }
+    if (!/(^|\.)google\.[a-z.]+$|(^|\.)goo\.gl$/i.test(host)) throw new Error("Pega un enlace de Google Maps");
+    const u = decodeURIComponent(url);
+    pid = (u.match(/[?&]query_place_id=([A-Za-z0-9_-]{10,})/) || u.match(/place_id:([A-Za-z0-9_-]{10,})/) || [])[1] || null;
+    const nombre = (u.match(/\/maps\/place\/([^/@?]+)/) || [])[1];
+    const at = u.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || u.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/); // !3d!4d = el punto exacto de la ficha
+    if (at) cerca = { latitude: Number(at[1]), longitude: Number(at[2]) };
+    consulta = nombre ? nombre.replace(/\+/g, " ") : (new URL(url).searchParams.get("q") || "");
+    if (!pid && !consulta) throw new Error("No he podido leer ese enlace. Prueba a escribir el nombre del salón y la ciudad.");
+  }
+  const mask = "places.id,places.displayName,places.formattedAddress,places.googleMapsUri";
+  let res: any[] = [];
+  if (pid) {
+    const p = await places(`places/${encodeURIComponent(pid)}?languageCode=es`, "id,displayName,formattedAddress,googleMapsUri");
+    res = [p];
+  } else {
+    const body: any = { textQuery: consulta, languageCode: "es", regionCode: "ES", pageSize: 5 };
+    if (cerca) body.locationBias = { circle: { center: cerca, radius: 300 } };
+    res = (await places("places:searchText", mask, body)).places || [];
+  }
+  return { porEnlace: !!(pid || cerca), candidatos: res.slice(0, 5).map((p: any) => ({ place_id: p.id, nombre: p.displayName?.text || "", direccion: p.formattedAddress || "", maps_uri: p.googleMapsUri || null })) };
+}
+
 async function leerPlaces(companyId: string, limite = LOTE_PLACES, todas = false) {
   // limpieza: lo de Places con más de 30 días no se guarda
   const corte = new Date(Date.now() - PLACES_CACHE_DIAS * 864e5);
@@ -151,15 +205,7 @@ async function leerPlaces(companyId: string, limite = LOTE_PLACES, todas = false
   for (const f of toca) {
     if (conectados.has(f.local_id)) continue;
     try {
-      const p = await places(`places/${encodeURIComponent(f.place_id)}?languageCode=es`, "id,displayName,formattedAddress,googleMapsUri,rating,userRatingCount,reviews");
-      const resenas = (p.reviews || []).slice(0, 5).map((r: any) => ({
-        estrellas: r.rating ?? null, texto: r.originalText?.text || r.text?.text || null, autor: r.authorAttribution?.displayName || null,
-        autor_uri: r.authorAttribution?.uri || null, fecha: r.publishTime || null, hace: r.relativePublishTimeDescription || null, uri: r.googleMapsUri || null,
-      }));
-      const nota = p.rating ?? null, total = p.userRatingCount ?? null;
-      await db.from("google_fichas").update({ titulo: p.displayName?.text || f.titulo, direccion: p.formattedAddress || null, maps_uri: p.googleMapsUri || null,
-        nota, total, resenas_places: resenas, leida_at: iso(), last_error: null, updated_at: iso() }).eq("id", f.id);
-      if (nota != null) await db.from("google_nota_dia").upsert({ company_id: companyId, ficha_id: f.id, local_id: f.local_id, dia: hoy(), nota, total }, { onConflict: "ficha_id,dia" });
+      await leerUna(companyId, f);
       out.leidas++;
     } catch (e) {
       const m = String((e as Error).message || e).slice(0, 300);
@@ -227,7 +273,19 @@ Deno.serve(async (req) => {
         : { place_id: null, busqueda: "descartada", casado: null, verificado: true, nota: null, total: null, resenas_places: null, updated_at: iso() }).eq("id", f.id);
       if (!pid) await db.from("google_nota_dia").delete().eq("ficha_id", f.id);
       await audit(co, "google_places_elegir", { por: u.email, ficha: f.id, local: f.local_id, place_id: pid || null });
-      return json({ ok: true });
+      // se lee en el momento, sin esperar a la pasada de la noche
+      let leida: any = null;
+      if (pid) { try { leida = await leerUna(co, { id: f.id, local_id: f.local_id, place_id: pid, titulo: c?.nombre }); } catch (e) { leida = { error: String((e as Error).message || e) }; } }
+      return json({ ok: true, leida });
+    }
+    if (op === "places_manual") {
+      const { data: f } = await db.from("google_fichas").select("id,local_id").eq("company_id", co).eq("origen", "places").eq("id", Number(b.id)).maybeSingle();
+      if (!f) return json({ error: "Ficha no encontrada" }, 404);
+      const r = await buscarManual(String(b.texto || ""));
+      if (!r.candidatos.length) return json({ error: "Google no ha encontrado nada con eso. Prueba con otro nombre o con el enlace de la ficha." }, 404);
+      await db.from("google_fichas").update({ candidatos: r.candidatos, busqueda: "dudosa", updated_at: iso() }).eq("id", f.id);
+      await audit(co, "google_places_manual", { por: u.email, ficha: f.id, local: f.local_id });
+      return json(r);
     }
     if (op === "places_rebuscar") {
       const { error } = await db.from("google_fichas").delete().eq("company_id", co).eq("origen", "places").eq("local_id", Number(b.local_id));

@@ -190,7 +190,7 @@ export async function render(el, sid, ctx) {
   if (!tabs.some(([k]) => k === P.tab)) P.tab = 'salones';
   let body = '';
   try {
-    const { data: L } = await C.sb.from('locales').select('id,nombre,marca,propio,responsable').eq('company_id', EMPRESA()).limit(5000);
+    const { data: L } = await C.sb.from('locales').select('id,nombre,marca,propio,responsable,estado,ciudad').eq('company_id', EMPRESA()).limit(5000);
     const locs = new Map((L || []).map((l) => [l.id, l.nombre]));
     const locInfo = new Map((L || []).map((l) => [l.id, l]));
     const soloPropios = sid === 'propios';
@@ -378,7 +378,8 @@ async function vConexion(L) {
   L_cache = L;
   const [e, pe] = await Promise.all([fn('estado'), fn('estado', {}, 'google-places').catch((x) => ({ error: x.message }))]);
   Object.assign(e, { places: pe.places || [], places_configurado: !!pe.places_configurado, places_error: pe.error });
-  const opts = [...L].sort((a, b) => a.nombre.localeCompare(b.nombre));
+  // solo salones abiertos con nosotros (en explotación)
+  const opts = L.filter((l) => l.estado === 'explotacion').sort((a, b) => a.nombre.localeCompare(b.nombre));
   const fichas = e.fichas || [];
   const sinCasar = fichas.filter((f) => !f.local_id).length;
   return `${e.configurado ? '' : '<div class="gr-note">Falta configurar las claves de Google (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET y TOKEN_KEY) en el servidor.</div>'}
@@ -399,15 +400,17 @@ async function vConexion(L) {
 }
 // salones de toda la red buscados en Google (Places API): solo nota y 5 reseñas destacadas
 function placesHtml(e, L) {
-  const pl = e.places || [];
-  const nom = new Map(L.map((l) => [l.id, l.nombre]));
+  const nom = new Map(L.map((l) => [l.id, l.nombre + (l.ciudad ? ` (${l.ciudad})` : '')]));
+  const abiertos = new Set(L.map((l) => l.id)); // L ya trae solo los salones en explotación
+  const pl = (e.places || []).filter((f) => abiertos.has(f.local_id));
   const n = (b) => pl.filter((f) => f.busqueda === b).length;
   const dudosas = pl.filter((f) => f.busqueda === 'dudosa' || f.busqueda === 'sin_resultado').sort((a, b) => (nom.get(a.local_id) || '').localeCompare(nom.get(b.local_id) || ''));
   const auto = pl.filter((f) => f.busqueda === 'casada' && !f.verificado).sort((a, b) => (nom.get(a.local_id) || '').localeCompare(nom.get(b.local_id) || ''));
   const fila = (f, conf) => `<tr><td class="l">${esc(nom.get(f.local_id) || '')}</td>
     <td class="l" style="white-space:normal;min-width:320px">${conf ? `${f.maps_uri ? `<a href="${esc(f.maps_uri)}" target="_blank" rel="noopener">${esc(f.titulo || '')}</a>` : esc(f.titulo || '')}<div class="muted" style="font-size:12px">${esc(f.direccion || '')}</div>` : ''}
       ${(f.candidatos || []).filter((c) => !conf || c.place_id !== undefined).length && !conf ? `<select class="input" data-gpl="${f.id}" style="min-width:300px"><option value="">— Elige la ficha de Google —</option>${(f.candidatos || []).map((c) => `<option value="${esc(c.place_id)}">${esc(c.nombre)} · ${esc(c.direccion)}</option>`).join('')}</select>` : conf ? '' : '<span class="muted">Google no ha encontrado nada</span>'}</td>
-    <td class="l">${conf ? `<button class="btn sm" data-gplok="${f.id}" data-p="${esc(f.place_id || '')}">Es correcta</button> ` : ''}<button class="btn sm ghost" data-gplre="${f.local_id}">Buscar de nuevo</button> <button class="btn sm ghost" data-gpl0="${f.id}">No tiene ficha</button></td></tr>`;
+    <td class="l">${conf ? `<button class="btn sm" data-gplok="${f.id}" data-p="${esc(f.place_id || '')}">Es correcta</button> ` : ''}<button class="btn sm ghost" data-gpl0="${f.id}" title="El salón no tiene ficha en Google: no se vuelve a buscar ni se lee.">No tiene ficha</button>
+      <div class="gr-row" style="margin-top:6px"><input class="input" data-gplq="${f.id}" placeholder="Buscar a mano: nombre y ciudad, o pega el enlace de Google Maps" style="min-width:320px;flex:1"><button class="btn sm" data-gplm="${f.id}">Buscar</button></div></td></tr>`;
   return `<div class="card" style="margin-bottom:12px"><h3>Resto de salones (búsqueda en Google)</h3>
     <p class="sub">Para los salones sin ficha conectada, Synqalia busca su ficha en Google y lee cada semana (de madrugada) la nota, el número de reseñas y 5 reseñas destacadas (lo que ve cualquiera en Google Maps). Google no deja guardar esos datos más de 30 días.</p>
     ${e.places_error ? `<div class="gr-note">${esc(e.places_error)}</div>` : e.places_configurado ? '' : '<div class="gr-note">Falta guardar la clave de la Places API (GOOGLE_PLACES_KEY) en el servidor.</div>'}
@@ -417,10 +420,37 @@ function placesHtml(e, L) {
     ${auto.length ? `<h4 style="margin:12px 0 6px">Encontradas solas, sin revisar (${auto.length})</h4><div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Salón</th><th class="l">Ficha de Google</th><th class="l"></th></tr></thead><tbody>${auto.map((f) => fila(f, true)).join('')}</tbody></table></div>` : ''}
   </div>`;
 }
-function bindConexion(el, again) {
+function bindConexion(el, again0) {
+  // al volver a pintar, quedarse en el mismo sitio de la lista (se eligen fichas una tras otra)
+  const again = async () => {
+    const m = document.querySelector('main'); const y = m ? m.scrollTop : window.scrollY;
+    await again0();
+    if (m) m.scrollTop = y; else window.scrollTo(0, y);
+  };
   const pb = el.querySelector('#gr-plb'); if (pb) pb.onclick = async () => { pb.disabled = true; pb.textContent = 'Buscando…'; try { const r = await fn('places_buscar', { lote: 40 }, 'google-places'); C.toast(`${r.buscados} buscados: ${r.casados} encontrados, ${r.dudosos} por elegir, ${r.sin_resultado} sin resultado${r.restantes ? ` · quedan ${r.restantes} (vuelve a pulsar o se harán solos esta noche)` : ''}`); } catch (e) { C.err(e); } again(); };
   const pll = el.querySelector('#gr-pll'); if (pll) pll.onclick = async () => { pll.disabled = true; pll.textContent = 'Leyendo…'; try { const r = await fn('places_leer', { lote: 60 }, 'google-places'); C.toast(`${r.leidas} notas leídas${r.errores?.length ? ` · ${r.errores.length} con error` : ''}`); } catch (e) { C.err(e); } again(); };
-  const elegir = async (id, place_id) => { try { await fn('places_elegir', { id, place_id }, 'google-places'); C.toast(place_id ? 'Ficha elegida' : 'Marcado sin ficha'); } catch (e) { C.err(e); } again(); };
+  const elegir = async (id, place_id) => {
+    try {
+      const r = await fn('places_elegir', { id, place_id }, 'google-places');
+      const l = r.leida;
+      C.toast(!place_id ? 'Marcado sin ficha: no se vuelve a buscar' : l && !l.error ? `Ficha enlazada y leída: ${nf(l.nota, 1)} ★ con ${nf(l.total)} reseñas` : 'Ficha enlazada; la nota se leerá esta noche');
+    } catch (e) { C.err(e); }
+    again();
+  };
+  const manual = async (id) => {
+    const q = el.querySelector(`[data-gplq="${id}"]`); const b = el.querySelector(`[data-gplm="${id}"]`);
+    if (!q.value.trim()) return C.toast('Escribe el nombre y la ciudad, o pega el enlace de Google Maps');
+    b.disabled = true; b.textContent = 'Buscando…';
+    try {
+      const r = await fn('places_manual', { id, texto: q.value.trim() }, 'google-places');
+      // con un enlace que da una sola ficha, se enlaza directamente
+      if (r.porEnlace && r.candidatos.length === 1) return elegir(id, r.candidatos[0].place_id);
+      C.toast(`${r.candidatos.length} resultados: elige la ficha en el desplegable`);
+    } catch (e) { C.err(e); }
+    again();
+  };
+  el.querySelectorAll('[data-gplm]').forEach((b) => b.onclick = () => manual(+b.dataset.gplm));
+  el.querySelectorAll('[data-gplq]').forEach((q) => q.onkeydown = (ev) => { if (ev.key === 'Enter') manual(+q.dataset.gplq); });
   el.querySelectorAll('[data-gpl]').forEach((s) => s.onchange = () => s.value && elegir(+s.dataset.gpl, s.value));
   el.querySelectorAll('[data-gplok]').forEach((b) => b.onclick = () => elegir(+b.dataset.gplok, b.dataset.p));
   el.querySelectorAll('[data-gpl0]').forEach((b) => b.onclick = () => elegir(+b.dataset.gpl0, ''));
