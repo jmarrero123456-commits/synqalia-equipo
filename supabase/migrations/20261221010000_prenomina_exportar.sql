@@ -7,7 +7,7 @@ declare v_co text := app_empresa_actual();
 begin
   if not is_admin() then raise exception 'Solo un administrador exporta la prenómina'; end if;
   insert into audit_log(company_id, accion, detalle)
-  values (v_co, 'prenomina_exportar', jsonb_build_object('por', me_email(), 'mes_venta', p_mes, 'filas', p_filas, 'total', p_total));
+  values (v_co, 'prenomina_exportar', jsonb_build_object('por', me_email(), 'mes_nomina', p_mes, 'filas', p_filas, 'total', p_total));
 end $$;
 revoke all on function public.prenomina_exportar(date, int, numeric) from public;
 grant execute on function public.prenomina_exportar(date, int, numeric) to authenticated;
