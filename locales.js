@@ -5,7 +5,7 @@ import * as RT from './retro.js?v=2';
 import * as PG from './pyg.js?v=8';
 import { redStorage, isRedRef } from './storage.js?v=4';
 import * as MS from './maestro.js?v=2';
-import * as GR from './resenas.js?v=3';
+import * as GR from './resenas.js?v=4';
 /* Synqalia · Red · Ficha única del local
    Cada local físico tiene un ID de salón fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
    titular y quién lo lleva), códigos en otros sistemas, interacciones y fichas enlazadas (obras, Expansión).
@@ -78,7 +78,7 @@ export function sideButtons(sid, cur, ctx) {
   if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="pyg" aria-current="${cur('pyg', sid)}">Resultados de salones</button>`;
   if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="equipo" aria-current="${cur('equipo', sid)}">Dashboard de salones</button>`;
   if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="stock" aria-current="${cur('stock', sid)}">Stock de salones</button>`;
-  if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="resenas" aria-current="${cur('resenas', sid)}">Reseñas de Google</button>`;
+  if (sid === 'propios' || sid === 'franquicias' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="resenas" aria-current="${cur('resenas', sid)}">Reseñas de Google</button>`;
   if ((sid === 'propios' || sid === 'agenda') && isAdmin()) h += `<button data-lcv="trabajadores" aria-current="${cur('trabajadores', sid)}">Trabajadores</button>`;
   if (sid === 'franquicias' || (sid === 'agenda' && (isAdmin() || (C.S.spaces || []).some((x) => x.id === 'franquicias')))) h += `<button data-lcv="deuda" aria-current="${cur('deuda', sid)}">Deuda</button>`;
   h += `<button data-lcv="seguimiento" aria-current="${cur('seguimiento', sid)}">Seguimiento mensual</button>`;
