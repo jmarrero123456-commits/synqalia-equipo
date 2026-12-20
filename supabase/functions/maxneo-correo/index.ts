@@ -282,7 +282,10 @@ async function tick() {
     .in('tipo', TIPOS_FILAS).order('fecha').order('id').limit(12);
   const filas = [];
   for (const a of otras || []) if (!a.resultado?.muestra || (await hayTablaFilas())) filas.push(await procesarFilas(a));
-  return { ...leido, del_zip, cargas, catalogo, filas };
+  // Cargadores de cada módulo que leen de maxneo_filas (hoy: Dashboard de salones → turnos y reservas de 7 días).
+  let equipo: unknown = null;
+  if (await hayTablaFilas()) { const { data, error } = await db.rpc('equipo_cargar_pendientes'); equipo = error ? { error: error.message } : data; }
+  return { ...leido, del_zip, cargas, catalogo, filas, equipo };
 }
 
 Deno.serve(async (req) => {
