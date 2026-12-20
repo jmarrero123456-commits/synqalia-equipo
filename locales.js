@@ -5,7 +5,7 @@ import * as RT from './retro.js?v=2';
 import * as PG from './pyg.js?v=8';
 import { redStorage, isRedRef } from './storage.js?v=4';
 import * as MS from './maestro.js?v=2';
-import * as GR from './resenas.js?v=1';
+import * as GR from './resenas.js?v=2';
 /* Synqalia · Red · Ficha única del local
    Cada local físico tiene un ID de salón fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
    titular y quién lo lleva), códigos en otros sistemas, interacciones y fichas enlazadas (obras, Expansión).
@@ -199,7 +199,7 @@ export async function renderFicha(el, id, ctx) {
   const meL = C.S.me.email.toLowerCase();
   const tabs = [['resumen', 'Ficha del local']];
   if (l.propio && (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL))) tabs.push(['cuenta', 'Dashboard']);
-  if (l.propio && (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL))) tabs.push(['google', 'Google']);
+  if (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL)) tabs.push(['google', 'Google']);
   tabs.push(['historial', `Historial (${eventos.length + etapas.length})`], ['expedientes', `Expedientes (${items.length + xima.length})`]);
   if (!l.propio && (puede.has('deuda') || isAdmin())) tabs.push(['deuda', 'Deuda']);
   tabs.push(['compras', 'Compras'], ['fotos', 'Fotos'], ['codigos', `Códigos (${codigos.length})`]);

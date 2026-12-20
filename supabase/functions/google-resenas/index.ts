@@ -9,7 +9,15 @@
 //     fichas      (admin)            trae de Google la lista de fichas y casa cada una con su local por nombre
 //     leer        (admin)            lee ahora mismo un lote (lo mismo que la pasada diaria)
 //     responder   (admin o AM)       publica o cambia la respuesta a una reseña
+//     places_buscar (admin)          busca en Google (Places API) la ficha de los salones abiertos que aún no la tienen
+//     places_leer   (admin)          lee ahora la nota de un lote de fichas encontradas por búsqueda
+//     places_elegir (admin)          elige la ficha correcta de un salón dudoso (o la descarta)
 //   POST /google-resenas { op: "tick" } con cabecera x-cron-secret → pasada diaria en segundo plano (google_tick_llamar)
+//
+// Dos fuentes: 1) fichas CONECTADAS (Business Profile, cuenta de Google que las administra): todas las reseñas,
+// responder, menciones, alarmas y retos; 2) fichas por BÚSQUEDA (Places API, clave GOOGLE_PLACES_KEY): para el resto de
+// salones, solo nota, número de reseñas y 5 reseñas destacadas, leídas cada PLACES_DIAS días. Normas de Google Maps
+// Platform: se guarda el place_id; la nota y las reseñas de Places no se guardan más de 30 días.
 //
 // Qué hace la pasada: lee de Google las fichas que aún no se han leído hoy (lote de LOTE_FICHAS), guarda la nota del día,
 // las reseñas nuevas o cambiadas y marca las que ya no están; después la IA de Synqalia lee las reseñas nuevas (tono, temas
@@ -34,6 +42,11 @@ const LOTE_FICHAS = 12;        // fichas por pasada (cada pasada dura poco; el c
 const LOTE_IA = 40;            // reseñas que la IA lee por pasada
 const DIAS_RELECTURA = 60;     // cada día se repasan las reseñas de los últimos 60 días (respuestas, borradas)
 const DIAS_ALARMA = 30;        // solo abren alarma las reseñas negativas de los últimos 30 días (no el histórico)
+const PLACES_KEY = env("GOOGLE_PLACES_KEY") ?? "";
+const PLACES_DIAS = 7;         // cada salón por búsqueda se lee una vez por semana (dentro del cupo gratuito de Google)
+const PLACES_CACHE_DIAS = 30;  // máximo que Google deja guardar la nota y las reseñas de Places
+const LOTE_BUSCAR = 25;        // salones que se buscan por pasada
+const LOTE_PLACES = 40;        // fichas por búsqueda que se leen por pasada
 
 const db = clienteServicio();
 const cors = {
@@ -375,6 +388,140 @@ async function pasada(companyId: string | null) {
   return out;
 }
 
+/* ---------- fichas por búsqueda (Places API) ---------- */
+async function places(path: string, mask: string, body?: unknown) {
+  if (!PLACES_KEY) throw new Error("Falta configurar GOOGLE_PLACES_KEY (clave de la Places API) en el servidor");
+  const init: RequestInit = {
+    method: body ? "POST" : "GET",
+    headers: { "X-Goog-Api-Key": PLACES_KEY, "X-Goog-FieldMask": mask, "Content-Type": "application/json" },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  };
+  let r = await fetch(`https://places.googleapis.com/v1/${path}`, init);
+  for (let k = 0; k < 3 && (r.status === 429 || r.status >= 500); k++) {
+    await new Promise((res) => setTimeout(res, 1000 * (k + 1)));
+    r = await fetch(`https://places.googleapis.com/v1/${path}`, init);
+  }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e: any = new Error(`Google Places ${r.status}: ${j?.error?.message || r.statusText}`); e.status = r.status; throw e; }
+  return j;
+}
+// prefijos de marca que llevan los nombres de los locales («LL Goya», «OMC! Ayala»…)
+const PREFIJOS = /^(ll|llas|jld|omc!?|loida|nl|nlk|tbc|fp|jl)\s+/i;
+function marcaTokens(marca: string) {
+  return norm(marca).split(" ").filter((w) => w.length > 2 && !["the", "company", "hair", "and"].includes(w));
+}
+function consulta(l: any) {
+  const nombre = String(l.nombre || "").replace(PREFIJOS, "").replace(/\s+-\s+/g, " ");
+  return [l.marca, nombre, l.centro_comercial, l.direccion, l.cp, l.ciudad || l.provincia].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+}
+// Elige la ficha de Google del salón entre los resultados de la búsqueda. Solo «casada» si hay un candidato claro:
+// el nombre en Google lleva la marca y la dirección está en su código postal o su ciudad.
+function elegir(l: any, res: any[]) {
+  const mt = marcaTokens(l.marca || "");
+  const cp = String(l.cp || "").trim();
+  const ciudad = norm(l.ciudad || l.provincia || "");
+  const nt = tokens(String(l.nombre || "").replace(PREFIJOS, ""));
+  const cands = res.map((p) => {
+    const nom = norm(p.displayName?.text || "");
+    const dir = norm(p.formattedAddress || "");
+    const marca = mt.length ? mt.some((w) => nom.includes(w)) : true;
+    const lugar = (cp && dir.includes(cp)) || (!!ciudad && dir.includes(ciudad));
+    const a = tokens((p.displayName?.text || "") + " " + (p.formattedAddress || ""));
+    let s = 0; nt.forEach((w) => { if (a.has(w)) s++; });
+    return { p, marca, lugar, s: nt.size ? s / nt.size : 0 };
+  });
+  const buenos = cands.filter((c) => c.marca && c.lugar).sort((a, b) => b.s - a.s);
+  const candidatos = cands.slice(0, 5).map((c) => ({ place_id: c.p.id, nombre: c.p.displayName?.text || "", direccion: c.p.formattedAddress || "", maps_uri: c.p.googleMapsUri || null }));
+  if (buenos.length === 1 || (buenos.length > 1 && buenos[0].s > buenos[1].s)) return { place: buenos[0].p, candidatos };
+  return { place: null, candidatos };
+}
+async function buscarPlaces(companyId: string, limite = LOTE_BUSCAR) {
+  const [{ data: locs }, { data: ya }] = await Promise.all([
+    db.from("locales").select("id,nombre,marca,direccion,centro_comercial,cp,ciudad,provincia").eq("company_id", companyId).eq("estado", "explotacion").limit(5000),
+    db.from("google_fichas").select("local_id,origen").eq("company_id", companyId).not("local_id", "is", null),
+  ]);
+  const tiene = new Set((ya || []).map((f: any) => f.local_id));
+  const pend = (locs || []).filter((l: any) => !tiene.has(l.id));
+  const out = { buscados: 0, casados: 0, dudosos: 0, sin_resultado: 0, restantes: Math.max(0, pend.length - limite) };
+  for (const l of pend.slice(0, limite)) {
+    let fila: any = { company_id: companyId, origen: "places", local_id: l.id, buscada_at: iso(), updated_at: iso() };
+    try {
+      const j = await places("places:searchText", "places.id,places.displayName,places.formattedAddress,places.googleMapsUri",
+        { textQuery: consulta(l), languageCode: "es", regionCode: "ES", pageSize: 5 });
+      const res = j.places || [];
+      const { place, candidatos } = elegir(l, res);
+      if (place) {
+        fila = { ...fila, place_id: place.id, titulo: place.displayName?.text || null, direccion: place.formattedAddress || null, maps_uri: place.googleMapsUri || null, busqueda: "casada", casado: "auto", candidatos };
+        out.casados++;
+      } else {
+        fila = { ...fila, busqueda: res.length ? "dudosa" : "sin_resultado", candidatos };
+        res.length ? out.dudosos++ : out.sin_resultado++;
+      }
+    } catch (e) {
+      const m = String((e as Error).message || e);
+      if (/GOOGLE_PLACES_KEY|Places 40[03]/.test(m)) throw e; // sin clave o clave no válida: no seguir
+      fila = { ...fila, busqueda: "sin_resultado", last_error: m.slice(0, 300) };
+      out.sin_resultado++;
+    }
+    const { error } = await db.from("google_fichas").insert(fila);
+    if (error && error.code !== "23505") throw new Error(error.message); // 23505: otra pasada ya lo buscó a la vez
+    out.buscados++;
+  }
+  return out;
+}
+async function leerPlaces(companyId: string, limite = LOTE_PLACES, todas = false) {
+  // limpieza: lo de Places con más de 30 días no se guarda
+  const corte = new Date(Date.now() - PLACES_CACHE_DIAS * 864e5);
+  const { data: viejas } = await db.from("google_fichas").select("id").eq("company_id", companyId).eq("origen", "places");
+  const ids = (viejas || []).map((f: any) => f.id);
+  for (let i = 0; i < ids.length; i += 300) await db.from("google_nota_dia").delete().in("ficha_id", ids.slice(i, i + 300)).lt("dia", corte.toISOString().slice(0, 10));
+  await db.from("google_fichas").update({ nota: null, total: null, resenas_places: null }).eq("company_id", companyId).eq("origen", "places").lt("leida_at", corte.toISOString());
+
+  const limiteFecha = new Date(Date.now() - (todas ? 0 : PLACES_DIAS * 864e5)).toISOString();
+  const { data: fichas } = await db.from("google_fichas").select("id,local_id,place_id,titulo").eq("company_id", companyId).eq("origen", "places")
+    .not("place_id", "is", null).or(`leida_at.is.null,leida_at.lt.${limiteFecha}`).order("leida_at", { ascending: true, nullsFirst: true }).limit(limite);
+  // si el salón ya tiene su ficha conectada, manda la conectada
+  const { data: gbp } = await db.from("google_fichas").select("local_id").eq("company_id", companyId).eq("origen", "gbp").not("local_id", "is", null);
+  const conectados = new Set((gbp || []).map((f: any) => f.local_id));
+  const out = { leidas: 0, errores: [] as string[] };
+  for (const f of fichas || []) {
+    if (conectados.has(f.local_id)) continue;
+    try {
+      const p = await places(`places/${encodeURIComponent(f.place_id)}?languageCode=es`, "id,displayName,formattedAddress,googleMapsUri,rating,userRatingCount,reviews");
+      const resenas = (p.reviews || []).slice(0, 5).map((r: any) => ({
+        estrellas: r.rating ?? null, texto: r.originalText?.text || r.text?.text || null, autor: r.authorAttribution?.displayName || null,
+        autor_uri: r.authorAttribution?.uri || null, fecha: r.publishTime || null, hace: r.relativePublishTimeDescription || null, uri: r.googleMapsUri || null,
+      }));
+      const nota = p.rating ?? null, total = p.userRatingCount ?? null;
+      await db.from("google_fichas").update({ titulo: p.displayName?.text || f.titulo, direccion: p.formattedAddress || null, maps_uri: p.googleMapsUri || null,
+        nota, total, resenas_places: resenas, leida_at: iso(), last_error: null, updated_at: iso() }).eq("id", f.id);
+      if (nota != null) await db.from("google_nota_dia").upsert({ company_id: companyId, ficha_id: f.id, local_id: f.local_id, dia: hoy(), nota, total }, { onConflict: "ficha_id,dia" });
+      out.leidas++;
+    } catch (e) {
+      const m = String((e as Error).message || e).slice(0, 300);
+      if (/GOOGLE_PLACES_KEY|Places 40[03]/.test(m) && !/NOT_FOUND|404/.test(m)) throw e;
+      out.errores.push(`${f.titulo}: ${m}`);
+      await db.from("google_fichas").update({ last_error: m, leida_at: iso() }).eq("id", f.id);
+    }
+  }
+  return out;
+}
+async function pasadaPlaces(companyId: string | null) {
+  if (!PLACES_KEY) return { omitido: "sin GOOGLE_PLACES_KEY" };
+  let cos: string[] = [];
+  if (companyId) cos = [companyId];
+  else {
+    const { data } = await db.from("locales").select("company_id").eq("estado", "explotacion").limit(5000);
+    cos = [...new Set((data || []).map((x: any) => String(x.company_id)))];
+  }
+  const out: any[] = [];
+  for (const co of cos) {
+    try { out.push({ co, buscar: await buscarPlaces(co), leer: await leerPlaces(co) }); }
+    catch (e) { out.push({ co, error: String((e as Error).message || e) }); }
+  }
+  return out;
+}
+
 async function cronValido(dado: string): Promise<boolean> {
   if (dado.length < 20) return false;
   const sec = env("GOOGLE_CRON_SECRET") || (await db.from("google_ajustes").select("valor").eq("clave", "cron_secret").maybeSingle()).data?.valor;
@@ -404,7 +551,8 @@ Deno.serve(async (req) => {
     const op = String(b.op || "");
     if (op === "tick") {
       if (!(await cronValido(req.headers.get("x-cron-secret") || ""))) return json({ error: "No autorizado" }, 401);
-      return json(await pasada(null));
+      const conectadas = await pasada(null);
+      return json({ ...conectadas, places: await pasadaPlaces(null) });
     }
     const u = await usuarioDePeticion(req);
     if (!u || u === "no_miembro") return json({ error: "Inicia sesión de nuevo" }, 401);
@@ -448,9 +596,11 @@ Deno.serve(async (req) => {
     if (op === "estado") {
       const [{ data: cons }, { data: fichas }] = await Promise.all([
         db.from("google_conexion").select("id,email,conectado_por,connected_at,last_ok,last_error").eq("company_id", co),
-        db.from("google_fichas").select("id,titulo,direccion,maps_uri,local_id,casado,verificado,nota,total,leida_at,last_error").eq("company_id", co).order("titulo"),
+        db.from("google_fichas").select("id,titulo,direccion,maps_uri,local_id,casado,verificado,nota,total,leida_at,last_error").eq("company_id", co).eq("origen", "gbp").order("titulo"),
       ]);
-      return json({ configurado: !!(CLIENT_ID && CLIENT_SECRET && TOKEN_KEY), conexiones: cons || [], fichas: fichas || [], redirect: REDIRECT });
+      const { data: pl } = await db.from("google_fichas").select("id,local_id,titulo,direccion,maps_uri,busqueda,casado,verificado,candidatos,nota,total,leida_at,last_error")
+        .eq("company_id", co).eq("origen", "places").limit(5000);
+      return json({ configurado: !!(CLIENT_ID && CLIENT_SECRET && TOKEN_KEY), places_configurado: !!PLACES_KEY, conexiones: cons || [], fichas: fichas || [], places: pl || [], redirect: REDIRECT });
     }
     if (op === "conectar") {
       if (!CLIENT_ID || !CLIENT_SECRET) return json({ error: "Falta configurar GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET" }, 500);
@@ -475,6 +625,32 @@ Deno.serve(async (req) => {
       return json({ r });
     }
     if (op === "leer") return json(await pasada(co));
+    if (op === "places_buscar") {
+      const r = await buscarPlaces(co, Math.min(60, Number(b.lote) || LOTE_BUSCAR));
+      await audit(co, "google_places_buscar", { por: u.email, r });
+      return json(r);
+    }
+    if (op === "places_leer") return json(await leerPlaces(co, Math.min(80, Number(b.lote) || LOTE_PLACES), !!b.todas));
+    if (op === "places_elegir") {
+      const { data: f } = await db.from("google_fichas").select("id,local_id,candidatos").eq("company_id", co).eq("origen", "places").eq("id", Number(b.id)).maybeSingle();
+      if (!f) return json({ error: "Ficha no encontrada" }, 404);
+      const pid = String(b.place_id || "").trim();
+      if (pid && !/^[A-Za-z0-9_-]{10,}$/.test(pid)) return json({ error: "Identificador de Google no válido" }, 400);
+      const c = (f.candidatos || []).find((x: any) => x.place_id === pid);
+      await db.from("google_fichas").update(pid
+        ? { place_id: pid, titulo: c?.nombre || null, direccion: c?.direccion || null, maps_uri: c?.maps_uri || null, busqueda: "casada", casado: "manual", verificado: true, leida_at: null, nota: null, total: null, resenas_places: null, last_error: null, updated_at: iso() }
+        : { place_id: null, busqueda: "descartada", casado: null, verificado: true, nota: null, total: null, resenas_places: null, updated_at: iso() }).eq("id", f.id);
+      if (!pid) await db.from("google_nota_dia").delete().eq("ficha_id", f.id);
+      await audit(co, "google_places_elegir", { por: u.email, ficha: f.id, local: f.local_id, place_id: pid || null });
+      return json({ ok: true });
+    }
+    if (op === "places_rebuscar") {
+      // vuelve a buscar un salón (borra su ficha por búsqueda; la siguiente búsqueda la crea de nuevo)
+      const { error } = await db.from("google_fichas").delete().eq("company_id", co).eq("origen", "places").eq("local_id", Number(b.local_id));
+      if (error) return json({ error: error.message }, 400);
+      await audit(co, "google_places_rebuscar", { por: u.email, local: Number(b.local_id) });
+      return json(await buscarPlaces(co, 1));
+    }
     return json({ error: "Operación no válida" }, 400);
   } catch (e) {
     console.error("google-resenas", e);
