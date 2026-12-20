@@ -8,7 +8,7 @@
    deja constancia en el registro de auditoría, y se abre con un enlace firmado que caduca en 2 minutos.
    Más adelante cada trabajador verá solo las suyas desde su app. */
 import { nominasStorage } from './storage.js?v=5';
-import { calcular, calcularSistema, VARIANTES, MODOS } from './comisiones.js?v=3';
+import { calcular, calcularSistema, VARIANTES, MODOS, VAC_DEF } from './comisiones.js?v=4';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -536,6 +536,7 @@ function resumenParams(p) {
   r.push(`desde ${nf(+tr[0].desde, 0)} €`);
   if (p.resta) r.push(`− ${nf(+p.resta, 0)} €`);
   if (p.producto?.pct) r.push(`producto ${nf(+p.producto.pct, 0)} %`);
+  if (p.vacaciones) r.push('con hoja de vacaciones');
   return r.join(' · ');
 }
 function renderSistemas(el, sid, D) {
@@ -561,6 +562,16 @@ function renderSistema(el, sid, D, s) {
   const tr = P.tramos.map((t, i) => `<tr><td>${inp(`tramos.${i}.desde`, t.desde, 'type="number" step="0.01"')}</td><td>${inp(`tramos.${i}.pct`, t.pct, 'type="number" step="0.001"')}</td><td>${inp(`tramos.${i}.bono`, t.bono, 'type="number" step="0.01"')}</td><td><button class="tr-open" data-del="tramos.${i}">Quitar</button></td></tr>`).join('');
   const t2 = P.total2.map((t, i) => `<tr><td>${inp(`total2.${i}.desde`, t.desde, 'type="number" step="0.01"')}</td><td>${inp(`total2.${i}.importe`, t.importe, 'type="number" step="0.01"')}</td><td><button class="tr-open" data-del="total2.${i}">Quitar</button></td></tr>`).join('');
   const aj = (P.ajustes || []).map((a) => `desde ${esc(a.desde_mes)} los tramos suben ${nf(+a.suma, 0)} €`).join(' · ');
+  const lst = (k, a, pct = false) => `<input class="input" data-list="${k}" data-pct="${pct ? 1 : ''}" value="${esc((a || []).map((x) => String(pct ? +(x * 100).toFixed(4) : x).replace('.', ',')).join(' · '))}">`;
+  const vacCard = (k, t) => { const v = P.vacaciones[k]; return `<div><h4 style="margin:8px 0">${t}</h4><div class="tr-form">
+      <label>Base de servicios (€)${inp(`vacaciones.${k}.base`, v.base, 'type="number" step="0.01"')}</label>
+      <label>Coeficiente sobre la base${inp(`vacaciones.${k}.coef`, v.coef, 'type="number" step="0.000001"')}</label>
+      <label>Salario base que se resta (€)${inp(`vacaciones.${k}.salario`, v.salario, 'type="number" step="0.01"')}</label>
+      <label>Mínimo total (€)${inp(`vacaciones.${k}.minimo`, v.minimo, 'type="number" step="0.01"')}</label>
+      <label>Escalón de la curva (€)${inp(`vacaciones.${k}.escalon`, v.escalon, 'type="number" step="1"')}</label>
+      <label>% sobre lo que pasa del mínimo, por cada 1.000 €${lst(`vacaciones.${k}.pcts`, v.pcts)}</label>
+      <label>Objetivo 2 (€) por nivel${lst(`vacaciones.${k}.objetivo`, v.objetivo)}</label>
+      <label style="grid-column:1/-1">Curva: % de cada escalón desde la base${lst(`vacaciones.${k}.curva`, v.curva, true)}</label></div></div>`; };
   const chips = (k, opts, cur) => Object.entries(opts).map(([v, t]) => `<button class="tr-chip ${cur === v ? 'on' : ''}" data-set="${k}" data-v="${v}">${t}</button>`).join('');
   el.innerHTML = `<div class="page">${C.headHtml(s ? `${esc(s.codigo)} · ${esc(s.nombre)}` : 'Nuevo sistema de comisión', s ? `${estadoPill(s.estado)}${base ? ` · basado en ${esc(base.codigo)} · ${esc(base.nombre)}` : ''}${s.updated_by ? ` · cambiado por ${esc(s.updated_by)}` : ''}` : 'Rellena la ficha y guarda.', `<button class="btn" id="ts-back">‹ ${F.volverA ? 'Volver al trabajador' : 'Sistemas'}</button>${s ? ' <button class="btn" id="ts-dup">Duplicar para un acuerdo</button>' : ''} <button class="btn primary" id="ts-save">Guardar</button>`)}
     <div class="tr-card"><div class="tr-form">
@@ -586,10 +597,13 @@ function renderSistema(el, sid, D, s) {
     <h3 style="margin-top:16px">Total 2 (bono por facturación total)</h3>
     ${P.total2.length ? `<div class="tr-wrap"><table class="tr-t" data-nosort><thead><tr><th>Desde (€)</th><th>Importe (€)</th><th></th></tr></thead><tbody>${t2}</tbody></table></div>` : '<p class="sub">Sin Total 2.</p>'}
     <button class="btn" id="ts-addt2" style="margin-top:8px">Añadir tramo de Total 2</button></div>
+    <div class="tr-card"><div class="tr-card-h"><h3>Meses con vacaciones</h3>${P.vacaciones ? '<button class="btn" id="ts-vacdel">Quitar hoja de vacaciones</button>' : '<button class="btn" id="ts-vacadd">Añadir hoja de vacaciones</button>'}</div>
+    ${P.vacaciones ? `<p class="sub" style="margin:0 0 6px">Si el trabajador tuvo 1 o 2 semanas de vacaciones en el mes, la comisión de servicios se calcula con esta hoja: base × coeficiente − salario base, más la curva por escalones desde la base, más el % sobre lo que pasa del mínimo total y el Objetivo 2. El producto va al 8 % (5 % si no llega a la base). En la ficha del trabajador se marca el mes como «1 semana» o «2 semanas de vacaciones».</p>${vacCard('s1', '1 semana de vacaciones (Nivel 1)')}${vacCard('s2', '2 semanas de vacaciones (Nivel 2)')}` : '<p class="sub">Este sistema no tiene hoja de vacaciones: el mes se calcula siempre con la tabla.</p>'}</div>
     <div class="tr-card"><h3>Probar</h3><div class="tr-form">
       <label>Servicios sin impuesto (€)<input class="input" id="ts-ps" type="number" step="0.01" value="${F.prS ?? 6000}"></label>
       <label>Productos sin impuesto (€)<input class="input" id="ts-pp" type="number" step="0.01" value="${F.prP ?? 400}"></label>
       <label>Mes<input class="input" id="ts-pm" type="month" value="${F.prM || new Date().toISOString().slice(0, 7)}"></label></div>
+      ${P.vacaciones ? `<div class="tr-chips">${Object.entries({ '': 'Mes completo', vac1: '1 semana de vacaciones', vac2: '2 semanas de vacaciones' }).map(([v, t]) => `<button class="tr-chip ${(F.prV || '') === v ? 'on' : ''}" data-prv="${v}">${t}</button>`).join('')}</div>` : ''}
       <p id="ts-pr" style="font-size:15px"></p></div>
     ${s ? `<div class="tr-card"><h3>Trabajadores con este sistema (${asignados.length})</h3>${asignados.length ? `<div class="tr-chips">${asignados.map((t) => `<button class="tr-chip" data-t="${t.id}">${esc(capital(t.nombre))}</button>`).join('')}</div>` : '<p class="sub">Nadie todavía. Se asigna desde la ficha del trabajador.</p>'}</div>` : ''}
   </div>`;
@@ -597,10 +611,14 @@ function renderSistema(el, sid, D, s) {
   const setPath = (k, v) => { const ks = k.split('.'); let o = B; if (!['nombre', 'ambito', 'descripcion'].includes(ks[0])) o = P; else { B[k] = v; return; } for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]] ||= {}; o[ks[ks.length - 1]] = v; };
   const numOr = (v) => (v === '' ? '' : (isFinite(+v) ? +v : v));
   const prueba = () => {
-    const r = calcularSistema(P, +el.querySelector('#ts-ps').value || 0, +el.querySelector('#ts-pp').value || 0, { mes: el.querySelector('#ts-pm').value });
+    const r = calcularSistema(P, +el.querySelector('#ts-ps').value || 0, +el.querySelector('#ts-pp').value || 0, { mes: el.querySelector('#ts-pm').value, variante: P.vacaciones ? F.prV || null : null });
     el.querySelector('#ts-pr').innerHTML = `Servicios <b>${eur(r.servicios)}</b>${r.bono ? ` + bono <b>${eur(r.bono)}</b>` : ''} + producto <b>${eur(r.productos)}</b> = <b>${eur(r.total)}</b>${r.pct ? ` <span class="sub">(tramo al ${nf(r.pct * 100, 1)} %)</span>` : ''}`;
   };
   el.querySelectorAll('[data-k]').forEach((i) => i.oninput = () => { const k = i.dataset.k; setPath(k, ['nombre', 'ambito', 'descripcion', 'producto.minimo'].includes(k) ? (k === 'producto.minimo' ? numOr(i.value) : i.value) : numOr(i.value)); prueba(); });
+  el.querySelectorAll('[data-list]').forEach((i) => i.oninput = () => { const pc = !!i.dataset.pct; const a = i.value.split(/[·;|\s]+/).filter(Boolean).map((x) => +x.replace(',', '.')).filter((x) => isFinite(x)).map((x) => pc ? x / 100 : x); setPath(i.dataset.list, a); prueba(); });
+  el.querySelectorAll('[data-prv]').forEach((b) => b.onclick = () => { F.prV = b.dataset.prv || null; renderSistema(el, sid, D, s); });
+  el.querySelector('#ts-vacadd')?.addEventListener('click', () => { P.vacaciones = JSON.parse(JSON.stringify(VAC_DEF)); renderSistema(el, sid, D, s); });
+  el.querySelector('#ts-vacdel')?.addEventListener('click', () => { delete P.vacaciones; F.prV = null; renderSistema(el, sid, D, s); });
   el.querySelectorAll('[data-set]').forEach((b) => b.onclick = () => { const k = b.dataset.set, v = b.dataset.v; if (k === 'modo') P.modo = v; else if (k === 'activo') B.activo = v === 'true'; else B[k] = v; renderSistema(el, sid, D, s); });
   el.querySelectorAll('[data-del]').forEach((b) => b.onclick = () => { const [k, i] = b.dataset.del.split('.'); P[k].splice(+i, 1); renderSistema(el, sid, D, s); });
   el.querySelector('#ts-addtr').onclick = () => { const l = P.tramos[P.tramos.length - 1]; P.tramos.push({ desde: l ? +l.desde + 500 : 0, pct: l ? +l.pct : 0, bono: 0 }); renderSistema(el, sid, D, s); };
