@@ -475,6 +475,7 @@ function filasPrenomina(D, X, nomMes) {
   return out.sort((a, b) => a.salon.localeCompare(b.salon, 'es') || a.t.nombre.localeCompare(b.t.nombre, 'es'));
 }
 
+const mesCorto = (m) => (m ? MESES[+m.slice(5, 7) - 1].slice(0, 3).toLowerCase() + '.' : '');
 function renderPrenomina(el, sid, D, X) {
   const F = C.S.trF;
   // Meses de nómina posibles: el siguiente a cada mes con ventas cargadas.
@@ -498,11 +499,11 @@ function renderPrenomina(el, sid, D, X) {
     || '<tr><td class="l" colspan="13"><div class="empty">Nadie en este filtro.</div></td></tr>';
   el.innerHTML = `<div class="page">${C.headHtml('Prenómina para RRHH', 'Propuesta para revisar. No se envía a nadie desde aquí.', '<button class="btn" id="pn-csv">Descargar para Excel</button> <button class="btn" id="pn-back">‹ Volver</button>')}
     <div class="tr-chips">${meses.map((m) => `<button class="tr-chip ${m === F.preMes ? 'on' : ''}" data-m="${m}">Nómina de ${mesTxt(m).toLowerCase()}</button>`).join('')}</div>
-    ${F.preMes ? `<p class="sub" style="margin:0 0 10px">Comisiones de las ventas de <b>${mesTxt(venta).toLowerCase()}</b> según el sistema de cada trabajador, incentivos vigentes, descuentos y abonos anotados para ese mes, e incidencias de <b>${mesTxt(F.preMes).toLowerCase()}</b> (bajas, vacaciones, permisos…).</p>
+    ${F.preMes ? `<p class="sub" style="margin:0 0 10px">Comisiones de las ventas de <b>${mesTxt(venta).toLowerCase()}</b> según el sistema de cada trabajador, incentivos vigentes, descuentos y abonos anotados para ese mes, e incidencias de <b>${mesTxt(F.preMes).toLowerCase()}</b> (bajas, vacaciones, permisos…). Importes de venta sin IGIC ni IVA, de Dunasoft o Maxneo. Ojo: el Dashboard enseña el mes en curso; esta nómina usa el mes de venta ya cerrado.</p>
     <div class="tr-k"><div><div class="t">Trabajadores</div><div class="v">${nf(vis.length, 0)}</div></div><div><div class="t">Comisión servicios</div><div class="v">${eur(tot.cs)}</div></div><div><div class="t">Comisión producto</div><div class="v">${eur(tot.cp)}</div></div><div><div class="t">Incentivos</div><div class="v">${eur(tot.inc)}</div></div><div><div class="t">Descuentos y abonos</div><div class="v">${eur(tot.ajI)}</div></div><div><div class="t">Total propuesto</div><div class="v">${eur(tot.total)}</div></div><div><div class="t">Con incidencias</div><div class="v">${nf(nInci, 0)}</div></div><div><div class="t">Comisión pendiente (sin sistema)</div><div class="v ${nPend ? 'tr-menos' : ''}">${nf(nPend, 0)}</div></div></div>
     <div class="tr-chips"><button class="tr-chip ${!F.preSalon ? 'on' : ''}" data-s="">Todos los salones</button>${salones.map((s) => `<button class="tr-chip ${s === F.preSalon ? 'on' : ''}" data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div>
     <div class="tr-chips"><button class="tr-chip ${!F.preSolo ? 'on' : ''}" data-solo="">Todos</button><button class="tr-chip ${F.preSolo ? 'on' : ''}" data-solo="1">Solo con incidencias o avisos</button></div>
-    <div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Trabajador</th><th class="l">DNI</th><th class="l">Salón</th><th class="l">Sistema</th><th>Servicios sin imp.</th><th>Productos sin imp.</th><th>Com. servicios</th><th>Com. producto</th><th>Incentivos</th><th>Descuentos y abonos</th><th>Total</th><th class="l">Incidencias y conceptos</th><th class="l">Avisos</th></tr></thead><tbody>${body}</tbody></table></div>
+    <div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Trabajador</th><th class="l">DNI</th><th class="l">Salón</th><th class="l">Sistema</th><th>Servicios ${esc(mesCorto(venta))} sin IGIC/IVA</th><th>Productos ${esc(mesCorto(venta))} sin IGIC/IVA</th><th>Com. servicios</th><th>Com. producto</th><th>Incentivos</th><th>Descuentos y abonos</th><th>Total</th><th class="l">Incidencias y conceptos</th><th class="l">Avisos</th></tr></thead><tbody>${body}</tbody></table></div>
     <p class="sub" style="margin-top:8px">Las comisiones sin sistema comprobado quedan pendientes: no se calculan con una tabla supuesta. Pulsa un trabajador para ver su ficha. Cuando la des por buena, se prepara el envío a RRHH con tu OK.</p>`
     : '<div class="card"><div class="empty">Aún no hay ventas cargadas para preparar una prenómina.</div></div>'}
   </div>`;
