@@ -9,6 +9,8 @@
     "maxneo": "node src/maxneo.js",
     "maxneo:descubrir": "MODO=descubrir node src/maxneo.js",
     "dunasoft": "node src/dunasoft.js",
+    "square": "node src/square.js",
+    "square:autorizar": "node src/square-autorizar.js",
     "latido": "node src/latido.js"
   },
   "dependencies": {
