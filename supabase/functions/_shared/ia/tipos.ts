@@ -4,6 +4,7 @@ export type Nivel = 'basico' | 'avanzado';
 export const FUNCIONES = [
   'sugerida', 'resumen', 'perfeccionar', 'tareas', 'asistente', 'asistente_voz', 'chat', 'dictado', 'vera', 'general',
   'correo', 'teams', // trabajos de fondo: clasificar el correo y los chats de Teams (función graph)
+  'resenas', // trabajo de fondo: leer las reseñas de Google de los salones (función google-resenas)
 ] as const;
 export type Funcion = typeof FUNCIONES[number];
 
