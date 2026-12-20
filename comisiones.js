@@ -74,3 +74,53 @@ export const SISTEMAS = {
   nlk: 'Tabla NLK de Canarias (exponencial sobre servicios sin IGIC)',
   myl: 'Hoja propia de LL Mesa y López (servicios × 0,88 × 0,96 × % de su tabla − salario base; producto al 10 %)',
 };
+
+/* ---------- Sistema genérico (tabla maestra «comision_sistemas») ----------
+   Cada sistema guarda sus parámetros en JSON y este motor los aplica. Así un sistema se puede editar
+   o duplicar con una pequeña modificación (p. ej. un acuerdo personal) sin tocar código.
+   params = {
+     factor: 1,              // base = servicios sin impuesto × factor (p. ej. 0,88 × 0,96 en MyL; 0,9 si se descuenta un 10 %)
+     factor_tramos: 1,       // los tramos se miran sobre base × factor_tramos (1,21 si la tabla está con IVA)
+     modo: 'todo',           // 'todo' = % del tramo sobre toda la base · 'exceso' = % sobre lo que pasa del tramo · 'escalonado' = cada tramo a su %
+     tramos: [{desde, pct, bono}],   // pct en % (4,5 = 4,5 %); bono en € fijos
+     ajustes: [{desde_mes:'2026-12', suma:170}],  // desde ese mes los tramos con % se desplazan (subida de umbral)
+     resta: 0,               // salario base o fijo que se descuenta de la comisión de servicios
+     suma: 0,                // plus fijo (presencia…)
+     producto: {pct, pct_bajo, minimo},  // % de producto; pct_bajo si los servicios no llegan a «minimo» (o al primer tramo con % si minimo = 'umbral')
+     total2: [{desde, importe}],         // bono por facturación total (servicios + productos) × factor_tramos
+   } */
+const num0 = (v) => (v == null || v === '' || !isFinite(+v) ? 0 : +v);
+export function tramosDelMes(p, mes) {
+  const tr = (p.tramos || []).map((t) => ({ desde: num0(t.desde), pct: num0(t.pct), bono: num0(t.bono) })).sort((a, b) => a.desde - b.desde);
+  const sh = (p.ajustes || []).filter((a) => a.desde_mes && mes >= a.desde_mes).sort((a, b) => b.desde_mes.localeCompare(a.desde_mes))[0];
+  if (!sh) return tr;
+  const primero = tr.find((t) => t.pct > 0 || t.bono > 0)?.desde ?? 0;
+  return tr.map((t) => (t.desde >= primero ? { ...t, desde: t.desde + num0(sh.suma) } : t));
+}
+export function calcularSistema(p, serv, prod, { mes = '2026-01', variante = null } = {}) {
+  p = p || {};
+  if (variante === 'vac1' || variante === 'vac2') return nlkVacaciones(serv, prod, variante === 'vac1' ? 1 : 2);
+  const tr = tramosDelMes(p, mes);
+  const base = num0(serv) * (p.factor == null ? 1 : num0(p.factor));
+  const x = base * (p.factor_tramos == null ? 1 : num0(p.factor_tramos));
+  let s = 0, bono = 0, pct = 0;
+  const act = tr.filter((t) => x >= t.desde);
+  const t = act[act.length - 1];
+  if (t) {
+    pct = t.pct / 100; bono = t.bono;
+    if (p.modo === 'exceso') s = Math.max(0, x - t.desde) / (x || 1) * base * pct;
+    else if (p.modo === 'escalonado') act.forEach((a, i) => { const hasta = i + 1 < act.length ? act[i + 1].desde : x; s += Math.max(0, hasta - a.desde) / (x || 1) * base * a.pct / 100; });
+    else s = base * pct;
+  }
+  if (t || num0(p.suma)) s += num0(p.suma);
+  s -= num0(p.resta);
+  s = Math.max(0, r2(s));
+  const pr = p.producto || {};
+  const umbral = pr.minimo === 'umbral' ? (tr.find((z) => z.pct > 0)?.desde ?? 0) : num0(pr.minimo);
+  let pp = variante === 'producto10' ? 10 : (pr.pct_bajo != null && pr.pct_bajo !== '' && x < umbral ? num0(pr.pct_bajo) : num0(pr.pct));
+  const productos = r2(num0(prod) * pp / 100);
+  let t2 = 0;
+  for (const z of (p.total2 || [])) if ((num0(serv) + num0(prod)) * (p.factor_tramos == null ? 1 : num0(p.factor_tramos)) >= num0(z.desde)) t2 = num0(z.importe);
+  return { servicios: r2(s), bono: r2(bono + t2), productos, total: r2(s + bono + t2 + productos), pct };
+}
+export const MODOS = { todo: '% del tramo sobre toda la venta', exceso: '% sobre lo que pasa del tramo', escalonado: 'Cada tramo a su %' };
