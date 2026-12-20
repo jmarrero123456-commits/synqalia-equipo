@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Synqalia · Inscripción a formación</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
+<!-- Inscripción a formaciones (Educación, 20/12/2026). Página pública, sin usuario ni la app de Synqalia: quien tiene el
+     enlace de una formación (?s=…) o de una convocatoria (?c=…) apunta a la gente de su salón hasta completar el cupo.
+     Solo habla con la base de datos por dos funciones (edu_publico_info y edu_publico_inscribir), que comprueban el enlace,
+     que el salón esté entre los destinatarios y el cupo. Todo el texto que viene del servidor se escapa antes de pintarlo. -->
+<style>
+:root{--ink:#0b0e13;--muted:#5b6473;--line:#e1e5ec;--bg:#f6f7f9;--blue:#2b4fd8;--teal:#0b5f55;--mint:#5fe0cf;--bad:#b0302a;--warn:#8a5300}
+*{box-sizing:border-box}
+body{margin:0;font-family:Manrope,system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:15px}
+header{background:var(--ink);color:#fff;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+header b{font-size:17px}header .p{color:var(--mint);font-weight:700;font-size:13.5px}
+main{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 6px}h2{font-size:17px;margin:0 0 6px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+.sub{color:var(--muted);font-size:13.5px;line-height:1.5}
+.row{display:flex;gap:8px;align-items:flex-start;justify-content:space-between}
+.pill{display:inline-block;font-size:12.5px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap;background:#eef0f4;color:#3d4452}
+.pill.ok{background:#d6f5f0;color:var(--teal)}.pill.warn{background:#fff4e0;color:var(--warn)}.pill.bad{background:#fdecea;color:var(--bad)}
+.nv{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:700;color:#3d4452;margin-bottom:10px}
+label.chk{flex-direction:row;align-items:center;gap:8px;font-weight:600}
+label.chk input{width:auto}
+input,select{font:inherit;font-weight:400;padding:11px;border:1px solid #cfd5df;border-radius:10px;background:#fff;color:var(--ink);width:100%}
+input:focus,select:focus{outline:2px solid var(--blue);outline-offset:0}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+@media(max-width:480px){.grid2{grid-template-columns:1fr}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:10px 16px;border-radius:10px;border:1px solid #cfd5df;background:#fff;font:inherit;font-weight:700;cursor:pointer;color:var(--ink);text-decoration:none}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}.btn:disabled{opacity:.55;cursor:default}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.box{border-radius:12px;padding:14px;margin-bottom:12px}
+.box.ok{background:#e6f6f3;border:1px solid #bfe9e1;color:#0b3f39}.box.warn{background:#fff4e0;border:1px solid #f3d9a8;color:#5a3700}
+.tz{background:#eef2fd;border:1px solid #cfdaf7;color:#1d2f7a;border-radius:10px;padding:8px 12px;font-size:13.5px;margin:-2px 0 10px}
+.msg{padding:12px;border-radius:10px;background:#fdecea;color:#6e1d18;margin-bottom:12px;font-size:14px}
+.empty{text-align:center;color:var(--muted);padding:28px 10px}
+.back{display:inline-block;margin-bottom:6px;color:var(--blue);text-decoration:none;font-size:14px;cursor:pointer;background:none;border:0;font:inherit;padding:0}
+</style>
+</head>
+<body>
+<header><div><b>Synqalia</b> <span class="p">· Formación</span></div></header>
+<main id="app"><p class="empty">Cargando formaciones…</p></main>
+<script>
+(() => {
+'use strict';
+const URL_BASE = 'https://bijxbyoahhbvvegvwrlu.supabase.co/rest/v1/rpc/';
+const KEY = 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6';
+const app = document.getElementById('app');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const D = (s) => { const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d); };
+const fecha = (s) => D(s).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+const NV = { 1: '#558ED5', 2: '#F79646', 3: '#D60093', 4: '#92D050' };
+const qs = new URLSearchParams(location.search);
+const tokS = qs.get('s'), tokC = qs.get('c');
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+let INFO = null, ultimo = '';
+try { ultimo = localStorage.getItem('sq-form-salon') || ''; } catch (e) { /* sin almacenamiento */ }
+
+async function rpc(fn, body) {
+  const r = await fetch(URL_BASE + fn, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw new Error((j && (j.message || j.error)) || 'Error ' + r.status);
+  return j;
+}
+// Horario: Canarias = Península − 1 h todo el año
+const mover = (t, h) => { const [H, M] = t.split(':').map(Number); const m = ((H + h) * 60 + M + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+function horaEn(s, region) { if (!s.hora_inicio) return ''; const d = (s.zona_horaria || 'peninsula') === region ? 0 : region === 'canarias' ? -1 : 1; return mover(s.hora_inicio, d) + (s.hora_fin ? '–' + mover(s.hora_fin, d) : '') + ' h'; }
+const salon = (id) => INFO.salones.find((x) => x.id === id);
+const salonesDe = (s) => INFO.salones.filter((x) => (s.salones || []).includes(x.id));
+function horario(s) {
+  if (!s.hora_inicio) return s.horario_texto || '';
+  const R = new Set(salonesDe(s).map((x) => x.region));
+  if (R.size !== 1 || s.online) return horaEn(s, 'peninsula') + ' Península · ' + horaEn(s, 'canarias') + ' Canarias';
+  const r = [...R][0]; return horaEn(s, r) + (r === 'canarias' ? ' (hora canaria)' : '');
+}
+
+async function cargar() {
+  if (!(UUID.test(tokS || '') || UUID.test(tokC || ''))) { app.innerHTML = '<p class="empty">Este enlace no es válido. Pide uno nuevo al equipo de Formación.</p>'; return; }
+  try { INFO = await rpc('edu_publico_info', { p_sesion: UUID.test(tokS || '') ? tokS : null, p_convocatoria: UUID.test(tokC || '') ? tokC : null }); }
+  catch (e) { app.innerHTML = `<div class="msg">${esc(e.message)}</div>`; return; }
+  if (!INFO || !INFO.sesiones || !INFO.sesiones.length) { app.innerHTML = '<p class="empty">Este enlace no es válido o ha caducado. Pide uno nuevo al equipo de Formación.</p>'; return; }
+  pintar();
+}
+function pintar() {
+  const ss = INFO.sesiones;
+  app.innerHTML = `<h1>${ss.length === 1 ? 'Inscripción a la formación' : 'Inscripción a formaciones'}</h1>
+    <p class="sub">Apunta a las personas de tu salón. Las plazas se asignan por orden de inscripción hasta completar el cupo; si está completa, quedan en lista de espera.</p>
+    ${ss.map((s) => `<div class="card"><div class="row"><div><h2>${s.nivel ? `<span class="nv" style="background:${NV[s.nivel]}"></span>` : ''}${esc(s.titulo)}</h2>
+      <div class="sub">${esc(fecha(s.inicio))}${s.fin !== s.inicio ? ' → ' + esc(fecha(s.fin)) + ' (' + s.dias.length + ' días)' : ''}${horario(s) ? '<br>Horario: ' + esc(horario(s)) : ''}
+      <br>${s.online ? 'Online' : esc(s.lugar || 'Lugar por confirmar')}${s.formador ? ' · ' + esc(s.formador) : ''}${s.modelo ? '<br>Requiere modelo: ' + esc(s.modelo) : ''}${(s.llevar || []).length ? '<br>Hay que llevar: ' + esc(s.llevar.join(', ')) : ''}${s.destinatarios && s.destinatarios !== 'Toda la red' ? '<br>Para: ' + esc(s.destinatarios) : ''}</div></div>
+      <span class="pill ${!s.abierta ? '' : s.libres === 0 ? 'warn' : s.libres <= 2 ? 'bad' : 'ok'}">${!s.abierta ? 'Cerrada' : s.libres === 0 ? 'Completa' : s.libres + ' plazas'}</span></div>
+      ${s.abierta ? `<div class="btns"><button class="btn ${s.libres ? 'pri' : ''}" data-ins="${esc(s.token)}">${s.libres ? 'Apuntar a alguien' : 'Apuntar a lista de espera'}</button></div>` : ''}</div>`).join('')}
+    <p class="sub" style="text-align:center">Los datos se usan solo para organizar la formación. Dudas: equipo de Formación.</p>`;
+  app.querySelectorAll('[data-ins]').forEach((b) => b.onclick = () => form(ss.find((x) => x.token === b.dataset.ins)));
+}
+function form(s) {
+  const lista = salonesDe(s);
+  app.innerHTML = `<button class="back" id="vol">← Volver</button><div class="card"><h2>${esc(s.titulo)}</h2><div class="sub">${esc(fecha(s.inicio))} · ${s.libres ? s.libres + ' plazas libres' : 'completa: lista de espera'}</div></div>
+  <div class="card">
+    <label>Tu salón *<select id="fs"><option value="">Elige tu salón…</option>${lista.map((x) => `<option value="${x.id}" ${String(x.id) === ultimo ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></label>
+    <div id="mi"></div>
+    <div class="grid2"><label>Nombre y apellidos *<input id="fn" autocomplete="off"></label><label>Puesto<input id="fr" placeholder="Estilista, técnica de color…"></label>
+    <label>Email (recibe confirmación y recordatorios)<input id="fe" type="email" autocomplete="off"></label><label>Móvil<input id="fp" type="tel"></label></div>
+    ${s.modelo ? `<label>Modelo que llevará (${esc(s.modelo)})<input id="fm" placeholder="Nombre del modelo o «pendiente»"></label>` : ''}
+    ${(s.llevar || []).length ? `<label class="chk"><input type="checkbox" id="fx"> Confirmo que llevará: ${esc(s.llevar.join(', '))}</label>` : ''}
+    <div id="err"></div>
+    <div class="btns"><button class="btn pri" id="ok">${s.libres ? 'Confirmar inscripción' : 'Apuntar a lista de espera'}</button></div></div>`;
+  const $ = (q) => app.querySelector(q);
+  $('#vol').onclick = cargar;
+  const mi = () => { const x = salon(+$('#fs').value); $('#mi').innerHTML = x && s.hora_inicio ? `<div class="tz">Horario para tu salón: <b>${esc(horaEn(s, x.region))}</b>${x.region === 'canarias' ? ' (hora canaria)' : ''}</div>` : ''; };
+  $('#fs').onchange = mi; mi();
+  $('#ok').onclick = async () => {
+    const sal = +$('#fs').value, n = $('#fn').value.trim();
+    if (!sal) { $('#err').innerHTML = '<div class="msg">Elige tu salón.</div>'; return; }
+    if (!n) { $('#err').innerHTML = '<div class="msg">Escribe el nombre de la persona.</div>'; return; }
+    $('#ok').disabled = true; $('#err').innerHTML = '';
+    try {
+      const r = await rpc('edu_publico_inscribir', { p_token: s.token, p_local: sal, p_persona: n, p_puesto: $('#fr').value, p_email: $('#fe').value, p_telefono: $('#fp').value, p_modelo: $('#fm') ? $('#fm').value : '', p_recursos_ok: $('#fx') ? $('#fx').checked : false });
+      try { localStorage.setItem('sq-form-salon', String(sal)); ultimo = String(sal); } catch (e) { /* sin almacenamiento */ }
+      app.innerHTML = (r.estado === 'inscrito'
+        ? `<div class="box ok"><h2>${esc(n)} está inscrito/a</h2><div>${esc(s.titulo)} · ${esc(fecha(s.inicio))}${$('#fe') && $('#fe').value ? '<br>Le llegará un correo de confirmación y recordatorios antes de la formación.' : ''}</div></div>`
+        : `<div class="box warn"><h2>${esc(n)} está en lista de espera</h2><div>Puesto ${esc(r.puesto_espera)}. Si se libera una plaza, entrará automáticamente.</div></div>`)
+        + '<div class="btns"><button class="btn pri" id="otra">Apuntar a otra persona</button><button class="btn" id="fin">Terminar</button></div>';
+      app.querySelector('#fin').onclick = cargar;
+      app.querySelector('#otra').onclick = async () => { await cargar(); const ns = INFO && INFO.sesiones.find((x) => x.token === s.token); if (ns && ns.abierta) form(ns); };
+    } catch (e) { $('#err').innerHTML = `<div class="msg">${esc(e.message)}</div>`; $('#ok').disabled = false; }
+  };
+}
+cargar();
+})();
+</script>
+</body>
+</html>
