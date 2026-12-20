@@ -77,22 +77,23 @@ export async function renderLista(el, sid, ctx) {
   C = ctx || C; css();
   if (!isAdmin()) { el.innerHTML = `<div class="page">${C.headHtml('Trabajadores', '')}<div class="card"><div class="empty">Solo el administrador ve las nóminas.</div></div></div>`; return; }
   el.innerHTML = `<div class="page">${C.headHtml('Trabajadores', 'Cargando…')}</div>`;
-  let T, N, L, CM, SIS, INC;
+  let T, N, L, CM, SIS, INC, INCI;
   try {
-    [T, N, L, CM, SIS, INC] = await Promise.all([
+    [T, N, L, CM, SIS, INC, INCI] = await Promise.all([
       todas(() => C.sb.from('trabajadores').select('id,dni,nombre,centro,local_id,sistema,sistema_param,sistema_id,codigos_tpv').eq('company_id', EMPRESA()).order('nombre')),
-      todas(() => C.sb.from('trabajador_nominas').select('id,trabajador_id,mes,correo,estado,liquido,comision,conceptos,centro,origen').eq('company_id', EMPRESA()).order('mes')),
+      todas(() => C.sb.from('trabajador_nominas').select('id,trabajador_id,mes,correo,estado,liquido,comision,conceptos,lineas,centro,origen').eq('company_id', EMPRESA()).order('mes')),
       C.sb.from('locales').select('id,nombre').eq('company_id', EMPRESA()).eq('propio', true).limit(5000),
       todas(() => C.sb.from('trabajador_comision_mes').select('trabajador_id,mes,servicios,productos,variante,calculado,pagado').eq('company_id', EMPRESA()).order('mes')),
       todas(() => C.sb.from('comision_sistemas').select('id,codigo,nombre,ambito,descripcion,estado,params,activo,basado_en,updated_at,updated_by').eq('company_id', EMPRESA()).order('codigo')),
       todas(() => C.sb.from('trabajador_incentivos').select('id,trabajador_id,concepto,importe,desde,hasta,motivo').eq('company_id', EMPRESA()).order('desde')),
+      todas(() => C.sb.from('trabajador_incidencias').select('id,trabajador_id,mes,tipo,desde,hasta,dias,importe,descripcion,nomina_estado,nomina_nota,revisado_por,revisado_at,created_by,created_at').eq('company_id', EMPRESA()).order('mes')),
     ]);
   } catch (e) { C.err(e); return; }
   const locs = new Map((L.data || []).map((l) => [l.id, l.nombre]));
   const porT = new Map();
   for (const n of N) { if (!porT.has(n.trabajador_id)) porT.set(n.trabajador_id, []); porT.get(n.trabajador_id).push(n); }
   const F = (C.S.trF ||= {});
-  const D = { T, SIS, sisPorId: new Map(SIS.map((x) => [x.id, x])), INC, refrescar: () => renderLista(el, sid, C) };
+  const D = { T, SIS, sisPorId: new Map(SIS.map((x) => [x.id, x])), INC, INCI, refrescar: () => renderLista(el, sid, C) };
   if (F.vista === 'sis') {
     if (F.sis === 'nuevo' || SIS.some((x) => x.id === F.sis)) return renderSistema(el, sid, D, F.sis === 'nuevo' ? null : D.sisPorId.get(F.sis));
     return renderSistemas(el, sid, D);
@@ -103,20 +104,22 @@ export async function renderLista(el, sid, ctx) {
   const totCom = fin.reduce((s, n) => s + (+n.comision || 0), 0);
   const filas = T.map((t) => {
     const ns = (porT.get(t.id) || []).filter((n) => n.estado === 'final');
-    return { t, n: ns.length, ult: ns.length ? ns[ns.length - 1].mes : null, com: ns.reduce((s, n) => s + (+n.comision || 0), 0), sust: (porT.get(t.id) || []).length - ns.length };
+    const chk = comprobarNominas(t, ns, CM.filter((c) => c.trabajador_id === t.id), D);
+    return { t, n: ns.length, ult: ns.length ? ns[ns.length - 1].mes : null, com: ns.reduce((s, n) => s + (+n.comision || 0), 0), sust: (porT.get(t.id) || []).length - ns.length,
+      pend: [...chk.values()].filter((c) => !c.ok).length, inci: D.INCI.filter((i) => i.trabajador_id === t.id).length };
   });
   const pinta = () => {
     const q = (F.q || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const vis = filas.filter((f) => !q || (f.t.nombre + ' ' + f.t.dni + ' ' + (f.t.centro || '') + ' ' + (locs.get(f.t.local_id) || '')).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q));
-    el.querySelector('#tr-body').innerHTML = vis.map((f) => `<tr data-t="${f.t.id}"><td class="l">${esc(capital(f.t.nombre))}</td><td class="l">${esc(f.t.dni)}</td><td class="l">${esc(capital(f.t.centro || ''))}</td><td class="l">${esc(locs.get(f.t.local_id) || '—')}</td><td>${f.n}</td><td class="l" data-v="${f.ult ? f.ult.replace(/-/g, '') : ''}">${mesTxt(f.ult)}</td><td data-v="${f.com}">${eur(f.com)}</td><td>${f.sust || ''}</td><td class="l">${esc(D.sisPorId.get(f.t.sistema_id)?.codigo || '—')}</td></tr>`).join('')
-      || '<tr><td class="l" colspan="9"><div class="empty">Nadie coincide con la búsqueda.</div></td></tr>';
+    el.querySelector('#tr-body').innerHTML = vis.map((f) => `<tr data-t="${f.t.id}"><td class="l">${esc(capital(f.t.nombre))}</td><td class="l">${esc(f.t.dni)}</td><td class="l">${esc(capital(f.t.centro || ''))}</td><td class="l">${esc(locs.get(f.t.local_id) || '—')}</td><td>${f.n}</td><td class="l" data-v="${f.ult ? f.ult.replace(/-/g, '') : ''}">${mesTxt(f.ult)}</td><td data-v="${f.com}">${eur(f.com)}</td><td>${f.sust || ''}</td><td class="l">${esc(D.sisPorId.get(f.t.sistema_id)?.codigo || '—')}</td><td>${f.inci || ''}</td><td data-v="${f.pend}" class="${f.pend ? 'tr-menos' : ''}">${f.pend ? f.pend : f.n ? '<span class="pg-ok">OK</span>' : ''}</td></tr>`).join('')
+      || '<tr><td class="l" colspan="11"><div class="empty">Nadie coincide con la búsqueda.</div></td></tr>';
     el.querySelector('#tr-n').textContent = vis.length === filas.length ? `${filas.length} trabajadores` : `${vis.length} de ${filas.length} trabajadores`;
     el.querySelectorAll('tr[data-t]').forEach((tr) => tr.onclick = () => { F.sel = +tr.dataset.t; renderLista(el, sid, C); el.scrollTop = 0; });
   };
   el.innerHTML = `<div class="page">${C.headHtml('Trabajadores', 'Ficha de cada trabajador con sus nóminas. Hoy: Provalliance Canarias, 2026. Solo lo ves tú.', '<button class="btn" id="tr-sis">Sistemas de comisión</button> <button class="btn" id="tr-carga">Cargar nóminas</button>')}
     ${T.length ? `<div class="tr-k"><div><div class="t">Trabajadores</div><div class="v">${nf(T.length, 0)}</div></div><div><div class="t">Nóminas</div><div class="v">${nf(fin.length, 0)}</div></div><div><div class="t">Comisiones en nómina</div><div class="v">${eur(totCom)}</div></div><div><div class="t">Sustituidas por un correo posterior</div><div class="v">${nf(N.length - fin.length, 0)}</div></div></div>
     <div class="tr-bar"><input class="input" id="tr-q" placeholder="Buscar por nombre, DNI o salón…" value="${esc(F.q || '')}" style="min-width:280px"><span class="sub" id="tr-n"></span></div>
-    <div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Trabajador</th><th class="l">DNI</th><th class="l">Centro en la nómina</th><th class="l">Salón</th><th>Nóminas</th><th class="l">Última</th><th>Comisiones 2026</th><th>Sustituidas</th><th class="l">Sistema</th></tr></thead><tbody id="tr-body"></tbody></table></div>`
+    <div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Trabajador</th><th class="l">DNI</th><th class="l">Centro en la nómina</th><th class="l">Salón</th><th>Nóminas</th><th class="l">Última</th><th>Comisiones 2026</th><th>Sustituidas</th><th class="l">Sistema</th><th>Incidencias</th><th>Nóminas por confirmar</th></tr></thead><tbody id="tr-body"></tbody></table></div>`
     : '<div class="card"><div class="empty">Aún no hay nóminas cargadas. Pulsa «Cargar nóminas» y elige la carpeta «por-trabajador».</div></div>'}
   </div>`;
   C.bindMenu?.(el);
@@ -134,22 +137,26 @@ function renderFicha(el, sid, t, ns, locs, cm = [], D) {
   const com = fin.reduce((s, n) => s + (+n.comision || 0), 0);
   const liq = fin.reduce((s, n) => s + (+n.liquido || 0), 0);
   const concTxt = (n) => (n.conceptos || []).map((c) => `${esc(capital(c.concepto))} ${eur(c.importe)}`).join(' · ');
-  const fila = (n, cls) => `<tr class="${cls}"><td class="l" data-v="${n.mes.replace(/-/g, '')}">${mesTxt(n.mes)}${cls ? ' · sustituida' : ''}</td><td data-v="${n.liquido ?? ''}">${eur(n.liquido)}</td><td data-v="${n.comision ?? ''}">${n.comision ? eur(n.comision) : '—'}</td><td class="l">${concTxt(n) || ''}</td><td class="l">${esc(capital(n.centro || ''))}</td><td class="l">${fecha(n.correo)}</td><td><button class="tr-open" data-n="${n.id}">Ver nómina</button></td></tr>`;
+  const chk = comprobarNominas(t, fin, cm, D);
+  const chkTd = (n, cls) => { if (cls) return '<td class="l"></td>'; const c = chk.get(n.mes); return `<td class="l">${!c ? '' : c.ok ? '<span class="pg-ok">Comprobada OK</span>' : `<span class="tr-menos">Pendiente de confirmar</span><br><span class="sub">${c.motivos.map(esc).join(' · ')}</span>`}</td>`; };
+  const fila = (n, cls) => `<tr class="${cls}"><td class="l" data-v="${n.mes.replace(/-/g, '')}">${mesTxt(n.mes)}${cls ? ' · sustituida' : ''}</td><td data-v="${n.liquido ?? ''}">${eur(n.liquido)}</td><td data-v="${n.comision ?? ''}">${n.comision ? eur(n.comision) : '—'}</td><td class="l">${concTxt(n) || ''}</td><td class="l">${esc(lineasTxt(n))}</td><td class="l">${esc(capital(n.centro || ''))}</td><td class="l">${fecha(n.correo)}</td>${chkTd(n, cls)}<td><button class="tr-open" data-n="${n.id}">Ver nómina</button></td></tr>`;
   const rows = [];
   for (const n of fin) { rows.push(fila(n, '')); old.filter((o) => o.mes === n.mes).sort((a, b) => b.correo.localeCompare(a.correo)).forEach((o) => rows.push(fila(o, 'old'))); }
   el.innerHTML = `<div class="page">${C.headHtml(capital(t.nombre), `DNI ${esc(t.dni)} · ${esc(capital(t.centro || ''))}${locs.get(t.local_id) ? ' · ' + esc(locs.get(t.local_id)) : ''}`, '<button class="btn" id="tr-back">‹ Volver</button>')}
     <div class="tr-k"><div><div class="t">Nóminas 2026</div><div class="v">${fin.length}</div></div><div><div class="t">Líquido cobrado</div><div class="v">${eur(liq)}</div></div><div><div class="t">Comisiones en nómina</div><div class="v">${eur(com)}</div></div></div>
     ${sistemaHtml(t, D)}
     ${incentivosHtml(t, D)}
+    ${incidenciasHtml(t, fin, cm, D)}
     ${comisionesHtml(t, fin, cm, D)}
     <h3 style="margin:18px 0 8px">Nóminas</h3>
-    <div class="tr-wrap"><table class="tr-t" data-nosort><thead><tr><th class="l">Mes</th><th>Líquido</th><th>Comisión</th><th class="l">Conceptos de comisión</th><th class="l">Centro</th><th class="l">Correo de RRHH</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
+    <div class="tr-wrap"><table class="tr-t" data-nosort><thead><tr><th class="l">Mes</th><th>Líquido</th><th>Comisión</th><th class="l">Conceptos de comisión</th><th class="l">Bajas y otras líneas</th><th class="l">Centro</th><th class="l">Correo de RRHH</th><th class="l">Comprobación</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
     <p class="sub" style="margin-top:10px">Si RRHH mandó una nómina corregida en un correo posterior, manda la última; la anterior se queda debajo como «sustituida». Cada vez que se abre una nómina queda registrado.</p>
   </div>`;
   C.bindMenu?.(el);
   el.querySelector('#tr-back').onclick = () => { F.sel = null; renderLista(el, sid, C); };
   bindSistemaTrabajador(el, sid, t, D);
   bindIncentivos(el, t, D);
+  bindIncidencias(el, t, D);
   const st = nominasStorage(C.sb);
   el.querySelectorAll('.tr-open').forEach((b) => b.onclick = async () => {
     const w = window.open('', '_blank');
@@ -190,16 +197,17 @@ function comisionesHtml(t, fin, cm, D) {
     const mes = c.mes.slice(0, 7);
     const r = sis ? calcularSistema(sis.params, +c.servicios, +c.productos, { mes, variante: c.variante }) : calcular(c.variante, +c.servicios, +c.productos, mes);
     const inc = incDelMes(D.INC, t.id, mes).reduce((x, i) => x + +i.importe, 0);
+    const ajI = ajusteIncidencias(D.INCI, t.id, mes);
     const nom = porMes.get(mesSig(c.mes)); const d = nom ? desglose(nom) : null;
-    const cs = r.servicios + r.bono, calc = r.total + inc;
+    const cs = r.servicios + r.bono, calc = r.total + inc + ajI;
     const pag = d ? d.servicios + d.productos + d.fijo : null;
     const dif = pag == null ? null : pag - calc;
-    const dS = d ? d.servicios - cs : null, dP = d ? d.productos - r.productos : null, dI = d ? d.fijo - inc : null;
+    const dS = d ? d.servicios - cs - ajI : null, dP = d ? d.productos - r.productos : null, dI = d ? d.fijo - inc : null;
     if (dif != null) { if (Math.abs(dif) <= 5) cuenta.sin++; else if (dif > 0) { cuenta.mas++; cuenta.eMas += dif; } else { cuenta.menos++; cuenta.eMenos += dif; } }
     const tipo = dif == null ? '' : Math.abs(dif) <= 5 ? '<span class="pg-ok">Según su sistema</span>' : dif > 0 ? '<span class="tr-mas">Ajuste a favor</span>' : (pag <= 0.005 && calc > 0 ? '<span class="tr-menos">Sin comisión (¿sanción?)</span>' : '<span class="tr-menos">Ajuste en contra</span>');
     const vac = c.variante === 'vac1' || c.variante === 'vac2' ? ` <span class="sub">(${esc(VARIANTES[c.variante])})</span>` : c.variante === 'producto10' ? ' <span class="sub">(producto al 10 %)</span>' : '';
     return `<tr><td class="l" data-v="${c.mes.replace(/-/g, '')}">${mesTxt(c.mes)}${vac}</td><td data-v="${c.servicios}">${eur(+c.servicios)}</td><td data-v="${c.productos}">${eur(+c.productos)}</td>
-      <td data-v="${cs}">${eur(cs)}</td><td data-v="${r.productos}">${eur(r.productos)}</td><td data-v="${inc}">${inc ? eur(inc) : '—'}</td><td data-v="${calc}"><b>${eur(calc)}</b></td>
+      <td data-v="${cs}">${eur(cs)}</td><td data-v="${r.productos}">${eur(r.productos)}</td><td data-v="${inc}">${inc ? eur(inc) : '—'}</td><td data-v="${ajI}">${ajI ? eur(ajI) : '—'}</td><td data-v="${calc}"><b>${eur(calc)}</b></td>
       ${difTd(dS)}${difTd(dP)}${difTd(dI)}<td data-v="${dif ?? ''}" class="${dif == null || Math.abs(dif) <= 5 ? '' : dif > 0 ? 'tr-mas' : 'tr-menos'}"><b>${dif == null ? '—' : Math.abs(dif) <= 5 ? '0' : (dif > 0 ? '+' : '') + eur(dif)}</b></td>
       <td data-v="${pag ?? ''}"><b>${pag == null ? 'sin nómina' : eur(pag)}</b></td><td class="l">${tipo}</td></tr>`;
   });
@@ -207,8 +215,8 @@ function comisionesHtml(t, fin, cm, D) {
   const resumen = n ? `<b>${cuenta.sin} de ${n} meses según su sistema</b>${cuenta.mas ? ` · ${cuenta.mas} con ajuste a favor (<span class="tr-mas">+${eur(cuenta.eMas)}</span>)` : ''}${cuenta.menos ? ` · ${cuenta.menos} con ajuste en contra (<span class="tr-menos">${eur(cuenta.eMenos)}</span>)` : ''}` : '';
   return `<h3 style="margin:18px 0 8px">Comisiones: calculado y diferencia pagada</h3>
     <p class="sub" style="margin:0 0 8px">${cod ? `<b>Código en Dunasoft:</b> ${cod} · ` : ''}${resumen}</p>
-    ${cm.length ? `<div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Mes de venta</th><th>Servicios</th><th>Productos</th><th>Com. servicios</th><th>Com. producto</th><th>Incentivos</th><th>Calculado</th><th>Dif. servicios</th><th>Dif. producto</th><th>Dif. incentivos</th><th>Diferencia</th><th>Pagado en nómina</th><th class="l">Tipo</th></tr></thead><tbody>${filas.join('')}</tbody></table></div>
-    <p class="sub" style="margin-top:6px">Calculado = su sistema con las ventas sin impuesto del mes + sus incentivos vigentes. Se paga en la nómina del mes siguiente («comisiones e incentivos», «comisiones» y el fijo de «comisión servicios»). Diferencia = lo que la nómina paga de más (ajuste a favor) o de menos (ajuste en contra, por ejemplo una sanción). Hasta 5 € se da por cuadrado.</p>` : '<div class="card"><div class="empty">Aún no hay ventas cargadas para calcular sus comisiones.</div></div>'}`;
+    ${cm.length ? `<div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Mes de venta</th><th>Servicios</th><th>Productos</th><th>Com. servicios</th><th>Com. producto</th><th>Incentivos</th><th>Incidencias</th><th>Calculado</th><th>Dif. servicios</th><th>Dif. producto</th><th>Dif. incentivos</th><th>Diferencia</th><th>Pagado en nómina</th><th class="l">Tipo</th></tr></thead><tbody>${filas.join('')}</tbody></table></div>
+    <p class="sub" style="margin-top:6px">Calculado = su sistema con las ventas sin impuesto del mes + sus incentivos vigentes + los descuentos o abonos anotados como incidencia ese mes. Se paga en la nómina del mes siguiente («comisiones e incentivos», «comisiones» y el fijo de «comisión servicios»). Diferencia = lo que la nómina paga de más (ajuste a favor) o de menos (ajuste en contra, por ejemplo una sanción). Hasta 5 € se da por cuadrado.</p>` : '<div class="card"><div class="empty">Aún no hay ventas cargadas para calcular sus comisiones.</div></div>'}`;
 }
 
 /* ---------- sistema del trabajador e incentivos ---------- */
@@ -280,6 +288,158 @@ function bindIncentivos(el, t, D) {
   el.querySelector('#ti-ok').onclick = () => guarda();
   el.querySelector('#ti-no').onclick = () => { F.incEd = null; D.refrescar(); };
   el.querySelector('#ti-del')?.addEventListener('click', () => guarda({ borrar: true }));
+}
+
+/* ---------- incidencias del mes y comprobación de la nómina ---------- */
+// La supervisora anota a lo largo del mes lo que RRHH tiene que saber para la nómina (bajas, vacaciones, permisos,
+// descuentos por un trabajo mal hecho, premios…). Si no se anota nada, no hay nada que contar. Van en la prenómina
+// con las comisiones e incentivos, y cuando llega la nómina se comprueba sola que RRHH las ha recogido.
+const TIPOS = { baja: 'Baja (IT)', vacaciones: 'Vacaciones', permiso: 'Permiso o ausencia', descuento: 'Descuento', abono: 'Abono o premio', horas_extra: 'Horas extra', otro: 'Otra' };
+const COD_BAJA = [450, 451, 452, 455];           // prestación a cargo de la empresa, enfermedad, accidente, complemento ILT
+const COD_VAC = [252, 274];                       // promedio de comisiones / promedio de vacaciones
+const COD_ABONO = [93, 126, 167, 190, 229];       // gratificaciones, diferencias, atrasos
+const COD_DESC = [798];                           // diferencia mes anterior (descuento)
+const mesAnt = (m) => { const y = +m.slice(0, 4), mm = +m.slice(5, 7); return mm === 1 ? `${y - 1}-12-01` : `${y}-${String(mm - 1).padStart(2, '0')}-01`; };
+const lin = (n, cods) => (n?.lineas || []).filter((l) => cods.includes(l.cod));
+const diasBaja = (n) => lin(n, [451, 452]).reduce((s, l) => s + (+l.cuantia || 0), 0);
+// Resumen de las líneas de la nómina que no son sueldo ni comisión: bajas, vacaciones, gratificaciones, descuentos.
+function lineasTxt(n) {
+  const r = [];
+  const db = diasBaja(n); if (db) r.push(`Baja ${nf(db, 0)} días`);
+  if (lin(n, COD_VAC).length) r.push('Promedio de vacaciones');
+  for (const l of lin(n, [...COD_ABONO, ...COD_DESC, 703, 708, 791])) r.push(`${capital(l.concepto)} ${eur(l.devengo ?? -l.deduccion)}`);
+  return r.join(' · ');
+}
+// Descuentos y abonos anotados para un mes de venta: se suman a lo que su sistema da ese mes.
+const ajusteIncidencias = (inci, tid, mes) => inci.filter((i) => i.trabajador_id === tid && i.mes.slice(0, 7) === mes && i.importe != null && (i.tipo === 'descuento' || i.tipo === 'abono'))
+  .reduce((s, i) => s + +i.importe, 0);
+
+// ¿Está recogida la incidencia en la nómina? Devuelve {estado: ok | falta | espera | manual, txt}.
+function comprobarIncidencia(i, porMes, difCom) {
+  if (i.nomina_estado === 'reflejada') return { estado: 'ok', txt: 'Confirmada a mano' };
+  if (i.nomina_estado === 'no_reflejada') return { estado: 'falta', txt: 'No la recogió RRHH (marcado a mano)' };
+  const n0 = porMes.get(i.mes), n1 = porMes.get(mesSig(i.mes));
+  if (i.tipo === 'baja') {
+    if (!n0 && !n1) return { estado: 'espera', txt: 'Falta la nómina' };
+    const d = diasBaja(n0) + diasBaja(n1);
+    if (!d && !lin(n0, COD_BAJA).length && !lin(n1, COD_BAJA).length) return { estado: 'falta', txt: 'La nómina no trae la baja' };
+    if (i.dias && Math.abs(d - +i.dias) > 1) return { estado: 'falta', txt: `La nómina trae ${nf(d, 0)} días de baja y se anotaron ${nf(+i.dias, 0)}` };
+    return { estado: 'ok', txt: `Baja de ${nf(d, 0)} días en la nómina` };
+  }
+  if (i.tipo === 'vacaciones') {
+    if (lin(n0, COD_VAC).length || lin(n1, COD_VAC).length) return { estado: 'ok', txt: 'Promedio de vacaciones en la nómina' };
+    return { estado: 'manual', txt: 'La nómina no suele mostrar las vacaciones: confírmalo tú' };
+  }
+  if ((i.tipo === 'descuento' || i.tipo === 'abono') && i.importe != null) {
+    if (!n1) return { estado: 'espera', txt: 'Falta la nómina del mes siguiente' };
+    const imp = +i.importe;
+    const linea = [...lin(n0, i.tipo === 'abono' ? COD_ABONO : COD_DESC), ...lin(n1, i.tipo === 'abono' ? COD_ABONO : COD_DESC)]
+      .find((l) => Math.abs(Math.abs(l.devengo ?? l.deduccion ?? 0) - Math.abs(imp)) <= 1);
+    if (linea) return { estado: 'ok', txt: `En la nómina como «${capital(linea.concepto)}»` };
+    if (difCom != null && Math.abs(difCom) <= 5) return { estado: 'ok', txt: 'Las comisiones pagadas ya lo recogen' };
+    return { estado: 'falta', txt: difCom == null ? 'No se ve en la nómina' : `Las comisiones pagadas no lo recogen (diferencia ${eur(difCom)})` };
+  }
+  return { estado: 'manual', txt: 'Confírmalo tú con la nómina' };
+}
+
+// Comprobación de cada nómina: comisiones de su mes de venta (el anterior) según su sistema, incentivos e incidencias,
+// y que las incidencias del mes estén recogidas. Devuelve Map(mes de la nómina → {ok, motivos}).
+function difComision(t, cm, D, porMes, mesVenta) {
+  const c = cm.find((x) => x.mes.slice(0, 7) === mesVenta); if (!c) return null;
+  const sis = D.sisPorId.get(t.sistema_id);
+  const r = sis ? calcularSistema(sis.params, +c.servicios, +c.productos, { mes: mesVenta, variante: c.variante }) : calcular(c.variante, +c.servicios, +c.productos, mesVenta);
+  const calc = r.total + incDelMes(D.INC, t.id, mesVenta).reduce((x, i) => x + +i.importe, 0) + ajusteIncidencias(D.INCI, t.id, mesVenta);
+  const nom = porMes.get(mesSig(c.mes)); if (!nom) return null;
+  const d = desglose(nom);
+  return d.servicios + d.productos + d.fijo - calc;
+}
+function comprobarNominas(t, fin, cm, D) {
+  const porMes = new Map(fin.map((n) => [n.mes, n]));
+  const inci = D.INCI.filter((i) => i.trabajador_id === t.id);
+  const out = new Map();
+  for (const n of fin) {
+    const motivos = [];
+    const dc = difComision(t, cm, D, porMes, mesAnt(n.mes).slice(0, 7));
+    if (dc != null && Math.abs(dc) > 5) motivos.push(`Comisiones ${dc > 0 ? '+' : ''}${eur(dc)} frente a su sistema`);
+    for (const i of inci.filter((x) => x.mes === n.mes || (x.mes === mesAnt(n.mes) && (x.tipo === 'descuento' || x.tipo === 'abono')))) {
+      const c = comprobarIncidencia(i, porMes, i.mes === mesAnt(n.mes) ? dc : difComision(t, cm, D, porMes, i.mes.slice(0, 7)));
+      if (c.estado !== 'ok') motivos.push(`${TIPOS[i.tipo]}: ${c.txt}`);
+    }
+    out.set(n.mes, { ok: !motivos.length, motivos });
+  }
+  return out;
+}
+
+function incidenciasHtml(t, fin, cm, D) {
+  const F = C.S.trF; const ed = F.inciEd;
+  const lst = D.INCI.filter((i) => i.trabajador_id === t.id).sort((a, b) => b.mes.localeCompare(a.mes) || b.id - a.id);
+  const v = ed && ed !== 'nuevo' ? lst.find((i) => i.id === ed) : null;
+  const tipo = F.inciTipo || v?.tipo || 'baja';
+  const hoy = new Date().toISOString().slice(0, 7);
+  const conImporte = tipo === 'descuento' || tipo === 'abono';
+  const form = ed ? `<div class="tr-chips" id="tn-tipos">${Object.entries(TIPOS).map(([k, x]) => `<button class="tr-chip ${k === tipo ? 'on' : ''}" data-k="${k}">${x}</button>`).join('')}</div>
+    <div class="tr-form">
+      <label>Mes de la nómina<input class="input" id="tn-mes" type="month" value="${v ? v.mes.slice(0, 7) : hoy}"></label>
+      <label>Desde (opcional)<input class="input" id="tn-d" type="date" value="${v?.desde || ''}"></label>
+      <label>Hasta (opcional)<input class="input" id="tn-h" type="date" value="${v?.hasta || ''}"></label>
+      <label>Días${tipo === 'baja' || tipo === 'vacaciones' || tipo === 'permiso' ? '' : ' (opcional)'}<input class="input" id="tn-dias" type="number" step="0.5" min="0" value="${v?.dias ?? ''}"></label>
+      ${conImporte ? `<label>Importe (€) ${tipo === 'descuento' ? 'a descontar' : 'a abonar'}<input class="input" id="tn-imp" type="number" step="0.01" min="0" value="${v?.importe != null ? Math.abs(+v.importe) : ''}"></label>` : ''}
+      <label style="grid-column:1/-1">Qué pasó<input class="input" id="tn-txt" value="${esc(v?.descripcion || '')}" placeholder="${tipo === 'descuento' ? 'Servicio de mechas repetido por queja de la clienta' : tipo === 'baja' ? 'Baja por enfermedad' : ''}"></label>
+      <div style="grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="tn-ok">Guardar</button><button class="btn" id="tn-no">Cancelar</button>${v ? '<button class="btn" id="tn-del">Borrar</button>' : ''}</div></div>` : '';
+  const porMes = new Map(fin.map((n) => [n.mes, n]));
+  const filas = lst.map((i) => {
+    const c = comprobarIncidencia(i, porMes, difComision(t, cm, D, porMes, i.mes.slice(0, 7)));
+    const cls = c.estado === 'ok' ? 'pg-ok' : c.estado === 'falta' ? 'tr-menos' : 'sub';
+    const fechas = i.desde ? `${fecha(i.desde)}${i.hasta ? ' – ' + fecha(i.hasta) : ''}` : '';
+    const rev = isAdmin() && c.estado !== 'ok' && c.estado !== 'espera' ? ` <button class="tr-open" data-rev="${i.id}" data-e="reflejada">Está en la nómina</button> <button class="tr-open" data-rev="${i.id}" data-e="no_reflejada">No está</button>`
+      : isAdmin() && i.nomina_estado !== 'pendiente' ? ` <button class="tr-open" data-rev="${i.id}" data-e="pendiente">Deshacer</button>` : '';
+    return `<tr><td class="l" data-v="${i.mes.replace(/-/g, '')}">${mesTxt(i.mes)}</td><td class="l">${TIPOS[i.tipo]}</td><td class="l">${fechas}</td><td data-v="${i.dias ?? ''}">${i.dias != null ? nf(+i.dias, i.dias % 1 ? 1 : 0) : ''}</td>
+      <td data-v="${i.importe ?? ''}" class="${i.importe < 0 ? 'tr-menos' : i.importe > 0 ? 'tr-mas' : ''}">${i.importe != null ? eur(+i.importe) : ''}</td><td class="l">${esc(i.descripcion || '')}</td>
+      <td class="l"><span class="sub">${esc(i.created_by || '')}</span></td><td class="l"><span class="${cls}">${esc(c.txt)}</span>${rev}</td><td><button class="tr-open" data-ed="${i.id}">Editar</button></td></tr>`;
+  }).join('');
+  return `<div class="tr-card"><div class="tr-card-h"><h3>Incidencias del mes</h3><button class="btn" id="tn-nuevo">Anotar incidencia</button></div>
+    <p class="sub" style="margin:0 0 8px">La supervisora anota aquí lo que RRHH debe tener en cuenta en la nómina: bajas, vacaciones, permisos, descuentos por un trabajo mal hecho, premios… Si no se anota nada, no hay nada que contar. Van en la prenómina, y cuando llega la nómina se comprueba sola si RRHH las ha recogido.</p>
+    ${form}${lst.length ? `<div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Mes</th><th class="l">Tipo</th><th class="l">Fechas</th><th>Días</th><th>Importe</th><th class="l">Qué pasó</th><th class="l">Anotada por</th><th class="l">En la nómina</th><th data-nosort></th></tr></thead><tbody>${filas}</tbody></table></div>` : (ed ? '' : '<p class="sub">Sin incidencias anotadas.</p>')}</div>`;
+}
+function bindIncidencias(el, t, D) {
+  const F = C.S.trF;
+  el.querySelector('#tn-nuevo').onclick = () => { F.inciEd = 'nuevo'; F.inciTipo = null; D.refrescar(); };
+  el.querySelectorAll('[data-ed]').forEach((b) => b.onclick = () => { F.inciEd = +b.dataset.ed; F.inciTipo = null; D.refrescar(); });
+  el.querySelectorAll('[data-rev]').forEach((b) => b.onclick = async () => {
+    const { error } = await C.sb.rpc('trabajador_incidencia_revisar', { p_id: +b.dataset.rev, p_estado: b.dataset.e, p_nota: null });
+    if (error) return C.err(error);
+    D.refrescar();
+  });
+  if (!F.inciEd) return;
+  const val = (id) => el.querySelector(id)?.value.trim() ?? '';
+  // Cambiar de tipo conserva lo escrito.
+  el.querySelectorAll('#tn-tipos [data-k]').forEach((b) => b.onclick = () => {
+    const keep = { mes: val('#tn-mes'), d: val('#tn-d'), h: val('#tn-h'), dias: val('#tn-dias'), txt: val('#tn-txt') };
+    F.inciTipo = b.dataset.k; D.refrescar();
+    requestAnimationFrame(() => { const q = (id, x) => { const e = el.querySelector(id); if (e && x) e.value = x; }; q('#tn-mes', keep.mes); q('#tn-d', keep.d); q('#tn-h', keep.h); q('#tn-dias', keep.dias); q('#tn-txt', keep.txt); });
+  });
+  // Días a partir de las fechas, si no se han puesto.
+  const autoDias = () => { const d = val('#tn-d'), h = val('#tn-h'), e = el.querySelector('#tn-dias'); if (d && h && e && !e.value && h >= d) e.value = Math.round((new Date(h) - new Date(d)) / 864e5) + 1; };
+  el.querySelector('#tn-d').onchange = autoDias; el.querySelector('#tn-h').onchange = autoDias;
+  const guarda = async (extra = {}) => {
+    const v = F.inciEd === 'nuevo' ? null : D.INCI.find((i) => i.id === F.inciEd);
+    const tipo = F.inciTipo || v?.tipo || 'baja';
+    const imp = val('#tn-imp');
+    const p = { id: v?.id ?? null, trabajador_id: t.id, mes: val('#tn-mes') + '-01', tipo, desde: val('#tn-d') || null, hasta: val('#tn-h') || null,
+      dias: val('#tn-dias') || null, importe: imp === '' ? null : (tipo === 'descuento' ? -Math.abs(+imp) : Math.abs(+imp)), descripcion: val('#tn-txt'), ...extra };
+    if (!extra.borrar) {
+      if (!val('#tn-mes')) return C.toast?.('Pon el mes de la nómina');
+      if (p.desde && p.hasta && p.hasta < p.desde) return C.toast?.('«Hasta» no puede ser antes que «desde»');
+      if ((tipo === 'descuento' || tipo === 'abono') && (imp === '' || !isFinite(+imp))) return C.toast?.('Pon el importe');
+      if (!p.descripcion && !p.dias && !p.desde) return C.toast?.('Cuenta qué pasó o pon las fechas');
+    }
+    const { error } = await C.sb.rpc('trabajador_incidencia_guardar', { p });
+    if (error) return C.err(error);
+    F.inciEd = null; F.inciTipo = null; D.refrescar();
+  };
+  el.querySelector('#tn-ok').onclick = () => guarda();
+  el.querySelector('#tn-no').onclick = () => { F.inciEd = null; F.inciTipo = null; D.refrescar(); };
+  el.querySelector('#tn-del')?.addEventListener('click', () => guarda({ borrar: true }));
 }
 
 /* ---------- tabla maestra de sistemas ---------- */
