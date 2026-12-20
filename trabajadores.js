@@ -142,7 +142,7 @@ function renderFicha(el, sid, t, ns, locs, cm = [], D) {
   const fila = (n, cls) => `<tr class="${cls}"><td class="l" data-v="${n.mes.replace(/-/g, '')}">${mesTxt(n.mes)}${cls ? ' · sustituida' : ''}</td><td data-v="${n.liquido ?? ''}">${eur(n.liquido)}</td><td data-v="${n.comision ?? ''}">${n.comision ? eur(n.comision) : '—'}</td><td class="l">${concTxt(n) || ''}</td><td class="l">${esc(lineasTxt(n))}</td><td class="l">${esc(capital(n.centro || ''))}</td><td class="l">${fecha(n.correo)}</td>${chkTd(n, cls)}<td><button class="tr-open" data-n="${n.id}">Ver nómina</button></td></tr>`;
   const rows = [];
   for (const n of fin) { rows.push(fila(n, '')); old.filter((o) => o.mes === n.mes).sort((a, b) => b.correo.localeCompare(a.correo)).forEach((o) => rows.push(fila(o, 'old'))); }
-  el.innerHTML = `<div class="page">${C.headHtml(capital(t.nombre), `DNI ${esc(t.dni)} · ${esc(capital(t.centro || ''))}${locs.get(t.local_id) ? ' · ' + esc(locs.get(t.local_id)) : ''}`, '<button class="btn" id="tr-back">‹ Volver</button>')}
+  el.innerHTML = `<div class="page">${C.headHtml(capital(t.nombre), `DNI ${esc(t.dni)} · ${esc(capital(t.centro || ''))}${locs.get(t.local_id) ? ' · ' + esc(locs.get(t.local_id)) : ''}`, `<button class="btn" id="tr-back">‹ ${F.volver ? 'Volver al dashboard' : 'Volver'}</button>`)}
     <div class="tr-k"><div><div class="t">Nóminas 2026</div><div class="v">${fin.length}</div></div><div><div class="t">Líquido cobrado</div><div class="v">${eur(liq)}</div></div><div><div class="t">Comisiones en nómina</div><div class="v">${eur(com)}</div></div></div>
     ${sistemaHtml(t, D)}
     ${incentivosHtml(t, D)}
@@ -153,7 +153,7 @@ function renderFicha(el, sid, t, ns, locs, cm = [], D) {
     <p class="sub" style="margin-top:10px">Si RRHH mandó una nómina corregida en un correo posterior, manda la última; la anterior se queda debajo como «sustituida». Cada vez que se abre una nómina queda registrado.</p>
   </div>`;
   C.bindMenu?.(el);
-  el.querySelector('#tr-back').onclick = () => { F.sel = null; renderLista(el, sid, C); };
+  el.querySelector('#tr-back').onclick = () => { F.sel = null; if (F.volver) { const h = F.volver; F.volver = null; location.hash = h; return; } renderLista(el, sid, C); };
   bindSistemaTrabajador(el, sid, t, D);
   bindIncentivos(el, t, D);
   bindIncidencias(el, t, D);
