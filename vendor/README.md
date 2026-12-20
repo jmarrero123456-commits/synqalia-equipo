@@ -8,3 +8,4 @@ Se cargan solo al previsualizar un adjunto en el Correo (buzon.js).
 
 - `autofirma/autoscript.js` — cliente JavaScript de @firma / AutoFirma 1.10.1 (Gobierno de España, CTT; licencia GPL 2+ / EUPL 1.1; https://github.com/ctt-gob-es/clienteafirma). Se carga solo al pulsar «Firmar» en un PDF (firma.js) y habla con AutoFirma en el propio ordenador.
 - `pdf-lib.esm.min.js` — pdf-lib 1.17.1 (MIT): sello «Visto bueno» en las facturas y certificaciones de obra (Xima), en el propio navegador.
+- `qrcode.js` — qrcode-generator 1.4.4 (MIT, Kazuhiko Arase; paquete npm qrcode-generator, con `export default` en lugar del envoltorio UMD): QR de los carteles para pedir reseñas (resenas-gestion.js).
