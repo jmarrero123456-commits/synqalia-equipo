@@ -8,7 +8,7 @@
    deja constancia en el registro de auditoría, y se abre con un enlace firmado que caduca en 2 minutos.
    Más adelante cada trabajador verá solo las suyas desde su app. */
 import { nominasStorage } from './storage.js?v=5';
-import { calcular, VARIANTES, SISTEMAS } from './comisiones.js?v=2';
+import { calcular, calcularSistema, VARIANTES, MODOS } from './comisiones.js?v=3';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -40,6 +40,16 @@ function css() {
   table.tr-t tbody tr[data-t] { cursor:pointer; } table.tr-t tbody tr[data-t]:hover { background:var(--soft); }
   table.tr-t tr.old td { color:var(--muted); font-size:12px; }
   .tr-mas { color:#1f7a3d; } .tr-menos { color:#b42318; }
+  .tr-card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+  .tr-card h3 { margin:0 0 8px; } .tr-card-h { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+  .tr-chips { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+  .tr-chip { border:1px solid var(--line); background:var(--panel); border-radius:10px; padding:6px 10px; font:inherit; font-size:12.5px; cursor:pointer; text-align:left; }
+  .tr-chip.on { border-color:#2563eb; background:#eff6ff; }
+  .tr-form { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:10px; }
+  .tr-form label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted); }
+  .tr-est { font-size:11.5px; padding:2px 8px; border-radius:20px; background:var(--soft); }
+  .tr-est.verificado { background:#e7f6ec; color:#1f7a3d; } .tr-est.parcial { background:#fff6e0; color:#8a5a00; } .tr-est.pendiente { background:#fdecec; color:#b42318; }
+  .tr-sis-pick { margin-top:10px; }
   .tr-k { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; margin-bottom:14px; }
   .tr-k > div { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; }
   .tr-k .t { font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); font-weight:700; }
@@ -67,20 +77,27 @@ export async function renderLista(el, sid, ctx) {
   C = ctx || C; css();
   if (!isAdmin()) { el.innerHTML = `<div class="page">${C.headHtml('Trabajadores', '')}<div class="card"><div class="empty">Solo el administrador ve las nóminas.</div></div></div>`; return; }
   el.innerHTML = `<div class="page">${C.headHtml('Trabajadores', 'Cargando…')}</div>`;
-  let T, N, L, CM;
+  let T, N, L, CM, SIS, INC;
   try {
-    [T, N, L, CM] = await Promise.all([
-      todas(() => C.sb.from('trabajadores').select('id,dni,nombre,centro,local_id,sistema,sistema_param,codigos_tpv').eq('company_id', EMPRESA()).order('nombre')),
+    [T, N, L, CM, SIS, INC] = await Promise.all([
+      todas(() => C.sb.from('trabajadores').select('id,dni,nombre,centro,local_id,sistema,sistema_param,sistema_id,codigos_tpv').eq('company_id', EMPRESA()).order('nombre')),
       todas(() => C.sb.from('trabajador_nominas').select('id,trabajador_id,mes,correo,estado,liquido,comision,conceptos,centro,origen').eq('company_id', EMPRESA()).order('mes')),
       C.sb.from('locales').select('id,nombre').eq('company_id', EMPRESA()).eq('propio', true).limit(5000),
       todas(() => C.sb.from('trabajador_comision_mes').select('trabajador_id,mes,servicios,productos,variante,calculado,pagado').eq('company_id', EMPRESA()).order('mes')),
+      todas(() => C.sb.from('comision_sistemas').select('id,codigo,nombre,ambito,descripcion,estado,params,activo,basado_en,updated_at,updated_by').eq('company_id', EMPRESA()).order('codigo')),
+      todas(() => C.sb.from('trabajador_incentivos').select('id,trabajador_id,concepto,importe,desde,hasta,motivo').eq('company_id', EMPRESA()).order('desde')),
     ]);
   } catch (e) { C.err(e); return; }
   const locs = new Map((L.data || []).map((l) => [l.id, l.nombre]));
   const porT = new Map();
   for (const n of N) { if (!porT.has(n.trabajador_id)) porT.set(n.trabajador_id, []); porT.get(n.trabajador_id).push(n); }
   const F = (C.S.trF ||= {});
-  if (F.sel && T.some((t) => t.id === F.sel)) return renderFicha(el, sid, T.find((t) => t.id === F.sel), porT.get(F.sel) || [], locs, CM.filter((c) => c.trabajador_id === F.sel));
+  const D = { T, SIS, sisPorId: new Map(SIS.map((x) => [x.id, x])), INC, refrescar: () => renderLista(el, sid, C) };
+  if (F.vista === 'sis') {
+    if (F.sis === 'nuevo' || SIS.some((x) => x.id === F.sis)) return renderSistema(el, sid, D, F.sis === 'nuevo' ? null : D.sisPorId.get(F.sis));
+    return renderSistemas(el, sid, D);
+  }
+  if (F.sel && T.some((t) => t.id === F.sel)) return renderFicha(el, sid, T.find((t) => t.id === F.sel), porT.get(F.sel) || [], locs, CM.filter((c) => c.trabajador_id === F.sel), D);
 
   const fin = N.filter((n) => n.estado === 'final');
   const totCom = fin.reduce((s, n) => s + (+n.comision || 0), 0);
@@ -91,25 +108,26 @@ export async function renderLista(el, sid, ctx) {
   const pinta = () => {
     const q = (F.q || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const vis = filas.filter((f) => !q || (f.t.nombre + ' ' + f.t.dni + ' ' + (f.t.centro || '') + ' ' + (locs.get(f.t.local_id) || '')).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q));
-    el.querySelector('#tr-body').innerHTML = vis.map((f) => `<tr data-t="${f.t.id}"><td class="l">${esc(capital(f.t.nombre))}</td><td class="l">${esc(f.t.dni)}</td><td class="l">${esc(capital(f.t.centro || ''))}</td><td class="l">${esc(locs.get(f.t.local_id) || '—')}</td><td>${f.n}</td><td class="l" data-v="${f.ult ? f.ult.replace(/-/g, '') : ''}">${mesTxt(f.ult)}</td><td data-v="${f.com}">${eur(f.com)}</td><td>${f.sust || ''}</td></tr>`).join('')
-      || '<tr><td class="l" colspan="8"><div class="empty">Nadie coincide con la búsqueda.</div></td></tr>';
+    el.querySelector('#tr-body').innerHTML = vis.map((f) => `<tr data-t="${f.t.id}"><td class="l">${esc(capital(f.t.nombre))}</td><td class="l">${esc(f.t.dni)}</td><td class="l">${esc(capital(f.t.centro || ''))}</td><td class="l">${esc(locs.get(f.t.local_id) || '—')}</td><td>${f.n}</td><td class="l" data-v="${f.ult ? f.ult.replace(/-/g, '') : ''}">${mesTxt(f.ult)}</td><td data-v="${f.com}">${eur(f.com)}</td><td>${f.sust || ''}</td><td class="l">${esc(D.sisPorId.get(f.t.sistema_id)?.codigo || '—')}</td></tr>`).join('')
+      || '<tr><td class="l" colspan="9"><div class="empty">Nadie coincide con la búsqueda.</div></td></tr>';
     el.querySelector('#tr-n').textContent = vis.length === filas.length ? `${filas.length} trabajadores` : `${vis.length} de ${filas.length} trabajadores`;
     el.querySelectorAll('tr[data-t]').forEach((tr) => tr.onclick = () => { F.sel = +tr.dataset.t; renderLista(el, sid, C); el.scrollTop = 0; });
   };
-  el.innerHTML = `<div class="page">${C.headHtml('Trabajadores', 'Ficha de cada trabajador con sus nóminas. Hoy: Provalliance Canarias, 2026. Solo lo ves tú.', '<button class="btn" id="tr-carga">Cargar nóminas</button>')}
+  el.innerHTML = `<div class="page">${C.headHtml('Trabajadores', 'Ficha de cada trabajador con sus nóminas. Hoy: Provalliance Canarias, 2026. Solo lo ves tú.', '<button class="btn" id="tr-sis">Sistemas de comisión</button> <button class="btn" id="tr-carga">Cargar nóminas</button>')}
     ${T.length ? `<div class="tr-k"><div><div class="t">Trabajadores</div><div class="v">${nf(T.length, 0)}</div></div><div><div class="t">Nóminas</div><div class="v">${nf(fin.length, 0)}</div></div><div><div class="t">Comisiones en nómina</div><div class="v">${eur(totCom)}</div></div><div><div class="t">Sustituidas por un correo posterior</div><div class="v">${nf(N.length - fin.length, 0)}</div></div></div>
     <div class="tr-bar"><input class="input" id="tr-q" placeholder="Buscar por nombre, DNI o salón…" value="${esc(F.q || '')}" style="min-width:280px"><span class="sub" id="tr-n"></span></div>
-    <div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Trabajador</th><th class="l">DNI</th><th class="l">Centro en la nómina</th><th class="l">Salón</th><th>Nóminas</th><th class="l">Última</th><th>Comisiones 2026</th><th>Sustituidas</th></tr></thead><tbody id="tr-body"></tbody></table></div>`
+    <div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Trabajador</th><th class="l">DNI</th><th class="l">Centro en la nómina</th><th class="l">Salón</th><th>Nóminas</th><th class="l">Última</th><th>Comisiones 2026</th><th>Sustituidas</th><th class="l">Sistema</th></tr></thead><tbody id="tr-body"></tbody></table></div>`
     : '<div class="card"><div class="empty">Aún no hay nóminas cargadas. Pulsa «Cargar nóminas» y elige la carpeta «por-trabajador».</div></div>'}
   </div>`;
   C.bindMenu?.(el);
   el.querySelector('#tr-carga').onclick = () => { location.hash = 'nominascarga-' + sid; };
+  el.querySelector('#tr-sis').onclick = () => { F.vista = 'sis'; F.sis = null; renderLista(el, sid, C); };
   if (!T.length) return;
   el.querySelector('#tr-q').oninput = (e) => { F.q = e.target.value; pinta(); };
   pinta();
 }
 
-function renderFicha(el, sid, t, ns, locs, cm = []) {
+function renderFicha(el, sid, t, ns, locs, cm = [], D) {
   const F = C.S.trF;
   const fin = ns.filter((n) => n.estado === 'final').sort((a, b) => b.mes.localeCompare(a.mes) || b.correo.localeCompare(a.correo));
   const old = ns.filter((n) => n.estado !== 'final');
@@ -121,13 +139,17 @@ function renderFicha(el, sid, t, ns, locs, cm = []) {
   for (const n of fin) { rows.push(fila(n, '')); old.filter((o) => o.mes === n.mes).sort((a, b) => b.correo.localeCompare(a.correo)).forEach((o) => rows.push(fila(o, 'old'))); }
   el.innerHTML = `<div class="page">${C.headHtml(capital(t.nombre), `DNI ${esc(t.dni)} · ${esc(capital(t.centro || ''))}${locs.get(t.local_id) ? ' · ' + esc(locs.get(t.local_id)) : ''}`, '<button class="btn" id="tr-back">‹ Volver</button>')}
     <div class="tr-k"><div><div class="t">Nóminas 2026</div><div class="v">${fin.length}</div></div><div><div class="t">Líquido cobrado</div><div class="v">${eur(liq)}</div></div><div><div class="t">Comisiones en nómina</div><div class="v">${eur(com)}</div></div></div>
-    ${comisionesHtml(t, fin, cm)}
+    ${sistemaHtml(t, D)}
+    ${incentivosHtml(t, D)}
+    ${comisionesHtml(t, fin, cm, D)}
     <h3 style="margin:18px 0 8px">Nóminas</h3>
     <div class="tr-wrap"><table class="tr-t" data-nosort><thead><tr><th class="l">Mes</th><th>Líquido</th><th>Comisión</th><th class="l">Conceptos de comisión</th><th class="l">Centro</th><th class="l">Correo de RRHH</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
     <p class="sub" style="margin-top:10px">Si RRHH mandó una nómina corregida en un correo posterior, manda la última; la anterior se queda debajo como «sustituida». Cada vez que se abre una nómina queda registrado.</p>
   </div>`;
   C.bindMenu?.(el);
   el.querySelector('#tr-back').onclick = () => { F.sel = null; renderLista(el, sid, C); };
+  bindSistemaTrabajador(el, sid, t, D);
+  bindIncentivos(el, t, D);
   const st = nominasStorage(C.sb);
   el.querySelectorAll('.tr-open').forEach((b) => b.onclick = async () => {
     const w = window.open('', '_blank');
@@ -155,34 +177,206 @@ function desglose(n) {
   return o;
 }
 const mesSig = (m) => { const y = +m.slice(0, 4), mm = +m.slice(5, 7); return mm === 12 ? `${y + 1}-01-01` : `${y}-${String(mm + 1).padStart(2, '0')}-01`; };
-function comisionesHtml(t, fin, cm) {
+const incDelMes = (inc, tid, mes) => inc.filter((i) => i.trabajador_id === tid && i.desde.slice(0, 7) <= mes && (!i.hasta || i.hasta.slice(0, 7) >= mes));
+function comisionesHtml(t, fin, cm, D) {
   const cod = (t.codigos_tpv || []).map((c) => `${esc(c.codigo)} · ${esc(capital(c.nombre))}`).join(', ');
-  const sis = t.sistema ? (SISTEMAS[t.sistema] || t.sistema) + (t.sistema_param?.producto_pct ? ` · producto al ${nf(t.sistema_param.producto_pct * 100, 0)} %` : '') : 'Sin sistema asignado todavía';
+  const sis = D.sisPorId.get(t.sistema_id);
   const porMes = new Map(fin.map((n) => [n.mes, n]));
-  // Lo calculado con su tabla es la comisión teórica. Lo que la nómina paga de más o de menos es un
-  // ajuste de dirección (acuerdo personal, premio, sanción por un servicio devuelto…): se enseña aparte.
+  // Calculado = su sistema (tabla maestra) + sus incentivos vigentes ese mes. Lo que la nómina paga de más o de menos
+  // es un ajuste de dirección (acuerdo, premio, sanción por un servicio devuelto…): se enseña aparte.
   const cuenta = { sin: 0, mas: 0, menos: 0, eMas: 0, eMenos: 0 };
   const difTd = (v) => v == null ? '<td data-v="">—</td>' : `<td data-v="${v}" class="${Math.abs(v) <= 5 ? '' : v > 0 ? 'tr-mas' : 'tr-menos'}">${Math.abs(v) <= 5 ? '—' : (v > 0 ? '+' : '') + eur(v)}</td>`;
   const filas = cm.slice().sort((a, b) => b.mes.localeCompare(a.mes)).map((c) => {
-    const r = calcular(c.variante, +c.servicios, +c.productos, c.mes.slice(0, 7));
+    const mes = c.mes.slice(0, 7);
+    const r = sis ? calcularSistema(sis.params, +c.servicios, +c.productos, { mes, variante: c.variante }) : calcular(c.variante, +c.servicios, +c.productos, mes);
+    const inc = incDelMes(D.INC, t.id, mes).reduce((x, i) => x + +i.importe, 0);
     const nom = porMes.get(mesSig(c.mes)); const d = nom ? desglose(nom) : null;
-    const cs = r.servicios + r.bono;
-    const pag = d ? d.servicios + d.productos : null;
-    const dif = pag == null ? null : pag - r.total;
-    const dS = d ? d.servicios - cs : null, dP = d ? d.productos - r.productos : null;
+    const cs = r.servicios + r.bono, calc = r.total + inc;
+    const pag = d ? d.servicios + d.productos + d.fijo : null;
+    const dif = pag == null ? null : pag - calc;
+    const dS = d ? d.servicios - cs : null, dP = d ? d.productos - r.productos : null, dI = d ? d.fijo - inc : null;
     if (dif != null) { if (Math.abs(dif) <= 5) cuenta.sin++; else if (dif > 0) { cuenta.mas++; cuenta.eMas += dif; } else { cuenta.menos++; cuenta.eMenos += dif; } }
-    const tipo = dif == null ? '' : Math.abs(dif) <= 5 ? '<span class="pg-ok">Según tabla</span>' : dif > 0 ? '<span class="tr-mas">Ajuste a favor</span>' : (pag <= 0.005 && r.total > 0 ? '<span class="tr-menos">Sin comisión (¿sanción?)</span>' : '<span class="tr-menos">Ajuste en contra</span>');
-    return `<tr><td class="l" data-v="${c.mes.replace(/-/g, '')}">${mesTxt(c.mes)}</td><td data-v="${c.servicios}">${eur(+c.servicios)}</td><td data-v="${c.productos}">${eur(+c.productos)}</td><td class="l">${esc(VARIANTES[c.variante] || c.variante || '')}</td>
-      <td data-v="${cs}">${eur(cs)}</td><td data-v="${r.productos}">${eur(r.productos)}</td><td data-v="${r.total}"><b>${eur(r.total)}</b></td>
-      ${difTd(dS)}${difTd(dP)}<td data-v="${dif ?? ''}" class="${dif == null || Math.abs(dif) <= 5 ? '' : dif > 0 ? 'tr-mas' : 'tr-menos'}"><b>${dif == null ? '—' : Math.abs(dif) <= 5 ? '0' : (dif > 0 ? '+' : '') + eur(dif)}</b></td>
-      <td data-v="${pag ?? ''}"><b>${pag == null ? 'sin nómina' : eur(pag)}</b></td><td data-v="${d?.fijo ?? ''}">${d && d.fijo ? eur(d.fijo) : '—'}</td><td class="l">${tipo}</td></tr>`;
+    const tipo = dif == null ? '' : Math.abs(dif) <= 5 ? '<span class="pg-ok">Según su sistema</span>' : dif > 0 ? '<span class="tr-mas">Ajuste a favor</span>' : (pag <= 0.005 && calc > 0 ? '<span class="tr-menos">Sin comisión (¿sanción?)</span>' : '<span class="tr-menos">Ajuste en contra</span>');
+    const vac = c.variante === 'vac1' || c.variante === 'vac2' ? ` <span class="sub">(${esc(VARIANTES[c.variante])})</span>` : c.variante === 'producto10' ? ' <span class="sub">(producto al 10 %)</span>' : '';
+    return `<tr><td class="l" data-v="${c.mes.replace(/-/g, '')}">${mesTxt(c.mes)}${vac}</td><td data-v="${c.servicios}">${eur(+c.servicios)}</td><td data-v="${c.productos}">${eur(+c.productos)}</td>
+      <td data-v="${cs}">${eur(cs)}</td><td data-v="${r.productos}">${eur(r.productos)}</td><td data-v="${inc}">${inc ? eur(inc) : '—'}</td><td data-v="${calc}"><b>${eur(calc)}</b></td>
+      ${difTd(dS)}${difTd(dP)}${difTd(dI)}<td data-v="${dif ?? ''}" class="${dif == null || Math.abs(dif) <= 5 ? '' : dif > 0 ? 'tr-mas' : 'tr-menos'}"><b>${dif == null ? '—' : Math.abs(dif) <= 5 ? '0' : (dif > 0 ? '+' : '') + eur(dif)}</b></td>
+      <td data-v="${pag ?? ''}"><b>${pag == null ? 'sin nómina' : eur(pag)}</b></td><td class="l">${tipo}</td></tr>`;
   });
   const n = cuenta.sin + cuenta.mas + cuenta.menos;
-  const resumen = n ? ` · <b>${cuenta.sin} de ${n} meses según tabla</b>${cuenta.mas ? ` · ${cuenta.mas} con ajuste a favor (<span class="tr-mas">+${eur(cuenta.eMas)}</span>)` : ''}${cuenta.menos ? ` · ${cuenta.menos} con ajuste en contra (<span class="tr-menos">${eur(cuenta.eMenos)}</span>)` : ''}` : '';
-  return `<h3 style="margin:6px 0 8px">Comisiones: calculado con su tabla y diferencia pagada</h3>
-    <p class="sub" style="margin:0 0 8px"><b>Sistema:</b> ${esc(sis)}${cod ? ` · <b>Código en Dunasoft:</b> ${cod}` : ''}${resumen}</p>
-    ${cm.length ? `<div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Mes de venta</th><th>Servicios</th><th>Productos</th><th class="l">Cálculo</th><th>Com. servicios</th><th>Com. producto</th><th>Calculado</th><th>Diferencia servicios</th><th>Diferencia producto</th><th>Diferencia</th><th>Pagado en nómina</th><th>Fijo responsable</th><th class="l">Tipo</th></tr></thead><tbody>${filas.join('')}</tbody></table></div>
-    <p class="sub" style="margin-top:6px">Calculado = lo que sale de su tabla con las ventas sin IGIC de Dunasoft («Comisión por empleado»). Diferencia = lo que la nómina del mes siguiente paga de más (ajuste a favor: acuerdo, premio) o de menos (ajuste en contra: por ejemplo, sanción por un servicio devuelto). Hasta 5 € se da por cuadrado. El fijo de responsable de salón va aparte y no entra en la tabla.</p>` : '<div class="card"><div class="empty">Aún no hay ventas cargadas para calcular sus comisiones.</div></div>'}`;
+  const resumen = n ? `<b>${cuenta.sin} de ${n} meses según su sistema</b>${cuenta.mas ? ` · ${cuenta.mas} con ajuste a favor (<span class="tr-mas">+${eur(cuenta.eMas)}</span>)` : ''}${cuenta.menos ? ` · ${cuenta.menos} con ajuste en contra (<span class="tr-menos">${eur(cuenta.eMenos)}</span>)` : ''}` : '';
+  return `<h3 style="margin:18px 0 8px">Comisiones: calculado y diferencia pagada</h3>
+    <p class="sub" style="margin:0 0 8px">${cod ? `<b>Código en Dunasoft:</b> ${cod} · ` : ''}${resumen}</p>
+    ${cm.length ? `<div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Mes de venta</th><th>Servicios</th><th>Productos</th><th>Com. servicios</th><th>Com. producto</th><th>Incentivos</th><th>Calculado</th><th>Dif. servicios</th><th>Dif. producto</th><th>Dif. incentivos</th><th>Diferencia</th><th>Pagado en nómina</th><th class="l">Tipo</th></tr></thead><tbody>${filas.join('')}</tbody></table></div>
+    <p class="sub" style="margin-top:6px">Calculado = su sistema con las ventas sin impuesto del mes + sus incentivos vigentes. Se paga en la nómina del mes siguiente («comisiones e incentivos», «comisiones» y el fijo de «comisión servicios»). Diferencia = lo que la nómina paga de más (ajuste a favor) o de menos (ajuste en contra, por ejemplo una sanción). Hasta 5 € se da por cuadrado.</p>` : '<div class="card"><div class="empty">Aún no hay ventas cargadas para calcular sus comisiones.</div></div>'}`;
+}
+
+/* ---------- sistema del trabajador e incentivos ---------- */
+const ESTADO = { verificado: 'Comprobado con nóminas', parcial: 'Comprobado en parte', pendiente: 'Falta la tabla vigente' };
+const estadoPill = (e) => `<span class="tr-est ${e}">${ESTADO[e] || e}</span>`;
+function sistemaHtml(t, D) {
+  const s = D.sisPorId.get(t.sistema_id);
+  const F = C.S.trF;
+  const lista = F.cambiaSis ? `<div class="tr-sis-pick"><input class="input" id="tr-sis-q" placeholder="Buscar sistema…" value="${esc(F.sisQ || '')}" style="min-width:240px">
+      <div class="tr-chips" id="tr-sis-chips"></div><button class="btn" id="tr-sis-cancel">Cancelar</button></div>` : '';
+  return `<div class="tr-card"><div class="tr-card-h"><h3>Sistema de comisión</h3><div><button class="btn" id="tr-sis-cambia">${s ? 'Cambiar' : 'Asignar'}</button>${s ? ` <button class="btn" id="tr-sis-ver">Ver ficha del sistema</button>` : ''}</div></div>
+    ${s ? `<p style="margin:4px 0"><b>${esc(s.codigo)} · ${esc(s.nombre)}</b> ${estadoPill(s.estado)}</p><p class="sub" style="margin:0">${esc(s.descripcion || '')}</p>` : '<p class="sub">Sin sistema asignado todavía.</p>'}
+    ${lista}</div>`;
+}
+function bindSistemaTrabajador(el, sid, t, D) {
+  const F = C.S.trF;
+  el.querySelector('#tr-sis-cambia').onclick = () => { F.cambiaSis = !F.cambiaSis; D.refrescar(); };
+  el.querySelector('#tr-sis-ver')?.addEventListener('click', () => { F.vista = 'sis'; F.sis = t.sistema_id; F.volverA = t.id; D.refrescar(); });
+  if (!F.cambiaSis) return;
+  el.querySelector('#tr-sis-cancel').onclick = () => { F.cambiaSis = false; D.refrescar(); };
+  const pinta = () => {
+    const q = (F.sisQ || '').toLowerCase();
+    el.querySelector('#tr-sis-chips').innerHTML = D.SIS.filter((x) => x.activo && (!q || (x.codigo + ' ' + x.nombre + ' ' + (x.ambito || '')).toLowerCase().includes(q)))
+      .map((x) => `<button class="tr-chip ${x.id === t.sistema_id ? 'on' : ''}" data-s="${x.id}"><b>${esc(x.codigo)}</b> ${esc(x.nombre)}<br><span class="sub">${esc(x.ambito || '')}</span></button>`).join('')
+      + (t.sistema_id ? '<button class="tr-chip" data-s="">Quitar el sistema</button>' : '');
+    el.querySelectorAll('#tr-sis-chips [data-s]').forEach((b) => b.onclick = async () => {
+      const { error } = await C.sb.rpc('trabajador_sistema_asignar', { p_trabajador: t.id, p_sistema: b.dataset.s ? +b.dataset.s : null });
+      if (error) return C.err(error);
+      F.cambiaSis = false; C.toast?.('Sistema guardado'); D.refrescar();
+    });
+  };
+  el.querySelector('#tr-sis-q').oninput = (e) => { F.sisQ = e.target.value; pinta(); };
+  pinta();
+}
+function incentivosHtml(t, D) {
+  const hoy = new Date().toISOString().slice(0, 7);
+  const lst = D.INC.filter((i) => i.trabajador_id === t.id).sort((a, b) => b.desde.localeCompare(a.desde));
+  const F = C.S.trF; const ed = F.incEd;
+  const v = ed && ed !== 'nuevo' ? lst.find((i) => i.id === ed) : null;
+  const form = ed ? `<div class="tr-form">
+      <label>Concepto<input class="input" id="ti-c" value="${esc(v?.concepto || '')}" placeholder="Responsable de salón, acuerdo personal…"></label>
+      <label>Importe al mes (€)<input class="input" id="ti-i" type="number" step="0.01" value="${v ? v.importe : ''}"></label>
+      <label>Desde (mes de venta)<input class="input" id="ti-d" type="month" value="${v ? v.desde.slice(0, 7) : hoy}"></label>
+      <label>Hasta (vacío = sin fecha)<input class="input" id="ti-h" type="month" value="${v?.hasta ? v.hasta.slice(0, 7) : ''}"></label>
+      <label style="grid-column:1/-1">Motivo<input class="input" id="ti-m" value="${esc(v?.motivo || '')}"></label>
+      <div style="grid-column:1/-1;display:flex;gap:8px"><button class="btn primary" id="ti-ok">Guardar</button><button class="btn" id="ti-no">Cancelar</button>${v ? '<button class="btn" id="ti-del">Borrar</button>' : ''}</div></div>` : '';
+  const filas = lst.map((i) => {
+    const vig = i.desde.slice(0, 7) <= hoy && (!i.hasta || i.hasta.slice(0, 7) >= hoy);
+    return `<tr data-i="${i.id}"><td class="l">${esc(i.concepto)}</td><td data-v="${i.importe}">${eur(+i.importe)}</td><td class="l" data-v="${i.desde.replace(/-/g, '')}">${mesTxt(i.desde)}</td><td class="l" data-v="${(i.hasta || '9999').replace(/-/g, '')}">${i.hasta ? mesTxt(i.hasta) : 'Sin fecha'}</td><td class="l">${vig ? '<span class="pg-ok">Vigente</span>' : i.desde.slice(0, 7) > hoy ? 'Empieza más adelante' : '<span class="sub">Vencido</span>'}</td><td class="l">${esc(i.motivo || '')}</td></tr>`;
+  }).join('');
+  return `<div class="tr-card"><div class="tr-card-h"><h3>Incentivos y acuerdos</h3><button class="btn" id="ti-nuevo">Añadir incentivo</button></div>
+    <p class="sub" style="margin:0 0 8px">Se suman a lo que da su sistema en cada mes de venta dentro de sus fechas. Si tiene fecha de fin, deja de calcularse el mes siguiente.</p>
+    ${form}${lst.length ? `<div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Concepto</th><th>Importe al mes</th><th class="l">Desde</th><th class="l">Hasta</th><th class="l">Estado</th><th class="l">Motivo</th></tr></thead><tbody>${filas}</tbody></table></div>` : (ed ? '' : '<p class="sub">Sin incentivos.</p>')}</div>`;
+}
+function bindIncentivos(el, t, D) {
+  const F = C.S.trF;
+  el.querySelector('#ti-nuevo').onclick = () => { F.incEd = 'nuevo'; D.refrescar(); };
+  el.querySelectorAll('tr[data-i]').forEach((tr) => tr.onclick = () => { F.incEd = +tr.dataset.i; D.refrescar(); });
+  if (!F.incEd) return;
+  const val = (id) => el.querySelector(id).value.trim();
+  const guarda = async (extra = {}) => {
+    const p = { id: F.incEd === 'nuevo' ? null : F.incEd, trabajador_id: t.id, concepto: val('#ti-c'), importe: +val('#ti-i'), desde: val('#ti-d') + '-01', hasta: val('#ti-h') ? val('#ti-h') + '-01' : null, motivo: val('#ti-m'), ...extra };
+    if (!extra.borrar && (!p.concepto || !isFinite(p.importe) || !val('#ti-d'))) return C.toast?.('Pon concepto, importe y desde');
+    if (!extra.borrar && p.hasta && p.hasta < p.desde) return C.toast?.('«Hasta» no puede ser antes que «desde»');
+    const { error } = await C.sb.rpc('trabajador_incentivo_guardar', { p });
+    if (error) return C.err(error);
+    F.incEd = null; D.refrescar();
+  };
+  el.querySelector('#ti-ok').onclick = () => guarda();
+  el.querySelector('#ti-no').onclick = () => { F.incEd = null; D.refrescar(); };
+  el.querySelector('#ti-del')?.addEventListener('click', () => guarda({ borrar: true }));
+}
+
+/* ---------- tabla maestra de sistemas ---------- */
+function resumenParams(p) {
+  const tr = p?.tramos || [];
+  if (!tr.length) return 'Sin tabla';
+  const pcts = tr.map((t) => +t.pct).filter((x) => x > 0);
+  const r = [`${tr.length} tramo${tr.length > 1 ? 's' : ''}`];
+  if (pcts.length) r.push(`${nf(Math.min(...pcts), 1)}–${nf(Math.max(...pcts), 1)} %`);
+  r.push(`desde ${nf(+tr[0].desde, 0)} €`);
+  if (p.resta) r.push(`− ${nf(+p.resta, 0)} €`);
+  if (p.producto?.pct) r.push(`producto ${nf(+p.producto.pct, 0)} %`);
+  return r.join(' · ');
+}
+function renderSistemas(el, sid, D) {
+  const F = C.S.trF;
+  const nT = new Map(); D.T.forEach((t) => t.sistema_id && nT.set(t.sistema_id, (nT.get(t.sistema_id) || 0) + 1));
+  const filas = D.SIS.map((x) => `<tr data-s="${x.id}" class="${x.activo ? '' : 'old'}"><td class="l">${esc(x.codigo)}</td><td class="l"><b>${esc(x.nombre)}</b>${x.activo ? '' : ' · inactivo'}</td><td class="l">${esc(x.ambito || '')}</td><td class="l">${esc(resumenParams(x.params))}</td><td class="l" data-v="${x.estado}">${estadoPill(x.estado)}</td><td data-v="${nT.get(x.id) || 0}">${nT.get(x.id) || '—'}</td></tr>`).join('');
+  el.innerHTML = `<div class="page">${C.headHtml('Sistemas de comisión', 'Tabla maestra: cada sistema tiene su ficha y se enlaza con la ficha de cada trabajador. Para un acuerdo personal, duplica uno y cámbialo.', '<button class="btn" id="ts-back">‹ Trabajadores</button> <button class="btn primary" id="ts-nuevo">Nuevo sistema</button>')}
+    <div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Código</th><th class="l">Sistema</th><th class="l">Dónde se aplica</th><th class="l">Cálculo</th><th class="l">Estado</th><th>Trabajadores</th></tr></thead><tbody>${filas}</tbody></table></div></div>`;
+  C.bindMenu?.(el);
+  el.querySelector('#ts-back').onclick = () => { F.vista = null; F.sis = null; D.refrescar(); };
+  el.querySelector('#ts-nuevo').onclick = () => { F.sis = 'nuevo'; F.sisBorr = null; D.refrescar(); };
+  el.querySelectorAll('tr[data-s]').forEach((tr) => tr.onclick = () => { F.sis = +tr.dataset.s; F.sisBorr = null; D.refrescar(); el.scrollTop = 0; });
+}
+function renderSistema(el, sid, D, s) {
+  const F = C.S.trF;
+  // Borrador en memoria mientras se edita (se guarda con el botón).
+  if (!F.sisBorr || F.sisBorr._id !== (s?.id ?? 'nuevo')) F.sisBorr = s ? { _id: s.id, nombre: s.nombre, ambito: s.ambito || '', descripcion: s.descripcion || '', estado: s.estado, activo: s.activo, basado_en: s.basado_en, params: JSON.parse(JSON.stringify(s.params || {})) }
+    : { _id: 'nuevo', nombre: '', ambito: '', descripcion: '', estado: 'pendiente', activo: true, params: { modo: 'todo', tramos: [{ desde: 0, pct: 10, bono: 0 }], producto: { pct: 10 } } };
+  const B = F.sisBorr, P = B.params; P.tramos ||= []; P.producto ||= {}; P.total2 ||= [];
+  const asignados = D.T.filter((t) => s && t.sistema_id === s.id);
+  const base = s?.basado_en ? D.sisPorId.get(s.basado_en) : null;
+  const inp = (k, v, extra = '') => `<input class="input" data-k="${k}" value="${esc(v ?? '')}" ${extra}>`;
+  const tr = P.tramos.map((t, i) => `<tr><td>${inp(`tramos.${i}.desde`, t.desde, 'type="number" step="0.01"')}</td><td>${inp(`tramos.${i}.pct`, t.pct, 'type="number" step="0.001"')}</td><td>${inp(`tramos.${i}.bono`, t.bono, 'type="number" step="0.01"')}</td><td><button class="tr-open" data-del="tramos.${i}">Quitar</button></td></tr>`).join('');
+  const t2 = P.total2.map((t, i) => `<tr><td>${inp(`total2.${i}.desde`, t.desde, 'type="number" step="0.01"')}</td><td>${inp(`total2.${i}.importe`, t.importe, 'type="number" step="0.01"')}</td><td><button class="tr-open" data-del="total2.${i}">Quitar</button></td></tr>`).join('');
+  const aj = (P.ajustes || []).map((a) => `desde ${esc(a.desde_mes)} los tramos suben ${nf(+a.suma, 0)} €`).join(' · ');
+  const chips = (k, opts, cur) => Object.entries(opts).map(([v, t]) => `<button class="tr-chip ${cur === v ? 'on' : ''}" data-set="${k}" data-v="${v}">${t}</button>`).join('');
+  el.innerHTML = `<div class="page">${C.headHtml(s ? `${esc(s.codigo)} · ${esc(s.nombre)}` : 'Nuevo sistema de comisión', s ? `${estadoPill(s.estado)}${base ? ` · basado en ${esc(base.codigo)} · ${esc(base.nombre)}` : ''}${s.updated_by ? ` · cambiado por ${esc(s.updated_by)}` : ''}` : 'Rellena la ficha y guarda.', `<button class="btn" id="ts-back">‹ ${F.volverA ? 'Volver al trabajador' : 'Sistemas'}</button>${s ? ' <button class="btn" id="ts-dup">Duplicar para un acuerdo</button>' : ''} <button class="btn primary" id="ts-save">Guardar</button>`)}
+    <div class="tr-card"><div class="tr-form">
+      <label>Nombre${inp('nombre', B.nombre)}</label>
+      <label>Dónde se aplica${inp('ambito', B.ambito)}</label>
+      <label style="grid-column:1/-1">Descripción<textarea class="input" data-k="descripcion" rows="3">${esc(B.descripcion)}</textarea></label>
+      <div style="grid-column:1/-1"><div class="sub">Estado</div><div class="tr-chips">${chips('estado', ESTADO, B.estado)}</div></div>
+      <div style="grid-column:1/-1"><div class="sub">Activo (se puede asignar)</div><div class="tr-chips">${chips('activo', { true: 'Sí', false: 'No' }, String(B.activo))}</div></div>
+    </div></div>
+    <div class="tr-card"><h3>Cálculo</h3><div class="tr-form">
+      <label>Factor sobre la venta (1 = toda; 0,8448 = × 0,88 × 0,96)${inp('factor', P.factor ?? 1, 'type="number" step="0.0001"')}</label>
+      <label>Factor para mirar el tramo (1,21 si la tabla va con IVA)${inp('factor_tramos', P.factor_tramos ?? 1, 'type="number" step="0.0001"')}</label>
+      <label>Restar salario base o fijo (€)${inp('resta', P.resta ?? 0, 'type="number" step="0.01"')}</label>
+      <label>Sumar plus fijo (€)${inp('suma', P.suma ?? 0, 'type="number" step="0.01"')}</label>
+      <div style="grid-column:1/-1"><div class="sub">Cómo se aplica el %</div><div class="tr-chips">${chips('modo', MODOS, P.modo || 'todo')}</div></div>
+    </div>
+    <div class="tr-wrap" style="margin-top:10px"><table class="tr-t" data-nosort><thead><tr><th>Desde (€)</th><th>%</th><th>Bono fijo (€)</th><th></th></tr></thead><tbody>${tr}</tbody></table></div>
+    <button class="btn" id="ts-addtr" style="margin-top:8px">Añadir tramo</button>${aj ? `<p class="sub">Subidas de umbral: ${aj}.</p>` : ''}
+    <h3 style="margin-top:16px">Producto</h3><div class="tr-form">
+      <label>% de la venta de producto${inp('producto.pct', P.producto.pct ?? '', 'type="number" step="0.01"')}</label>
+      <label>% si no llega al mínimo (vacío = igual)${inp('producto.pct_bajo', P.producto.pct_bajo ?? '', 'type="number" step="0.01"')}</label>
+      <label>Mínimo de servicios (€ o «umbral» = primer tramo)${inp('producto.minimo', P.producto.minimo ?? '')}</label></div>
+    <h3 style="margin-top:16px">Total 2 (bono por facturación total)</h3>
+    ${P.total2.length ? `<div class="tr-wrap"><table class="tr-t" data-nosort><thead><tr><th>Desde (€)</th><th>Importe (€)</th><th></th></tr></thead><tbody>${t2}</tbody></table></div>` : '<p class="sub">Sin Total 2.</p>'}
+    <button class="btn" id="ts-addt2" style="margin-top:8px">Añadir tramo de Total 2</button></div>
+    <div class="tr-card"><h3>Probar</h3><div class="tr-form">
+      <label>Servicios sin impuesto (€)<input class="input" id="ts-ps" type="number" step="0.01" value="${F.prS ?? 6000}"></label>
+      <label>Productos sin impuesto (€)<input class="input" id="ts-pp" type="number" step="0.01" value="${F.prP ?? 400}"></label>
+      <label>Mes<input class="input" id="ts-pm" type="month" value="${F.prM || new Date().toISOString().slice(0, 7)}"></label></div>
+      <p id="ts-pr" style="font-size:15px"></p></div>
+    ${s ? `<div class="tr-card"><h3>Trabajadores con este sistema (${asignados.length})</h3>${asignados.length ? `<div class="tr-chips">${asignados.map((t) => `<button class="tr-chip" data-t="${t.id}">${esc(capital(t.nombre))}</button>`).join('')}</div>` : '<p class="sub">Nadie todavía. Se asigna desde la ficha del trabajador.</p>'}</div>` : ''}
+  </div>`;
+  C.bindMenu?.(el);
+  const setPath = (k, v) => { const ks = k.split('.'); let o = B; if (!['nombre', 'ambito', 'descripcion'].includes(ks[0])) o = P; else { B[k] = v; return; } for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]] ||= {}; o[ks[ks.length - 1]] = v; };
+  const numOr = (v) => (v === '' ? '' : (isFinite(+v) ? +v : v));
+  const prueba = () => {
+    const r = calcularSistema(P, +el.querySelector('#ts-ps').value || 0, +el.querySelector('#ts-pp').value || 0, { mes: el.querySelector('#ts-pm').value });
+    el.querySelector('#ts-pr').innerHTML = `Servicios <b>${eur(r.servicios)}</b>${r.bono ? ` + bono <b>${eur(r.bono)}</b>` : ''} + producto <b>${eur(r.productos)}</b> = <b>${eur(r.total)}</b>${r.pct ? ` <span class="sub">(tramo al ${nf(r.pct * 100, 1)} %)</span>` : ''}`;
+  };
+  el.querySelectorAll('[data-k]').forEach((i) => i.oninput = () => { const k = i.dataset.k; setPath(k, ['nombre', 'ambito', 'descripcion', 'producto.minimo'].includes(k) ? (k === 'producto.minimo' ? numOr(i.value) : i.value) : numOr(i.value)); prueba(); });
+  el.querySelectorAll('[data-set]').forEach((b) => b.onclick = () => { const k = b.dataset.set, v = b.dataset.v; if (k === 'modo') P.modo = v; else if (k === 'activo') B.activo = v === 'true'; else B[k] = v; renderSistema(el, sid, D, s); });
+  el.querySelectorAll('[data-del]').forEach((b) => b.onclick = () => { const [k, i] = b.dataset.del.split('.'); P[k].splice(+i, 1); renderSistema(el, sid, D, s); });
+  el.querySelector('#ts-addtr').onclick = () => { const l = P.tramos[P.tramos.length - 1]; P.tramos.push({ desde: l ? +l.desde + 500 : 0, pct: l ? +l.pct : 0, bono: 0 }); renderSistema(el, sid, D, s); };
+  el.querySelector('#ts-addt2').onclick = () => { const l = P.total2[P.total2.length - 1]; P.total2.push({ desde: l ? +l.desde + 1000 : 5000, importe: l ? +l.importe + 100 : 100 }); renderSistema(el, sid, D, s); };
+  ['#ts-ps', '#ts-pp', '#ts-pm'].forEach((id) => el.querySelector(id).oninput = () => { F.prS = el.querySelector('#ts-ps').value; F.prP = el.querySelector('#ts-pp').value; F.prM = el.querySelector('#ts-pm').value; prueba(); });
+  prueba();
+  el.querySelectorAll('.tr-chip[data-t]').forEach((b) => b.onclick = () => { F.vista = null; F.sis = null; F.sel = +b.dataset.t; D.refrescar(); });
+  el.querySelector('#ts-back').onclick = () => { F.sisBorr = null; if (F.volverA) { F.sel = F.volverA; F.volverA = null; F.vista = null; } F.sis = null; D.refrescar(); };
+  const limpio = () => { const q = JSON.parse(JSON.stringify(P)); q.tramos = (q.tramos || []).filter((t) => t.desde !== '' && t.pct !== ''); if (!q.total2?.length) delete q.total2; return q; };
+  el.querySelector('#ts-save').onclick = async () => {
+    if (!B.nombre.trim()) return C.toast?.('Ponle un nombre');
+    const { data: id, error } = await C.sb.rpc('comision_sistema_guardar', { p: { id: s?.id ?? null, nombre: B.nombre.trim(), ambito: B.ambito, descripcion: B.descripcion, estado: B.estado, activo: B.activo, basado_en: B.basado_en ?? null, params: limpio() } });
+    if (error) return C.err(error);
+    C.toast?.('Sistema guardado'); F.sis = id; F.sisBorr = null; D.refrescar();
+  };
+  el.querySelector('#ts-dup')?.addEventListener('click', async () => {
+    const { data: id, error } = await C.sb.rpc('comision_sistema_guardar', { p: { nombre: B.nombre + ' (acuerdo)', ambito: B.ambito, descripcion: B.descripcion, estado: B.estado, activo: true, basado_en: s.id, params: limpio() } });
+    if (error) return C.err(error);
+    C.toast?.('Copia creada: cámbiala y guarda'); F.sis = id; F.sisBorr = null; D.refrescar();
+  });
 }
 
 /* ---------- carga ---------- */
