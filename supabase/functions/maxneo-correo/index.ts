@@ -2,7 +2,8 @@
 // que llega al buzón de Jaime con tres Excel: venta (informe 188), cobros (189) y stock y movimientos (190).
 // 1. Busca por Microsoft Graph los correos de noreply@grupoprovalliance.es con asunto «Informe Jaime» que no se hayan leído aquí.
 // 2. Guarda cada adjunto en el bucket privado «maxneo» (lib/storage) y lo apunta en maxneo_adjuntos.
-// 3. El de stock se carga ya (stock_cargar_servicio, en trozos). Venta y cobros quedan en cola (estado 'recibido') para su cargador.
+// 3. El de stock se carga ya (stock_cargar_servicio, en trozos); el catálogo de productos va a maxneo_productos.
+// 4. Venta, cobros, turnos, reservas y compras se copian fila a fila a maxneo_filas (estado 'filas') para el cargador de su módulo.
 // Llamadas:  programada (cabecera x-cron-secret = MAXNEO_CRON_SECRET o prov_ajustes.maxneo_cron_secret): { action: 'tick' }
 //            equipo (sesión de Synqalia, rol admin): { action: 'leer' } (lo mismo, a mano) · { action: 'reprocesar', id }
 // Variables: MAXNEO_BUZON (correo con Microsoft conectado que recibe el envío; por defecto j.marrero@correo-provalliance.es),
@@ -201,6 +202,37 @@ async function procesarCatalogo(a: any) {
   }
 }
 
+// ---------- 4: resto de tablas (venta, cobros, turnos, reservas, compras) → maxneo_filas ----------
+// Cada fila del CSV se guarda como objeto {cabecera: valor}; el adjunto queda en 'filas' para el cargador de su módulo.
+// En resultado.muestra quedan la cabecera y 2 filas de ejemplo.
+const TIPOS_FILAS = ['venta', 'cobros', 'turnos', 'reservas', 'compras'];
+async function procesarFilas(a: any) {
+  try {
+    const bytes = await st.bajar(a.archivo_ref);
+    let filas: any[][];
+    if (/\.csv$/i.test(a.nombre)) filas = filasCsv(bytes);
+    else { const wb = XLSX.read(bytes, { type: 'array', cellDates: true }); filas = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null }); }
+    const cab = (filas[0] || []).map((c, j) => String(c ?? '').trim() || 'col' + (j + 1));
+    const objs = filas.slice(1).filter((r) => r && r.some((v) => v != null && v !== '')).map((r) => Object.fromEntries(cab.map((c, j) => [c, r[j] ?? null])));
+    const muestra = { cabecera: cab, filas: objs.slice(0, 2), total: objs.length };
+    let guardadas = 0, sinTabla = false;
+    for (let i = 0; i < objs.length; i += 1000) {
+      const { error } = await db.from('maxneo_filas').upsert(
+        objs.slice(i, i + 1000).map((fila, k) => ({ company_id: a.company_id, adjunto_id: a.id, tipo: a.tipo, fecha: a.fecha, n: i + k + 1, fila })),
+        { onConflict: 'adjunto_id,n', ignoreDuplicates: true });
+      if (error) { if (/maxneo_filas/.test(error.message) && /(does not exist|schema cache)/i.test(error.message)) { sinTabla = true; break; } throw error; }
+      guardadas += Math.min(1000, objs.length - i);
+    }
+    const res = { ...(a.resultado || {}), muestra, filas: sinTabla ? null : guardadas };
+    await db.from('maxneo_adjuntos').update(sinTabla ? { resultado: res } : { estado: 'filas', resultado: res, procesado_at: new Date().toISOString() }).eq('id', a.id);
+    return { id: a.id, tipo: a.tipo, total: objs.length, guardadas: sinTabla ? 0 : guardadas };
+  } catch (e) {
+    const msg = (e as Error).message || String(e);
+    await db.from('maxneo_adjuntos').update({ estado: 'error', error: msg.slice(0, 500) }).eq('id', a.id);
+    return { id: a.id, error: msg };
+  }
+}
+
 async function expandirZips(co: string) {
   const { data: zips } = await db.from('maxneo_adjuntos').select('*').eq('company_id', co).eq('estado', 'recibido').ilike('nombre', '%.zip').limit(10);
   let n = 0;
@@ -228,6 +260,12 @@ async function expandirZips(co: string) {
   return n;
 }
 
+let _hayFilas: boolean | null = null;
+async function hayTablaFilas() {
+  if (_hayFilas === null) { const { error } = await db.from('maxneo_filas').select('id', { head: true, count: 'exact' }).limit(1); _hayFilas = !error; }
+  return _hayFilas;
+}
+
 async function tick() {
   const leido = await leerBuzon();
   const del_zip = await expandirZips(EMPRESA());
@@ -239,7 +277,15 @@ async function tick() {
   const { data: cat } = await db.from('maxneo_adjuntos').select('*').eq('company_id', EMPRESA()).eq('estado', 'recibido')
     .ilike('nombre', 'productos%').order('fecha', { ascending: false }).order('id', { ascending: false }).limit(1);
   const catalogo = cat?.length ? { id: cat[0].id, ...(await procesarCatalogo(cat[0])) } : null;
-  return { ...leido, del_zip, cargas, catalogo };
+  // Resto de tablas: las que aún no tienen muestra o, si existe maxneo_filas, las que siguen en 'recibido'.
+  const { data: otras } = await db.from('maxneo_adjuntos').select('*').eq('company_id', EMPRESA()).eq('estado', 'recibido')
+    .in('tipo', TIPOS_FILAS).order('fecha').order('id').limit(12);
+  const filas = [];
+  for (const a of otras || []) if (!a.resultado?.muestra || (await hayTablaFilas())) filas.push(await procesarFilas(a));
+  // Cargadores de cada módulo que leen de maxneo_filas (hoy: Dashboard de salones → turnos y reservas de 7 días).
+  let equipo: unknown = null;
+  if (await hayTablaFilas()) { const { data, error } = await db.rpc('equipo_cargar_pendientes'); equipo = error ? { error: error.message } : data; }
+  return { ...leido, del_zip, cargas, catalogo, filas, equipo };
 }
 
 Deno.serve(async (req) => {
