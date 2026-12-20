@@ -94,3 +94,26 @@ export function redStorage(sb) {
     async remove(ref) { if (isRedRef(ref)) await sb.storage.from(RED_BUCKET).remove([ref.slice(RED_PREFIX.length)]); },
   };
 }
+
+/* Nóminas de los trabajadores (datos personales). Bucket privado «nominas», ruta <empresa>/<dni>/<marca>-<nombre>.
+   Solo el administrador sube y firma enlaces (reglas del bucket); el enlace caduca en 2 minutos.
+   Para abrir una nómina se pasa antes por la función nomina_abrir(), que comprueba el permiso y deja constancia. */
+const NM_BUCKET = 'nominas';
+const NM_PREFIX = 'sq:' + NM_BUCKET + '/';
+export const isNominaRef = (v) => typeof v === 'string' && v.startsWith(NM_PREFIX);
+export function nominasStorage(sb) {
+  return {
+    async upload(company, dni, name, file) {
+      const path = `${safe(String(company))}/${safe(String(dni))}/${safe(name)}`;
+      const { error } = await sb.storage.from(NM_BUCKET).upload(path, file, { contentType: 'application/pdf', upsert: true });
+      if (error) throw error;
+      return NM_PREFIX + path;
+    },
+    async url(ref, seconds = 120) {
+      if (!isNominaRef(ref)) throw new Error('referencia no válida');
+      const { data, error } = await sb.storage.from(NM_BUCKET).createSignedUrl(ref.slice(NM_PREFIX.length), seconds);
+      if (error) throw error;
+      return data.signedUrl;
+    },
+  };
+}
