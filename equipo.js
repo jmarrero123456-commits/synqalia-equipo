@@ -4,7 +4,7 @@
    - Carga (solo admin, Red › Carga de Maxneo): el JSON que se saca de Maxneo › Estadísticas › Análisis de salones.
      Se lee en el navegador y se guarda en trozos con equipo_cargar(). Más adelante: el Excel diario de Maxneo y su API. */
 
-import * as RK from './equipo-ranking.js?v=15';
+import * as RK from './equipo-ranking.js?v=16';
 import * as DIA from './equipo-dia.js?v=1';
 
 let C;
@@ -201,6 +201,20 @@ function bindTips(root) {
   });
   tip.style.display = 'none';
 }
+// Volver atrás en el árbol (red › área manager › marca › salón › profesional) y entre pestañas con el botón atrás
+// del navegador o del móvil: cada paso guarda dónde estabas y deja una entrada en el historial con su nivel.
+let eqPila = [], eqVolver = null;
+window.addEventListener('popstate', (e) => {
+  if (!/^#equipo-/.test(location.hash)) return; // otra pantalla (p. ej. la ficha del local): no se toca el árbol
+  const n = e.state?.eq ?? 0; let o = null;
+  while ((window.__eqNivel || 0) > n && eqPila.length) { o = eqPila.pop(); window.__eqNivel -= 1; }
+  window.__eqNivel = Math.min(window.__eqNivel || 0, n);
+  if (o && eqVolver) eqVolver(o);
+});
+const eqApilar = (F) => {
+  eqPila.push({ tab: F.tab || 'equipo', am: F.am, path: F.path.slice(), rs: F.rk ? F.rk.salon : null, y: window.scrollY });
+  window.__eqNivel = eqPila.length; history.pushState({ eq: window.__eqNivel, rk: window.__rkNivel || 0 }, '');
+};
 const TABS = [['equipo', 'Equipo'], ['producto', 'Productos'], ['servicio', 'Servicios'], ['dia', 'Día a día']];
 export async function renderDashboard(el, sid, ctx) {
   C = ctx || C; css();
@@ -253,9 +267,9 @@ export async function renderDashboard(el, sid, ctx) {
         const de = F.tab || 'equipo', a2 = b.dataset.tab;
         if (de === 'equipo' && a2 !== 'equipo') { const id = F.path[1] && F.path[1] !== '@local' ? F.path[1] : ''; F.rk ||= { per: 'ult', cmp: 'py', marca: '', salon: '', producto: { path: [], q: '' }, servicio: { path: [], q: '' } }; if (id !== F.rk.salon) { F.rk.salon = id; F.rk.marca = ''; for (const t of ['producto', 'servicio']) F.rk[t].path = []; } }
         if (de !== 'equipo' && a2 === 'equipo') { const id = F.rk?.salon || ''; const s0 = id && D.shops.find((x) => x.id === id); if (s0) { if (F.path[1] !== id) F.path = [s0.marca, id]; } else if (F.path.length >= 2) F.path = []; }
-        F.tab = a2; draw();
+        eqApilar(F); F.tab = a2; draw();
       }));
-      el.querySelector('#eq-am')?.addEventListener('change', (e) => { F.am = e.target.value; F.path = []; if (F.rk) { F.rk.salon = ''; for (const t of ['producto', 'servicio']) F.rk[t].path = []; } draw(); });
+      el.querySelector('#eq-am')?.addEventListener('change', (e) => { eqApilar(F); F.am = e.target.value; F.path = []; if (F.rk) { F.rk.salon = ''; for (const t of ['producto', 'servicio']) F.rk[t].path = []; } draw(); });
       el.querySelector('#eq-peri')?.addEventListener('change', (e) => { F.peri = e.target.value; F.path = []; if (F.rk) { F.rk.salon = ''; for (const t of ['producto', 'servicio']) F.rk[t].path = []; } draw(); });
       el.querySelector('#eq-ref')?.addEventListener('change', (e) => { F.ref = e.target.value; draw(); });
     };
@@ -346,8 +360,8 @@ export async function renderDashboard(el, sid, ctx) {
         ${mapa ? `<div class="card"><h3>Ocupación por franja <span class="sub">· horas ocupadas</span></h3><div style="display:grid;grid-template-columns:3em repeat(${cols.length},minmax(0,1fr));gap:2px;font-size:11px;color:var(--muted)"><span></span>${cols.map((c) => `<span style="text-align:center">${esc(c)}</span>`).join('')}${mapa.map((r, i) => `<span>${DIAS[i] || ''}</span>${r.map((v, j) => `<span data-tip="${esc(`<b>${DIAS[i]} ${cols[j]}</b><br>${nf(v, 1)} h ocupadas`)}" style="height:22px;border-radius:4px;background:rgba(15,118,110,${(0.08 + 0.92 * v / mx).toFixed(2)})"></span>`).join('')}`).join('')}</div></div>` : ''}</div>`;
     };
     // Venta de producto por especialista (como el cuadro de Maxneo)
-    const prodEsp = (lista) => { const ls = lista.map(([, x]) => [x, agg(x.rs)]).filter(([, a2]) => a2.p > 0 || a2.up > 0).sort((p1, p2) => p2[1].up - p1[1].up || p2[1].p - p1[1].p); if (!ls.length) return '';
-      return `<h3>Venta de producto por especialista</h3><div class="eq-wrap"><table class="eq-t"><thead><tr><th class="l">Profesional</th><th>Unidades</th><th>Facturación producto</th><th>% de su facturación</th><th>Tickets con producto</th><th>Precio medio / ud</th></tr></thead><tbody>${ls.map(([x, a2]) => `<tr><td class="l"><b>${esc(x.nombre)}</b><span class="c">${esc(x.categoria || '')}</span></td><td>${nf(a2.up)}</td><td>${eur(a2.p)}</td><td>${a2.tot ? nf(a2.p / a2.tot * 100, 1) + ' %' : '—'}</td><td>${nf(a2.tp)}<span class="c">${pct(a2.tpp)} de ${nf(a2.tk)}</span></td><td>${a2.up ? eur(a2.p / a2.up) : '—'}</td></tr>`).join('')}</tbody></table></div>`; };
+    const prodEsp = (lista) => { const ls = lista.map(([pid, x]) => [Object.assign({ pid }, x), agg(x.rs)]).filter(([, a2]) => a2.p > 0 || a2.up > 0).sort((p1, p2) => p2[1].up - p1[1].up || p2[1].p - p1[1].p); if (!ls.length) return '';
+      return `<h3>Venta de producto por especialista</h3><div class="eq-wrap"><table class="eq-t"><thead><tr><th class="l">Profesional</th><th>Unidades</th><th>Facturación producto</th><th>% de su facturación</th><th>Tickets con producto</th><th>Precio medio / ud</th></tr></thead><tbody>${ls.map(([x, a2]) => `<tr data-prof="${esc(x.pid)}" style="cursor:pointer" title="Abrir su ficha"><td class="l"><b>${esc(x.nombre)}</b><span class="c">${esc(x.categoria || '')}</span></td><td>${nf(a2.up)}</td><td>${eur(a2.p)}</td><td>${a2.tot ? nf(a2.p / a2.tot * 100, 1) + ' %' : '—'}</td><td>${nf(a2.tp)}<span class="c">${pct(a2.tpp)} de ${nf(a2.tk)}</span></td><td>${a2.up ? eur(a2.p / a2.up) : '—'}</td></tr>`).join('')}</tbody></table></div>`; };
     const P = F.path;
     // Con quién se compara la mezcla de familias y marcas (la línea naranja es su media)
     const grupo = (k, s0) => { const all = D.shops; if (k === 'red') return [all, 'de la red']; if (k === 'marca') return [all.filter((x) => x.marca === s0.marca), 'de ' + s0.marca]; if (k === 'cluster') return [all.filter((x) => x.cluster && x.cluster === s0.cluster), 'del clúster ' + (s0.cluster || '')]; if (k === 'salon') return [[s0], 'del salón']; return [null, ''];};
@@ -474,6 +488,7 @@ export async function renderDashboard(el, sid, ctx) {
         + (prof ? '' : k('Profesionales con venta', nf(a.n), ''));
     };
     const carga = D.cargas.find((c) => c.fuente !== 'maxneo_franquicias') || D.cargas[0];
+    const fichaLocal = F.path.length >= 2 ? (D.shops.find((x) => x.id === F.path[1])?.local_id || null) : null;
     el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', `Datos de Maxneo, importes con IVA · ${perTxt}${carga ? ` · cargado el ${C.fmtD(carga.created_at.slice(0, 10))}` : ''}`)}
       ${tabsH}
       <div class="eq-bar">
@@ -484,7 +499,7 @@ export async function renderDashboard(el, sid, ctx) {
         ${opcCmp.length ? `<label>Línea de media<select class="input" id="eq-cmp">${opcCmp.map(([k2, l2]) => `<option value="${k2}" ${k2 === cmpK ? 'selected' : ''}>${l2}</option>`).join('')}</select></label>` : ''}
         <span class="eq-ley"><i class="sv"></i> Servicio <i class="pr"></i> Producto${opcCmp.length && cmpK ? ' <b class="mk-l"></b> Media' : ''}</span>
       </div>
-      <nav class="eq-crumbs">${crumbs.map(([l, d], i) => i === crumbs.length - 1 ? `<b>${esc(l)}</b>` : `<button data-d="${d}">${esc(l)}</button> ›`).join(' ')}</nav>
+      <nav class="eq-crumbs">${crumbs.map(([l, d], i) => i === crumbs.length - 1 ? `<b>${esc(l)}</b>` : `<button data-d="${d}">${esc(l)}</button> ›`).join(' ')}${fichaLocal ? `<span style="margin-left:auto"><button id="eq-flocal">Ficha del local ›</button></span>` : ''}</nav>
       <div class="eq-k">${kpis(a, P.length >= 3)}</div>
       ${P.length >= 3 ? '' : plKpis(P.length === 0 ? S : P.length === 1 ? S.filter((s) => s.marca === P[0]) : S.filter((s) => s.id === P[1]))}
       ${body}</div>`;
@@ -497,10 +512,13 @@ export async function renderDashboard(el, sid, ctx) {
     el.querySelector('#eq-per').addEventListener('change', (e) => { F.per = e.target.value; draw(); });
     el.querySelector('#eq-mes').addEventListener('change', (e) => { F.mes = e.target.value; draw(); });
     const ponAm = (m) => { F.am = m; F.path = []; if (F.rk) { F.rk.salon = ''; for (const t of ['producto', 'servicio']) F.rk[t].path = []; } };
-    el.querySelectorAll('.eq-crumbs button').forEach((b) => b.addEventListener('click', () => { if (b.dataset.d === 'red') ponAm(''); else F.path = F.path.slice(0, +b.dataset.d); draw(); }));
-    const open = (tr) => { const r = rows[+tr.dataset.i]; if (r) { if (r.am != null) ponAm(r.am); else F.path = r.go; draw(); window.scrollTo(0, 0); } };
+    el.querySelectorAll('.eq-crumbs button[data-d]').forEach((b) => b.addEventListener('click', () => { eqApilar(F); if (b.dataset.d === 'red') ponAm(''); else F.path = F.path.slice(0, +b.dataset.d); draw(); }));
+    el.querySelector('#eq-flocal')?.addEventListener('click', () => { location.hash = 'local-' + fichaLocal; });
+    el.querySelectorAll('tr[data-prof]').forEach((tr) => tr.addEventListener('click', () => { if (F.path.length < 2) return; eqApilar(F); F.path = [F.path[0], F.path[1], tr.dataset.prof]; draw(); window.scrollTo(0, 0); }));
+    const open = (tr) => { const r = rows[+tr.dataset.i]; if (r) { eqApilar(F); if (r.am != null) ponAm(r.am); else F.path = r.go; draw(); window.scrollTo(0, 0); } };
     el.querySelectorAll('tr[data-i]').forEach((tr) => { tr.addEventListener('click', () => open(tr)); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(tr); }); });
   };
+  eqVolver = (o) => { F.tab = o.tab; F.am = o.am; F.path = o.path; if (F.rk && o.rs != null) F.rk.salon = o.rs; draw(); window.scrollTo(0, o.y || 0); };
   draw();
 }
 

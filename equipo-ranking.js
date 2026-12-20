@@ -47,8 +47,10 @@ export function limpiarCache() { cache.clear(); }
 // Volver atrás: botón «‹ Volver» y también el botón atrás del navegador o del móvil.
 // Cada paso guarda dónde estabas (camino, búsqueda, salón, agrupación) y «Volver» lo recupera.
 let atras = null, apilados = 0, pila = [], foto = null;
-window.addEventListener('popstate', () => { if (apilados > 0 && atras) { apilados -= 1; atras(); } });
-const apilar = () => { if (foto) pila.push(foto()); history.pushState({ rk: 1 }, ''); apilados += 1; };
+// Cada entrada del historial lleva su nivel aquí (rk) y en el árbol de Equipo (eq, equipo.js): al volver se deshace
+// solo lo que corresponde a la entrada que se deja, aunque se hayan mezclado pasos de las dos vistas.
+window.addEventListener('popstate', (e) => { const n = e.state?.rk ?? 0; while (apilados > n && atras) { apilados -= 1; atras(); } window.__rkNivel = apilados; });
+const apilar = () => { if (foto) pila.push(foto()); apilados += 1; window.__rkNivel = apilados; history.pushState({ rk: apilados, eq: window.__eqNivel || 0 }, ''); };
 
 const ultimoDia = (mk) => { const [y, m] = mk.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
 const mkAdd = (mk, n) => { const [y, m] = mk.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); };
