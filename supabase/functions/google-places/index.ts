@@ -1,7 +1,7 @@
 // Synqalia · función google-places (20/12/2026): nota de Google de TODOS los salones, aunque la ficha no esté conectada.
 //
 // Para los salones sin ficha conectada (función google-resenas), busca su ficha en Google con la Places API y lee cada
-// PLACES_DIAS días la nota, el número de reseñas y 5 reseñas destacadas (lo que ve cualquiera en Google Maps).
+// semana (propios) o mes (franquicias) la nota, el número de reseñas y 5 reseñas destacadas (lo que ve cualquiera en Google Maps).
 // Normas de Google Maps Platform: el place_id se guarda sin límite; la nota y las reseñas, como mucho 30 días.
 // Si el salón tiene ficha conectada, manda la conectada (aquí no se vuelve a leer).
 //
@@ -19,7 +19,8 @@ import { clienteServicio, usuarioDePeticion } from "../_shared/auth.ts";
 import { env } from "../_shared/env.ts";
 
 const PLACES_KEY = env("GOOGLE_PLACES_KEY") ?? "";
-const PLACES_DIAS = 7;         // cada salón se lee una vez por semana (dentro del cupo gratuito de Google)
+const PLACES_DIAS = 7;         // salón propio: una lectura por semana
+const PLACES_DIAS_FRANQ = 28;  // salón franquiciado: una lectura al mes (antes de que caduquen los 30 días; así el total queda en el cupo gratuito)
 const PLACES_CACHE_DIAS = 30;  // máximo que Google deja guardar la nota y las reseñas de Places
 const LOTE_BUSCAR = 25;        // salones que se buscan por pasada
 const LOTE_PLACES = 40;        // fichas que se leen por pasada
@@ -130,18 +131,24 @@ async function leerPlaces(companyId: string, limite = LOTE_PLACES, todas = false
   // limpieza: lo de Places con más de 30 días no se guarda
   const corte = new Date(Date.now() - PLACES_CACHE_DIAS * 864e5);
   const { data: viejas } = await db.from("google_fichas").select("id").eq("company_id", companyId).eq("origen", "places");
-  const ids = (viejas || []).map((f: any) => f.id);
-  for (let i = 0; i < ids.length; i += 300) await db.from("google_nota_dia").delete().in("ficha_id", ids.slice(i, i + 300)).lt("dia", corte.toISOString().slice(0, 10));
+  const vids = (viejas || []).map((f: any) => f.id);
+  for (let i = 0; i < vids.length; i += 300) await db.from("google_nota_dia").delete().in("ficha_id", vids.slice(i, i + 300)).lt("dia", corte.toISOString().slice(0, 10));
   await db.from("google_fichas").update({ nota: null, total: null, resenas_places: null }).eq("company_id", companyId).eq("origen", "places").lt("leida_at", corte.toISOString());
 
   const limiteFecha = new Date(Date.now() - (todas ? 0 : PLACES_DIAS * 864e5)).toISOString();
-  const { data: fichas } = await db.from("google_fichas").select("id,local_id,place_id,titulo").eq("company_id", companyId).eq("origen", "places")
-    .not("place_id", "is", null).or(`leida_at.is.null,leida_at.lt.${limiteFecha}`).order("leida_at", { ascending: true, nullsFirst: true }).limit(limite);
+  const { data: fichas } = await db.from("google_fichas").select("id,local_id,place_id,titulo,leida_at").eq("company_id", companyId).eq("origen", "places")
+    .not("place_id", "is", null).or(`leida_at.is.null,leida_at.lt.${limiteFecha}`).order("leida_at", { ascending: true, nullsFirst: true }).limit(2000);
+  // franquiciados: solo una vez al mes
+  const ids = [...new Set((fichas || []).map((f: any) => f.local_id))];
+  const { data: ls } = ids.length ? await db.from("locales").select("id,propio").in("id", ids) : { data: [] as any[] };
+  const propio = new Map((ls || []).map((l: any) => [l.id, !!l.propio]));
+  const mesAtras = Date.now() - PLACES_DIAS_FRANQ * 864e5;
+  const toca = (fichas || []).filter((f: any) => todas || propio.get(f.local_id) || !f.leida_at || Date.parse(f.leida_at) < mesAtras).slice(0, limite);
   // si el salón ya tiene su ficha conectada, manda la conectada
   const { data: gbp } = await db.from("google_fichas").select("local_id").eq("company_id", companyId).eq("origen", "gbp").not("local_id", "is", null);
   const conectados = new Set((gbp || []).map((f: any) => f.local_id));
   const out = { leidas: 0, errores: [] as string[] };
-  for (const f of fichas || []) {
+  for (const f of toca) {
     if (conectados.has(f.local_id)) continue;
     try {
       const p = await places(`places/${encodeURIComponent(f.place_id)}?languageCode=es`, "id,displayName,formattedAddress,googleMapsUri,rating,userRatingCount,reviews");
