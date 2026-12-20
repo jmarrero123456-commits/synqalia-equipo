@@ -525,6 +525,23 @@ export async function renderDashboard(el, sid, ctx) {
     el.querySelectorAll('tr[data-prof]').forEach((tr) => tr.addEventListener('click', () => { if (F.path.length < 2) return; eqApilar(F); F.path = [F.path[0], F.path[1], tr.dataset.prof]; draw(); window.scrollTo(0, 0); }));
     const open = (tr) => { const r = rows[+tr.dataset.i]; if (r) { eqApilar(F); if (r.am != null) ponAm(r.am); else F.path = r.go; draw(); window.scrollTo(0, 0); } };
     el.querySelectorAll('tr[data-i]').forEach((tr) => { tr.addEventListener('click', () => open(tr)); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(tr); }); });
+    if (F.path.length === 3) enlaceTrabajador(el, F.path[2]);
+  };
+  // Estilista › su ficha de Trabajadores (nóminas, comisiones, incidencias). Se casa por el código del TPV
+  // (Dunasoft: prof_id «dn-centro-código» ↔ trabajadores.codigos_tpv). Solo admin: las nóminas son suyas.
+  const enlaceTrabajador = async (root, profId) => {
+    if (!isAdmin()) return;
+    const m = /^dn-(\d+)-(.+)$/.exec(profId || ''); if (!m) return;
+    F.trab ||= {};
+    if (!(profId in F.trab)) {
+      const { data } = await C.sb.from('trabajadores').select('id').eq('company_id', EMPRESA()).contains('codigos_tpv', JSON.stringify([{ centro: m[1], codigo: m[2] }])).limit(1);
+      F.trab[profId] = data?.[0]?.id || null;
+    }
+    const tid = F.trab[profId]; const nav = root.querySelector('.eq-crumbs');
+    if (!tid || !nav || F.path[2] !== profId || nav.querySelector('.eq-ftrab')) return;
+    const b = document.createElement('button'); b.className = 'eq-ftrab'; b.style.marginLeft = 'auto'; b.textContent = 'Ficha del trabajador ›';
+    b.addEventListener('click', () => { C.S.trF = { ...(C.S.trF || {}), sel: tid, vista: null, volver: location.hash }; location.hash = 'trabajadores-' + sid; });
+    nav.appendChild(b);
   };
   eqVolver = (o) => { F.tab = o.tab; F.am = o.am; F.path = o.path; if (F.rk && o.rs != null) F.rk.salon = o.rs; draw(); window.scrollTo(0, o.y || 0); };
   draw();
