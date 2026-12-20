@@ -5,6 +5,7 @@
      Se lee en el navegador y se guarda en trozos con equipo_cargar(). Más adelante: el Excel diario de Maxneo y su API. */
 
 import * as RK from './equipo-ranking.js?v=15';
+import * as DIA from './equipo-dia.js?v=1';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -200,7 +201,7 @@ function bindTips(root) {
   });
   tip.style.display = 'none';
 }
-const TABS = [['equipo', 'Equipo'], ['producto', 'Productos'], ['servicio', 'Servicios']];
+const TABS = [['equipo', 'Equipo'], ['producto', 'Productos'], ['servicio', 'Servicios'], ['dia', 'Día a día']];
 export async function renderDashboard(el, sid, ctx) {
   C = ctx || C; css();
   el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', 'Cargando…')}</div>`;
@@ -237,7 +238,7 @@ export async function renderDashboard(el, sid, ctx) {
     const refSel = (D.escenarios || []).length ? `<label>Comparar con<select class="input" id="eq-ref"><option value="py">${F.anio - 1}</option>${D.escenarios.map((e2) => `<option value="${esc(e2)}" ${e2 === REF ? 'selected' : ''}>${esc(e2.charAt(0).toUpperCase() + e2.slice(1))} ${F.anio} (P&amp;L)</option>`).join('')}</select></label>` : '';
     const tabsH = `<div class="eq-tabs" role="tablist">${TABS.map(([k2, l2]) => `<button role="tab" data-tab="${k2}" aria-selected="${(F.tab || 'equipo') === k2}">${l2}</button>`).join('')}</div>`;
     const amSel = isAdmin() ? `<label>Área manager<select class="input" id="eq-am"><option value="">Toda la red propia</option>${ams.map((x) => `<option ${x === F.am ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>` : '';
-    const salonAct = (F.tab === 'producto' || F.tab === 'servicio') ? F.rk?.salon : (F.path[1] && F.path[1] !== '@local' ? F.path[1] : '');
+    const salonAct = F.tab === 'dia' ? F.dia?.salon : (F.tab === 'producto' || F.tab === 'servicio') ? F.rk?.salon : (F.path[1] && F.path[1] !== '@local' ? F.path[1] : '');
     const sAct = salonAct ? D.shops.find((x) => x.id === salonAct) : null;
     const tagHtml = (s0) => (s0 ? esc(s0.n) : '');
     // «Ver agenda»: abre la agenda del salón en Maxneo (solo salones con Maxneo; los de Canarias van por Dunasoft).
@@ -262,6 +263,12 @@ export async function renderDashboard(el, sid, ctx) {
       el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', 'Datos de Maxneo, importes con IVA')}${tabsH}<div class="eq-bar" style="align-items:flex-end">${amSel}${periSel}${salonTag}</div><div id="eq-rk"></div></div>`;
       C.bindMenu?.(el); bindTabs();
       RK.render(el.querySelector('#eq-rk'), { C, D, F, S, tipo: F.tab, nf, eur, vs, cls, esc, tips: bindTips, ponTag });
+      return;
+    }
+    if (F.tab === 'dia') {
+      el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', 'Día a día · correo diario de Maxneo, importes con IVA')}${tabsH}<div class="eq-bar" style="align-items:flex-end">${amSel}${periSel}${salonTag}</div><div id="eq-dia"></div></div>`;
+      C.bindMenu?.(el); bindTabs();
+      DIA.render(el.querySelector('#eq-dia'), { C, D, F, S, nf, eur, esc, cls, ponTag, setAm: (am) => { F.am = am; F.path = []; if (F.dia) F.dia.salon = ''; draw(); } });
       return;
     }
     const mk = F.mes; const mi = +mk.slice(5, 7) - 1;
