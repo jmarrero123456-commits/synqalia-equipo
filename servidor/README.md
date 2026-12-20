@@ -58,6 +58,29 @@ momento (`dunasoft_cargar_servicio`): Equipo de salones y Stock de salones.
 4. Probar: `docker compose run --rm -e FECHA=2026-12-18 dunasoft`. Recargar un mes: `-e MES=2026-11`.
 5. Programar: `sudo cp systemd/robot-dunasoft.* /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now robot-dunasoft.timer`.
 
+## Square (salones Mondame de Tenerife)
+
+OMC! Añaza, La Laguna, Martiánez y Siam Mall cobran con Square. El robot `src/square.js` usa la **API oficial** de Square
+con un permiso OAuth de **solo lectura** (pedidos, catálogo, citas, equipo y datos de la cuenta); no usa navegador ni la
+contraseña de nadie. Sube un JSON con las ventas del mes por salón, estilista, familia y producto y Synqalia lo carga al
+momento (`square_cargar_servicio`) en el Dashboard de salones.
+
+La API no dice qué estilista hizo cada línea del ticket: el robot lo toma de la **cita** del cliente ese día en ese salón
+(primero la cita con el mismo servicio). Lo que no casa queda «Sin asignar» (`extra.sin_cita` del salón). Para
+comisiones exactas, al cierre de mes se puede releer el panel de Square con la sesión del dueño.
+
+1. En https://developer.squareup.com (con la cuenta de Square de los salones) crear una aplicación «Synqalia robot».
+   En **Producción › OAuth**, poner como dirección de retorno `https://app.synqalia.com/` y copiar el **Application ID**
+   y el **Application secret** a `SQUARE_CLIENT_ID` y `SQUARE_CLIENT_SECRET`. No usar el «Access token» personal:
+   da permiso total, también para cambiar y cobrar.
+2. Autorizar una vez: `docker compose run --rm square node src/square-autorizar.js`. Abre la dirección que enseña,
+   pulsa «Permitir», pega la dirección a la que vuelve y copia `SQUARE_REFRESH_TOKEN` al `.env`.
+3. Token del robot: `{ "accion": "nuevo_robot", "nombre": "Robot Square", "origen": "square" }` en la función `ingesta`
+   → `SQUARE_ROBOT_TOKEN`.
+4. Probar: `docker compose run --rm -e FECHA=2026-12-18 square`. Recargar un mes: `-e MES=2026-11`.
+5. Programar: `sudo cp systemd/robot-square.* /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now robot-square.timer`.
+6. Quitar el permiso cuando se quiera: Square › Cuenta y configuración › Aplicaciones › Synqalia robot › Revocar.
+
 ## Pendiente
 
 - Escribir los pasos de cada informe de Maxneo tras el modo `descubrir`.
