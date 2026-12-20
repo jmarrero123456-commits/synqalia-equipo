@@ -39,6 +39,7 @@ function css() {
   table.tr-t .l { text-align:left; }
   table.tr-t tbody tr[data-t] { cursor:pointer; } table.tr-t tbody tr[data-t]:hover { background:var(--soft); }
   table.tr-t tr.old td { color:var(--muted); font-size:12px; }
+  .tr-mas { color:#1f7a3d; } .tr-menos { color:#b42318; }
   .tr-k { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; margin-bottom:14px; }
   .tr-k > div { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; }
   .tr-k .t { font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); font-weight:700; }
@@ -158,23 +159,30 @@ function comisionesHtml(t, fin, cm) {
   const cod = (t.codigos_tpv || []).map((c) => `${esc(c.codigo)} · ${esc(capital(c.nombre))}`).join(', ');
   const sis = t.sistema ? (SISTEMAS[t.sistema] || t.sistema) + (t.sistema_param?.producto_pct ? ` · producto al ${nf(t.sistema_param.producto_pct * 100, 0)} %` : '') : 'Sin sistema asignado todavía';
   const porMes = new Map(fin.map((n) => [n.mes, n]));
+  // Lo calculado con su tabla es la comisión teórica. Lo que la nómina paga de más o de menos es un
+  // ajuste de dirección (acuerdo personal, premio, sanción por un servicio devuelto…): se enseña aparte.
+  const cuenta = { sin: 0, mas: 0, menos: 0, eMas: 0, eMenos: 0 };
+  const difTd = (v) => v == null ? '<td data-v="">—</td>' : `<td data-v="${v}" class="${Math.abs(v) <= 5 ? '' : v > 0 ? 'tr-mas' : 'tr-menos'}">${Math.abs(v) <= 5 ? '—' : (v > 0 ? '+' : '') + eur(v)}</td>`;
   const filas = cm.slice().sort((a, b) => b.mes.localeCompare(a.mes)).map((c) => {
     const r = calcular(c.variante, +c.servicios, +c.productos, c.mes.slice(0, 7));
     const nom = porMes.get(mesSig(c.mes)); const d = nom ? desglose(nom) : null;
+    const cs = r.servicios + r.bono;
     const pag = d ? d.servicios + d.productos : null;
     const dif = pag == null ? null : pag - r.total;
-    const ok = dif == null ? '' : Math.abs(dif) <= 5 ? '<span class="pg-ok">✓</span>' : '<span class="pg-bad">✗</span>';
+    const dS = d ? d.servicios - cs : null, dP = d ? d.productos - r.productos : null;
+    if (dif != null) { if (Math.abs(dif) <= 5) cuenta.sin++; else if (dif > 0) { cuenta.mas++; cuenta.eMas += dif; } else { cuenta.menos++; cuenta.eMenos += dif; } }
+    const tipo = dif == null ? '' : Math.abs(dif) <= 5 ? '<span class="pg-ok">Según tabla</span>' : dif > 0 ? '<span class="tr-mas">Ajuste a favor</span>' : (pag <= 0.005 && r.total > 0 ? '<span class="tr-menos">Sin comisión (¿sanción?)</span>' : '<span class="tr-menos">Ajuste en contra</span>');
     return `<tr><td class="l" data-v="${c.mes.replace(/-/g, '')}">${mesTxt(c.mes)}</td><td data-v="${c.servicios}">${eur(+c.servicios)}</td><td data-v="${c.productos}">${eur(+c.productos)}</td><td class="l">${esc(VARIANTES[c.variante] || c.variante || '')}</td>
-      <td data-v="${r.servicios + r.bono}">${eur(r.servicios + r.bono)}</td><td data-v="${r.productos}">${eur(r.productos)}</td><td data-v="${r.total}"><b>${eur(r.total)}</b></td>
-      <td data-v="${d?.servicios ?? ''}">${d ? eur(d.servicios) : '—'}</td><td data-v="${d?.productos ?? ''}">${d ? eur(d.productos) : '—'}</td><td data-v="${pag ?? ''}"><b>${pag == null ? 'sin nómina' : eur(pag)}</b></td>
-      <td data-v="${d?.fijo ?? ''}">${d && d.fijo ? eur(d.fijo) : '—'}</td><td data-v="${dif ?? ''}" class="${dif == null || Math.abs(dif) <= 5 ? '' : 'pg-bad'}">${dif == null ? '—' : (dif > 0 ? '+' : '') + eur(dif)}</td><td>${ok}</td></tr>`;
+      <td data-v="${cs}">${eur(cs)}</td><td data-v="${r.productos}">${eur(r.productos)}</td><td data-v="${r.total}"><b>${eur(r.total)}</b></td>
+      ${difTd(dS)}${difTd(dP)}<td data-v="${dif ?? ''}" class="${dif == null || Math.abs(dif) <= 5 ? '' : dif > 0 ? 'tr-mas' : 'tr-menos'}"><b>${dif == null ? '—' : Math.abs(dif) <= 5 ? '0' : (dif > 0 ? '+' : '') + eur(dif)}</b></td>
+      <td data-v="${pag ?? ''}"><b>${pag == null ? 'sin nómina' : eur(pag)}</b></td><td data-v="${d?.fijo ?? ''}">${d && d.fijo ? eur(d.fijo) : '—'}</td><td class="l">${tipo}</td></tr>`;
   });
-  const conPag = cm.filter((c) => porMes.get(mesSig(c.mes)));
-  const okN = conPag.filter((c) => { const d = desglose(porMes.get(mesSig(c.mes))); return Math.abs(d.servicios + d.productos - calcular(c.variante, +c.servicios, +c.productos, c.mes.slice(0, 7)).total) <= 5; }).length;
-  return `<h3 style="margin:6px 0 8px">Comisiones: calculado frente a pagado</h3>
-    <p class="sub" style="margin:0 0 8px"><b>Sistema:</b> ${esc(sis)}${cod ? ` · <b>Código en Dunasoft:</b> ${cod}` : ''}${conPag.length ? ` · <b>${okN} de ${conPag.length} meses cuadran</b> (±5 €)` : ''}</p>
-    ${cm.length ? `<div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Mes de venta</th><th>Servicios</th><th>Productos</th><th class="l">Cálculo</th><th>Com. servicios</th><th>Com. producto</th><th>Calculado</th><th>Nómina: servicios</th><th>Nómina: producto</th><th>Pagado</th><th>Fijo responsable</th><th>Diferencia</th><th></th></tr></thead><tbody>${filas.join('')}</tbody></table></div>
-    <p class="sub" style="margin-top:6px">Ventas sin IGIC del informe «Comisión por empleado» de Dunasoft. Lo de cada mes se paga en la nómina del mes siguiente. El fijo de responsable de salón no entra en la tabla.</p>` : '<div class="card"><div class="empty">Aún no hay ventas cargadas para calcular sus comisiones.</div></div>'}`;
+  const n = cuenta.sin + cuenta.mas + cuenta.menos;
+  const resumen = n ? ` · <b>${cuenta.sin} de ${n} meses según tabla</b>${cuenta.mas ? ` · ${cuenta.mas} con ajuste a favor (<span class="tr-mas">+${eur(cuenta.eMas)}</span>)` : ''}${cuenta.menos ? ` · ${cuenta.menos} con ajuste en contra (<span class="tr-menos">${eur(cuenta.eMenos)}</span>)` : ''}` : '';
+  return `<h3 style="margin:6px 0 8px">Comisiones: calculado con su tabla y diferencia pagada</h3>
+    <p class="sub" style="margin:0 0 8px"><b>Sistema:</b> ${esc(sis)}${cod ? ` · <b>Código en Dunasoft:</b> ${cod}` : ''}${resumen}</p>
+    ${cm.length ? `<div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Mes de venta</th><th>Servicios</th><th>Productos</th><th class="l">Cálculo</th><th>Com. servicios</th><th>Com. producto</th><th>Calculado</th><th>Diferencia servicios</th><th>Diferencia producto</th><th>Diferencia</th><th>Pagado en nómina</th><th>Fijo responsable</th><th class="l">Tipo</th></tr></thead><tbody>${filas.join('')}</tbody></table></div>
+    <p class="sub" style="margin-top:6px">Calculado = lo que sale de su tabla con las ventas sin IGIC de Dunasoft («Comisión por empleado»). Diferencia = lo que la nómina del mes siguiente paga de más (ajuste a favor: acuerdo, premio) o de menos (ajuste en contra: por ejemplo, sanción por un servicio devuelto). Hasta 5 € se da por cuadrado. El fijo de responsable de salón va aparte y no entra en la tabla.</p>` : '<div class="card"><div class="empty">Aún no hay ventas cargadas para calcular sus comisiones.</div></div>'}`;
 }
 
 /* ---------- carga ---------- */
