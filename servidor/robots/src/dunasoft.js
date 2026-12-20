@@ -1,6 +1,6 @@
 // Robot de Dunasoft (solo lectura) · salones de Canarias (Nuevo Look, Llongueras, JLD Las Rotondas).
 // Lee la intranet «Style Franquicias Master» de Dunasoft, junta en un JSON las ventas del mes en curso por salón,
-// por estilista y familia, las salidas de producto de ayer (ventas, consumo, cubo, robos…) y el stock de hoy,
+// por estilista y familia, tickets (salón, estilista, mujer/hombre) y ocupación, las salidas de producto de ayer (ventas, consumo, cubo, robos…) y el stock de hoy,
 // y lo sube a Synqalia («ingesta», tipo dunasoft_dia). Synqalia lo carga con dunasoft_cargar_servicio().
 //
 // No usa navegador: la intranet tiene una API JSON (/rs/<informe>/init y /rs/<informe>/list).
@@ -78,6 +78,55 @@ function rangos(fecha) {
   if (fecha.getUTCDate() <= 3) { const p = new Date(Date.UTC(y, m - 2, 1)); out.push({ mes: iso(p), desde: iso(p), hasta: iso(finDeMes(p.getUTCFullYear(), p.getUTCMonth() + 1)) }); }
   return out;
 }
+
+// ---------- tickets, sexo del cliente y ocupación ----------
+// Facturas detalladas: una factura = un ticket del salón. El sexo sale de la ficha del cliente (clientesHabituales: M mujer, H hombre).
+// Por estilista no hay nº de factura: un ticket = cliente distinto atendido ese día (comisionDetalladaPorEmpleado).
+// Ocupación: horas de jornada y ocupadas por estilista y día, sacadas de la agenda (ocupacionPorCentro).
+const sexoDe = (mapa, cliente) => mapa.get(partir(cliente || '')[0]) || '?';
+async function mapaSexo(centro, hasta) {
+  const { filas } = await informe('clientesHabituales', { finicio: '2025-01-01', ffin: hasta, finiciohoy: '2025-01-01', ffinhoy: hasta, centros: [centro], seriesVentas: ['Todas'] });
+  return new Map(filas.map((f) => [partir(f[0])[0], f[1]]));
+}
+async function ticketsSalon(centro, desde, hasta, sx) {
+  const { filas } = await informe('facturasDetalladas', { finicio: desde, ffin: hasta, centros: [centro] });
+  const a = { tickets: 0, base: 0, tickets_mujer: 0, base_mujer: 0, tickets_hombre: 0, base_hombre: 0 };
+  for (let i = 0; i < filas.length; i++) {
+    if (filas[i][0] !== 'FACTURA' || !filas[i + 1]) continue;
+    const b = eur(filas[i + 1][8]), s = sexoDe(sx, (filas[i + 3] || [])[1]);
+    a.tickets++; a.base += b;
+    if (s === 'M') { a.tickets_mujer++; a.base_mujer += b; } else if (s === 'H') { a.tickets_hombre++; a.base_hombre += b; }
+  }
+  return a.tickets ? a : null;
+}
+async function ticketsEstilistas(centro, desde, hasta, sx) {
+  const { filas } = await informe('comisionDetalladaPorEmpleado', { finicio: desde, ffin: hasta, centros: [centro], seriesVentas: ['Todas'] });
+  const per = new Map(); let cod = '';
+  for (const f of filas) {
+    if (/^total/i.test(f[0])) continue;
+    if (f[1]) cod = partir(f[1])[0];
+    if (!f[3] || !cod) continue;
+    const k = `${f[7]}|${f[3]}`, s = sexoDe(sx, f[7]);
+    const p = per.get(cod) || { codigo: cod, t: new Set(), ts: new Set(), tp: new Set(), tm: new Set(), th: new Set(), sin: 0 };
+    p.t.add(k); p.sin += eur(f[10]); (f[2] === 'Serv' ? p.ts : p.tp).add(k);
+    if (s === 'M') p.tm.add(k); else if (s === 'H') p.th.add(k);
+    per.set(cod, p);
+  }
+  return new Map([...per].map(([c, p]) => [c, { tickets: p.t.size, tickets_servicio: p.ts.size, tickets_producto: p.tp.size,
+    tickets_mujer: p.tm.size, tickets_hombre: p.th.size, sin_igic: Math.round(p.sin * 100) / 100 }]));
+}
+async function ocupacion(centro, desde, hasta) {
+  const { filas } = await informe('ocupacionPorCentro', { finiciohoy: desde, ffinhoy: hasta, centros: [centro], tipoFiltroDiasNaturales: false, diasnaturales: 0 });
+  const per = new Map();
+  for (const f of filas) {
+    const cod = partir(f[2] || '')[0], j = num(f[3]), o = num(f[4]);
+    if (!cod || !(j > 0)) continue;
+    const p = per.get(cod) || { dias: 0, horas: 0, horas_ocupadas: 0 };
+    p.dias++; p.horas += j; p.horas_ocupadas += o; per.set(cod, p);
+  }
+  return per;
+}
+
 const menosUnAno = (s) => `${Number(s.slice(0, 4)) - 1}${s.slice(4)}`.replace(/-02-29$/, '-02-28');
 
 async function main() {
@@ -127,7 +176,7 @@ async function main() {
   }
   // Ventas del mes por salón, estilista y familia (+ mismo periodo del año anterior).
   for (const r of rangos(fecha)) {
-    const mes = { ...r, salones: [], profesionales: [], desgloses: [] };
+    const mes = { ...r, salones: [], profesionales: [], desgloses: [], tickets: [], prof_tickets: [] };
     const dia = await informe('facturacionPorCentroYFamiliaDiario', { finicio: r.desde, ffin: r.hasta });
     const servicios = {};
     for (const f of dia.filas) { const c = partir(f[1])[0]; servicios[c] = (servicios[c] || 0) + num(f[3]); }
@@ -147,9 +196,20 @@ async function main() {
         mes.desgloses.push({ centro: c.id, codigo: cod, tipo: esProd ? 'marca_producto' : 'familia_servicio', etiqueta: fn || fc, importe: neto, unidades: n });
       }
       mes.profesionales.push(...per.values());
+
+      // Tickets del salón y por estilista (con sexo del cliente) y ocupación, este año y el anterior.
+      const sx = await mapaSexo(c.id, r.hasta);
+      const ts = await ticketsSalon(c.id, r.desde, r.hasta, sx), tsPy = await ticketsSalon(c.id, menosUnAno(r.desde), menosUnAno(r.hasta), sx);
+      if (ts || tsPy) mes.tickets.push({ centro: c.id, ...(ts || {}), py: tsPy });
+      const te = await ticketsEstilistas(c.id, r.desde, r.hasta, sx), tePy = await ticketsEstilistas(c.id, menosUnAno(r.desde), menosUnAno(r.hasta), sx);
+      const oc = await ocupacion(c.id, r.desde, r.hasta), ocPy = await ocupacion(c.id, menosUnAno(r.desde), menosUnAno(r.hasta));
+      for (const cod of new Set([...te.keys(), ...oc.keys()])) {
+        mes.prof_tickets.push({ centro: c.id, codigo: cod, ...(te.get(cod) || {}), ...(oc.get(cod) || {}),
+          py: { ...(tePy.get(cod) || {}), ...(ocPy.get(cod) || {}) } });
+      }
     }
     out.meses.push(mes);
-    log(`Mes ${r.mes}: ${mes.salones.length} salones, ${mes.profesionales.length} estilistas`);
+    log(`Mes ${r.mes}: ${mes.salones.length} salones, ${mes.profesionales.length} estilistas, ${mes.tickets.length} salones con tickets`);
   }
   await llamar('/rs/logout?charset=utf8').catch(() => {});
 
