@@ -23,16 +23,24 @@ export function nlk(serv, prod, { mes = '2026-01', productoPct = null } = {}) {
   return { servicios: r2(serv * pct), bono, productos: r2((prod || 0) * pp), total: r2(serv * pct + bono + (prod || 0) * pp), pct };
 }
 
-export function nlkVacaciones(serv, prod, semanas) {
-  const [base, minTot, coef, plus] = semanas === 1 ? [3450, 4050, 0.31, [0, 0, 0, 0, 0, 0]] : [2700, 3300, 0.408483, [0, 40, 45, 50, 55, 60]];
-  const K = [...Array(20).keys()].map((i) => base + 25 * i).concat(base + 499.99);
-  const P = serv >= base ? base * coef - 1029.9 : 0;
-  let Q = 0; K.forEach((k, i) => { if (serv >= k) Q = (k - base) * R[i]; });
-  const lv = [0, minTot, minTot + 1000, minTot + 2000, minTot + 3000, minTot + 4000], pc = [0, .12, .13, .14, .15, .16];
+// Hoja de vacaciones NLK (Nivel 1 = 1 semana, Nivel 2 = 2 semanas). Los parámetros viven en la ficha del sistema
+// (params.vacaciones.s1 / s2); si no están, se usan los de la hoja de Davinia.
+export const VAC_DEF = {
+  s1: { base: 3450, coef: 0.31, salario: 1029.9, minimo: 4050, escalon: 25, pcts: [12, 13, 14, 15, 16], objetivo: [0, 0, 0, 0, 0, 0], curva: R },
+  s2: { base: 2700, coef: 0.408483, salario: 1029.9, minimo: 3300, escalon: 25, pcts: [12, 13, 14, 15, 16], objetivo: [0, 40, 45, 50, 55, 60], curva: R },
+};
+export function nlkVacaciones(serv, prod, semanas, cfg = null) {
+  const c = { ...VAC_DEF[semanas === 1 ? 's1' : 's2'], ...(cfg || {}) };
+  const base = +c.base, minTot = +c.minimo, esc = +c.escalon || 25, curva = c.curva || R;
+  const K = curva.slice(0, -1).map((_, i) => base + esc * i).concat(base + esc * (curva.length - 1) - 0.01);
+  const P = serv >= base ? base * c.coef - c.salario : 0;
+  let Q = 0; K.forEach((k, i) => { if (serv >= k) Q = (k - base) * curva[i]; });
+  const lv = [0, minTot, minTot + 1000, minTot + 2000, minTot + 3000, minTot + 4000], pc = [0, ...c.pcts.map((x) => x / 100)];
   let i = 0; lv.forEach((l, j) => { if (serv >= l) i = j; });
   const S = (serv - minTot) * pc[i];
+  const plus = +(c.objetivo[i] || 0);
   const pr = (prod || 0) * (serv >= base ? 0.08 : 0.05);
-  return { servicios: r2(P + Q + S + plus[i]), bono: 0, productos: r2(pr), total: r2(P + Q + S + plus[i] + pr) };
+  return { servicios: r2(P + Q + S + plus), bono: 0, productos: r2(pr), total: r2(P + Q + S + plus + pr) };
 }
 
 /* LL Mesa y López: hoja propia para cuatro personas (desde ene-26; el resto usa la hoja NLK).
@@ -88,6 +96,7 @@ export const SISTEMAS = {
      suma: 0,                // plus fijo (presencia…)
      producto: {pct, pct_bajo, minimo},  // % de producto; pct_bajo si los servicios no llegan a «minimo» (o al primer tramo con % si minimo = 'umbral')
      total2: [{desde, importe}],         // bono por facturación total (servicios + productos) × factor_tramos
+     vacaciones: {s1, s2},   // hoja de 1 y 2 semanas de vacaciones (ver VAC_DEF)
    } */
 const num0 = (v) => (v == null || v === '' || !isFinite(+v) ? 0 : +v);
 export function tramosDelMes(p, mes) {
@@ -99,7 +108,7 @@ export function tramosDelMes(p, mes) {
 }
 export function calcularSistema(p, serv, prod, { mes = '2026-01', variante = null } = {}) {
   p = p || {};
-  if (variante === 'vac1' || variante === 'vac2') return nlkVacaciones(serv, prod, variante === 'vac1' ? 1 : 2);
+  if (variante === 'vac1' || variante === 'vac2') return nlkVacaciones(serv, prod, variante === 'vac1' ? 1 : 2, p.vacaciones?.[variante === 'vac1' ? 's1' : 's2']);
   const tr = tramosDelMes(p, mes);
   const base = num0(serv) * (p.factor == null ? 1 : num0(p.factor));
   const x = base * (p.factor_tramos == null ? 1 : num0(p.factor_tramos));
