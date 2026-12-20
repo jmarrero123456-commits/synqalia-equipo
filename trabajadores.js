@@ -9,6 +9,7 @@
    Más adelante cada trabajador verá solo las suyas desde su app. */
 import { nominasStorage } from './storage.js?v=5';
 import { calcular, calcularSistema, VARIANTES, MODOS, VAC_DEF } from './comisiones.js?v=4';
+import { prevision, hastaDeCarga } from './comisiones-mes.js?v=1';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -147,6 +148,7 @@ function renderFicha(el, sid, t, ns, locs, cm = [], D) {
   el.innerHTML = `<div class="page">${C.headHtml(capital(t.nombre), `DNI ${esc(t.dni)} · ${esc(capital(t.centro || ''))}${locs.get(t.local_id) ? ' · ' + esc(locs.get(t.local_id)) : ''}`, `<button class="btn" id="tr-back">‹ ${F.volver ? 'Volver al dashboard' : 'Volver'}</button>`)}
     <div class="tr-k"><div><div class="t">Nóminas 2026</div><div class="v">${fin.length}</div></div><div><div class="t">Líquido cobrado</div><div class="v">${eur(liq)}</div></div><div><div class="t">Comisiones en nómina</div><div class="v">${eur(com)}</div></div></div>
     ${sistemaHtml(t, D)}
+    <div id="tr-mes"></div>
     ${incentivosHtml(t, D)}
     ${incidenciasHtml(t, fin, cm, D)}
     ${comisionesHtml(t, fin, cm, D)}
@@ -157,6 +159,7 @@ function renderFicha(el, sid, t, ns, locs, cm = [], D) {
   C.bindMenu?.(el);
   el.querySelector('#tr-back').onclick = () => { F.sel = null; if (F.volver) { const h = F.volver; F.volver = null; location.hash = h; return; } renderLista(el, sid, C); };
   bindSistemaTrabajador(el, sid, t, D);
+  mesEnCurso(el.querySelector('#tr-mes'), t, D);
   bindIncentivos(el, t, D);
   bindIncidencias(el, t, D);
   const st = nominasStorage(C.sb);
@@ -169,6 +172,40 @@ function renderFicha(el, sid, t, ns, locs, cm = [], D) {
       if (w) w.location.href = url; else location.href = url;
     } catch (e) { w?.close(); C.err(e); }
   });
+}
+
+/* ---------- mes en curso: generado hasta hoy y previsión ---------- */
+// Prof_id del Dashboard de cada código de TPV: Dunasoft «dn-centro-código», Maxneo el id del profesional.
+const profIds = (t) => (t.codigos_tpv || []).map((c) => (c.centro === 'maxneo' ? String(c.codigo) : `dn-${c.centro}-${c.codigo}`));
+async function mesEnCurso(box, t, D) {
+  if (!box) return;
+  const sis = D.sisPorId.get(t.sistema_id); const ids = profIds(t);
+  if (!ids.length) return;
+  const mes = new Date().toLocaleDateString('sv-SE').slice(0, 7);
+  const [{ data: st, error }, { data: cg }] = await Promise.all([
+    C.sb.from('equipo_prof_mes').select('prof_id,servicios,productos,carga_id').eq('company_id', EMPRESA()).eq('mes', mes + '-01').in('prof_id', ids),
+    C.sb.from('equipo_cargas').select('id,fuente,hasta,created_at').eq('company_id', EMPRESA()).order('created_at', { ascending: false }).limit(20),
+  ]);
+  if (error) { box.innerHTML = ''; return; }
+  const serv = (st || []).reduce((x, r) => x + (+r.servicios || 0), 0), prod = (st || []).reduce((x, r) => x + (+r.productos || 0), 0);
+  const cargas = new Map((cg || []).map((c) => [c.id, c]));
+  const hastas = (st || []).map((r) => hastaDeCarga(cargas.get(r.carga_id))).filter(Boolean).sort();
+  const hasta = hastas[0] || new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  const tit = `<h3>${MESES[+mes.slice(5, 7) - 1]} ${mes.slice(0, 4)}: lo que lleva y lo que puede cobrar</h3>`;
+  if (!sis) { box.innerHTML = `<div class="tr-card">${tit}<p class="sub">Lleva ${eur(serv)} de servicios y ${eur(prod)} de producto (sin impuestos). Sin sistema de comisión comprobado: no se calcula.</p></div>`; return; }
+  const r = prevision(sis.params, serv, prod, { mes, hasta, inci: D.INCI.filter((i) => i.trabajador_id === t.id) });
+  const g = r.generado, p = r.prevision;
+  const k = (a, v, b) => `<div><div class="t">${a}</div><div class="v">${v}</div>${b ? `<div class="sub">${b}</div>` : ''}</div>`;
+  const vacTxt = r.vacaciones.total ? ` · ${r.vacaciones.total} días de vacaciones anotados${r.variante ? ` (hoja de ${r.variante === 'vac1' ? '1 semana' : '2 semanas'})` : ''}` : '';
+  const sig = r.siguiente && r.diasQuedan ? `Para subir al <b>${nf(r.siguiente.pct, 1)} %</b>${r.siguiente.bono ? ` (+${eur(r.siguiente.bono)})` : ''} le faltan <b>${eur(r.siguiente.faltan)}</b> de servicios sobre su ritmo: <b>${eur(r.siguiente.faltan / r.diasQuedan)}</b> más al día.` : '';
+  box.innerHTML = `<div class="tr-card">${tit}
+    <p class="sub" style="margin:0 0 8px">Ventas sin impuestos hasta el ${fecha(hasta)} · ${r.diasHechos} de ${r.diasMes} días laborables (lunes a sábado sin festivos)${vacTxt}. Si sigue a su ritmo por día durante los ${r.diasQuedan} días que quedan:</p>
+    <div class="tr-k">${k('Servicios hasta hoy', eur(serv), `${eur(r.ritmo.servicios)} por día`)}${k('Producto hasta hoy', eur(prod), `${eur(r.ritmo.productos)} por día`)}
+      ${k('Comisión generada hoy', eur(g.total), `servicios ${eur(g.servicios + g.bono)} · producto ${eur(g.productos)}`)}
+      ${k('Previsión fin de mes', eur(p.total), `servicios ${eur(p.servicios + p.bono)} · producto ${eur(p.productos)}`)}
+      ${k('Venta prevista', eur(r.servEst), `servicios · producto ${eur(r.prodEst)}`)}</div>
+    ${sig ? `<p style="margin:4px 0 0">${sig}</p>` : ''}
+    <p class="sub" style="margin-top:6px">Generada hoy = su sistema aplicado a lo que lleva, como si el mes acabara hoy. Sin incentivos ni incidencias. No sabemos qué días libra: el ritmo es por día laborable del salón. Si tiene vacaciones, anótalas como incidencia y la previsión las descuenta.</p></div>`;
 }
 
 /* ---------- comisiones: calculado frente a pagado ---------- */

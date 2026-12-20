@@ -6,6 +6,8 @@
 
 import * as RK from './equipo-ranking.js?v=16';
 import * as DIA from './equipo-dia.js?v=2';
+import { calcularSistema } from './comisiones.js?v=4';
+import { prevision, cobraServicios, hastaDeCarga } from './comisiones-mes.js?v=1';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -244,6 +246,22 @@ export async function renderDashboard(el, sid, ctx) {
   const pct = (x) => (x == null || !isFinite(x) ? '—' : nf(x, 1) + ' %');
   const dv = (x, y) => (y ? `<span class="${cls(x, y)}">${vs(x, y)}</span> vs ${F.anio - 1}` : '');
   const dpp = (x, y) => (x != null && y != null ? `<span class="${x >= y ? 'eq-ok' : 'eq-bad'}">${x >= y ? '↑' : '↓'} ${nf(Math.abs(x - y), 1)} pp</span> vs ${F.anio - 1}` : '');
+  // Comisiones del equipo (solo admin: sale de las fichas de Trabajadores). Se carga una vez, al primer dibujo.
+  const cargarCom = async () => {
+    const co = EMPRESA(); const y = F.anio;
+    const todo2 = async (q) => { const out = []; for (let f = 0; ; f += 1000) { const { data, error } = await q().range(f, f + 999); if (error) throw error; out.push(...(data || [])); if (!data || data.length < 1000) return out; } };
+    const [T, SI, CM, INCI] = await Promise.all([
+      todo2(() => C.sb.from('trabajadores').select('id,nombre,local_id,sistema_id,codigos_tpv').eq('company_id', co).order('id')),
+      todo2(() => C.sb.from('comision_sistemas').select('id,params').eq('company_id', co).order('id')),
+      todo2(() => C.sb.from('trabajador_comision_mes').select('trabajador_id,mes,servicios,productos,variante').eq('company_id', co).gte('mes', `${y}-01-01`).lte('mes', `${y}-12-31`).order('id')),
+      todo2(() => C.sb.from('trabajador_incidencias').select('trabajador_id,mes,tipo,desde,hasta,dias').eq('company_id', co).eq('tipo', 'vacaciones').order('id')),
+    ]);
+    const sis = new Map(SI.map((x) => [x.id, x.params || {}]));
+    const porProf = new Map();
+    for (const t of T) for (const c of t.codigos_tpv || []) porProf.set(c.centro === 'maxneo' ? String(c.codigo) : `dn-${c.centro}-${c.codigo}`, t);
+    const cm = new Map(CM.map((r) => [`${r.trabajador_id}|${r.mes.slice(0, 7)}`, r]));
+    return { sis, porProf, cm, inci: INCI };
+  };
   const draw = () => {
     // Llegada desde el P&L (Cuenta del salón): path ['@local', local_id] → [marca, tienda Maxneo]
     if (F.path[0] === '@local') { const s0 = D.shops.find((x) => x.local_id === +F.path[1]); F.path = s0 ? [s0.marca, s0.id] : []; if (!s0) C.toast('Este salón no tiene datos de Maxneo'); }
@@ -482,6 +500,50 @@ export async function renderDashboard(el, sid, ctx) {
         + k('Tasa de esfuerzo', pc(r.alq, r.v), `alquiler ${eur(r.alq)}${r.n > 1 ? ` (${eur(r.alq / r.n)} al mes)` : ''}${b?.v ? `<br>${ppB(r.alq / r.v, b.alq / b.v, true)} budget ${pc(b.alq, b.v)}` : ''}`)
         + `</div>`;
     };
+    // % del equipo con comisión de servicios. Mes cerrado: quién la cobró según su sistema (con la venta de su ficha si la hay).
+    // Mes en curso: quién ya está en comisión con lo que lleva y quién lo estará a fin de mes si sigue a su ritmo.
+    const comBlock = (ss, nivel) => {
+      if (!isAdmin()) return '';
+      if (F.comY !== F.anio) { F.com = null; F.comY = F.anio; }
+      if (!F.com) { F.com = 'cargando'; cargarCom().then((d) => { F.com = d; draw(); }).catch(() => { F.com = 'error'; }); }
+      if (typeof F.com === 'string') return F.com === 'error' ? '' : '<p class="sub">Cargando comisiones del equipo…</p>';
+      const K = F.com; const hoyM = new Date().toLocaleDateString('sv-SE').slice(0, 7); const curso = mk === hoyM;
+      const cargaDe = (pid) => D.cargas.find((c) => (pid.startsWith('dn-') ? c.fuente === 'dunasoft' : pid.startsWith('sq-') ? c.fuente === 'square' : c.fuente === 'maxneo_panel'));
+      const filas = []; let sinSis = 0;
+      for (const s of ss) {
+        const porT = new Map();
+        for (const r of s.m[mk]?.st || []) { const t = K.porProf.get(r.prof_id); if (!t) continue; const o = porT.get(t.id) || { t, s: 0, p: 0, hasta: null }; o.s += +r.servicios || 0; o.p += +r.productos || 0; const h = hastaDeCarga(cargaDe(r.prof_id)); if (h && (!o.hasta || h < o.hasta)) o.hasta = h; porT.set(t.id, o); }
+        for (const o of porT.values()) {
+          const p = K.sis.get(o.t.sistema_id); if (!p) { if (o.s > 0) sinSis++; continue; }
+          if (curso) {
+            const r = prevision(p, o.s, o.p, { mes: mk, hasta: o.hasta || new Date(Date.now() - 864e5).toISOString().slice(0, 10), inci: K.inci.filter((i) => i.trabajador_id === o.t.id) });
+            filas.push({ s, t: o.t, serv: o.s, ya: cobraServicios(r.generado), prev: cobraServicios(r.prevision), gen: r.generado, pr: r.prevision, sig: r.siguiente });
+          } else {
+            const c = K.cm.get(`${o.t.id}|${mk}`); const sv = c ? +c.servicios : o.s, pv = c ? +c.productos : o.p;
+            const r = calcularSistema(p, sv, pv, { mes: mk, variante: c?.variante || null });
+            filas.push({ s, t: o.t, serv: sv, ya: cobraServicios(r), prev: cobraServicios(r), gen: r });
+          }
+        }
+      }
+      if (!filas.length) return sinSis ? `<h3 class="eq-plh">Comisiones del equipo</h3><p class="sub">${sinSis} estilistas con venta, ninguno con sistema de comisión comprobado todavía.</p>` : '';
+      const pc = (n, d) => (d ? nf(n / d * 100, 0) + ' %' : '—');
+      const resumen = (fs) => ({ n: fs.length, ya: fs.filter((f) => f.ya).length, prev: fs.filter((f) => f.prev).length });
+      const R0 = resumen(filas);
+      const k2 = (t, v, sub) => `<div><div class="t">${t}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+      const kp = curso ? k2('Ya en comisión de servicios', pc(R0.ya, R0.n), `${R0.ya} de ${R0.n} estilistas con lo que llevan`) + k2('Previsión a fin de mes', pc(R0.prev, R0.n), `${R0.prev} de ${R0.n} si siguen a su ritmo`)
+        : k2('Cobraron comisión de servicios', pc(R0.ya, R0.n), `${R0.ya} de ${R0.n} estilistas`);
+      // Desglose: por área manager (red), por salón (área manager o marca) o estilista a estilista (salón).
+      let tab = '';
+      if (nivel === 'salon') {
+        const fs = filas.slice().sort((x, y) => y.serv - x.serv);
+        tab = `<div class="eq-wrap"><table class="eq-t"><thead><tr><th class="l">Estilista</th><th>Servicios${curso ? ' hasta hoy' : ''}</th><th>Com. servicios${curso ? ' hoy' : ''}</th>${curso ? '<th>Previsión com. servicios</th><th class="l">Siguiente tramo</th>' : ''}</tr></thead><tbody>${fs.map((f) => `<tr><td class="l">${esc(f.t.nombre)}</td><td>${eur(f.serv)}</td><td class="${f.ya ? 'eq-ok' : ''}">${eur(f.gen.servicios + f.gen.bono)}</td>${curso ? `<td class="${f.prev ? 'eq-ok' : 'eq-bad'}">${eur(f.pr.servicios + f.pr.bono)}</td><td class="l">${f.sig ? `${nf(f.sig.pct, 1)} %: le faltan ${eur(f.sig.faltan)}` : '—'}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+      } else {
+        const g = new Map(); for (const f of filas) { const key = nivel === 'red' ? f.s.am : f.s.n; if (!g.has(key)) g.set(key, []); g.get(key).push(f); }
+        const ls = [...g.entries()].map(([l, fs]) => [l, resumen(fs)]).sort((x, y) => y[1].ya / y[1].n - x[1].ya / x[1].n);
+        tab = `<div class="eq-wrap"><table class="eq-t"><thead><tr><th class="l">${nivel === 'red' ? 'Área manager' : 'Salón'}</th><th>Estilistas con sistema</th><th>${curso ? 'Ya en comisión' : 'Cobraron comisión'}</th>${curso ? '<th>Previsión fin de mes</th>' : ''}</tr></thead><tbody>${ls.map(([l, r]) => `<tr><td class="l">${esc(l)}</td><td>${r.n}</td><td>${pc(r.ya, r.n)} <span class="c">${r.ya}</span></td>${curso ? `<td>${pc(r.prev, r.n)} <span class="c">${r.prev}</span></td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+      }
+      return `<h3 class="eq-plh">Comisiones del equipo <span class="sub">· ${curso ? 'mes en curso' : 'mes cerrado'} · solo estilistas con sistema de comisión comprobado${sinSis ? ` (faltan ${sinSis} sin sistema)` : ''}</span></h3><div class="eq-k">${kp}</div>${tab}`;
+    };
     const kpis = (a, prof) => {
       const tkT = (a.tw || 0) + (a.tmn || 0) + (a.tx || 0);
       // Orden pedido por Jaime: facturación, servicios, producto, ticket medio (global, mujer, hombre), tickets con producto, facturación por FTE; luego el resto.
@@ -515,6 +577,7 @@ export async function renderDashboard(el, sid, ctx) {
       <nav class="eq-crumbs">${crumbs.map(([l, d], i) => i === crumbs.length - 1 ? `<b>${esc(l)}</b>` : `<button data-d="${d}">${esc(l)}</button> ›`).join(' ')}${fichaLocal ? `<span style="margin-left:auto"><button id="eq-flocal">Ficha del local ›</button></span>` : ''}</nav>
       <div class="eq-k">${kpis(a, P.length >= 3)}</div>
       ${P.length >= 3 ? '' : plKpis(P.length === 0 ? S : P.length === 1 ? S.filter((s) => s.marca === P[0]) : S.filter((s) => s.id === P[1]))}
+      ${P.length >= 3 || F.per === 'ytd' ? '' : comBlock(P.length === 0 ? S : P.length === 1 ? S.filter((s) => s.marca === P[0]) : S.filter((s) => s.id === P[1]), P.length === 2 ? 'salon' : P.length === 0 && !F.am ? 'red' : 'salones')}
       ${body}</div>`;
     C.bindMenu?.(el);
     bindTips(el);
