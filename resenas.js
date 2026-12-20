@@ -1,0 +1,489 @@
+/* Synqalia · Reseñas de Google por salón (20/12/2026)
+   - Cada mañana la función «google-resenas» lee de Google la nota y las reseñas de cada salón (segundo plano).
+     La IA de Synqalia lee cada reseña nueva: tono, temas y nombres del equipo (casados con la plantilla del salón).
+   - Pantalla «Reseñas de Google» (Salones propios y Red): Salones, Alarmas, Reseñas, Equipo, Retos y Conexión (admin).
+   - Pestaña «Google» en la ficha del local: nota, evolución, alarmas y últimas reseñas, con «Responder en Google».
+   - Retos: «N reseñas positivas que te nombren = X €». Al cerrar, el premio pasa a la ficha del trabajador como incentivo.
+   - Salones sin ficha conectada: la función busca su ficha en Google (Places API) y lee cada semana la nota, el número
+     de reseñas y 5 reseñas destacadas («solo lectura»). Si el salón tiene ficha conectada, manda la conectada.
+   Quién ve qué: el administrador toda la red; cada área manager sus salones (RLS con pyg_locales()).
+   Fase 2 (resenas-gestion.js, función google-gestion): Casos (1-3★: marketing → AM → publicar), Bandeja con respuesta en bloque,
+   Ficha (datos, horario, festivos, cambios de Google), Fotos, Publicaciones, Estadísticas, QR y Ajustes. Marketing = google_gestores. */
+import * as GG from './resenas-gestion.js?v=1';
+
+let C;
+const esc = (s) => C.esc(s);
+const EMPRESA = () => C.S.me?.company_id || 'provalliance';
+const isAdmin = () => C.S.me?.role === 'admin';
+const nf = (n, d = 0) => (n == null || !isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always' }));
+const eur = (n) => (n == null || !isFinite(n) ? '—' : nf(n, Number(n) % 1 ? 2 : 0) + ' €');
+const fecha = (d) => (d ? String(d).slice(8, 10) + '/' + String(d).slice(5, 7) + '/' + String(d).slice(0, 4) : '—');
+const dia = (d) => d.toISOString().slice(0, 10);
+const haceDias = (n) => dia(new Date(Date.now() - n * 864e5));
+const estrellas = (n) => `<span class="gr-st" title="${n} estrellas">${'★'.repeat(n || 0)}<span class="off">${'★'.repeat(5 - (n || 0))}</span></span>`;
+const TONO = { positivo: ['Positiva', 'ok'], neutro: ['Neutra', 'n'], negativo: ['Negativa', 'bad'] };
+
+function css() {
+  if (document.getElementById('gr-css')) return;
+  const s = document.createElement('style'); s.id = 'gr-css';
+  s.textContent = `
+  .gr-st { color:#f5a400; letter-spacing:1px; white-space:nowrap; } .gr-st .off { color:var(--line); }
+  .gr-k { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; margin-bottom:14px; }
+  .gr-k > div { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; }
+  .gr-k .t { font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); font-weight:700; }
+  .gr-k .v { font-size:24px; font-weight:800; margin-top:4px; } .gr-k .s { font-size:12px; color:var(--muted); margin-top:3px; }
+  .gr-tabs { display:flex; gap:4px; background:var(--soft); border:1px solid var(--line); border-radius:10px; padding:3px; width:max-content; max-width:100%; flex-wrap:wrap; margin-bottom:14px; }
+  .gr-tabs button { border:0; background:none; padding:6px 12px; border-radius:8px; font:inherit; font-size:13.5px; cursor:pointer; color:var(--muted); }
+  .gr-tabs button[aria-selected="true"] { background:var(--panel); color:var(--ink); font-weight:700; box-shadow:0 1px 2px rgba(0,0,0,.08); }
+  .gr-wrap { overflow-x:auto; background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+  table.gr-t { width:100%; border-collapse:collapse; font-size:13px; }
+  table.gr-t th, table.gr-t td { padding:7px 10px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+  table.gr-t th { font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); background:var(--soft); }
+  table.gr-t .l { text-align:left; } table.gr-t tr[data-l] { cursor:pointer; } table.gr-t tr[data-l]:hover td { background:var(--soft); }
+  .gr-tag { display:inline-block; font-size:12px; font-weight:700; padding:1px 8px; border-radius:999px; background:var(--soft); color:var(--muted); }
+  .gr-tag.ok { background:#e6f4ea; color:#15803d; } .gr-tag.bad { background:#fdecea; color:#b91c1c; } .gr-tag.warn { background:#fff7ed; color:#b45309; }
+  .gr-rev { border-top:1px solid var(--line); padding:12px 0; display:grid; gap:6px; } .gr-rev:first-child { border-top:0; }
+  .gr-rev .m { display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:12.5px; color:var(--muted); }
+  .gr-rev .x { white-space:pre-wrap; } .gr-rev .rp { border-left:3px solid var(--line); padding-left:10px; color:var(--muted); font-size:13px; white-space:pre-wrap; }
+  .gr-men { display:inline-flex; gap:4px; align-items:center; border:1px solid var(--line); border-radius:999px; padding:1px 4px 1px 9px; font-size:12px; background:var(--panel); }
+  .gr-men button { border:0; background:none; cursor:pointer; font:inherit; font-size:12px; padding:2px 5px; border-radius:6px; color:var(--muted); } .gr-men button:hover { background:var(--soft); color:var(--ink); }
+  .gr-men.confirmada { border-color:#86efac; } .gr-men.descartada { opacity:.5; text-decoration:line-through; }
+  .gr-alarm { border-left:4px solid #b91c1c; }
+  .gr-bar { height:8px; background:var(--soft); border-radius:4px; flex:1; min-width:60px; } .gr-bar i { display:block; height:100%; border-radius:4px; background:#15803d; }
+  .gr-kc { cursor:pointer; } .gr-kc:hover { outline:2px solid var(--line); }
+  .gr-row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .gr-f { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px; }
+  .gr-f label { display:grid; gap:3px; font-size:11px; color:var(--muted); font-weight:700; text-transform:uppercase; }
+  .gr-note { background:#fff7ed; border:1px solid #fed7aa; border-radius:12px; padding:10px 12px; font-size:13px; margin-bottom:14px; }
+  .gr-spark { display:block; width:100%; height:60px; }
+  `;
+  document.head.appendChild(s);
+}
+
+async function fn(op, extra = {}, funcion = 'google-resenas') {
+  const { data, error } = await C.sb.functions.invoke(funcion, { body: { op, ...extra } });
+  if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); }
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+async function todas(q) {
+  const out = []; for (let i = 0; ; i += 1000) { const { data, error } = await q().range(i, i + 999); if (error) throw error; out.push(...(data || [])); if (!data || data.length < 1000) return out; }
+}
+
+/* ---------- modal para responder ---------- */
+function responder(r, again) {
+  const root = document.getElementById('modal-root');
+  root.innerHTML = `<div class="modal"><form class="box" style="max-width:560px"><h3>Responder en Google</h3>
+    <p class="sub" style="margin:0;color:var(--muted)">${estrellas(r.estrellas)} ${esc(r.autor || 'Anónimo')}: «${esc(String(r.texto || '').slice(0, 300))}»</p>
+    <label class="field"><span>Respuesta pública (la verá cualquiera en Google)</span><textarea class="input" name="t" rows="6" style="min-height:120px">${esc(r.respuesta || '')}</textarea></label>
+    <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">${r.respuesta ? '<button type="button" class="btn ghost" id="gr-del">Quitar respuesta</button>' : '<span></span>'}
+    <span style="display:flex;gap:8px"><button type="button" class="btn" id="cx">Cancelar</button><button class="btn primary">Publicar en Google</button></span></div></form></div>`;
+  const f = root.querySelector('form'); f.t.focus();
+  const close = () => { root.innerHTML = ''; };
+  root.querySelector('#cx').onclick = close;
+  const enviar = async (texto) => { try { await fn('responder', { id: r.id, texto }); C.toast(texto ? 'Respuesta publicada en Google' : 'Respuesta quitada'); close(); again(); } catch (e) { C.err(e); } };
+  f.onsubmit = (e) => { e.preventDefault(); const t = f.t.value.trim(); if (!t) return C.toast('Escribe la respuesta'); enviar(t); };
+  const d = root.querySelector('#gr-del'); if (d) d.onclick = async () => { if (await C.confirmBox('Quitar respuesta', 'Se borra la respuesta pública en Google.')) enviar(''); };
+}
+
+/* ---------- una reseña ---------- */
+function revHtml(r, men, locs, conLocal) {
+  const t = TONO[r.tono];
+  const ms = (men.get(r.id) || []);
+  return `<div class="gr-rev"><div class="m">${estrellas(r.estrellas)}<span>${esc(r.autor || 'Anónimo')}</span><span>${fecha(r.creada)}</span>
+    ${conLocal ? `<a data-loc="${r.local_id}" style="cursor:pointer">${esc(locs.get(r.local_id) || '')}</a>` : ''}
+    ${t ? `<span class="gr-tag ${t[1]}">${t[0]}</span>` : '<span class="gr-tag">Sin leer por la IA</span>'}${(r.temas || []).map((x) => `<span class="gr-tag">${esc(x)}</span>`).join('')}
+    ${r.borrada_at ? '<span class="gr-tag warn">Ya no está en Google</span>' : ''}</div>
+    ${r.texto ? `<div class="x">${esc(r.texto)}</div>` : '<div class="muted" style="font-size:13px">Sin texto, solo estrellas.</div>'}
+    ${ms.length ? `<div class="gr-row">${ms.map((m) => `<span class="gr-men ${m.estado}" title="${m.estado === 'sugerida' ? 'Sugerida por la IA: confírmala o descártala' : m.estado === 'confirmada' ? 'Confirmada' : 'Descartada'}">${esc(m.profesional || m.nombre)}${m.profesional && m.profesional !== m.nombre ? ` <span class="muted">(«${esc(m.nombre)}»)</span>` : ''} · ${m.puntos > 0 ? '+' : ''}${m.puntos}
+      ${m.estado !== 'confirmada' ? `<button data-men="${m.id}" data-e="confirmada" title="Confirmar">✓</button>` : ''}${m.estado !== 'descartada' ? `<button data-men="${m.id}" data-e="descartada" title="Descartar">✕</button>` : `<button data-men="${m.id}" data-e="sugerida" title="Recuperar">↺</button>`}</span>`).join('')}</div>` : ''}
+    ${r.respuesta ? `<div class="rp"><b>Respuesta del salón</b>${r.respuesta_estado && r.respuesta_estado !== 'APPROVED' ? ` · ${r.respuesta_estado === 'PENDING' ? 'pendiente de Google' : 'rechazada por Google'}` : ''}<br>${esc(r.respuesta)}</div>` : ''}
+    ${r.borrada_at ? '' : `<div><button class="btn sm" data-resp="${r.id}">${r.respuesta ? 'Cambiar respuesta' : 'Responder en Google'}</button></div>`}</div>`;
+}
+function bindRevs(el, revs, again) {
+  el.querySelectorAll('[data-resp]').forEach((b) => b.onclick = () => responder(revs.find((r) => r.id === +b.dataset.resp), again));
+  el.querySelectorAll('[data-men]').forEach((b) => b.onclick = async () => {
+    const { error } = await C.sb.rpc('google_mencion_marcar', { p: { id: +b.dataset.men, estado: b.dataset.e } });
+    if (error) return C.err(error); again();
+  });
+  el.querySelectorAll('[data-loc]').forEach((a) => a.onclick = () => { C.S.lcTab = 'google'; location.hash = 'local-' + a.dataset.loc; });
+}
+async function menciones(ids) {
+  const m = new Map(); if (!ids.length) return m;
+  for (let i = 0; i < ids.length; i += 300) {
+    const { data, error } = await C.sb.from('google_menciones').select('id,resena_id,nombre,profesional,prof_key,trabajador_id,estado,puntos').in('resena_id', ids.slice(i, i + 300));
+    if (error) throw error;
+    for (const x of data || []) { if (!m.has(x.resena_id)) m.set(x.resena_id, []); m.get(x.resena_id).push(x); }
+  }
+  return m;
+}
+
+/* ---------- evolución de la nota (línea) ---------- */
+function spark(serie) {
+  if (serie.length < 2) return '';
+  const xs = serie.map((p) => +p.nota); const mn = Math.min(...xs) - 0.05, mx = Math.max(...xs) + 0.05;
+  const pts = serie.map((p, i) => `${(i / (serie.length - 1)) * 100},${55 - ((+p.nota - mn) / (mx - mn || 1)) * 50}`).join(' ');
+  return `<svg class="gr-spark" viewBox="0 0 100 60" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="#1a73e8" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
+    <div class="gr-row muted" style="font-size:12px;justify-content:space-between"><span>${fecha(serie[0].dia)}: ${nf(serie[0].nota, 2)}</span><span>${fecha(serie.at(-1).dia)}: ${nf(serie.at(-1).nota, 2)}</span></div>`;
+}
+
+/* ---------- pestaña «Google» en la ficha del local ---------- */
+export async function fichaGoogle(localId, ctx) {
+  C = ctx || C; css();
+  const [F, N, R, A] = await Promise.all([
+    C.sb.from('google_fichas').select('id,origen,titulo,maps_uri,nota,total,leida_at,resenas_places,place_id').eq('company_id', EMPRESA()).eq('local_id', localId),
+    C.sb.from('google_nota_dia').select('dia,nota,total').eq('company_id', EMPRESA()).eq('local_id', localId).gte('dia', haceDias(180)).order('dia'),
+    C.sb.from('google_resenas').select('id,local_id,estrellas,texto,autor,creada,respuesta,respuesta_estado,tono,temas,borrada_at').eq('company_id', EMPRESA()).eq('local_id', localId).order('creada', { ascending: false }).limit(30),
+    C.sb.from('google_alarmas').select('id,resena_id,motivo,estado,created_at').eq('company_id', EMPRESA()).eq('local_id', localId).eq('estado', 'abierta'),
+  ]);
+  const f = (F.data || []).filter((x) => x.origen === 'gbp' || x.place_id).sort((a, b) => (a.origen === 'gbp' ? 0 : 1) - (b.origen === 'gbp' ? 0 : 1))[0];
+  if (f && f.origen === 'places') return fichaPlaces(f, N.data || []);
+  if (!f) return `<div class="card"><h3>Google</h3><div class="empty">Este salón aún no tiene su ficha de Google enlazada.${isAdmin() ? ' Enlázala en Reseñas de Google › Conexión.' : ''}</div></div>`;
+  const revs = R.data || []; const men = await menciones(revs.map((r) => r.id));
+  const serie = N.data || []; const n90 = serie.find((p) => p.dia >= haceDias(90));
+  const ult30 = revs.filter((r) => r.creada >= haceDias(30));
+  C.S.grFicha = { revs };
+  return `<div class="gr-k">
+      <div><div class="t">Nota en Google</div><div class="v">${nf(f.nota, 1)} ${estrellas(Math.round(f.nota || 0))}</div><div class="s">${nf(f.total)} reseñas${f.leida_at ? ' · leído ' + fecha(f.leida_at) : ''}</div></div>
+      <div><div class="t">Hace 90 días</div><div class="v">${n90 ? nf(n90.nota, 1) : '—'}</div><div class="s">${n90 && f.nota != null ? (f.nota - n90.nota >= 0 ? '+' : '') + nf(f.nota - n90.nota, 2) : 'aún sin histórico'}</div></div>
+      <div><div class="t">Últimos 30 días</div><div class="v">${ult30.length}</div><div class="s">${ult30.filter((r) => r.estrellas <= 2).length} negativas · ${ult30.filter((r) => !r.respuesta).length} sin responder</div></div>
+    </div>
+    ${(A.data || []).map((a) => `<div class="card gr-alarm" style="margin-bottom:12px"><b>Alarma abierta</b> · ${esc(a.motivo || '')}<div style="margin-top:8px"><button class="btn sm" data-alc="${a.id}" data-e="hablada">Hablado con la trabajadora</button> <button class="btn sm ghost" data-alc="${a.id}" data-e="descartada">Descartar</button></div></div>`).join('')}
+    ${serie.length > 1 ? `<div class="card" style="margin-bottom:12px"><h3>Evolución de la nota</h3>${spark(serie)}</div>` : ''}
+    <div class="card"><h3>Últimas reseñas</h3>${f.maps_uri ? `<p class="sub"><a href="${esc(f.maps_uri)}" target="_blank" rel="noopener">Ver la ficha en Google Maps</a></p>` : ''}
+    ${revs.map((r) => revHtml(r, men, new Map(), false)).join('') || '<div class="empty">Sin reseñas.</div>'}</div>`;
+}
+// salón sin ficha conectada: lo que da Google Maps a cualquiera (nota, nº de reseñas y 5 reseñas destacadas)
+function fichaPlaces(f, serie) {
+  const rs = f.resenas_places || [];
+  C.S.grFicha = { revs: [] };
+  return `<div class="gr-note">Ficha de Google no conectada: Synqalia la lee cada semana como la ve cualquier cliente en Google Maps (nota, número de reseñas y 5 reseñas destacadas). Para ver todas las reseñas, responderlas y contar menciones del equipo hay que conectar la cuenta que administra la ficha.</div>
+    <div class="gr-k">
+      <div><div class="t">Nota en Google</div><div class="v">${nf(f.nota, 1)} ${estrellas(Math.round(f.nota || 0))}</div><div class="s">${nf(f.total)} reseñas${f.leida_at ? ' · leído ' + fecha(f.leida_at) : ' · pendiente de leer'}</div></div>
+      <div><div class="t">Hace un mes</div><div class="v">${serie.length > 1 ? nf(serie[0].nota, 1) : '—'}</div><div class="s">${serie.length > 1 && f.nota != null ? (f.nota - serie[0].nota >= 0 ? '+' : '') + nf(f.nota - serie[0].nota, 2) + ' · ' + (f.total - serie[0].total >= 0 ? '+' : '') + nf(f.total - serie[0].total) + ' reseñas' : 'aún sin histórico'}</div></div>
+    </div>
+    <div class="card"><h3>Reseñas destacadas en Google</h3>${f.maps_uri ? `<p class="sub"><a href="${esc(f.maps_uri)}" target="_blank" rel="noopener">Ver la ficha en Google Maps</a></p>` : ''}
+    ${rs.map((r) => `<div class="gr-rev"><div class="m">${estrellas(r.estrellas || 0)}<span>${r.autor_uri ? `<a href="${esc(r.autor_uri)}" target="_blank" rel="noopener">${esc(r.autor || 'Anónimo')}</a>` : esc(r.autor || 'Anónimo')}</span><span>${esc(r.hace || fecha(r.fecha))}</span></div>
+      ${r.texto ? `<div class="x">${esc(r.texto)}</div>` : '<div class="muted" style="font-size:13px">Sin texto, solo estrellas.</div>'}</div>`).join('') || '<div class="empty">Sin reseñas todavía.</div>'}
+    <p class="muted" style="font-size:11px;margin:8px 0 0">Datos de Google Maps.</p></div>`;
+}
+export function bindFichaGoogle(el, localId, ctx, again) {
+  C = ctx || C;
+  bindRevs(el, C.S.grFicha?.revs || [], again);
+  bindAlarmas(el, again);
+}
+function bindAlarmas(el, again) {
+  el.querySelectorAll('[data-alc]').forEach((b) => b.onclick = async () => {
+    let nota = '';
+    if (b.dataset.e !== 'abierta') { nota = await C.ask(b.dataset.e === 'hablada' ? 'Hablado con la trabajadora' : 'Descartar alarma', 'Nota (qué se habló o por qué se descarta)', ''); if (nota == null) return; }
+    const { error } = await C.sb.rpc('google_alarma_cerrar', { p_id: +b.dataset.alc, p_estado: b.dataset.e, p_nota: nota });
+    if (error) return C.err(error); C.toast('Alarma actualizada'); again();
+  });
+}
+
+/* ---------- pantalla «Reseñas de Google» ---------- */
+export async function render(el, sid, ctx) {
+  C = ctx || C; css();
+  const P = (C.S.grF ||= { tab: 'salones', dias: 30 });
+  const qs = new URLSearchParams(location.search).get('gr');
+  if (qs) { P.tab = 'conexion'; C.toast(qs === 'ok' ? 'Cuenta de Google conectada. Pulsa «Traer fichas de Google».' : qs); history.replaceState(null, '', location.pathname + location.search.replace(/([?&])gr=[^&]*&?/, '$1').replace(/[?&]$/, '') + location.hash); }
+  el.innerHTML = `<div class="page">${C.headHtml('Reseñas de Google', 'Cargando…')}</div>`;
+  const again = () => render(el, sid, C);
+  if (P.tab === 'alarmas') P.tab = 'casos'; if (P.tab === 'resenas') P.tab = 'bandeja';
+  let body = '', tabs = [['salones', 'Salones']], gestor = isAdmin(), amPublica = isAdmin();
+  try {
+    const [{ data: L0 }, eg, rg, mg] = await Promise.all([
+      C.sb.from('locales').select('id,nombre,marca,propio,responsable,responsable_email,estado,ciudad').eq('company_id', EMPRESA()).limit(5000),
+      isAdmin() ? Promise.resolve({ data: true }) : C.sb.rpc('google_es_gestor'),
+      C.sb.from('google_reglas').select('am_publica').eq('company_id', EMPRESA()).maybeSingle(),
+      C.sb.from('google_gestores').select('rol').eq('company_id', EMPRESA()).eq('email', String(C.S.me?.email || '').toLowerCase()),
+    ]);
+    let L = L0;
+    gestor = isAdmin() || eg.data === true;
+    if (gestor && !isAdmin()) { const { data: GL, error: eL } = await C.sb.rpc('google_locales'); if (eL) throw eL; L = GL; }
+    amPublica = gestor || !!rg.data?.am_publica || (mg.data || []).some((x) => x.rol === 'am_publica');
+    tabs = [['salones', 'Salones'], ['casos', 'Casos'], ['bandeja', 'Bandeja'], ...(gestor ? [['ficha', 'Ficha'], ['fotos', 'Fotos'], ['posts', 'Publicaciones']] : [['fotos', 'Fotos']]),
+      ['stats', 'Estadísticas'], ['equipo', 'Equipo'], ['retos', 'Retos'], ['qr', 'QR'], ...(gestor ? [['ajustes', 'Ajustes']] : []), ...(isAdmin() ? [['conexion', 'Conexión']] : [])];
+    if (!tabs.some(([k]) => k === P.tab)) P.tab = 'salones';
+    const locs = new Map((L || []).map((l) => [l.id, l.nombre]));
+    const locInfo = new Map((L || []).map((l) => [l.id, l]));
+    // cada área manager solo ve sus salones (propios o franquiciados); el admin y marketing, todos
+    let mios = null;
+    if (!gestor) { const { data: M, error: eM } = await C.sb.rpc('pyg_locales'); if (eM) throw eM; mios = new Set((M || []).map((x) => +(x?.pyg_locales ?? x))); }
+    const enAmbito = (id) => { const l = locInfo.get(id); if (!l || (mios && !mios.has(id))) return false; return sid === 'propios' ? !!l.propio : sid === 'franquicias' ? !l.propio : true; };
+    C.S.grH = { C, locs, locInfo, enAmbito, gestor, amPublica, isAdmin, empresa: EMPRESA, esc, nf, fecha, estrellas, haceDias, menciones, revHtml, todas, fn };
+    if (P.tab === 'salones') body = await vSalones(locInfo, enAmbito, P);
+    else if (P.tab === 'equipo') body = await vEquipo(locs, enAmbito, P);
+    else if (P.tab === 'retos') body = await vRetos(locs, P, L || []);
+    else if (P.tab === 'conexion') body = await vConexion(L || []);
+    else body = await GG.vista(P.tab, C.S.grH, P);
+  } catch (e) { body = `<div class="card"><div class="empty">${esc(e.message || e)}</div></div>`; }
+  el.innerHTML = `<div class="page">${C.headHtml('Reseñas de Google', 'Nota, reseñas y menciones del equipo de cada salón, leídas cada mañana de Google.')}
+    <div class="gr-tabs" role="tablist">${tabs.map(([k, t]) => `<button data-grt="${k}" aria-selected="${k === P.tab}">${esc(t)}</button>`).join('')}</div>${body}</div>`;
+  C.bindMenu?.(el);
+  el.querySelectorAll('[data-grt]').forEach((b) => b.onclick = () => { P.tab = b.dataset.grt; again(); });
+  el.querySelectorAll('tr[data-l]').forEach((r) => r.onclick = () => { C.S.lcTab = 'google'; C.S.lcBack = 'resenas-' + sid; C.S.lcBackTxt = 'Reseñas de Google'; location.hash = 'local-' + r.dataset.l; });
+  el.querySelectorAll('[data-grd]').forEach((s) => s.onchange = () => { P[s.dataset.grd] = s.value; again(); });
+  el.querySelectorAll('[data-gkt]').forEach((k) => k.onclick = () => { P.sTipo = k.dataset.gkt; P.sEst = 'falta'; again(); });
+  el.querySelector('[data-gr-limpia]')?.addEventListener('click', () => { P.sTipo = P.sMarca = P.sAm = P.sEst = P.sNota = P.sQ = ''; again(); });
+  el.querySelectorAll('[data-gr-conx]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); P.tab = 'conexion'; again(); });
+  bindRevs(el, C.S.grRevs || [], again);
+  bindAlarmas(el, again);
+  if (P.tab === 'retos') bindRetos(el, again);
+  if (P.tab === 'conexion') bindConexion(el, again, L_cache);
+  GG.bind(P.tab, el, again, P);
+}
+let L_cache = [];
+
+async function vSalones(locInfo, enAmbito, P) {
+  const [F, N, R, A] = await Promise.all([
+    todas(() => C.sb.from('google_fichas').select('id,local_id,origen,place_id,nota,total,leida_at,busqueda').eq('company_id', EMPRESA()).not('local_id', 'is', null)),
+    todas(() => C.sb.from('google_nota_dia').select('local_id,dia,nota').eq('company_id', EMPRESA()).gte('dia', haceDias(92)).lte('dia', haceDias(88))),
+    todas(() => C.sb.from('google_resenas').select('local_id,estrellas,respuesta,creada').eq('company_id', EMPRESA()).gte('creada', haceDias(30)).is('borrada_at', null)),
+    todas(() => C.sb.from('google_alarmas').select('local_id').eq('company_id', EMPRESA()).eq('estado', 'abierta')),
+  ]);
+  // una ficha por salón: la conectada si la hay; si no, la encontrada por búsqueda
+  const porLocal = new Map();
+  for (const f of F) {
+    if (!enAmbito(f.local_id)) continue;
+    const y = porLocal.get(f.local_id);
+    const peso = (x) => (x.origen === 'gbp' ? 3 : x.place_id ? 2 : 1);
+    if (!y || peso(f) > peso(y)) porLocal.set(f.local_id, f);
+  }
+  // todos los salones abiertos (y los que tengan ficha aunque no lo estén)
+  const ids = new Set([...locInfo.values()].filter((l) => l.estado === 'explotacion' && enAmbito(l.id)).map((l) => l.id));
+  porLocal.forEach((_, id) => ids.add(id));
+  const n90 = new Map(); N.forEach((p) => n90.set(p.local_id, p.nota));
+  const ESTADO = { con: 'Conectada', lec: 'Solo lectura', eleg: 'Por elegir', sin: 'Sin ficha en Google', nob: 'Sin buscar aún' };
+  const all = [...ids].map((id) => {
+    const f = porLocal.get(id), l = locInfo.get(id) || {};
+    const est = !f ? 'nob' : f.origen === 'gbp' ? 'con' : f.place_id ? 'lec' : f.busqueda === 'descartada' ? 'sin' : 'eleg';
+    const rs = f ? R.filter((r) => r.local_id === id) : [];
+    return { id, nombre: l.nombre || '', marca: l.marca || '', am: l.responsable || '', ciudad: l.ciudad || '', tipo: l.propio ? 'propio' : 'franq', est, con: est === 'con',
+      nota: f?.nota ?? null, total: f?.total ?? null, d90: f?.nota != null && n90.has(id) ? f.nota - n90.get(id) : null,
+      r30: rs.length, neg: rs.filter((r) => r.estrellas <= 2).length, sin: rs.filter((r) => !r.respuesta).length, al: A.filter((a) => a.local_id === id).length };
+  });
+  if (!all.length) return `<div class="card"><div class="empty">No hay salones abiertos en este ámbito.</div></div>`;
+  // filtros
+  const tipo = P.sTipo || '', marca = P.sMarca || '', am = P.sAm || '', est = P.sEst || '', nota = P.sNota || '', q = (P.sQ || '').trim().toLowerCase();
+  const pasa = (r, sin) => (sin === 'tipo' || !tipo || r.tipo === tipo) && (sin === 'marca' || !marca || r.marca === marca) && (sin === 'am' || !am || r.am === am)
+    && (!q || (r.nombre + ' ' + r.ciudad).toLowerCase().includes(q));
+  const base = all.filter((r) => pasa(r));
+  const rows = base.filter((r) => (!est || (est === 'falta' ? !['con', 'lec'].includes(r.est) : r.est === est))
+    && (!nota || (r.nota != null && (nota === 'b4' ? r.nota < 4 : nota === '4a45' ? r.nota >= 4 && r.nota < 4.5 : r.nota >= 4.5))))
+    .sort((a, b) => (a.nota ?? 9) - (b.nota ?? 9) || a.nombre.localeCompare(b.nombre));
+  const uniq = (k, sin) => [...new Set(all.filter((r) => pasa(r, sin)).map((r) => r[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const sel = (key, label, val, opts) => `<label>${label}<select class="input" data-grd="${key}">${opts.map(([k, t]) => `<option value="${esc(k)}" ${k === val ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+  // cobertura por tipo
+  const cob = (t) => { const x = base.filter((r) => r.tipo === t); const ok = x.filter((r) => ['con', 'lec'].includes(r.est)).length; return { n: x.length, ok, falta: x.length - ok }; };
+  const cp = cob('propio'), cf = cob('franq');
+  const conNota = base.filter((r) => r.nota != null);
+  const media = conNota.length ? conNota.reduce((s, r) => s + r.nota * (r.total || 1), 0) / conNota.reduce((s, r) => s + (r.total || 1), 0) : null;
+  const kCob = (t, c, k) => `<div class="gr-kc" data-gkt="${k}" title="Ver los que faltan"><div class="t">${t}</div><div class="v">${nf(c.ok)} <span style="font-size:16px;color:var(--muted)">de ${nf(c.n)}</span></div>
+    <div class="gr-bar" style="margin:6px 0 4px"><i style="width:${c.n ? Math.round(c.ok / c.n * 100) : 0}%"></i></div><div class="s">${c.falta ? `<b class="pg-bad">faltan ${nf(c.falta)}</b> · ver cuáles` : 'todos con ficha'}</div></div>`;
+  const porEst = Object.keys(ESTADO).map((k) => [k, base.filter((r) => r.est === k).length]).filter(([, n]) => n);
+  return `<div class="gr-f">
+      ${sel('sTipo', 'Tipo', tipo, [['', 'Todos'], ['propio', 'Propios'], ['franq', 'Franquicias']])}
+      ${sel('sMarca', 'Marca', marca, [['', 'Todas'], ...uniq('marca', 'marca').map((m) => [m, m])])}
+      ${sel('sAm', 'Lo lleva', am, [['', 'Todos'], ...uniq('am', 'am').map((m) => [m, m])])}
+      ${sel('sEst', 'Ficha de Google', est, [['', 'Todas'], ['falta', 'Les falta la ficha'], ...Object.entries(ESTADO)])}
+      ${sel('sNota', 'Nota', nota, [['', 'Todas'], ['b4', 'Menos de 4'], ['4a45', 'De 4 a 4,4'], ['45', '4,5 o más']])}
+      <label>Buscar<input class="input" data-grd="sQ" value="${esc(P.sQ || '')}" placeholder="Salón o ciudad" style="width:160px"></label>
+      ${tipo || marca || am || est || nota || q ? '<button class="btn sm ghost" data-gr-limpia>Quitar filtros</button>' : ''}
+    </div>
+    <div class="gr-k">
+      <div><div class="t">Nota media (ponderada)</div><div class="v">${nf(media, 2)}</div><div class="s">${nf(conNota.length)} salones con nota · ${nf(conNota.reduce((s, r) => s + (r.total || 0), 0))} reseñas</div></div>
+      ${cp.n ? kCob('Propios con ficha', cp, 'propio') : ''}
+      ${cf.n ? kCob('Franquicias con ficha', cf, 'franq') : ''}
+      <div><div class="t">Por debajo de 4</div><div class="v ${conNota.some((r) => r.nota < 4) ? 'pg-bad' : ''}">${nf(conNota.filter((r) => r.nota < 4).length)}</div><div class="s">${nf(base.reduce((s, r) => s + r.al, 0))} alarmas abiertas · ${nf(base.reduce((s, r) => s + r.sin, 0))} sin responder</div></div>
+    </div>
+    <div class="muted" style="font-size:12.5px;margin:-4px 0 10px">${porEst.map(([k, n]) => `${ESTADO[k]}: <b>${nf(n)}</b>`).join(' · ')} · <b>${nf(rows.length)}</b> en la lista</div>
+    <div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Salón</th><th class="l">Tipo</th><th class="l">Marca</th><th class="l">Lo lleva</th><th class="l">Ficha</th><th>Nota</th><th>Variación 90 días</th><th>Reseñas totales</th><th>Reseñas 30 días</th><th>Negativas 30 días</th><th>Sin responder</th><th>Alarmas</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr data-l="${r.id}"><td class="l">${esc(r.nombre)}${r.ciudad ? ` <span class="muted" style="font-size:12px">${esc(r.ciudad)}</span>` : ''}</td><td class="l">${r.tipo === 'propio' ? 'Propio' : 'Franquicia'}</td><td class="l">${esc(r.marca)}</td><td class="l">${esc(r.am)}</td>
+      <td class="l">${r.est === 'con' ? '<span class="gr-tag ok">Conectada</span>' : r.est === 'lec' ? '<span class="gr-tag" title="Solo nota y 5 reseñas destacadas, leídas por Places">Solo lectura</span>'
+        : `<span class="gr-tag ${r.est === 'sin' ? '' : 'warn'}">${ESTADO[r.est]}</span>${isAdmin() && r.est !== 'con' ? ' <button class="btn sm ghost" data-gr-conx title="Elegir o buscar su ficha en Conexión">Elegir</button>' : ''}`}</td>
+      <td data-v="${r.nota ?? ''}"><b>${nf(r.nota, 1)}</b></td>
+      <td data-v="${r.d90 ?? ''}" class="${r.d90 > 0 ? 'pg-ok' : r.d90 < 0 ? 'pg-bad' : ''}">${r.d90 == null ? '—' : (r.d90 > 0 ? '+' : '') + nf(r.d90, 2)}</td><td data-v="${r.total ?? ''}">${r.total == null ? '—' : nf(r.total)}</td>${r.con ? `<td>${r.r30}</td>
+      <td>${r.neg ? `<span class="gr-tag bad">${r.neg}</span>` : '0'}</td><td>${r.sin}</td><td>${r.al ? `<span class="gr-tag bad">${r.al}</span>` : '0'}</td>` : '<td>—</td><td>—</td><td>—</td><td>—</td>'}</tr>`).join('') || '<tr><td colspan="12"><div class="empty">Ningún salón con estos filtros.</div></td></tr>'}
+    </tbody></table></div>`;
+}
+
+async function vEquipo(locs, enAmbito, P) {
+  const dias = +P.eqDias || 90;
+  const { data, error } = await C.sb.rpc('google_puntos', { p_desde: haceDias(dias), p_hasta: dia(new Date()) });
+  if (error) throw error;
+  const rows = (data || []).filter((r) => enAmbito(r.local_id)).sort((a, b) => b.puntos - a.puntos);
+  return `<div class="gr-f"><label>Periodo<select class="input" data-grd="eqDias">${[30, 90, 180, 365].map((d) => `<option value="${d}" ${d === dias ? 'selected' : ''}>Últimos ${d} días</option>`).join('')}</select></label></div>
+    <p class="sub">Menciones en reseñas de Google: +1 punto en reseñas de 4 o 5 estrellas, −2 en las de 1 o 2. Las menciones que sugiere la IA cuentan salvo que se descarten.</p>
+    <div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Profesional</th><th class="l">Salón</th><th>Positivas</th><th>Neutras</th><th>Negativas</th><th>Puntos</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr data-l="${r.local_id}"><td class="l">${esc(r.profesional)}${r.prof_key?.startsWith('nm:') ? ' <span class="gr-tag warn" title="No se ha casado con nadie de la plantilla del salón">sin casar</span>' : ''}</td><td class="l">${esc(locs.get(r.local_id) || '')}</td>
+      <td>${r.positivas}</td><td>${r.neutras}</td><td>${r.negativas ? `<span class="gr-tag bad">${r.negativas}</span>` : '0'}</td><td><b>${r.puntos > 0 ? '+' : ''}${r.puntos}</b></td></tr>`).join('') || '<tr><td colspan="6"><div class="empty">Aún no hay menciones del equipo en este periodo.</div></td></tr>'}
+    </tbody></table></div>`;
+}
+
+/* ---------- retos ---------- */
+async function vRetos(locs, P, L) {
+  const { data: R, error } = await C.sb.from('google_retos').select('*').eq('company_id', EMPRESA()).order('desde', { ascending: false });
+  if (error) throw error;
+  if (P.reto === 'nuevo' || (P.reto && P.editar)) return retoForm((R || []).find((r) => r.id === P.reto) || null, L);
+  const sel = (R || []).find((r) => r.id === P.reto) || (R || []).find((r) => r.activo) || (R || [])[0];
+  let prog = '';
+  if (sel) {
+    const { data: G, error: e2 } = await C.sb.rpc('google_reto_progreso', { p_reto: sel.id });
+    if (e2) throw e2;
+    const rows = G || [];
+    const tot = rows.reduce((s, r) => s + Number(r.importe || 0), 0);
+    prog = `<div class="card" style="margin-top:12px"><div class="gr-row" style="justify-content:space-between"><h3 style="margin:0">${esc(sel.nombre)}</h3>
+      ${isAdmin() ? `<span class="gr-row"><button class="btn sm" data-reto-ed="${sel.id}">Editar</button>${sel.hasta < dia(new Date()) ? `<button class="btn sm primary" data-reto-pagar="${sel.id}">Pasar premios a incentivos</button>` : ''}</span>` : ''}</div>
+      <p class="sub">${sel.cuantas} reseñas de ${sel.estrellas_min} o más estrellas que nombren a la persona = ${eur(sel.importe)}${sel.tope ? ` · tope ${eur(sel.tope)} por persona` : ''} · del ${fecha(sel.desde)} al ${fecha(sel.hasta)} · ${sel.ambito === 'propios' ? 'salones propios' : sel.ambito === 'todos' ? 'todos los salones' : (sel.locales || []).length + ' salones'} · cuentan las que siguen publicadas a los ${sel.dias_espera} días. Total ganado: <b>${eur(tot)}</b>.</p>
+      <div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Profesional</th><th class="l">Salón</th><th>Reseñas que cuentan</th><th>En espera</th><th class="l">Progreso</th><th>Premio</th><th class="l">Incentivo</th></tr></thead><tbody>
+      ${rows.map((r) => { const resto = r.resenas % sel.cuantas; const pct = Math.min(100, (resto / sel.cuantas) * 100); return `<tr><td class="l">${esc(r.profesional || '')}</td><td class="l">${esc(locs.get(r.local_id) || '')}</td><td>${r.resenas}</td><td>${r.en_espera || 0}</td>
+        <td class="l" style="min-width:160px"><div class="gr-row"><div class="gr-bar"><i style="width:${pct}%"></i></div><span class="muted" style="font-size:12px">${sel.cuantas - resto} para el siguiente</span></div></td><td><b>${eur(r.importe)}</b></td>
+        <td class="l">${r.pagado != null ? '<span class="gr-tag ok">En su ficha</span>' : r.trabajador_id ? '' : '<span class="gr-tag warn" title="Sin ficha de trabajador: el premio no se puede pasar solo">sin ficha</span>'}</td></tr>`; }).join('') || '<tr><td colspan="7"><div class="empty">Aún nadie tiene reseñas que cuenten.</div></td></tr>'}
+      </tbody></table></div></div>`;
+  }
+  return `<div class="gr-note">Google prohíbe premiar al cliente por dejar una reseña o pedir reseñas solo a quien va a hablar bien. El premio es para la trabajadora, nunca para el cliente, y solo cuentan las reseñas que siguen publicadas pasados los días de espera.</div>
+    <div class="gr-row">${(R || []).length ? `<label class="field" style="margin:0"><span>Reto</span><select class="input" data-grd="reto">${(R || []).map((r) => `<option value="${r.id}" ${sel && r.id === sel.id ? 'selected' : ''}>${esc(r.nombre)}${r.activo ? '' : ' (inactivo)'}</option>`).join('')}</select></label>` : ''}
+    ${isAdmin() ? '<button class="btn primary" data-reto-nuevo>Nuevo reto</button>' : ''}</div>
+    ${prog || '<div class="card" style="margin-top:12px"><div class="empty">Todavía no hay retos.</div></div>'}`;
+}
+function retoForm(r, L) {
+  const hoyD = new Date(); const ini = dia(new Date(hoyD.getFullYear(), hoyD.getMonth(), 1, 12)); const fin = dia(new Date(hoyD.getFullYear(), hoyD.getMonth() + 1, 0, 12));
+  const v = r || { nombre: '', desde: ini, hasta: fin, estrellas_min: 4, cuantas: 10, importe: 50, tope: '', dias_espera: 15, ambito: 'propios', locales: [], activo: true };
+  const props = L.filter((l) => l.propio).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  return `<form class="card" id="gr-reto" style="display:grid;gap:12px;max-width:760px"><h3 style="margin:0">${r ? 'Editar reto' : 'Nuevo reto'}</h3>
+    <div class="gr-f" style="margin:0">
+      <label style="flex:1 1 260px">Nombre<input class="input" name="nombre" required value="${esc(v.nombre)}" placeholder="Reseñas que te nombran · diciembre"></label>
+      <label>Desde<input class="input" type="date" name="desde" required value="${esc(v.desde)}"></label><label>Hasta<input class="input" type="date" name="hasta" required value="${esc(v.hasta)}"></label></div>
+    <div class="gr-f" style="margin:0">
+      <label>Reseñas por premio<input class="input" type="number" min="1" name="cuantas" required value="${esc(v.cuantas)}" style="width:110px"></label>
+      <label>Premio (€)<input class="input" type="number" min="0" step="0.01" name="importe" required value="${esc(v.importe)}" style="width:110px"></label>
+      <label>Tope por persona (€)<input class="input" type="number" min="0" step="0.01" name="tope" value="${esc(v.tope ?? '')}" placeholder="sin tope" style="width:130px"></label>
+      <label>Estrellas mínimas<select class="input" name="estrellas_min">${[5, 4, 3].map((n) => `<option ${+v.estrellas_min === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label>Días de espera<input class="input" type="number" min="0" name="dias_espera" value="${esc(v.dias_espera)}" style="width:100px"></label></div>
+    <div class="gr-f" style="margin:0"><label>Salones<select class="input" name="ambito">${[['propios', 'Todos los propios'], ['todos', 'Toda la red'], ['locales', 'Elegir salones']].map(([k, t]) => `<option value="${k}" ${v.ambito === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label style="flex-direction:row;display:flex;gap:6px;align-items:center;text-transform:none"><input type="checkbox" name="activo" ${v.activo ? 'checked' : ''}> Activo</label></div>
+    <div id="gr-locs" ${v.ambito === 'locales' ? '' : 'hidden'} style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px;columns:2 220px">
+      ${props.map((l) => `<label style="display:block;font-size:13px"><input type="checkbox" name="loc" value="${l.id}" ${(v.locales || []).includes(l.id) ? 'checked' : ''}> ${esc(l.nombre)}</label>`).join('')}</div>
+    <div class="gr-row" style="justify-content:space-between">${r ? '<button type="button" class="btn ghost" id="gr-reto-del">Borrar reto</button>' : '<span></span>'}<span class="gr-row"><button type="button" class="btn" id="gr-reto-cx">Cancelar</button><button class="btn primary">Guardar</button></span></div></form>`;
+}
+function bindRetos(el, again) {
+  const P = C.S.grF;
+  const n = el.querySelector('[data-reto-nuevo]'); if (n) n.onclick = () => { P.reto = 'nuevo'; P.editar = false; again(); };
+  const s = el.querySelector('[data-grd="reto"]'); if (s) s.onchange = () => { P.reto = +s.value; P.editar = false; again(); };
+  el.querySelectorAll('[data-reto-ed]').forEach((b) => b.onclick = () => { P.reto = +b.dataset.retoEd; P.editar = true; again(); });
+  el.querySelectorAll('[data-reto-pagar]').forEach((b) => b.onclick = async () => {
+    if (!(await C.confirmBox('Pasar premios a incentivos', 'Cada premio ganado se apunta como incentivo en la ficha del trabajador (una sola vez por persona).'))) return;
+    const { data, error } = await C.sb.rpc('google_reto_pagar', { p_reto: +b.dataset.retoPagar });
+    if (error) return C.err(error);
+    const sin = (data?.sin_ficha || []).length;
+    C.toast(`${data?.personas || 0} premios pasados (${eur(data?.importe || 0)})${sin ? ` · ${sin} sin ficha de trabajador` : ''}`); again();
+  });
+  const f = el.querySelector('#gr-reto'); if (!f) return;
+  const id = P.reto === 'nuevo' ? null : P.reto;
+  f.ambito.onchange = () => { el.querySelector('#gr-locs').hidden = f.ambito.value !== 'locales'; };
+  el.querySelector('#gr-reto-cx').onclick = () => { P.reto = id || null; P.editar = false; again(); };
+  const del = el.querySelector('#gr-reto-del');
+  if (del) del.onclick = async () => { if (!(await C.confirmBox('Borrar reto', 'Se borra el reto. Si ya se pasó a incentivos, no se puede borrar.'))) return; const { error } = await C.sb.rpc('google_reto_guardar', { p: { id, borrar: true } }); if (error) return C.err(error); P.reto = null; P.editar = false; again(); };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const p = { id, nombre: f.nombre.value.trim(), desde: f.desde.value, hasta: f.hasta.value, cuantas: +f.cuantas.value, importe: +f.importe.value, tope: f.tope.value,
+      estrellas_min: +f.estrellas_min.value, dias_espera: +f.dias_espera.value, ambito: f.ambito.value, activo: f.activo.checked,
+      locales: f.ambito.value === 'locales' ? [...f.querySelectorAll('input[name=loc]:checked')].map((x) => +x.value) : null };
+    if (p.hasta < p.desde) return C.toast('La fecha final va después de la inicial');
+    const { data, error } = await C.sb.rpc('google_reto_guardar', { p });
+    if (error) return C.err(error);
+    C.toast('Reto guardado'); P.reto = data; P.editar = false; again();
+  };
+}
+
+/* ---------- conexión con Google (admin) ---------- */
+async function vConexion(L) {
+  L_cache = L;
+  const [e, pe] = await Promise.all([fn('estado'), fn('estado', {}, 'google-places').catch((x) => ({ error: x.message }))]);
+  Object.assign(e, { places: pe.places || [], places_configurado: !!pe.places_configurado, places_error: pe.error });
+  // solo salones abiertos con nosotros (en explotación)
+  const opts = L.filter((l) => l.estado === 'explotacion').sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const fichas = e.fichas || [];
+  const sinCasar = fichas.filter((f) => !f.local_id).length;
+  return `${e.configurado ? '' : '<div class="gr-note">Falta configurar las claves de Google (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET y TOKEN_KEY) en el servidor.</div>'}
+    <div class="card" style="margin-bottom:12px"><h3>Cuenta de Google</h3>
+    <p class="sub">Conecta la cuenta de Google que administra las fichas de los salones (la de Google Business Profile). Synqalia solo lee las fichas y publica las respuestas que escribáis aquí.
+      En la consola de Google Cloud, la dirección de vuelta autorizada debe ser <code>${esc(e.redirect || '')}</code>.</p>
+    ${(e.conexiones || []).map((c) => `<div class="gr-row" style="margin:6px 0"><b>${esc(c.email)}</b><span class="muted" style="font-size:12px">conectada por ${esc(c.conectado_por || '')} el ${fecha(c.connected_at)}</span>
+      ${c.last_error ? `<span class="gr-tag bad">${esc(c.last_error)}</span>` : '<span class="gr-tag ok">Conectada</span>'}<button class="btn sm ghost" data-gdesc="${esc(c.id)}">Desconectar</button></div>`).join('') || '<div class="empty" style="margin:6px 0">Ninguna cuenta conectada.</div>'}
+    <div class="gr-row" style="margin-top:10px"><button class="btn primary" id="gr-con">Conectar cuenta de Google</button>${(e.conexiones || []).length ? '<button class="btn" id="gr-fichas">Traer fichas de Google</button><button class="btn" id="gr-leer">Leer reseñas ahora</button>' : ''}</div></div>
+    ${placesHtml(e, opts)}
+    <div class="card"><h3>Fichas conectadas ↔ salones</h3><p class="sub">${fichas.length} fichas${sinCasar ? `, <b>${sinCasar} sin salón</b>` : ''}. Las que se casaron solas por el nombre salen como «automático»: revísalas. Solo se leen las fichas casadas con un salón.</p>
+    <div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Ficha en Google</th><th class="l">Dirección</th><th class="l">Salón de Synqalia</th><th class="l">Casado</th><th>Nota</th><th>Reseñas</th><th class="l">Última lectura</th></tr></thead><tbody>
+    ${fichas.map((f) => `<tr><td class="l">${f.maps_uri ? `<a href="${esc(f.maps_uri)}" target="_blank" rel="noopener">${esc(f.titulo || '')}</a>` : esc(f.titulo || '')}</td><td class="l" style="white-space:normal;max-width:280px">${esc(f.direccion || '')}</td>
+      <td class="l"><select class="input" data-gcasar="${f.id}" style="min-width:200px"><option value="">— Sin salón —</option>${opts.map((l) => `<option value="${l.id}" ${l.id === f.local_id ? 'selected' : ''}>${esc(l.nombre)}</option>`).join('')}</select></td>
+      <td class="l">${!f.local_id ? '' : f.verificado ? '<span class="gr-tag ok">Confirmado</span>' : `<span class="gr-tag warn">Automático</span> <button class="btn sm" data-gok="${f.id}" data-l="${f.local_id}">Confirmar</button>`}</td>
+      <td>${nf(f.nota, 1)}</td><td>${nf(f.total)}</td><td class="l">${f.last_error ? `<span class="gr-tag bad" title="${esc(f.last_error)}">Error</span> ` : ''}${fecha(f.leida_at)}</td></tr>`).join('') || '<tr><td colspan="7"><div class="empty">Pulsa «Traer fichas de Google» después de conectar la cuenta.</div></td></tr>'}
+    </tbody></table></div></div>`;
+}
+// salones de toda la red buscados en Google (Places API): solo nota y 5 reseñas destacadas
+function placesHtml(e, L) {
+  const nom = new Map(L.map((l) => [l.id, l.nombre + (l.ciudad ? ` (${l.ciudad})` : '')]));
+  const abiertos = new Set(L.map((l) => l.id)); // L ya trae solo los salones en explotación
+  const pl = (e.places || []).filter((f) => abiertos.has(f.local_id));
+  const n = (b) => pl.filter((f) => f.busqueda === b).length;
+  const dudosas = pl.filter((f) => f.busqueda === 'dudosa' || f.busqueda === 'sin_resultado').sort((a, b) => (nom.get(a.local_id) || '').localeCompare(nom.get(b.local_id) || ''));
+  const auto = pl.filter((f) => f.busqueda === 'casada' && !f.verificado).sort((a, b) => (nom.get(a.local_id) || '').localeCompare(nom.get(b.local_id) || ''));
+  const fila = (f, conf) => `<tr><td class="l">${esc(nom.get(f.local_id) || '')}</td>
+    <td class="l" style="white-space:normal;min-width:320px">${conf ? `${f.maps_uri ? `<a href="${esc(f.maps_uri)}" target="_blank" rel="noopener">${esc(f.titulo || '')}</a>` : esc(f.titulo || '')}<div class="muted" style="font-size:12px">${esc(f.direccion || '')}</div>` : ''}
+      ${(f.candidatos || []).filter((c) => !conf || c.place_id !== undefined).length && !conf ? `<select class="input" data-gpl="${f.id}" style="min-width:300px"><option value="">— Elige la ficha de Google —</option>${(f.candidatos || []).map((c) => `<option value="${esc(c.place_id)}">${esc(c.nombre)} · ${esc(c.direccion)}</option>`).join('')}</select>` : conf ? '' : '<span class="muted">Google no ha encontrado nada</span>'}</td>
+    <td class="l">${conf ? `<button class="btn sm" data-gplok="${f.id}" data-p="${esc(f.place_id || '')}">Es correcta</button> ` : ''}<button class="btn sm ghost" data-gpl0="${f.id}" title="El salón no tiene ficha en Google: no se vuelve a buscar ni se lee.">No tiene ficha</button>
+      <div class="gr-row" style="margin-top:6px"><input class="input" data-gplq="${f.id}" placeholder="Buscar a mano: nombre y ciudad, o pega el enlace de Google Maps" style="min-width:320px;flex:1"><button class="btn sm" data-gplm="${f.id}">Buscar</button></div></td></tr>`;
+  return `<div class="card" style="margin-bottom:12px"><h3>Resto de salones (búsqueda en Google)</h3>
+    <p class="sub">Para los salones sin ficha conectada, Synqalia busca su ficha en Google y lee cada semana (de madrugada) la nota, el número de reseñas y 5 reseñas destacadas (lo que ve cualquiera en Google Maps). Google no deja guardar esos datos más de 30 días.</p>
+    ${e.places_error ? `<div class="gr-note">${esc(e.places_error)}</div>` : e.places_configurado ? '' : '<div class="gr-note">Falta guardar la clave de la Places API (GOOGLE_PLACES_KEY) en el servidor.</div>'}
+    <div class="gr-row" style="margin:8px 0"><span class="gr-tag ok">${n('casada')} encontradas</span><span class="gr-tag warn">${n('dudosa')} por elegir</span><span class="gr-tag">${n('sin_resultado')} sin resultado</span><span class="gr-tag">${n('descartada')} sin ficha</span>
+      <button class="btn sm" id="gr-plb">Buscar salones pendientes</button><button class="btn sm" id="gr-pll">Leer notas ahora</button></div>
+    ${dudosas.length ? `<h4 style="margin:12px 0 6px">Por elegir (${dudosas.length})</h4><div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Salón</th><th class="l">Ficha de Google</th><th class="l"></th></tr></thead><tbody>${dudosas.map((f) => fila(f, false)).join('')}</tbody></table></div>` : ''}
+    ${auto.length ? `<h4 style="margin:12px 0 6px">Encontradas solas, sin revisar (${auto.length})</h4><div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Salón</th><th class="l">Ficha de Google</th><th class="l"></th></tr></thead><tbody>${auto.map((f) => fila(f, true)).join('')}</tbody></table></div>` : ''}
+  </div>`;
+}
+function bindConexion(el, again0) {
+  // al volver a pintar, quedarse en el mismo sitio de la lista (se eligen fichas una tras otra)
+  const again = async () => {
+    const m = document.querySelector('main'); const y = m ? m.scrollTop : window.scrollY;
+    await again0();
+    if (m) m.scrollTop = y; else window.scrollTo(0, y);
+  };
+  const pb = el.querySelector('#gr-plb'); if (pb) pb.onclick = async () => { pb.disabled = true; pb.textContent = 'Buscando…'; try { const r = await fn('places_buscar', { lote: 40 }, 'google-places'); C.toast(`${r.buscados} buscados: ${r.casados} encontrados, ${r.dudosos} por elegir, ${r.sin_resultado} sin resultado${r.restantes ? ` · quedan ${r.restantes} (vuelve a pulsar o se harán solos esta noche)` : ''}`); } catch (e) { C.err(e); } again(); };
+  const pll = el.querySelector('#gr-pll'); if (pll) pll.onclick = async () => { pll.disabled = true; pll.textContent = 'Leyendo…'; try { const r = await fn('places_leer', { lote: 60 }, 'google-places'); C.toast(`${r.leidas} notas leídas${r.errores?.length ? ` · ${r.errores.length} con error` : ''}`); } catch (e) { C.err(e); } again(); };
+  const elegir = async (id, place_id) => {
+    try {
+      const r = await fn('places_elegir', { id, place_id }, 'google-places');
+      const l = r.leida;
+      C.toast(!place_id ? 'Marcado sin ficha: no se vuelve a buscar' : l && !l.error ? `Ficha enlazada y leída: ${nf(l.nota, 1)} ★ con ${nf(l.total)} reseñas` : 'Ficha enlazada; la nota se leerá esta noche');
+    } catch (e) { C.err(e); }
+    again();
+  };
+  const manual = async (id) => {
+    const q = el.querySelector(`[data-gplq="${id}"]`); const b = el.querySelector(`[data-gplm="${id}"]`);
+    if (!q.value.trim()) return C.toast('Escribe el nombre y la ciudad, o pega el enlace de Google Maps');
+    b.disabled = true; b.textContent = 'Buscando…';
+    try {
+      const r = await fn('places_manual', { id, texto: q.value.trim() }, 'google-places');
+      // con un enlace que da una sola ficha, se enlaza directamente
+      if (r.porEnlace && r.candidatos.length === 1) return elegir(id, r.candidatos[0].place_id);
+      C.toast(`${r.candidatos.length} resultados: elige la ficha en el desplegable`);
+    } catch (e) { C.err(e); }
+    again();
+  };
+  el.querySelectorAll('[data-gplm]').forEach((b) => b.onclick = () => manual(+b.dataset.gplm));
+  el.querySelectorAll('[data-gplq]').forEach((q) => q.onkeydown = (ev) => { if (ev.key === 'Enter') manual(+q.dataset.gplq); });
+  el.querySelectorAll('[data-gpl]').forEach((s) => s.onchange = () => s.value && elegir(+s.dataset.gpl, s.value));
+  el.querySelectorAll('[data-gplok]').forEach((b) => b.onclick = () => elegir(+b.dataset.gplok, b.dataset.p));
+  el.querySelectorAll('[data-gpl0]').forEach((b) => b.onclick = () => elegir(+b.dataset.gpl0, ''));
+  el.querySelectorAll('[data-gplre]').forEach((b) => b.onclick = async () => { b.disabled = true; try { await fn('places_rebuscar', { local_id: +b.dataset.gplre }, 'google-places'); } catch (e) { C.err(e); } again(); });
+  const con = el.querySelector('#gr-con'); if (con) con.onclick = async () => { try { const { url } = await fn('conectar'); location.href = url; } catch (e) { C.err(e); } };
+  const fi = el.querySelector('#gr-fichas'); if (fi) fi.onclick = async () => { fi.disabled = true; fi.textContent = 'Trayendo…'; try { const { r } = await fn('fichas'); C.toast(r.map((x) => `${x.fichas} fichas, ${x.casadas} casadas solas`).join(' · ')); } catch (e) { C.err(e); } again(); };
+  const le = el.querySelector('#gr-leer'); if (le) le.onclick = async () => { le.disabled = true; le.textContent = 'Leyendo…'; try { const r = await fn('leer'); C.toast(`${r.fichas} fichas leídas, ${r.resenas} reseñas${r.errores?.length ? ` · ${r.errores.length} con error` : ''}`); } catch (e) { C.err(e); } again(); };
+  el.querySelectorAll('[data-gdesc]').forEach((b) => b.onclick = async () => { if (!(await C.confirmBox('Desconectar Google', 'Synqalia dejará de leer las reseñas hasta que se vuelva a conectar.'))) return; try { await fn('desconectar', { id: b.dataset.gdesc }); } catch (e) { C.err(e); } again(); });
+  const casar = async (ficha, local) => { const { error } = await C.sb.rpc('google_ficha_casar', { p_ficha: ficha, p_local: local }); if (error) return C.err(error); again(); };
+  el.querySelectorAll('[data-gcasar]').forEach((s) => s.onchange = () => casar(+s.dataset.gcasar, s.value ? +s.value : null));
+  el.querySelectorAll('[data-gok]').forEach((b) => b.onclick = (ev) => { ev.stopPropagation(); casar(+b.dataset.gok, +b.dataset.l); });
+}
