@@ -21,3 +21,26 @@ alter table public.google_fichas add column if not exists buscada_at timestamptz
 
 create unique index if not exists google_fichas_places_local_uq on public.google_fichas(company_id, local_id) where origen = 'places';
 create index if not exists google_fichas_places_leer_idx on public.google_fichas(company_id, leida_at) where origen = 'places' and place_id is not null;
+
+-- Pasada en segundo plano de la función google-places (misma clave de cron que google-resenas): de 03:00 a 03:45 UTC
+-- cada 15 minutos busca un lote de salones sin ficha y lee un lote de notas (cada salón, una vez por semana).
+create or replace function public.google_places_tick_llamar() returns bigint
+language plpgsql security definer set search_path = public as $$
+declare u text; s text;
+begin
+  select valor into u from google_ajustes where clave = 'places_url';
+  select valor into s from google_ajustes where clave = 'cron_secret';
+  return net.http_post(
+    url := coalesce(u, 'https://bijxbyoahhbvvegvwrlu.supabase.co/functions/v1/google-places'),
+    body := jsonb_build_object('op', 'tick'),
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', s),
+    timeout_milliseconds := 150000);
+end $$;
+revoke all on function public.google_places_tick_llamar() from public, anon, authenticated;
+
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') and exists (select 1 from pg_extension where extname = 'pg_net') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'google-places';
+    perform cron.schedule('google-places', '*/15 3 * * *', 'select public.google_places_tick_llamar()');
+  end if;
+end $$;

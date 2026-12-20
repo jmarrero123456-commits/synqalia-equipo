@@ -56,8 +56,8 @@ function css() {
   document.head.appendChild(s);
 }
 
-async function fn(op, extra = {}) {
-  const { data, error } = await C.sb.functions.invoke('google-resenas', { body: { op, ...extra } });
+async function fn(op, extra = {}, funcion = 'google-resenas') {
+  const { data, error } = await C.sb.functions.invoke(funcion, { body: { op, ...extra } });
   if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); }
   if (data?.error) throw new Error(data.error);
   return data;
@@ -376,7 +376,8 @@ function bindRetos(el, again) {
 /* ---------- conexión con Google (admin) ---------- */
 async function vConexion(L) {
   L_cache = L;
-  const e = await fn('estado');
+  const [e, pe] = await Promise.all([fn('estado'), fn('estado', {}, 'google-places').catch((x) => ({ error: x.message }))]);
+  Object.assign(e, { places: pe.places || [], places_configurado: !!pe.places_configurado, places_error: pe.error });
   const opts = [...L].sort((a, b) => a.nombre.localeCompare(b.nombre));
   const fichas = e.fichas || [];
   const sinCasar = fichas.filter((f) => !f.local_id).length;
@@ -408,8 +409,8 @@ function placesHtml(e, L) {
       ${(f.candidatos || []).filter((c) => !conf || c.place_id !== undefined).length && !conf ? `<select class="input" data-gpl="${f.id}" style="min-width:300px"><option value="">— Elige la ficha de Google —</option>${(f.candidatos || []).map((c) => `<option value="${esc(c.place_id)}">${esc(c.nombre)} · ${esc(c.direccion)}</option>`).join('')}</select>` : conf ? '' : '<span class="muted">Google no ha encontrado nada</span>'}</td>
     <td class="l">${conf ? `<button class="btn sm" data-gplok="${f.id}" data-p="${esc(f.place_id || '')}">Es correcta</button> ` : ''}<button class="btn sm ghost" data-gplre="${f.local_id}">Buscar de nuevo</button> <button class="btn sm ghost" data-gpl0="${f.id}">No tiene ficha</button></td></tr>`;
   return `<div class="card" style="margin-bottom:12px"><h3>Resto de salones (búsqueda en Google)</h3>
-    <p class="sub">Para los salones sin ficha conectada, Synqalia busca su ficha en Google y lee cada semana la nota, el número de reseñas y 5 reseñas destacadas (lo que ve cualquiera en Google Maps). Google no deja guardar esos datos más de 30 días.</p>
-    ${e.places_configurado ? '' : '<div class="gr-note">Falta guardar la clave de la Places API (GOOGLE_PLACES_KEY) en el servidor.</div>'}
+    <p class="sub">Para los salones sin ficha conectada, Synqalia busca su ficha en Google y lee cada semana (de madrugada) la nota, el número de reseñas y 5 reseñas destacadas (lo que ve cualquiera en Google Maps). Google no deja guardar esos datos más de 30 días.</p>
+    ${e.places_error ? `<div class="gr-note">${esc(e.places_error)}</div>` : e.places_configurado ? '' : '<div class="gr-note">Falta guardar la clave de la Places API (GOOGLE_PLACES_KEY) en el servidor.</div>'}
     <div class="gr-row" style="margin:8px 0"><span class="gr-tag ok">${n('casada')} encontradas</span><span class="gr-tag warn">${n('dudosa')} por elegir</span><span class="gr-tag">${n('sin_resultado')} sin resultado</span><span class="gr-tag">${n('descartada')} sin ficha</span>
       <button class="btn sm" id="gr-plb">Buscar salones pendientes</button><button class="btn sm" id="gr-pll">Leer notas ahora</button></div>
     ${dudosas.length ? `<h4 style="margin:12px 0 6px">Por elegir (${dudosas.length})</h4><div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Salón</th><th class="l">Ficha de Google</th><th class="l"></th></tr></thead><tbody>${dudosas.map((f) => fila(f, false)).join('')}</tbody></table></div>` : ''}
@@ -417,13 +418,13 @@ function placesHtml(e, L) {
   </div>`;
 }
 function bindConexion(el, again) {
-  const pb = el.querySelector('#gr-plb'); if (pb) pb.onclick = async () => { pb.disabled = true; pb.textContent = 'Buscando…'; try { const r = await fn('places_buscar', { lote: 40 }); C.toast(`${r.buscados} buscados: ${r.casados} encontrados, ${r.dudosos} por elegir, ${r.sin_resultado} sin resultado${r.restantes ? ` · quedan ${r.restantes} (vuelve a pulsar o se harán solos esta noche)` : ''}`); } catch (e) { C.err(e); } again(); };
-  const pll = el.querySelector('#gr-pll'); if (pll) pll.onclick = async () => { pll.disabled = true; pll.textContent = 'Leyendo…'; try { const r = await fn('places_leer', { lote: 60 }); C.toast(`${r.leidas} notas leídas${r.errores?.length ? ` · ${r.errores.length} con error` : ''}`); } catch (e) { C.err(e); } again(); };
-  const elegir = async (id, place_id) => { try { await fn('places_elegir', { id, place_id }); C.toast(place_id ? 'Ficha elegida' : 'Marcado sin ficha'); } catch (e) { C.err(e); } again(); };
+  const pb = el.querySelector('#gr-plb'); if (pb) pb.onclick = async () => { pb.disabled = true; pb.textContent = 'Buscando…'; try { const r = await fn('places_buscar', { lote: 40 }, 'google-places'); C.toast(`${r.buscados} buscados: ${r.casados} encontrados, ${r.dudosos} por elegir, ${r.sin_resultado} sin resultado${r.restantes ? ` · quedan ${r.restantes} (vuelve a pulsar o se harán solos esta noche)` : ''}`); } catch (e) { C.err(e); } again(); };
+  const pll = el.querySelector('#gr-pll'); if (pll) pll.onclick = async () => { pll.disabled = true; pll.textContent = 'Leyendo…'; try { const r = await fn('places_leer', { lote: 60 }, 'google-places'); C.toast(`${r.leidas} notas leídas${r.errores?.length ? ` · ${r.errores.length} con error` : ''}`); } catch (e) { C.err(e); } again(); };
+  const elegir = async (id, place_id) => { try { await fn('places_elegir', { id, place_id }, 'google-places'); C.toast(place_id ? 'Ficha elegida' : 'Marcado sin ficha'); } catch (e) { C.err(e); } again(); };
   el.querySelectorAll('[data-gpl]').forEach((s) => s.onchange = () => s.value && elegir(+s.dataset.gpl, s.value));
   el.querySelectorAll('[data-gplok]').forEach((b) => b.onclick = () => elegir(+b.dataset.gplok, b.dataset.p));
   el.querySelectorAll('[data-gpl0]').forEach((b) => b.onclick = () => elegir(+b.dataset.gpl0, ''));
-  el.querySelectorAll('[data-gplre]').forEach((b) => b.onclick = async () => { b.disabled = true; try { await fn('places_rebuscar', { local_id: +b.dataset.gplre }); } catch (e) { C.err(e); } again(); });
+  el.querySelectorAll('[data-gplre]').forEach((b) => b.onclick = async () => { b.disabled = true; try { await fn('places_rebuscar', { local_id: +b.dataset.gplre }, 'google-places'); } catch (e) { C.err(e); } again(); });
   const con = el.querySelector('#gr-con'); if (con) con.onclick = async () => { try { const { url } = await fn('conectar'); location.href = url; } catch (e) { C.err(e); } };
   const fi = el.querySelector('#gr-fichas'); if (fi) fi.onclick = async () => { fi.disabled = true; fi.textContent = 'Trayendo…'; try { const { r } = await fn('fichas'); C.toast(r.map((x) => `${x.fichas} fichas, ${x.casadas} casadas solas`).join(' · ')); } catch (e) { C.err(e); } again(); };
   const le = el.querySelector('#gr-leer'); if (le) le.onclick = async () => { le.disabled = true; le.textContent = 'Leyendo…'; try { const r = await fn('leer'); C.toast(`${r.fichas} fichas leídas, ${r.resenas} reseñas${r.errores?.length ? ` · ${r.errores.length} con error` : ''}`); } catch (e) { C.err(e); } again(); };
