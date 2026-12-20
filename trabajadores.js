@@ -8,7 +8,7 @@
    deja constancia en el registro de auditoría, y se abre con un enlace firmado que caduca en 2 minutos.
    Más adelante cada trabajador verá solo las suyas desde su app. */
 import { nominasStorage } from './storage.js?v=5';
-import { calcular, VARIANTES, SISTEMAS } from './comisiones.js?v=1';
+import { calcular, VARIANTES, SISTEMAS } from './comisiones.js?v=2';
 
 let C;
 const esc = (s) => C.esc(s);
