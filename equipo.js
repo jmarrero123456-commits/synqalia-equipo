@@ -188,7 +188,12 @@ function shopAgg(ss, MS) {
   // Facturación por FTE (Maxneo, con IVA, al mes) con los FTE del P&L; solo cuentan los salones que tienen P&L.
   const ssp = ss.filter((x) => x.pl?.real && Object.keys(x.pl.real).length); const pr = ssp.length ? plAgg(ssp, MS) : null;
   if (pr?.fte) { let t2 = 0; for (const x of ssp) for (const mk of MS) t2 += x.m[mk]?.t || 0; a.fte = pr.fte; a.vfte = t2 / MS.length / pr.fte; a.fteUlt = pr.ult; }
-  a.tm = tk ? a.tot / tk : null; a.tk = tk; a.tkpy = tkpy; a.tmpy = tkpy ? a.py / tkpy : null; a.ehpy = a.hpy ? a.py / a.hpy : null;
+  a.tm = tk ? a.tot / tk : null; a.tk = tk; a.tkpy = tkpy;
+  // Ticket medio mujer/hombre: Maxneo lo da por profesional (un ticket con dos profesionales cuenta dos veces), así que en salón,
+  // área manager y red se reparte el ticket del salón manteniendo la proporción mujer/hombre de los profesionales.
+  const tsx = (a.tw || 0) + (a.tmn || 0);
+  if (a.tm && tsx && a.tmw != null && a.tmh != null) { const med = (a.tmw * a.tw + a.tmh * a.tmn) / tsx; if (med > 0) { const f = a.tm / med; a.tmw *= f; a.tmh *= f; } }
+  if (tk && tsx) { const f = tk / (tsx + (a.tx || 0)); a.tw = Math.round(a.tw * f); a.tmn = Math.round(a.tmn * f); a.tx = Math.max(0, tk - a.tw - a.tmn); } a.tmpy = tkpy ? a.py / tkpy : null; a.ehpy = a.hpy ? a.py / a.hpy : null;
   return a;
 }
 
@@ -486,7 +491,7 @@ export async function renderDashboard(el, sid, ctx) {
         + k('Ticket medio', eur(a.tm), dv(a.tm || 0, a.tmpy))
         + k('T. medio mujer', eur(a.tmw), a.tw && tkT ? `${nf(a.tw)} tickets · ${nf(a.tw / tkT * 100, 0)} %` : '')
         + k('T. medio hombre', eur(a.tmh), a.tmn && tkT ? `${nf(a.tmn)} tickets · ${nf(a.tmn / tkT * 100, 0)} %` : '')
-        + k('Tickets c/ producto', pct(a.tpp), [a.up ? nf(a.up) + ' uds' : '', dpp(a.tpp, a.tppy)].filter(Boolean).join(' · '))
+        + k('Tk c/ producto', pct(a.tpp), [a.up ? nf(a.up) + ' uds' : '', dpp(a.tpp, a.tppy)].filter(Boolean).join(' · '))
         + (prof ? '' : k('Fact. / FTE', a.vfte != null ? eur(a.vfte) : '—', a.fte ? `al mes · ${nf(a.fte, 1)} FTE${a.fteUlt ? ` (${MES[+a.fteUlt.slice(5, 7) - 1]})` : ''}` : 'sin FTE en el P&amp;L'))
         + k('Ocupación', pct(a.occ), dpp(a.occ, a.occpy) || (a.h ? `${nf(a.hb)} h de ${nf(a.h)} h` : ''))
         + k('Horas trab.', a.h ? nf(a.h) + ' h' : '—', a.h ? `ocupadas ${nf(a.hb)} h · libres ${nf(Math.max(0, a.h - a.hb))} h` : '')
