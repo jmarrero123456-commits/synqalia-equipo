@@ -5,6 +5,7 @@ import * as RT from './retro.js?v=2';
 import * as PG from './pyg.js?v=8';
 import { redStorage, isRedRef } from './storage.js?v=4';
 import * as MS from './maestro.js?v=2';
+import * as GR from './resenas.js?v=1';
 /* Synqalia · Red · Ficha única del local
    Cada local físico tiene un ID de salón fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
    titular y quién lo lleva), códigos en otros sistemas, interacciones y fichas enlazadas (obras, Expansión).
@@ -77,6 +78,7 @@ export function sideButtons(sid, cur, ctx) {
   if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="pyg" aria-current="${cur('pyg', sid)}">Resultados de salones</button>`;
   if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="equipo" aria-current="${cur('equipo', sid)}">Dashboard de salones</button>`;
   if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="stock" aria-current="${cur('stock', sid)}">Stock de salones</button>`;
+  if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="resenas" aria-current="${cur('resenas', sid)}">Reseñas de Google</button>`;
   if ((sid === 'propios' || sid === 'agenda') && isAdmin()) h += `<button data-lcv="trabajadores" aria-current="${cur('trabajadores', sid)}">Trabajadores</button>`;
   if (sid === 'franquicias' || (sid === 'agenda' && (isAdmin() || (C.S.spaces || []).some((x) => x.id === 'franquicias')))) h += `<button data-lcv="deuda" aria-current="${cur('deuda', sid)}">Deuda</button>`;
   h += `<button data-lcv="seguimiento" aria-current="${cur('seguimiento', sid)}">Seguimiento mensual</button>`;
@@ -197,6 +199,7 @@ export async function renderFicha(el, id, ctx) {
   const meL = C.S.me.email.toLowerCase();
   const tabs = [['resumen', 'Ficha del local']];
   if (l.propio && (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL))) tabs.push(['cuenta', 'Dashboard']);
+  if (l.propio && (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL))) tabs.push(['google', 'Google']);
   tabs.push(['historial', `Historial (${eventos.length + etapas.length})`], ['expedientes', `Expedientes (${items.length + xima.length})`]);
   if (!l.propio && (puede.has('deuda') || isAdmin())) tabs.push(['deuda', 'Deuda']);
   tabs.push(['compras', 'Compras'], ['fotos', 'Fotos'], ['codigos', `Códigos (${codigos.length})`]);
@@ -293,6 +296,8 @@ export async function renderFicha(el, id, ctx) {
       <div class="lc-fotos">${fotos.filter((f) => isRedRef(f.ref)).map((f) => `<figure><img data-foto="${esc(f.ref)}" alt="${esc(f.nombre || 'Foto del local')}"><figcaption>${f.origen === 'visita' ? 'Visita · ' : ''}${esc(fd(f.created_at))}${f.origen === 'local' && puedeQuitar ? ` <button class="btn sm ghost" data-fdel="${f.id}">Quitar</button>` : ''}</figcaption></figure>`).join('') || '<div class="empty">Aún no hay fotos.</div>'}</div></div>`;
   } else if (tab === 'cuenta') {
     body = await PG.fichaCuenta(id, l, puede.has('datos'), C);
+  } else if (tab === 'google') {
+    body = await GR.fichaGoogle(id, C);
   } else if (tab === 'compras') {
     body = await CP.fichaCompras(id, C);
   } else if (tab === 'deuda') {
@@ -334,6 +339,7 @@ export async function renderFicha(el, id, ctx) {
   if (ff) { el.querySelector('#lc-foto-up').onclick = () => ff.click(); ff.onchange = () => ff.files.length && subir([...ff.files], 'foto'); }
   el.querySelectorAll('[data-fdel]').forEach((b) => b.onclick = async (ev) => { ev.stopPropagation(); if (!confirm('¿Quitar esta foto de la ficha?')) return; const { error } = await sb.from('local_archivos').delete().eq('company_id', EMPRESA()).eq('id', +b.dataset.fdel); if (error) return C.err(error); again(); });
   if (tab === 'cuenta') PG.bindFicha(el, id, l, C);
+  if (tab === 'google') GR.bindFichaGoogle(el, id, C, again);
   const sgEl = el.querySelector('#lc-seg'); if (sgEl) SG.fichaSeguimiento(sgEl, id, puede, C, again).catch((e) => C.err(e));
   C.bindMenu?.(el);
   el.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { C.S.lcTab = b.dataset.tab; again(); });
