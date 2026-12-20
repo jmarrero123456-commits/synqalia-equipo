@@ -19,3 +19,8 @@ drop policy if exists maxneo_filas_ver on public.maxneo_filas;
 create policy maxneo_filas_ver on public.maxneo_filas for select to authenticated
   using (company_id = (select app_empresa_actual()) and (select is_admin()));
 revoke insert, update, delete on public.maxneo_filas from anon, authenticated;
+
+-- Estado nuevo 'filas' (copiado a maxneo_filas, pendiente del cargador de su módulo).
+alter table public.maxneo_adjuntos drop constraint if exists maxneo_adjuntos_estado_check;
+alter table public.maxneo_adjuntos add constraint maxneo_adjuntos_estado_check
+  check (estado in ('recibido', 'procesando', 'procesado', 'error', 'ignorado', 'filas'));
