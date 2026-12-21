@@ -115,11 +115,11 @@ function leerFresco(anio) {
   const p = cargarDatos(anio).then((D) => { DCACHE = { k, t: Date.now(), D }; IDB.put(k, { t: Date.now(), D }); return D; }).finally(() => { if (PRE && PRE.p === p) PRE = null; });
   PRE = { k, p }; return p;
 }
-// Al entrar en Salones propios (index.html) se empiezan a leer los datos, antes de abrir el Dashboard.
-export function precargar(ctx) {
+// index.html lo llama al arrancar Synqalia y cada 4 minutos: el Dashboard abre siempre con datos ya leídos.
+export function precargar(ctx, maxEdad = 300000) {
   C = ctx || C; if (!C?.S?.me) return;
   const anio = C.S.eqF?.anio || new Date().getFullYear(); const k = claveD(anio);
-  if ((DCACHE.k === k && Date.now() - DCACHE.t < 300000) || (PRE && PRE.k === k)) return;
+  if ((DCACHE.k === k && Date.now() - DCACHE.t < maxEdad) || (PRE && PRE.k === k)) return;
   leerFresco(anio).catch(() => {});
 }
 /* ---------- datos ---------- */
