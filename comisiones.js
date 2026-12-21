@@ -110,7 +110,8 @@ export function calcularSistema(p, serv, prod, { mes = '2026-01', variante = nul
   p = p || {};
   if (variante === 'vac1' || variante === 'vac2') return nlkVacaciones(serv, prod, variante === 'vac1' ? 1 : 2, p.vacaciones?.[variante === 'vac1' ? 's1' : 's2']);
   const tr = tramosDelMes(p, mes);
-  const base = num0(serv) * (p.factor == null ? 1 : num0(p.factor));
+  // base_total: el % se calcula sobre servicios + productos (La Villa, Alcalá, Claudio Coello…).
+  const base = (num0(serv) + (p.base_total ? num0(prod) : 0)) * (p.factor == null ? 1 : num0(p.factor));
   const x = base * (p.factor_tramos == null ? 1 : num0(p.factor_tramos));
   let s = 0, bono = 0, pct = 0;
   const act = tr.filter((t) => x >= t.desde);
