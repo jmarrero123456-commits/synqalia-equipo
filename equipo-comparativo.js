@@ -4,7 +4,7 @@
    y, pulsando un día, los salones de ese día. Mismo periodo que «Resumen» (F.rs) y mismos filtros de la página
    (área manager y perímetro, ya aplicados en S). Datos: equipo_venta_dia (total del salón por día, con IVA)
    pasado a sin IVA con la relación facturación / facturación neta de cada salón. RLS: cada AM solo sus locales. */
-import { festivo } from './equipo-resumen.js?v=10';
+import { festivo } from './equipo-resumen.js?v=11';
 
 const iso = (d) => d.toLocaleDateString('sv-SE');
 const addD = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
