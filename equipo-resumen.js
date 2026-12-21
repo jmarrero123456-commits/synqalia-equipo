@@ -116,7 +116,11 @@ export async function render(box, x) {
   const estDe = (s, py) => { let e = 0, t = 0; for (const mk of meses) for (const f of s.m?.[mk]?.fam || []) { const v = py ? f[2] : f[1]; t += v; if ((f[5] || famEje.get(f[0])) === 'Estética') e += v; } return t > 0 ? e / t : 0; };
   // Budget del P&L (sin IVA) prorrateado por días del periodo.
   const bgEsc = (D.escenarios || []).find((e) => /budget/i.test(e)) || (D.escenarios || [])[0];
-  const bgDe = (s) => { if (!bgEsc || !s.pl?.[bgEsc]) return null; let v = 0, ok = false; for (let d = d0; d <= d1; d = addD(d, 1)) { const mk = d.slice(0, 7); const b = s.pl[bgEsc][mk]; if (b) { ok = true; v += b.v / diasMes(mk); } } return ok ? v : null; };
+  // Como el Weekly del controller: de cada mes se toma un % entero del budget (días del periodo / días del mes, redondeado:
+  // del 1 al 20 de diciembre = 65 %). Pedido por Jaime el 21/12.
+  const nMes = {}; for (let d = d0; d <= d1; d = addD(d, 1)) nMes[d.slice(0, 7)] = (nMes[d.slice(0, 7)] || 0) + 1;
+  const pctMes = Object.fromEntries(Object.entries(nMes).map(([mk, n]) => [mk, Math.round((n / diasMes(mk)) * 100) / 100]));
+  const bgDe = (s) => { if (!bgEsc || !s.pl?.[bgEsc]) return null; let v = 0, ok = false; for (const [mk, p] of Object.entries(pctMes)) { const b = s.pl[bgEsc][mk]; if (b) { ok = true; v += b.v * p; } } return ok ? v : null; };
 
   const filas = [];
   for (const o of sh.values()) {
@@ -233,6 +237,7 @@ export async function render(box, x) {
       <div class="rs-blk"><table>${t4}</table></div>
       <ul class="rs-notas">
         <li>Importes sin IVA (IGIC en Canarias) con la relación real de cada salón. Estética = peso de las familias de estética en los servicios del mes.</li>
+        <li>Budget: el del P&amp;L de cada mes × ${Object.entries(pctMes).map(([mk, p]) => `${Math.round(p * 100)} % de ${MESL[+mk.slice(5) - 1]}`).join(' + ')}.</li>
         <li>LFL, aperturas y cierres según el P&amp;L. Las OMC! de Península y Mondame no se comparan con ${c1.slice(0, 4)} (entonces eran franquicias). TBC Alisios va sumado a Nuevo Look Alisios.</li>
         ${sinBg}
       </ul>
