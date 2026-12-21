@@ -79,6 +79,7 @@ function css() {
   .eq-tabs button { border:0; background:none; font:inherit; font-weight:700; font-size:15px; padding:8px 14px; cursor:pointer; color:var(--muted); border-bottom:3px solid transparent; margin-bottom:-2px; min-height:40px; }
   .eq-tabs button[aria-selected=true] { color:inherit; border-bottom-color:#0f766e; }
   .eq-rango { display:flex; flex-wrap:wrap; gap:4px 14px; align-items:baseline; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:10px; padding:6px 12px; font-size:13px; margin-bottom:8px; }
+  .eq-aviso { background:#fff7ed; border:1px solid #fdba74; color:#9a3412; border-radius:10px; padding:8px 12px; font-size:14px; margin-bottom:8px; }
   .eq-dash h3 { margin:10px 0 6px; font-size:15px; } .eq-dash .card { padding:10px 12px; margin-bottom:10px; }
   .eq-drop { border:2px dashed var(--line); border-radius:12px; padding:22px; text-align:center; background:var(--panel); cursor:pointer; display:block; }
   `;
@@ -267,7 +268,8 @@ function ponPeriodo(D, filas) {
     if (!r.p) { m.t = (+a.s || 0) + (+a.p || 0) + (+a.o || 0); m.py = (+b.s || 0) + (+b.p || 0) + (+b.o || 0); m.tk = +a.tk || 0; m.tkpy = +b.tk || 0; continue; }
     m.st.push({ mx_shop: r.s, local_id: s.local_id, salon: s.n, mes: 'R', prof_id: r.p, nombre: r.n || r.p, categoria: '',
       servicios: +a.s || 0, productos: +a.p || 0, total_py: (+b.s || 0) + (+b.p || 0), servicios_py: +b.s || 0, productos_py: +b.p || 0,
-      tickets: +a.tk || 0, tickets_py: +b.tk || 0, tickets_producto: a.tk != null ? +a.tp || 0 : null, tickets_producto_py: b.tk ? +b.tp || 0 : null,
+      tickets: +a.tk || 0, tickets_py: +b.tk || 0, // El histórico diario de Maxneo no trae tickets con producto (va a 0): sin dato, no 0 %.
+      tickets_producto: +a.tp ? +a.tp : null, tickets_producto_py: +b.tp ? +b.tp : null,
       unidades_producto: +a.up || 0, tickets_mujer: +a.tw || 0, tickets_hombre: +a.th || 0,
       tmm: a.tw ? a.iw / a.tw : null, tmh: a.th ? a.ih / a.th : null, ocupacion: null, horas: null });
   }
@@ -374,7 +376,7 @@ export async function renderDashboard(el, sid, ctx) {
       if (!F._dOk) { for (const s0 of D.shops) delete s0.m.R; }
       const cg = F._dCarg || []; const cubre = (x) => cg.some((c) => x >= c.desde && x <= c.hasta);
       if (F._dOk && !cg.length) diaFalta = 'Aún no hay venta diaria de Maxneo cargada: se está cargando desde los informes de Maxneo (2025 y 2026).';
-      else if (F._dOk && (!cubre(dR[0]) || !cubre(dR[1]) || (dC && (!cubre(dC[0]) || !cubre(dC[1]))))) diaFalta = `La venta diaria cargada va ${cg.map((c) => `del ${fDia(c.desde)} al ${fDia(c.hasta)}`).join(' y ')}: parte de estos días aún no está.`;
+      else if (F._dOk && (!cubre(dR[0]) || !cubre(dR[1]) || (dC && (!cubre(dC[0]) || !cubre(dC[1]))))) diaFalta = `Solo está cargada la venta diaria ${cg.map((c) => `del ${fDia(c.desde)} al ${fDia(c.hasta)}`).join(' y ')}${dC && !cg.some((c) => dC[0] >= c.desde && dC[0] <= c.hasta) ? ', y nada del periodo con el que se compara' : ''}. El histórico de 2025 y 2026 se está cargando.`;
       F._cmpTxt = dC ? (F.dcmp === 'ant' ? fRango(dC[0], dC[1]) : `${dC[0].slice(0, 4)}${F.dcmp === 'py7' ? ', mismos días' : ''}`) : '';
     }
     const mk = porDias ? 'R' : F.mes; const mi = porDias ? 0 : +mk.slice(5, 7) - 1;
@@ -642,7 +644,7 @@ export async function renderDashboard(el, sid, ctx) {
         ${opcCmp.length ? `<label>Línea de media<select class="input" id="eq-cmp">${opcCmp.map(([k2, l2]) => `<option value="${k2}" ${k2 === cmpK ? 'selected' : ''}>${l2}</option>`).join('')}</select></label>` : ''}
         <span class="eq-ley"><i class="sv"></i> Servicio <i class="pr"></i> Producto${opcCmp.length && cmpK ? ' <b class="mk-l"></b> Media' : ''}</span>
       </div>
-      ${porDias ? `<div class="eq-rango"><span><b>${esc(fRango(dR[0], dR[1]))}</b> (${nDias(dR[0], dR[1])} ${nDias(dR[0], dR[1]) === 1 ? 'día' : 'días'})</span>${dC ? `<span>frente a <b>${esc(fRango(dC[0], dC[1]))}</b></span><span class="sub">${F.dcmp === 'py7' || F.dcmp === 'ant' ? 'mismos días de la semana' : 'mismas fechas'}</span>` : '<span class="sub">sin comparación</span>'}${F._dOk ? '' : '<span class="sub">· leyendo la venta diaria…</span>'}${diaFalta ? `<span class="eq-bad">${esc(diaFalta)}</span>` : ''}</div>` : ''}
+      ${porDias ? `<div class="eq-rango"><span><b>${esc(fRango(dR[0], dR[1]))}</b> (${nDias(dR[0], dR[1])} ${nDias(dR[0], dR[1]) === 1 ? 'día' : 'días'})</span>${dC ? `<span>frente a <b>${esc(fRango(dC[0], dC[1]))}</b></span><span class="sub">${F.dcmp === 'py7' || F.dcmp === 'ant' ? 'mismos días de la semana' : 'mismas fechas'}</span>` : '<span class="sub">sin comparación</span>'}${F._dOk ? '' : '<span class="sub">· leyendo la venta diaria…</span>'}</div>${diaFalta ? `<div class="eq-aviso"><b>Cifras incompletas.</b> ${esc(diaFalta)} Hasta que esté cargada, usa «Meses cerrados» en Periodo.</div>` : ''}` : ''}
       <nav class="eq-crumbs">${crumbs.map(([l, d], i) => i === crumbs.length - 1 ? `<b>${esc(l)}</b>` : `<button data-d="${d}">${esc(l)}</button> ›`).join(' ')}${fichaLocal ? `<span style="margin-left:auto"><button id="eq-flocal">Ficha del local ›</button></span>` : ''}</nav>
       <div class="eq-k">${kpis(a, P.length >= 3)}</div>
       ${P.length >= 3 ? '' : plKpis(P.length === 0 ? S : P.length === 1 ? S.filter((s) => s.marca === P[0]) : S.filter((s) => s.id === P[1]))}
