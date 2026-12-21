@@ -731,7 +731,7 @@ import * as MS from './maestro.js?v=2';
 import * as PG from './pyg.js?v=9';
 import * as SK from './stock.js?v=8';
 import * as DD from './deuda.js?v=5';
-import * as EQ from './equipo.js?v=66';
+import * as EQ from './equipo.js?v=67';
 import * as TR from './trabajadores.js?v=14';
 import * as GR from './resenas.js?v=5';
 import * as CP from './compras.js?v=6';
@@ -742,7 +742,7 @@ import * as AQ from './adquisiciones.js?v=4';
 import * as MO from './menu-orden.js?v=1';
 import * as MI from './menu-iconos.js?v=2';
 import * as ED from './educacion.js?v=1';
-import * as PR from './precarga.js?v=2';
+import * as PR from './precarga.js?v=3';
 { const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
 ORD.instalar();   // toda tabla se ordena pulsando su cabecera
 
@@ -1236,7 +1236,7 @@ function renderMain() {
   // Jaime 21/12: que nunca espere. Se precarga en cualquier pantalla de Synqalia (si tiene algún grupo de salones) y se
   // refresca cada 4 minutos mientras la pestaña está a la vista; el Dashboard entra siempre con la última copia.
   if (S.spaces?.some((x) => LC.isRed(x.id))) {
-    setTimeout(() => { try { EQ.precargar?.(CTX()); } catch { /* opcional */ } }, 1500);
+    setTimeout(() => { try { EQ.precargar?.(CTX()); } catch { /* opcional */ } }, document.hidden ? 12000 : 4000);
     if (!S._eqPre) S._eqPre = setInterval(() => { if (document.visibilityState === 'visible') { try { EQ.precargar?.(CTX(), 240000); } catch { /* opcional */ } } }, 240000);
   }
   const el = document.getElementById('main'); if (!el) return;
