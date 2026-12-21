@@ -5,7 +5,7 @@
    - Quién ve qué: administrador toda la red; cada área manager solo los locales que lleva hoy (RLS con pyg_locales()).
    - Los salones cerrados no cuentan en consumos ni mermas (su actividad en Maxneo son pruebas o formación);
      su stock sale como «producto a recoger».
-   Pantallas: Stock de salones (pestañas Red, ¿Dónde está?, Salón, Alertas) y Red › Carga del stock (solo admin). */
+   Pantallas: Stock de salones (pestañas Red, Stock cruzado, Salón, Alertas) y Red › Carga del stock (solo admin). */
 import { leerStockMaxneo } from './maxneo-stock.js?v=1';
 
 let C;
@@ -85,7 +85,7 @@ export async function renderDashboard(el, sid, ctx) {
     return;
   }
   const st = (C.S.skTab ||= 'red');
-  const tabs = [['red', 'Red'], ['buscar', '¿Dónde está?'], ['salon', 'Salón'], ['alertas', 'Alertas']];
+  const tabs = [['red', 'Red'], ['buscar', 'Stock cruzado'], ['salon', 'Salón'], ['alertas', 'Alertas']];
   el.innerHTML = `<div class="page">${C.headHtml('Stock de salones', `Foto del ${C.fmtD(B.ult.fecha)} · Maxneo`, isAdmin() ? '<button class="btn" id="sk-gocarga">Carga del stock</button>' : '')}
     <div class="sk-tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" data-sk-tab="${k}" aria-selected="${st === k}">${t}</button>`).join('')}</div>
     <div id="sk-body"><div class="card"><div class="empty">Cargando…</div></div></div></div>`;
@@ -159,13 +159,14 @@ async function tabRed(body, B, irSalon) {
   body.querySelectorAll('[data-sk-red]').forEach((b) => b.onclick = () => { C.S.skAm = ''; re(); });
 }
 
-/* ---------- ¿Dónde está? · tabla tipo Excel (Jaime 21/12) ----------
+/* ---------- Stock cruzado (antes «¿Dónde está?») · tabla tipo Excel (Jaime 21/12) ----------
    Referencias en filas (código de barras + descripción + marca) y salones en columnas, agrupados por área manager.
-   Filtros de salón (área manager, zona, provincia, marca del salón) en desplegables; marcas de producto y referencias
-   con casillas, como el autofiltro de Excel. Canarias (Dunasoft) se suma en la fila de Maxneo cuando el nombre casa
+   Filtros de salón (área manager, zona, provincia, marca del salón) en desplegables; salones, marca, familia,
+   subfamilia y referencias con casillas, como el autofiltro de Excel. Canarias (Dunasoft) se suma en la fila de Maxneo cuando el nombre casa
    seguro (dunasoft_articulos.metodo = 'nombre'). Los salones cerrados no salen aquí (su stock está en Alertas). */
 const MAX_FILAS = 400;
 const marcaNormal = (m) => { const x = String(m || '').trim().toUpperCase().replace(/\s+COFRE$/, ''); return x || 'SIN MARCA'; };
+const textoCat = (x, def) => { const s = String(x || '').trim().toUpperCase(); return !s || s === 'NO ESPECIFICADO' ? def : s; };
 const normTxt = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 async function stockTabla(B) {
@@ -185,10 +186,10 @@ async function stockTabla(B) {
   };
   const [paginas, cat] = await Promise.all([
     porId('stock_actual', 'local_id,almacen,producto,cantidad,valor,maximo', (q) => q.gt('cantidad', 0)),
-    porId('maxneo_productos', 'producto,marca,ean'),
+    porId('maxneo_productos', 'producto,marca,ean,familia,subfamilia'),
   ]);
   const catU = new Map(cat.map((m) => [String(m.producto).toUpperCase(), m]));
-  paginas.forEach((r) => { const m = catU.get(String(r.producto).toUpperCase()); r.marca = m?.marca || null; r.ean = m?.ean || null; });
+  paginas.forEach((r) => { const m = catU.get(String(r.producto).toUpperCase()); r.marca = m?.marca || null; r.ean = m?.ean || null; r.fam = m?.familia || null; r.sub = m?.subfamilia || null; });
   // Canarias: nombre de Dunasoft → producto de Maxneo (solo los casados seguro).
   const dn = await todo(() => C.sb.from('dunasoft_articulos').select('producto,maxneo_producto').eq('company_id', B.co).eq('metodo', 'nombre').order('producto'));
   const mx = new Map(cat.map((m) => [m.producto, m]));
@@ -196,16 +197,16 @@ async function stockTabla(B) {
   const P = [], pid = new Map(), D = [];
   for (const r of paginas) {
     if (r.local_id == null || B.cerrado(r.local_id)) continue;
-    let nombre = r.producto, marca = r.marca, ean = r.ean;
-    if (!ean && (r.almacen || '').startsWith('DN ')) { const m = dnA.get(String(r.producto).toUpperCase()); if (m) { nombre = m.producto; marca = m.marca; ean = m.ean; } }
+    let nombre = r.producto, marca = r.marca, ean = r.ean, fam = r.fam, sub = r.sub;
+    if (!ean && (r.almacen || '').startsWith('DN ')) { const m = dnA.get(String(r.producto).toUpperCase()); if (m) { nombre = m.producto; marca = m.marca; ean = m.ean; fam = m.familia; sub = m.subfamilia; } }
     const k = ean ? 'e:' + ean : 'n:' + String(r.producto).toUpperCase();
     let p = pid.get(k);
-    if (p == null) { p = P.length; pid.set(k, p); P.push({ n: nombre, m: marcaNormal(marca), e: ean || '', t: '' }); }
+    if (p == null) { p = P.length; pid.set(k, p); P.push({ n: nombre, m: marcaNormal(marca), f: textoCat(fam, 'Sin familia'), s: textoCat(sub, 'Sin subfamilia'), e: ean || '', t: '' }); }
     else if (ean && !(r.almacen || '').startsWith('DN ')) P[p].n = nombre;   // manda el nombre de Maxneo
     D.push([r.local_id, p, Number(r.cantidad) || 0, Number(r.valor) || 0, Number(r.maximo) || 0]);
   }
-  P.forEach((p) => { p.t = normTxt(p.n + ' ' + p.e + ' ' + p.m); });
-  C.S.skX = { fecha: B.ult.fecha, P, D, marcas: [...new Set(P.map((p) => p.m))].sort((a, b) => a.localeCompare(b)) };
+  P.forEach((p) => { p.t = normTxt(p.n + ' ' + p.e + ' ' + p.m + ' ' + p.f + ' ' + p.s); });
+  C.S.skX = { fecha: B.ult.fecha, P, D };
   return C.S.skX;
 }
 
@@ -254,99 +255,119 @@ async function tabBuscar(body, B) {
   body.innerHTML = '<div class="card"><div class="empty">Cargando el stock de todos los salones…</div></div>';
   const X = await stockTabla(B);
   const loc = (id) => B.L.get(id) || {};
+  const nomS = (id) => loc(id).nombre || String(id);
   const val = { am: (id) => B.amDe(id), zona: (id) => loc(id).zona || 'Sin zona', prov: (id) => loc(id).provincia || 'Sin provincia', msal: (id) => loc(id).marca || 'Sin marca' };
   const NOMF = { am: 'Área manager', zona: 'Zona', prov: 'Provincia', msal: 'Marca del salón' };
-  // Estado (se recuerda al cambiar de pestaña). Las bolsas salen desmarcadas de entrada.
-  const st = (C.S.skXs ||= { q: C.S.skQ || '', f: { am: C.S.skAm || '', zona: '', prov: '', msal: '' }, ver: 'u', sb: true, offM: [], offP: null, ord: null });
-  if (!st.offP) st.offP = X.P.map((p, i) => (/^bolsa/i.test(p.n) ? i : -1)).filter((i) => i >= 0);
+  // Filtros con casillas (como el autofiltro de Excel): marca, familia y subfamilia del producto, salones y referencias.
+  const DIM = { m: 'Marca', f: 'Familia', s: 'Subfamilia', l: 'Salones', p: 'Referencias' };
+  const st = (C.S.skXs ||= { q: C.S.skQ || '', f: { am: C.S.skAm || '', zona: '', prov: '', msal: '' }, ver: 'u', sb: 'm', off: { m: [], f: [], s: [], l: [], p: null }, ord: null });
+  if (!st.off || typeof st.sb !== 'string') { C.S.skXs = null; return tabBuscar(body, B); }   // estado de una versión anterior
+  if (!st.off.p) st.off.p = X.P.map((p, i) => (/^bolsa/i.test(p.n) ? i : -1)).filter((i) => i >= 0);   // bolsas desmarcadas de entrada
   const ids = [...new Set(X.D.map((d) => d[0]))];
   const opciones = (k) => [...new Set(ids.map((id) => val[k](id)))].sort((x, y) => x.localeCompare(y));
   const verAm = isAdmin() || opciones('am').length > 1;
   const sel = (k) => `<label>${NOMF[k]}<select data-sxf="${k}"><option value="">Todas</option>${opciones(k).map((o) => `<option ${o === st.f[k] ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
-  const seg = (id, a, b, on) => `<div class="sx-seg" id="${id}"><button aria-pressed="${on}" data-v="1">${a}</button><button aria-pressed="${!on}" data-v="0">${b}</button></div>`;
+  const seg = (id, ops, on) => `<div class="sx-seg" id="${id}">${ops.map(([v, t]) => `<button aria-pressed="${v === on}" data-v="${v}">${t}</button>`).join('')}</div>`;
+  const dd = (d) => `<label>${DIM[d]}<button class="sx-dd" data-dd="${d}" type="button"></button></label>`;
   body.innerHTML = `<div class="sx-bar">
     <label>Buscar<input type="search" id="sx-q" value="${esc(st.q)}" placeholder="descripción o código de barras"></label>
-    ${verAm ? sel('am') : ''}${sel('zona')}${sel('prov')}${sel('msal')}
-    <label>Marca del producto<button class="sx-dd" id="sx-fm" type="button"></button></label>
-    <label>Ver${seg('sx-ver', 'Unidades', 'Valor €', st.ver === 'u')}</label>
-    <label>Subtotal por marca${seg('sx-sb', 'Sí', 'No', st.sb)}</label>
+    ${verAm ? sel('am') : ''}${sel('zona')}${sel('prov')}${sel('msal')}${dd('l')}</div>
+    <div class="sx-bar">${dd('m')}${dd('f')}${dd('s')}
+    <label>Ver${seg('sx-ver', [['u', 'Unidades'], ['e', 'Valor €']], st.ver)}</label>
+    <label>Subtotal por${seg('sx-sb', [['m', 'Marca'], ['s', 'Subfamilia'], ['', 'Nada']], st.sb)}</label>
     <button class="btn" id="sx-lim">Quitar filtros</button><div class="sx-sum" id="sx-sum"></div></div>
     <div class="sx-grid" id="sx-grid"></div>
-    <p class="sub" style="margin-top:6px">▾ en «Descripción» o «Marca» abre el autofiltro con casillas. Pulsa un salón para ordenar por él y «Total» para volver. En rojo: más del doble de su máximo en ese salón (se puede mover a otro salón o al almacén central; el traspaso se hace en Maxneo).</p>`;
+    <p class="sub" style="margin-top:6px">▾ en las cabeceras abre el mismo filtro con casillas. Pulsa un salón para ordenar por él y «Total» para volver. En rojo: más del doble de su máximo en ese salón (se puede mover a otro salón o al almacén central; el traspaso se hace en Maxneo).</p>`;
   const $ = (s) => body.querySelector(s);
   const nfx = (n) => nf(Math.round(n));
+  const sOk = (id) => Object.keys(val).every((k) => !st.f[k] || val[k](id) === st.f[k]);
+  const dimP = (p, d) => (d === 'm' ? p.m : d === 'f' ? p.f : p.s);
+  // Un producto pasa si pasa todos los filtros de producto menos, si se indica, uno (para listar sus opciones).
+  const wq = { q: null, w: [] };
+  const pPasa = (p, i, salvo) => {
+    if (salvo !== 'p' && st.off.p.includes(i)) return false;
+    for (const d of ['m', 'f', 's']) if (d !== salvo && st.off[d].length && st.off[d].includes(dimP(p, d))) return false;
+    if (wq.q !== st.q) { wq.q = st.q; wq.w = normTxt(st.q).split(/\s+/).filter(Boolean); }
+    return wq.w.every((x) => p.t.includes(x));
+  };
+  const etiqueta = (d, todos) => { const off = new Set(st.off[d]); const on = todos.filter((x) => !off.has(x)); if (!off.size || !on.length && !todos.length) return 'Todas'; return on.length <= 2 ? on.map((x) => (d === 'l' ? nomS(x) : d === 'p' ? X.P[x].n : x)).join(', ') || 'Ninguna' : `${nf(on.length)} de ${nf(todos.length)}`; };
 
   function draw() {
-    const offM = new Set(st.offM), offP = new Set(st.offP);
-    const sOk = (id) => Object.keys(val).every((k) => !st.f[k] || val[k](id) === st.f[k]);
-    const w = normTxt(st.q).split(/\s+/).filter(Boolean);
-    const pOk = X.P.map((p, i) => !offP.has(i) && !offM.has(p.m) && w.every((x) => p.t.includes(x)));
-    const cell = new Map(), rt = new Map(), ct = new Map(), mt = new Map(), mct = new Map(); let tot = 0, totU = 0;
+    const offL = new Set(st.off.l);
+    const pOk = X.P.map((p, i) => pPasa(p, i));
+    const cell = new Map(), rt = new Map(), ct = new Map(), gt = new Map(), gct = new Map(); let tot = 0, totU = 0;
+    const grp = (p) => (st.sb === 's' ? X.P[p].s : X.P[p].m);
     for (const [s, p, u, v, m] of X.D) {
-      if (!pOk[p] || !sOk(s)) continue;
+      if (!pOk[p] || offL.has(s) || !sOk(s)) continue;
       const x = st.ver === 'u' ? u : v, k = p + '|' + s, c = cell.get(k);
       if (c) { c.x += x; c.u += u; c.m += m; } else cell.set(k, { x, u, m });
       rt.set(p, (rt.get(p) || 0) + x); ct.set(s, (ct.get(s) || 0) + x); tot += x; totU += u;
-      const b = X.P[p].m; mt.set(b, (mt.get(b) || 0) + x); mct.set(b + '|' + s, (mct.get(b + '|' + s) || 0) + x);
+      if (st.sb) { const b = grp(p); gt.set(b, (gt.get(b) || 0) + x); gct.set(b + '|' + s, (gct.get(b + '|' + s) || 0) + x); }
     }
     const cols = [...ct.keys()].sort((a, b) => B.amDe(a).localeCompare(B.amDe(b)) || ct.get(b) - ct.get(a));
     const cx = (p) => cell.get(p + '|' + st.ord)?.x || 0;
-    const by = st.ord != null ? (a, b) => cx(b) - cx(a) || rt.get(b) - rt.get(a) : (a, b) => rt.get(b) - rt.get(a);
+    const by = st.ord != null && ct.has(st.ord) ? (a, b) => cx(b) - cx(a) || rt.get(b) - rt.get(a) : (a, b) => rt.get(b) - rt.get(a);
     let rows = [...rt.keys()].sort(by);
     const nRef = rows.length; rows = rows.slice(0, MAX_FILAS);
-    if (st.sb) rows.sort((a, b) => mt.get(X.P[b].m) - mt.get(X.P[a].m) || X.P[a].m.localeCompare(X.P[b].m) || by(a, b));
+    if (st.sb) rows.sort((a, b) => gt.get(grp(b)) - gt.get(grp(a)) || grp(a).localeCompare(grp(b)) || by(a, b));
     const f = (x) => (st.ver === 'u' ? nfx(x) : nfx(x) + ' €');
     $('#sx-sum').innerHTML = `<b>${nfx(totU)}</b> uds${st.ver === 'e' ? ` · <b>${eur(Math.round(tot))}</b>` : ''} · <b>${nf(nRef)}</b> referencias · <b>${nf(cols.length)}</b> salones`;
-    const on = X.marcas.filter((m) => !offM.has(m));
-    const fm = $('#sx-fm'); fm.textContent = (!offM.size ? 'Todas' : on.length <= 2 ? on.join(', ') || 'Ninguna' : `${on.length} de ${X.marcas.length}`) + ' ▾'; fm.classList.toggle('on', offM.size > 0);
+    body.querySelectorAll('[data-dd]').forEach((b) => { const d = b.dataset.dd; b.textContent = etiqueta(d, opcionesDe(d).map((o) => o.k)) + ' ▾'; b.classList.toggle('on', st.off[d].length > 0); });
     const g = $('#sx-grid');
     if (!rows.length) { g.innerHTML = '<div class="empty" style="padding:14px">Nada que mostrar con estos filtros.</div>'; return; }
     const mxc = Math.max(1, ...[...cell.values()].map((c) => c.x));
     const grupos = []; cols.forEach((i) => { const gg = grupos.at(-1); if (gg && gg.am === B.amDe(i)) gg.n++; else grupos.push({ am: B.amDe(i), n: 1 }); });
-    const enFilas = new Set(rows);
-    const sub = (b) => `<tr class="sb"><td class="k0"></td><td class="k1">${esc(b)}</td><td class="k2"></td>${cols.map((s) => `<td>${mct.get(b + '|' + s) ? f(mct.get(b + '|' + s)) : ''}</td>`).join('')}<td class="tot">${f(mt.get(b))}</td></tr>`;
+    const subt = (b) => `<tr class="sb"><td class="k0"></td><td class="k1">${esc(b)}</td><td class="k2"></td>${cols.map((s) => `<td>${gct.get(b + '|' + s) ? f(gct.get(b + '|' + s)) : ''}</td>`).join('')}<td class="tot">${f(gt.get(b))}</td></tr>`;
     let html = '', prev = null;
     for (const p of rows) {
       const P = X.P[p];
-      if (st.sb && P.m !== prev) { html += sub(P.m); prev = P.m; }
-      html += `<tr><td class="k0">${esc(P.e || '—')}</td><td class="k1" title="${esc(P.n)}">${esc(P.n)}</td><td class="k2">${esc(P.m)}</td>${cols.map((s) => {
+      if (st.sb && grp(p) !== prev) { html += subt(grp(p)); prev = grp(p); }
+      html += `<tr><td class="k0">${esc(P.e || '—')}</td><td class="k1" title="${esc(P.n)} · ${esc(P.f)} › ${esc(P.s)}">${esc(P.n)}</td><td class="k2" title="${esc(P.s)}">${esc(st.sb === 's' ? P.m : P.s)}</td>${cols.map((s) => {
         const c = cell.get(p + '|' + s); if (!c) return '<td class="c"></td>';
         const a = Math.min(0.5, 0.06 + 0.45 * c.x / mxc), x = c.m && c.u > 2 * c.m;
-        return `<td class="c${x ? ' x' : ''}" style="background:color-mix(in srgb,#0f766e ${Math.round(a * 100)}%,transparent)" title="${esc(B.L.get(s)?.nombre || '')} · ${nfx(c.u)} uds${c.m ? ' · máx. ' + nfx(c.m) : ''}">${f(c.x)}</td>`; }).join('')}<td class="tot">${f(rt.get(p))}</td></tr>`;
+        return `<td class="c${x ? ' x' : ''}" style="background:color-mix(in srgb,#0f766e ${Math.round(a * 100)}%,transparent)" title="${esc(nomS(s))} · ${nfx(c.u)} uds${c.m ? ' · máx. ' + nfx(c.m) : ''}">${f(c.x)}</td>`; }).join('')}<td class="tot">${f(rt.get(p))}</td></tr>`;
     }
+    const hb = (d, t) => `<div class="sx-hf">${t}<button data-hd="${d}" class="${st.off[d].length ? 'on' : ''}" aria-label="Filtrar ${esc(DIM[d])}">▾</button></div>`;
     g.innerHTML = `<table class="sx" data-nosort><thead><tr><th class="k0" rowspan="2">Referencia</th>
-      <th class="k1" rowspan="2"><div class="sx-hf">Descripción<button id="sx-fp" class="${offP.size ? 'on' : ''}" aria-label="Elegir referencias">▾</button></div></th>
-      <th class="k2" rowspan="2"><div class="sx-hf">Marca<button id="sx-fm2" class="${offM.size ? 'on' : ''}" aria-label="Elegir marcas">▾</button></div></th>
-      ${grupos.map((gg) => `<th class="amh" colspan="${gg.n}">${esc(gg.am)}</th>`).join('')}<th class="tot" rowspan="2" id="sx-tt">Total</th></tr>
-      <tr>${cols.map((i) => `<th class="s" data-s="${i}" title="${esc(B.L.get(i)?.nombre || '')} · ${esc(val.zona(i))}">${st.ord === i ? '▼ ' : ''}${esc(B.L.get(i)?.nombre || i)}</th>`).join('')}</tr></thead>
+      <th class="k1" rowspan="2">${hb('p', 'Descripción')}</th>
+      <th class="k2" rowspan="2">${st.sb === 's' ? hb('m', 'Marca') : hb('s', 'Subfamilia')}</th>
+      ${grupos.map((gg) => `<th class="amh" colspan="${gg.n}">${esc(gg.am)}</th>`).join('')}<th class="tot" rowspan="2"><div class="sx-hf"><span id="sx-tt">Total</span><button data-hd="l" class="${st.off.l.length ? 'on' : ''}" aria-label="Elegir salones">▾</button></div></th></tr>
+      <tr>${cols.map((i) => `<th class="s" data-s="${i}" title="${esc(nomS(i))} · ${esc(val.zona(i))}">${st.ord === i ? '▼ ' : ''}${esc(nomS(i))}</th>`).join('')}</tr></thead>
       <tbody>${html}</tbody><tfoot><tr><td class="k0"></td><td class="k1">Total${nRef > MAX_FILAS ? ` · se ven ${nf(MAX_FILAS)} de ${nf(nRef)} referencias` : ''}</td><td class="k2"></td>${cols.map((s) => `<td>${f(ct.get(s))}</td>`).join('')}<td>${f(tot)}</td></tr></tfoot></table>
-      ${nRef > MAX_FILAS ? `<div class="sub" style="padding:8px">Se ven las ${nf(MAX_FILAS)} referencias con más ${st.ver === 'u' ? 'unidades' : 'valor'}. Elige marca o busca para ver el resto.</div>` : ''}`;
-    $('#sx-fp').onclick = (e) => abrir(e, 'P', enFilas);
-    $('#sx-fm2').onclick = (e) => abrir(e, 'M');
+      ${nRef > MAX_FILAS ? `<div class="sub" style="padding:8px">Se ven las ${nf(MAX_FILAS)} referencias con más ${st.ver === 'u' ? 'unidades' : 'valor'}. Elige marca, familia o busca para ver el resto.</div>` : ''}`;
+    g.querySelectorAll('[data-hd]').forEach((b) => b.onclick = (e) => abrir(e, b.dataset.hd));
     $('#sx-tt').onclick = () => { st.ord = null; draw(); };
     g.querySelectorAll('th[data-s]').forEach((t) => t.onclick = () => { const i = Number(t.dataset.s); st.ord = st.ord === i ? null : i; draw(); });
   }
 
-  // Autofiltro con casillas (marcas o referencias). En referencias se listan las de las marcas y la búsqueda actuales.
-  function abrir(e, modo, enFilas) {
+  // Opciones de cada filtro según los demás filtros (como en Excel: solo lo que queda visible), con su total de unidades.
+  function opcionesDe(d) {
+    if (d === 'l') {
+      return ids.filter(sOk).sort((a, b) => B.amDe(a).localeCompare(B.amDe(b)) || nomS(a).localeCompare(nomS(b))).map((s) => ({ k: s, t: nomS(s), s: B.amDe(s) }));
+    }
+    if (d === 'p') return X.P.map((p, i) => ({ k: i, t: p.n, s: p.e, ok: pPasa(p, i, 'p') })).filter((x) => x.ok).sort((a, b) => a.t.localeCompare(b.t));
+    const set = new Map(); X.P.forEach((p, i) => { if (pPasa(p, i, d)) set.set(dimP(p, d), (set.get(dimP(p, d)) || 0) + 1); });
+    st.off[d].forEach((x) => { if (!set.has(x)) set.set(x, 0); });
+    return [...set.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, n]) => ({ k, t: k, s: n ? nf(n) + ' ref.' : '' }));
+  }
+
+  function abrir(e, d) {
     e.stopPropagation(); document.querySelector('.sx-pop')?.remove();
-    const offM = new Set(st.offM);
-    const w = normTxt(st.q).split(/\s+/).filter(Boolean);
-    const items = modo === 'M' ? X.marcas.map((m) => ({ k: m, t: m, s: '' }))
-      : X.P.map((p, i) => ({ k: i, t: p.n, s: p.e, p })).filter((x) => !offM.has(x.p.m) && w.every((y) => x.p.t.includes(y))).sort((a, b) => a.t.localeCompare(b.t));
-    const tmp = new Set(modo === 'M' ? st.offM : st.offP);
-    const pop = document.createElement('div'); pop.className = 'sx-pop'; pop.setAttribute('role', 'dialog');
-    pop.innerHTML = `<input type="search" placeholder="Buscar en la lista"><div class="row" style="margin-top:6px"><button class="btn" data-a="1">Marcar todas</button><button class="btn" data-a="0">Desmarcar todas</button></div><div class="lst"></div><div class="row"><span class="sub"></span><button class="btn primary" data-ok>Aceptar</button></div>`;
+    const items = opcionesDe(d);
+    const tmp = new Set(st.off[d]);
+    const pop = document.createElement('div'); pop.className = 'sx-pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', DIM[d]);
+    pop.innerHTML = `<input type="search" placeholder="Buscar en ${esc(DIM[d].toLowerCase())}"><div class="row" style="margin-top:6px"><button class="btn" data-a="1">Marcar todas</button><button class="btn" data-a="0">Desmarcar todas</button></div><div class="lst"></div><div class="row"><span class="sub"></span><button class="btn primary" data-ok>Aceptar</button></div>`;
     document.body.appendChild(pop);
     const r = e.currentTarget.getBoundingClientRect();
     pop.style.left = Math.max(8, Math.min(r.left, innerWidth - 370)) + 'px'; pop.style.top = Math.max(8, Math.min(r.bottom + 4, innerHeight - 440)) + 'px';
     const q = pop.querySelector('input'), lst = pop.querySelector('.lst'), cnt = pop.querySelector('.sub');
     const visibles = () => { const v = normTxt(q.value); return items.filter((x) => normTxt(x.t + ' ' + x.s).includes(v)); };
     const cuenta = () => { cnt.textContent = `${nf(items.filter((x) => !tmp.has(x.k)).length)} de ${nf(items.length)} marcadas`; };
+    const clave = (c) => (d === 'p' || d === 'l' ? Number(c.dataset.k) : c.dataset.k);
     const pinta = () => {
       const vs = visibles(); const ver = vs.slice(0, 600);
       lst.innerHTML = ver.map((x) => `<label><input type="checkbox" data-k="${esc(x.k)}" ${tmp.has(x.k) ? '' : 'checked'}>${esc(x.t)}<small>${esc(x.s)}</small></label>`).join('') + (vs.length > 600 ? `<div class="sub" style="padding:6px">Y ${nf(vs.length - 600)} más: escribe para encontrarlas.</div>` : '');
-      lst.querySelectorAll('input').forEach((c) => c.onchange = () => { const k = modo === 'M' ? c.dataset.k : Number(c.dataset.k); if (c.checked) tmp.delete(k); else tmp.add(k); cuenta(); });
+      lst.querySelectorAll('input').forEach((c) => c.onchange = () => { const k = clave(c); if (c.checked) tmp.delete(k); else tmp.add(k); cuenta(); });
       cuenta();
     };
     q.oninput = pinta;
@@ -355,16 +376,16 @@ async function tabBuscar(body, B) {
     const fuera = (ev) => { if (!pop.contains(ev.target)) cerrar(); };
     const esc_ = (ev) => { if (ev.key === 'Escape') cerrar(); };
     setTimeout(() => { document.addEventListener('click', fuera, true); document.addEventListener('keydown', esc_); }, 0);
-    pop.querySelector('[data-ok]').onclick = () => { if (modo === 'M') st.offM = [...tmp]; else st.offP = [...tmp]; cerrar(); draw(); };
+    pop.querySelector('[data-ok]').onclick = () => { st.off[d] = [...tmp]; cerrar(); draw(); };
     pinta(); q.focus();
   }
 
   let t;
   $('#sx-q').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { st.q = e.target.value; C.S.skQ = st.q; draw(); }, 250); };
   body.querySelectorAll('[data-sxf]').forEach((s) => s.onchange = () => { st.f[s.dataset.sxf] = s.value; draw(); });
-  $('#sx-fm').onclick = (e) => abrir(e, 'M');
-  const segOn = (id, fn) => body.querySelectorAll(`#${id} button`).forEach((b) => b.onclick = () => { fn(b.dataset.v === '1'); body.querySelectorAll(`#${id} button`).forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
-  segOn('sx-ver', (v) => { st.ver = v ? 'u' : 'e'; }); segOn('sx-sb', (v) => { st.sb = v; });
+  body.querySelectorAll('[data-dd]').forEach((b) => b.onclick = (e) => abrir(e, b.dataset.dd));
+  const segOn = (id, fn) => body.querySelectorAll(`#${id} button`).forEach((b) => b.onclick = () => { fn(b.dataset.v); body.querySelectorAll(`#${id} button`).forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
+  segOn('sx-ver', (v) => { st.ver = v; }); segOn('sx-sb', (v) => { st.sb = v; });
   $('#sx-lim').onclick = () => { C.S.skXs = null; C.S.skQ = ''; tabBuscar(body, B); };
   draw();
 }
