@@ -112,7 +112,7 @@
   .btn:disabled { opacity:.5; cursor:default; }
 
   /* shell */
-  .shell { display:grid; grid-template-columns:196px 1fr; height:100vh; }
+  .shell { display:grid; grid-template-columns:224px 1fr; height:100vh; }
   .side { background:var(--panel); border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
   .side .brand { padding:16px 16px 10px; }
   .side .brand h1 { font-size:24px; }
@@ -175,7 +175,7 @@
   @media (max-width:560px) { .toolbar.tb-main .tb-seg { display:none; } .tb-seg-more { display:flex; } .toolbar.tb-main { gap:6px; } }
   .page { grid-template-columns:minmax(0,1fr); }
   .page > * { min-width:0; }
-  .shell { grid-template-columns:196px minmax(0,1fr); }
+  .shell { grid-template-columns:224px minmax(0,1fr); }
   .card, .kpi, .grid2 > *, .r > *, .bar > *, .kc, .feed .r > * { min-width:0; overflow-wrap:anywhere; }
   .grid2 { grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr)); }
   .r > .tag { align-self:start; justify-self:end; overflow-wrap:normal; }
@@ -431,11 +431,32 @@
   /* panel plegable, columnas redimensionables y barra horizontal */
   .menu-btn { display:inline-flex; }
   .shell { transition:grid-template-columns .2s; }
-  .shell.collapsed { grid-template-columns:0 1fr; }
-  .shell.collapsed .side { visibility:hidden; overflow:hidden; }
+  .shell.collapsed { grid-template-columns:60px minmax(0,1fr); }
   .side-x { margin-left:auto; border:1px solid rgba(255,255,255,.2); background:rgba(255,255,255,.06); color:#fff; border-radius:8px; width:28px; height:28px; cursor:pointer; font-size:15px; line-height:1; flex:none; }
   .side-x:hover { background:rgba(255,255,255,.16); }
-  @media (max-width:860px) { .shell.collapsed { grid-template-columns:1fr; } .shell.collapsed .side { visibility:visible; } }
+  @media (max-width:860px) { .shell.collapsed { grid-template-columns:1fr; } }
+  /* iconos del menú (menu-iconos.js) y menú recogido: una franja estrecha solo con los iconos */
+  .nav > button .ic { flex:none; width:18px; height:18px; display:inline-flex; align-items:center; justify-content:center; opacity:.85; }
+  .nav > button .ic svg { width:18px; height:18px; }
+  .nav > button[aria-current="true"] .ic { opacity:1; color:#5fe0cf; }
+  .nav > button .lbl { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .nav > button:has(.ic) { justify-content:flex-start; min-width:0; }
+  @media (min-width:861px) {
+    .shell.collapsed .side { overflow:hidden; }
+    .shell.collapsed .side .brand, .sq-has-bar .shell.collapsed .side .brand { justify-content:center; padding:10px 0 4px; }
+    .shell.collapsed .side-x { margin:0; }
+    .shell.collapsed .nav { padding:4px 8px 12px; overflow-x:hidden; scrollbar-width:none; }
+    .shell.collapsed .nav::-webkit-scrollbar { display:none; }
+    .shell.collapsed .nav > :not(button):not(.sec) { display:none !important; }
+    .shell.collapsed .nav > button:not(:has(.ic)) { display:none; }
+    .shell.collapsed .nav .sec { font-size:0; padding:0; margin:8px 6px; height:1px; background:rgba(255,255,255,.16); }
+    .shell.collapsed .nav > button { justify-content:center; padding:9px 0; }
+    .shell.collapsed .nav > button .lbl { display:none; }
+    .shell.collapsed .nav > button .n { position:absolute; top:1px; right:0; min-width:16px; padding:0 4px; font-size:9.5px; line-height:15px; }
+    .shell.collapsed .nav > button .ic, .shell.collapsed .nav > button .ic svg { width:20px; height:20px; }
+    .shell.collapsed .me { justify-content:center; padding:12px 0; }
+    .shell.collapsed .me .who, .shell.collapsed .me #logout { display:none; }
+  }
   .tablewrap { max-height:calc(100vh - 250px); min-height:260px; overflow:auto; scrollbar-width:auto; scrollbar-color:#9aa3b5 var(--soft); }
   .tablewrap::-webkit-scrollbar { height:14px; width:12px; }
   .tablewrap::-webkit-scrollbar-track { background:var(--soft); }
@@ -717,6 +738,7 @@ import * as RT from './retro.js?v=2';
 import * as RR from './red-resumen.js?v=1';
 import * as AQ from './adquisiciones.js?v=4';
 import * as MO from './menu-orden.js?v=1';
+import * as MI from './menu-iconos.js?v=1';
 import * as ED from './educacion.js?v=1';
 { const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
 ORD.instalar();   // toda tabla se ordena pulsando su cabecera
@@ -1105,7 +1127,7 @@ function renderSide() {
   const el = document.getElementById('side'); if (!el) return;
   const v = S.view;
   const cur = (k, id) => v.kind === k && (id == null || v.id === id);
-  let h = `<div class="brand">${logo(36)}<div class="wordmark"><h1>Synq<span class="alia">alia</span></h1><div class="tagline">Una sola inteligencia</div></div><button class="side-x" id="sidex" title="Contraer el panel">«</button></div><nav class="nav">
+  let h = `<div class="brand">${logo(36)}<div class="wordmark"><h1>Synq<span class="alia">alia</span></h1><div class="tagline">Una sola inteligencia</div></div><button class="side-x" id="sidex" title="${S.sideCollapsed ? 'Ensanchar el menú' : 'Recoger el menú (solo iconos)'}" aria-label="${S.sideCollapsed ? 'Ensanchar el menú' : 'Recoger el menú'}">${S.sideCollapsed ? '»' : '«'}</button></div><nav class="nav">
     <div class="sq-switch" role="navigation" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></div>
     <button data-go="home" aria-current="${cur('home')}">Grupos de trabajo</button>`;
   // selector de grupo de trabajo: el que estás viendo, o el último elegido
@@ -1155,6 +1177,8 @@ function renderSide() {
   el.querySelectorAll('[data-newboard]').forEach((b) => b.onclick = () => newBoard(b.dataset.newboard));
   const gs = el.querySelector('#gsel'); if (gs) gs.onchange = () => { try { localStorage.setItem('sq-cur-grp', gs.value); } catch {} S.view = { kind: 'space', id: gs.value }; location.hash = 'space-' + gs.value; };
   const ns = el.querySelector('#newspace'); if (ns) ns.onclick = newSpace;
+  // iconos a la izquierda de cada pestaña; con el menú recogido solo se ven los iconos (menu-iconos.js)
+  MI.decorar(el.querySelector('.nav')); MI.titulos(el.querySelector('.nav'), S.sideCollapsed);
   // cada persona puede ordenar arrastrando las pestañas dentro de cada epígrafe (menu-orden.js)
   if (curG) MO.aplicar(el.querySelector('.nav'), curG.id, { S, sb, err, renderSide });
 }
@@ -1165,8 +1189,14 @@ function toggleSide() {
   if (innerWidth <= 860) { S.sideOpen = !S.sideOpen; document.getElementById('side').classList.toggle('open', S.sideOpen); const bd = document.getElementById('side-bd'); if (bd) { bd.classList.toggle('open', S.sideOpen); bd.onclick = () => { if (S.sideOpen) toggleSide(); }; } return; }
   S.sideCollapsed = !S.sideCollapsed; try { localStorage.setItem('sq-side', S.sideCollapsed ? '1' : ''); } catch {}
   document.querySelector('.shell').classList.toggle('collapsed', S.sideCollapsed);
+  const x = document.getElementById('sidex');
+  if (x) { x.textContent = S.sideCollapsed ? '»' : '«'; x.title = S.sideCollapsed ? 'Ensanchar el menú' : 'Recoger el menú (solo iconos)'; x.setAttribute('aria-label', S.sideCollapsed ? 'Ensanchar el menú' : 'Recoger el menú'); }
+  MI.titulos(document.querySelector('#side .nav'), S.sideCollapsed);
 }
-function bindMenu(root) { const m = root.querySelector('#menu'); if (m) { m.title = 'Mostrar u ocultar el panel'; m.onclick = toggleSide; } }
+// El botón ☰ de la cabecera abre y cierra el menú en todas las pantallas, también en las que no llaman a bindMenu
+// (Deuda, Compras, Works…). Se atiende aquí, antes que cualquier onclick propio, para que no se active dos veces.
+document.addEventListener('click', (e) => { const m = e.target.closest?.('#main #menu'); if (!m) return; e.preventDefault(); e.stopPropagation(); toggleSide(); }, true);
+function bindMenu(root) { const m = root.querySelector('#menu'); if (m) m.title = 'Mostrar u ocultar el menú'; }
 
 function renderMain() {
   renderSide();
