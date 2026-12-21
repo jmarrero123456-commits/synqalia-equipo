@@ -78,6 +78,7 @@ function css() {
   .eq-tabs { display:flex; gap:4px; border-bottom:2px solid var(--line); margin:2px 0 8px; flex-wrap:wrap; }
   .eq-tabs button { border:0; background:none; font:inherit; font-weight:700; font-size:15px; padding:8px 14px; cursor:pointer; color:var(--muted); border-bottom:3px solid transparent; margin-bottom:-2px; min-height:40px; }
   .eq-tabs button[aria-selected=true] { color:inherit; border-bottom-color:#0f766e; }
+  .eq-rango { display:flex; flex-wrap:wrap; gap:4px 14px; align-items:baseline; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:10px; padding:6px 12px; font-size:13px; margin-bottom:8px; }
   .eq-dash h3 { margin:10px 0 6px; font-size:15px; } .eq-dash .card { padding:10px 12px; margin-bottom:10px; }
   .eq-drop { border:2px dashed var(--line); border-radius:12px; padding:22px; text-align:center; background:var(--panel); cursor:pointer; display:block; }
   `;
@@ -226,6 +227,51 @@ const eqApilar = (F) => {
   eqPila.push({ tab: F.tab || 'equipo', am: F.am, path: F.path.slice(), rs: F.rk ? F.rk.salon : null, y: window.scrollY });
   window.__eqNivel = eqPila.length; history.pushState({ eq: window.__eqNivel, rk: window.__rkNivel || 0 }, '');
 };
+/* ---------- periodos por días comparables (venta diaria de Maxneo, equipo_venta_dia) ----------
+   Del día 1 a ayer frente a los mismos días de la semana del año anterior (364 días antes: martes con martes),
+   el mismo periodo por fechas, el periodo anterior (desplazado semanas enteras, como Maxneo) o sin comparación. */
+const DPER = [['d_ayer', 'Ayer'], ['d_sem', 'Semana pasada (lun–dom)'], ['d_mes', 'Este mes hasta ayer'], ['d_mesant', 'Mes anterior'], ['d_anio', 'Este año hasta ayer'], ['d_rango', 'Entre fechas…']];
+const DCMP = [['py7', 'Año anterior, mismos días de la semana'], ['py', 'Año anterior, mismas fechas'], ['ant', 'Periodo anterior'], ['no', 'Sin comparación']];
+const ymd = (d) => d.toLocaleDateString('sv-SE');
+const addD = (x, n) => { const d = new Date(x + 'T12:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
+const nDias = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5) + 1;
+const DSEM3 = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const MES3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const fDia = (x, anio = true) => { const d = new Date(x + 'T12:00:00'); return `${DSEM3[d.getDay()]} ${d.getDate()} ${MES3[d.getMonth()]}${anio ? ' ' + d.getFullYear() : ''}`; };
+const fRango = (a, b) => (a === b ? fDia(a) : `${fDia(a, a.slice(0, 4) !== b.slice(0, 4))} – ${fDia(b)}`);
+function rangoDias(F) {
+  const ayer = addD(ymd(new Date()), -1);
+  switch (F.per) {
+    case 'd_ayer': return [ayer, ayer];
+    case 'd_sem': { const hoy = ymd(new Date()); const dom = addD(hoy, -(new Date(hoy + 'T12:00:00').getDay() || 7)); return [addD(dom, -6), dom]; }
+    case 'd_mesant': { const fin = addD(ayer.slice(0, 8) + '01', -1); return [fin.slice(0, 8) + '01', fin]; }
+    case 'd_anio': return [ayer.slice(0, 4) + '-01-01', ayer];
+    case 'd_rango': { const a = F.d0 || ayer.slice(0, 8) + '01', b = F.d1 || ayer; return a <= b ? [a, b] : [b, a]; }
+    default: return [ayer.slice(0, 8) + '01', ayer];
+  }
+}
+function rangoCmp(d0, d1, k) {
+  if (k === 'no') return null;
+  if (k === 'py7') return [addD(d0, -364), addD(d1, -364)];
+  if (k === 'ant') { const n = Math.ceil(nDias(d0, d1) / 7) * 7; return [addD(d0, -n), addD(d1, -n)]; }
+  const y = (x) => { const d = new Date(x + 'T12:00:00'); d.setFullYear(d.getFullYear() - 1); return ymd(d); };
+  return [y(d0), y(d1)];
+}
+// Pone en cada salón un «mes» virtual R con la suma del periodo (a) y de su comparable (b), para que todo el cuadro lo use igual.
+function ponPeriodo(D, filas) {
+  const vacio = () => ({ t: 0, py: 0, tn: 0, tk: 0, tkpy: 0, ex: null, st: [], fam: [], br: [], bg: {} });
+  for (const s of D.shops) s.m.R = vacio();
+  const by = new Map(D.shops.map((s) => [s.id, s]));
+  for (const r of filas) {
+    const s = by.get(r.s); if (!s) continue; const a = r.a || {}, b = r.b || {}; const m = s.m.R;
+    if (!r.p) { m.t = (+a.s || 0) + (+a.p || 0) + (+a.o || 0); m.py = (+b.s || 0) + (+b.p || 0) + (+b.o || 0); m.tk = +a.tk || 0; m.tkpy = +b.tk || 0; continue; }
+    m.st.push({ mx_shop: r.s, local_id: s.local_id, salon: s.n, mes: 'R', prof_id: r.p, nombre: r.n || r.p, categoria: '',
+      servicios: +a.s || 0, productos: +a.p || 0, total_py: (+b.s || 0) + (+b.p || 0), servicios_py: +b.s || 0, productos_py: +b.p || 0,
+      tickets: +a.tk || 0, tickets_py: +b.tk || 0, tickets_producto: a.tk != null ? +a.tp || 0 : null, tickets_producto_py: b.tk ? +b.tp || 0 : null,
+      unidades_producto: +a.up || 0, tickets_mujer: +a.tw || 0, tickets_hombre: +a.th || 0,
+      tmm: a.tw ? a.iw / a.tw : null, tmh: a.th ? a.ih / a.th : null, ocupacion: null, horas: null });
+  }
+}
 const TABS = [['equipo', 'Equipo'], ['producto', 'Productos'], ['servicio', 'Servicios'], ['dia', 'Día a día']];
 export async function renderDashboard(el, sid, ctx) {
   C = ctx || C; css();
@@ -244,8 +290,9 @@ export async function renderDashboard(el, sid, ctx) {
   const famEje = new Map(); for (const s0 of D.shops) for (const m0 of Object.values(s0.m)) for (const f0 of m0.fam) if (f0[5]) famEje.set(f0[0], f0[5]);
   const ams = [...new Set(D.shops.map((s) => s.am))].sort();
   const pct = (x) => (x == null || !isFinite(x) ? '—' : nf(x, 1) + ' %');
-  const dv = (x, y) => (y ? `<span class="${cls(x, y)}">${vs(x, y)}</span> vs ${F.anio - 1}` : '');
-  const dpp = (x, y) => (x != null && y != null ? `<span class="${x >= y ? 'eq-ok' : 'eq-bad'}">${x >= y ? '↑' : '↓'} ${nf(Math.abs(x - y), 1)} pp</span> vs ${F.anio - 1}` : '');
+  const cmpL = () => F._cmpTxt || String(F.anio - 1);
+  const dv = (x, y) => (y ? `<span class="${cls(x, y)}">${vs(x, y)}</span> vs ${cmpL()}` : '');
+  const dpp = (x, y) => (x != null && y != null ? `<span class="${x >= y ? 'eq-ok' : 'eq-bad'}">${x >= y ? '↑' : '↓'} ${nf(Math.abs(x - y), 1)} pp</span> vs ${cmpL()}` : '');
   // Comisiones del equipo (solo admin: sale de las fichas de Trabajadores). Se carga una vez, al primer dibujo.
   const cargarCom = async () => {
     const co = EMPRESA(); const y = F.anio;
@@ -312,10 +359,30 @@ export async function renderDashboard(el, sid, ctx) {
       DIA.render(el.querySelector('#eq-dia'), { C, D, F, S, nf, eur, esc, cls, ponTag, setAm: (am) => { F.am = am; F.path = []; if (F.dia) F.dia.salon = ''; draw(); } });
       return;
     }
-    const mk = F.mes; const mi = +mk.slice(5, 7) - 1;
-    const MS = F.per === 'ytd' ? D.meses.filter((m) => m <= mk && m.slice(0, 4) === mk.slice(0, 4)) : [mk];
+    const porDias = F.per.startsWith('d_');
+    let dR = null, dC = null, diaFalta = '';
+    F._cmpTxt = '';
+    if (porDias) {
+      F.dcmp ||= 'py7'; dR = rangoDias(F); dC = rangoCmp(dR[0], dR[1], F.dcmp);
+      const key = [dR, dC].join('|');
+      if (F._dKey !== key) {
+        F._dKey = key; F._dOk = false;
+        Promise.all([C.sb.rpc('equipo_periodo', { p: { desde: dR[0], hasta: dR[1], cdesde: dC?.[0] || null, chasta: dC?.[1] || null } }), C.sb.rpc('equipo_dias_cargados')])
+          .then(([r1, r2]) => { if (F._dKey !== key) return; if (r1.error) throw r1.error; ponPeriodo(D, r1.data || []); F._dCarg = r2.data || []; F._dOk = true; draw(); })
+          .catch((e) => { if (F._dKey === key) { F._dKey = ''; C.toast?.('No se ha podido leer la venta diaria: ' + (e.message || e)); } });
+      }
+      if (!F._dOk) { for (const s0 of D.shops) delete s0.m.R; }
+      const cg = F._dCarg || []; const cubre = (x) => cg.some((c) => x >= c.desde && x <= c.hasta);
+      if (F._dOk && !cg.length) diaFalta = 'Aún no hay venta diaria de Maxneo cargada: se está cargando desde los informes de Maxneo (2025 y 2026).';
+      else if (F._dOk && (!cubre(dR[0]) || !cubre(dR[1]) || (dC && (!cubre(dC[0]) || !cubre(dC[1]))))) diaFalta = `La venta diaria cargada va ${cg.map((c) => `del ${fDia(c.desde)} al ${fDia(c.hasta)}`).join(' y ')}: parte de estos días aún no está.`;
+      F._cmpTxt = dC ? (F.dcmp === 'ant' ? fRango(dC[0], dC[1]) : `${dC[0].slice(0, 4)}${F.dcmp === 'py7' ? ', mismos días' : ''}`) : '';
+    }
+    const mk = porDias ? 'R' : F.mes; const mi = porDias ? 0 : +mk.slice(5, 7) - 1;
+    const MS = porDias ? ['R'] : F.per === 'ytd' ? D.meses.filter((m) => m <= mk && m.slice(0, 4) === mk.slice(0, 4)) : [mk];
     const enCurso = mk === new Date().toLocaleDateString('sv-SE').slice(0, 7) ? ' (mes en curso)' : '';
-    const perTxt = (F.per === 'ytd' ? `Ene–${MES[mi]} ${F.anio}` : `${MES[mi]} ${F.anio}`) + enCurso;
+    const perTxt = porDias ? fRango(dR[0], dR[1]) : (F.per === 'ytd' ? `Ene–${MES[mi]} ${F.anio}` : `${MES[mi]} ${F.anio}`) + enCurso;
+    if (porDias) REF = 'py';
+    const refTxt2 = porDias ? (F._cmpTxt || 'sin comparación') : null;
     // Admin: «Toda la red propia» › área manager › marca › salón › estilista. El resto: «Mis salones» › …
     const crumbs = isAdmin() ? (F.am ? [['Toda la red propia', 'red'], [F.am, 0]] : [['Toda la red propia', 0]]) : [['Mis salones', 0]]; let rows = []; let a; let body = '';
     // Barra de facturación: verde = servicio, azul = producto (el % sale al pasar el dedo o el ratón).
@@ -326,7 +393,7 @@ export async function renderDashboard(el, sid, ctx) {
       return `<div class="eq-b" data-tip="${esc(tip)}"><div class="tr"><span style="width:${(tt / mx * 100).toFixed(1)}%"><i class="sv" style="flex:${ps.toFixed(2)}"></i>${pp > 0 ? `<i class="pr" style="flex:${pp.toFixed(2)}"></i>` : ''}</span></div></div>`; };
     const tabla = (list, head) => {
       list.sort((x, y) => y.a.tot - x.a.tot); const mx = Math.max(1, ...list.map((r) => r.a.tot)); const off = rows.length; rows.push(...list); const fteCol = list.some((r) => r.a.vfte != null);
-      return `<div class="eq-wrap"><table class="eq-t"><thead><tr><th class="l">${head}</th><th>Facturación</th><th>vs ${esc(refTxt)}</th><th>Servicios</th><th>Producto</th><th title="Ticket medio global">T. medio</th><th title="Ticket medio mujer">TM mujer</th><th title="Ticket medio hombre">TM hombre</th><th title="Tickets con producto">Tk c/ prod.</th>${fteCol ? '<th title="Facturación por FTE al mes (FTE del P&amp;L)">Fact./FTE</th>' : ''}<th>Ocup.</th><th>€/hora</th><th title="Tickets por hora">Tk/hora</th><th>Tickets</th></tr></thead><tbody>${list.map((r, i) => `<tr data-i="${off + i}" tabindex="0"><td class="l"><b>${esc(r.l)}</b><span class="c">${esc(r.c)}</span>${barra(r, mx)}</td><td>${eur(r.a.tot)}</td><td class="${cls(r.a.tot, r.a.ref)}">${vs(r.a.tot, r.a.ref)}</td><td>${eur(r.a.s)}</td><td>${eur(r.a.p)}<span class="c">${r.a.tot ? nf(r.a.p / r.a.tot * 100, 1) + ' %' : ''}</span></td><td><b>${eur(r.a.tm)}</b></td><td>${eur(r.a.tmw)}</td><td>${eur(r.a.tmh)}</td><td>${pct(r.a.tpp)}</td>${fteCol ? `<td>${r.a.vfte != null ? eur(r.a.vfte) : '—'}${r.a.fte ? `<span class="c">${nf(r.a.fte, 1)} FTE</span>` : ''}</td>` : ''}<td>${pct(r.a.occ)}</td><td>${eur(r.a.eh)}</td><td>${r.a.tph != null ? nf(r.a.tph, 2) : '—'}</td><td>${nf(r.a.tk)}${(r.a.tw || r.a.tmn) ? `<span class="c">M ${nf(r.a.tw)} · H ${nf(r.a.tmn)}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+      return `<div class="eq-wrap"><table class="eq-t"><thead><tr><th class="l">${head}</th><th>Facturación</th><th>vs ${esc(refTxt2 || refTxt)}</th><th>Servicios</th><th>Producto</th><th title="Ticket medio global">T. medio</th><th title="Ticket medio mujer">TM mujer</th><th title="Ticket medio hombre">TM hombre</th><th title="Tickets con producto">Tk c/ prod.</th>${fteCol ? '<th title="Facturación por FTE al mes (FTE del P&amp;L)">Fact./FTE</th>' : ''}<th>Ocup.</th><th>€/hora</th><th title="Tickets por hora">Tk/hora</th><th>Tickets</th></tr></thead><tbody>${list.map((r, i) => `<tr data-i="${off + i}" tabindex="0"><td class="l"><b>${esc(r.l)}</b><span class="c">${esc(r.c)}</span>${barra(r, mx)}</td><td>${eur(r.a.tot)}</td><td class="${cls(r.a.tot, r.a.ref)}">${vs(r.a.tot, r.a.ref)}</td><td>${eur(r.a.s)}</td><td>${eur(r.a.p)}<span class="c">${r.a.tot ? nf(r.a.p / r.a.tot * 100, 1) + ' %' : ''}</span></td><td><b>${eur(r.a.tm)}</b></td><td>${eur(r.a.tmw)}</td><td>${eur(r.a.tmh)}</td><td>${pct(r.a.tpp)}</td>${fteCol ? `<td>${r.a.vfte != null ? eur(r.a.vfte) : '—'}${r.a.fte ? `<span class="c">${nf(r.a.fte, 1)} FTE</span>` : ''}</td>` : ''}<td>${pct(r.a.occ)}</td><td>${eur(r.a.eh)}</td><td>${r.a.tph != null ? nf(r.a.tph, 2) : '—'}</td><td>${nf(r.a.tk)}${(r.a.tw || r.a.tmn) ? `<span class="c">M ${nf(r.a.tw)} · H ${nf(r.a.tmn)}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
     };
     // Mezcla de un grupo de salones: cuota de cada familia/marca por facturación (pf) y por tickets/unidades (pq).
     // Mezcla de un grupo de salones: cuota de cada familia/marca por facturación (pf), unidades (pu) y tickets (pt).
@@ -568,16 +635,18 @@ export async function renderDashboard(el, sid, ctx) {
       ${tabsH}
       <div class="eq-bar">
         ${amSel}${periSel}${salonTag}
-        <label>Periodo<select class="input" id="eq-per"><option value="mes" ${F.per === 'mes' ? 'selected' : ''}>Solo el mes</option><option value="ytd" ${F.per === 'ytd' ? 'selected' : ''}>Acumulado del año</option></select></label>
-        <label>${F.per === 'ytd' ? 'Hasta' : 'Mes'}<select class="input" id="eq-mes">${D.meses.map((m) => `<option value="${m}" ${m === mk ? 'selected' : ''}>${MES[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}</option>`).join('')}</select></label>
-        ${refSel}
+        <label>Periodo<select class="input" id="eq-per"><optgroup label="Días comparables">${DPER.map(([k2, l2]) => `<option value="${k2}" ${F.per === k2 ? 'selected' : ''}>${l2}</option>`).join('')}</optgroup><optgroup label="Meses cerrados"><option value="mes" ${F.per === 'mes' ? 'selected' : ''}>Solo el mes</option><option value="ytd" ${F.per === 'ytd' ? 'selected' : ''}>Acumulado del año</option></optgroup></select></label>
+        ${porDias ? (F.per === 'd_rango' ? `<label>Desde<input type="date" class="input" id="eq-d0" value="${dR[0]}"></label><label>Hasta<input type="date" class="input" id="eq-d1" value="${dR[1]}"></label>` : '')
+          + `<label>Comparar con<select class="input" id="eq-dcmp">${DCMP.map(([k2, l2]) => `<option value="${k2}" ${F.dcmp === k2 ? 'selected' : ''}>${l2}</option>`).join('')}</select></label>`
+          : `<label>${F.per === 'ytd' ? 'Hasta' : 'Mes'}<select class="input" id="eq-mes">${D.meses.map((m) => `<option value="${m}" ${m === mk ? 'selected' : ''}>${MES[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}</option>`).join('')}</select></label>${refSel}`}
         ${opcCmp.length ? `<label>Línea de media<select class="input" id="eq-cmp">${opcCmp.map(([k2, l2]) => `<option value="${k2}" ${k2 === cmpK ? 'selected' : ''}>${l2}</option>`).join('')}</select></label>` : ''}
         <span class="eq-ley"><i class="sv"></i> Servicio <i class="pr"></i> Producto${opcCmp.length && cmpK ? ' <b class="mk-l"></b> Media' : ''}</span>
       </div>
+      ${porDias ? `<div class="eq-rango"><span><b>${esc(fRango(dR[0], dR[1]))}</b> (${nDias(dR[0], dR[1])} ${nDias(dR[0], dR[1]) === 1 ? 'día' : 'días'})</span>${dC ? `<span>frente a <b>${esc(fRango(dC[0], dC[1]))}</b></span><span class="sub">${F.dcmp === 'py7' || F.dcmp === 'ant' ? 'mismos días de la semana' : 'mismas fechas'}</span>` : '<span class="sub">sin comparación</span>'}${F._dOk ? '' : '<span class="sub">· leyendo la venta diaria…</span>'}${diaFalta ? `<span class="eq-bad">${esc(diaFalta)}</span>` : ''}</div>` : ''}
       <nav class="eq-crumbs">${crumbs.map(([l, d], i) => i === crumbs.length - 1 ? `<b>${esc(l)}</b>` : `<button data-d="${d}">${esc(l)}</button> ›`).join(' ')}${fichaLocal ? `<span style="margin-left:auto"><button id="eq-flocal">Ficha del local ›</button></span>` : ''}</nav>
       <div class="eq-k">${kpis(a, P.length >= 3)}</div>
       ${P.length >= 3 ? '' : plKpis(P.length === 0 ? S : P.length === 1 ? S.filter((s) => s.marca === P[0]) : S.filter((s) => s.id === P[1]))}
-      ${P.length >= 3 || F.per === 'ytd' ? '' : comBlock(P.length === 0 ? S : P.length === 1 ? S.filter((s) => s.marca === P[0]) : S.filter((s) => s.id === P[1]), P.length === 2 ? 'salon' : P.length === 0 && !F.am ? 'red' : 'salones')}
+      ${P.length >= 3 || F.per === 'ytd' || porDias ? '' : comBlock(P.length === 0 ? S : P.length === 1 ? S.filter((s) => s.marca === P[0]) : S.filter((s) => s.id === P[1]), P.length === 2 ? 'salon' : P.length === 0 && !F.am ? 'red' : 'salones')}
       ${body}</div>`;
     C.bindMenu?.(el);
     bindTips(el);
@@ -586,7 +655,10 @@ export async function renderDashboard(el, sid, ctx) {
     el.querySelectorAll('.eq-modo').forEach((x) => x.addEventListener('change', () => { F.modo[x.dataset.k] = x.value; draw(); }));
     el.querySelector('#eq-cmp')?.addEventListener('change', (e) => { F.cmp = e.target.value; draw(); });
     el.querySelector('#eq-per').addEventListener('change', (e) => { F.per = e.target.value; draw(); });
-    el.querySelector('#eq-mes').addEventListener('change', (e) => { F.mes = e.target.value; draw(); });
+    el.querySelector('#eq-mes')?.addEventListener('change', (e) => { F.mes = e.target.value; draw(); });
+    el.querySelector('#eq-dcmp')?.addEventListener('change', (e) => { F.dcmp = e.target.value; draw(); });
+    el.querySelector('#eq-d0')?.addEventListener('change', (e) => { F.d0 = e.target.value; draw(); });
+    el.querySelector('#eq-d1')?.addEventListener('change', (e) => { F.d1 = e.target.value; draw(); });
     const ponAm = (m) => { F.am = m; F.path = []; if (F.rk) { F.rk.salon = ''; for (const t of ['producto', 'servicio']) F.rk[t].path = []; } };
     el.querySelectorAll('.eq-crumbs button[data-d]').forEach((b) => b.addEventListener('click', () => { eqApilar(F); if (b.dataset.d === 'red') ponAm(''); else F.path = F.path.slice(0, +b.dataset.d); draw(); }));
     el.querySelector('#eq-flocal')?.addEventListener('click', () => { location.hash = 'local-' + fichaLocal; });
