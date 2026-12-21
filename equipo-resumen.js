@@ -203,7 +203,8 @@ export async function render(box, x) {
   const pascua = (y) => { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k2 = c % 4, l = (32 + 2 * e + 2 * i - h - k2) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1; return `${y}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`; };
   const FIJOS = { '01-01': 'Año Nuevo', '01-06': 'Reyes', '05-01': 'Día del Trabajo', '08-15': 'Asunción', '10-12': 'Fiesta Nacional', '11-01': 'Todos los Santos', '12-06': 'Constitución', '12-08': 'Inmaculada', '12-25': 'Navidad' };
   const festivo = (d) => FIJOS[d.slice(5)] || (addD(pascua(+d.slice(0, 4)), -2) === d ? 'Viernes Santo' : '');
-  const incl = new Set([...sh.keys()]);
+  // Solo salones LFL (mismo perímetro que «LFL» del resumen): si no, los cierres y aperturas tapan el efecto calendario.
+  const incl = new Set(filas.filter((f) => !f.man && f.tipo === 'LFL' && (f.can ? !f.mond : !f.omc) && f.a.t > 0 && f.b.t > 0).map((f) => f.id));
   const porDia = (rows) => { const m = {}; for (const r of rows) if (incl.has(r.mx_shop)) m[r.fecha] = (m[r.fecha] || 0) + (+r.servicios || 0) + (+r.productos || 0) + (+r.otros || 0); return m; };
   const dA = porDia(A), dB = porDia(B);
   const DS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
@@ -217,7 +218,7 @@ export async function render(box, x) {
   const crec = (a, b) => (b ? (a / b - 1) * 100 : null);
   const gT = crec(ta, tb), gC = crec(ca, cb);
   const sg = (v) => (v == null ? '—' : `${v >= 0 ? '+' : '−'}${x.nf(Math.abs(v), 1)} %`);
-  const calTxt = desc.length ? `Festivos distintos: ${desc.map((z) => `${fdc(z.d)}${z.fa ? ' (' + z.fa + ')' : ''} frente a ${fdc(z.c)}${z.fb ? ' (' + z.fb + ')' : ''}: ${z.dif >= 0 ? '+' : '−'}${x.nf(Math.abs(z.dif))} €`).join('; ')}. Crecimiento corregido por calendario (sin esos días): <b>${sg(gC)}</b> frente a ${sg(gT)} sin corregir (con IVA).` : '';
+  const calTxt = desc.length ? `Festivos distintos: ${desc.map((z) => `${fdc(z.d)}${z.fa ? ' (' + z.fa + ')' : ''} frente a ${fdc(z.c)}${z.fb ? ' (' + z.fb + ')' : ''}: ${z.dif >= 0 ? '+' : '−'}${x.nf(Math.abs(z.dif))} €`).join('; ')}. Crecimiento LFL corregido por calendario (sin esos días): <b>${sg(gC)}</b> frente a ${sg(gT)} sin corregir (salones LFL, días con IVA).` : '';
   const avisoCal = calTxt ? `<div class="rs-aviso" style="background:#eff6ff;border-color:#bfdbfe;color:#1e3a8a">${calTxt}</div>` : '';
   const sinBg = totT.q == null ? '<li>Sin budget del P&amp;L para este periodo: la columna Budget sale vacía.</li>' : '';
 
