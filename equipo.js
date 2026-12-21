@@ -792,6 +792,17 @@ export async function renderCarga(el, sid, ctx) {
         msg.innerHTML = `<div class="card">Cargados ${nf(fl.length)} productos de ${anio}.${r2.error ? ' El cruce del margen tarda: se termina aparte.' : ` Margen del año anterior en ${nf(r2.data || 0)} filas.`}</div>`;
         return;
       }
+      // Venta diaria por salón y profesional (maxneo-venta-dia-*.json: { fuente, filas: [{ fecha, mx_shop, prof_id, nombre, servicios, … }] })
+      if (Array.isArray(J.venta_dia)) {
+        const fl = J.venta_dia; let n = 0;
+        for (let i = 0; i < fl.length; i += 1500) {
+          const { error } = await C.sb.rpc('equipo_cargar_dia', { p: { fuente: J.fuente || 'maxneo_historico', filas: fl.slice(i, i + 1500) } }); if (error) throw error;
+          n += Math.min(1500, fl.length - i); msg.innerHTML = `<div class="card">Guardando la venta diaria… ${nf(n)} de ${nf(fl.length)} filas</div>`;
+        }
+        C.toast?.(`Cargadas ${nf(fl.length)} filas de venta diaria`);
+        msg.innerHTML = `<div class="card">Cargadas ${nf(fl.length)} filas de venta diaria (${esc(J.desde || '')} – ${esc(J.hasta || '')}).</div>`;
+        return;
+      }
       const R = filasDesdePanel(J);
       if (!R.salones.length) throw new Error('El archivo no trae datos de salones propios');
       let carga = null; let n = 0;
