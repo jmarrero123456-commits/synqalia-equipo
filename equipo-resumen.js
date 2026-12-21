@@ -98,7 +98,7 @@ export async function render(box, x) {
       const l = L.get(local_id); if (!l || l.propio === false) return null;
       const am = l.responsable || 'Sin área manager';
       if (isAdmin() ? (F.am && am !== F.am) : (l.responsable_email || '').toLowerCase() !== me) return null;
-      s = { id, local_id, n: l.nombre, marca: l.marca || '', am, m: {}, lfl: l.estado === 'cerrado' ? 'CL' : '' };
+      s = { id, local_id, n: l.nombre, marca: l.marca || '', am, m: {}, lfl: l.estado === 'cerrado' ? 'CL' : '', lflPl: '' };
     }
     const o = { s, a: { t: 0, s: 0, p: 0 }, b: { t: 0, s: 0, p: 0 }, man: false }; sh.set(id, o); return o;
   };
@@ -126,7 +126,10 @@ export async function render(box, x) {
     const b = { t: o.b.t / k, p: o.b.p / k }; b.e = (o.b.s / k) * eb; b.s = b.t - b.p - b.e;
     const can = /davinia/i.test(s.am);
     const omc = /oh my cut|^omc/i.test(s.marca || '') || /^omc/i.test(s.n || '');
-    let tipo = s.lfl || (a.t > 0 ? (b.t > 0 ? 'LFL' : 'OP') : 'CL');
+    // Tipo del P&L (LFL/OP/CL). Un salón que vende en el periodo no es un cierre aunque su ficha diga «cerrado»
+    // (lo trata como apertura, igual que el Weekly); uno sin venta y con venta el año pasado, sí.
+    let tipo = s.lflPl || (s.lfl !== 'CL' ? s.lfl : '') || (a.t > 0 ? (b.t > 0 ? 'LFL' : 'OP') : 'CL');
+    if (tipo === 'CL' && a.t > 0) tipo = 'OP';
     if (a.t <= 0 && b.t > 0) tipo = 'CL';
     filas.push({ id: s.id, n: s.n, am: s.am, can, omc, mond: /^sq-/.test(s.id), tipo, a, b, bg: bgDe(s) });
   }
