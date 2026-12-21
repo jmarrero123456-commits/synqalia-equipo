@@ -88,8 +88,17 @@ function css() {
   document.head.appendChild(s);
 }
 
-async function todo(q) { const out = []; for (let f = 0; ; f += 1000) { const { data, error } = await q().range(f, f + 999); if (error) throw error; out.push(...(data || [])); if (!data || data.length < 1000) break; } return out; }
+// Páginas de 1.000 filas pedidas de 4 en 4 a la vez (antes de una en una: el Dashboard tardaba ~11 s; Jaime, 21/12).
+async function todo(q) {
+  const out = [];
+  for (let f = 0; ; f += 4000) {
+    const rs = await Promise.all([0, 1, 2, 3].map((i) => q().range(f + i * 1000, f + i * 1000 + 999)));
+    for (const { data, error } of rs) { if (error) throw error; out.push(...(data || [])); }
+    if (rs.some(({ data }) => !data || data.length < 1000)) return out;
+  }
+}
 
+let DCACHE = { k: '', t: 0, D: null };
 /* ---------- datos ---------- */
 async function cargarDatos(anio) {
   const co = EMPRESA(); const d0 = `${anio}-01-01`, d1 = `${anio}-12-31`;
@@ -308,7 +317,10 @@ export async function renderDashboard(el, sid, ctx) {
   const F = (C.S.eqF ||= { anio: new Date().getFullYear(), am: '', mes: '', per: 'd_mes', peri: 'LFL', path: [] });
   F.per ||= 'd_mes'; F.det ||= {}; F.modo ||= {};
   let D;
-  try { D = await cargarDatos(F.anio); } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', '')}<div class="card"><h3>No puedes ver estos datos</h3><p class="sub">${esc(e.message || '')}</p></div></div>`; return; }
+  // Los datos del año se guardan 5 minutos en memoria (por persona y «Ver como»): volver de la ficha de un trabajador
+  // o de otra pantalla no los vuelve a leer.
+  const ck = [EMPRESA(), C.S.me?.email || '', JSON.stringify(C.S.verComo || null), C.S.me?.role || '', F.anio].join('|');
+  try { if (DCACHE.k === ck && Date.now() - DCACHE.t < 300000) D = DCACHE.D; else { D = await cargarDatos(F.anio); DCACHE = { k: ck, t: Date.now(), D }; } } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', '')}<div class="card"><h3>No puedes ver estos datos</h3><p class="sub">${esc(e.message || '')}</p></div></div>`; return; }
   if (!D.shops.length) {
     el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', '')}<div class="card"><h3>Aún no hay datos de Maxneo de ${F.anio}</h3><p class="sub">${isAdmin() ? 'Súbelos en Red › Carga de Maxneo.' : 'Jaime los carga a cada cierre de mes y aquí verás tus salones.'}</p></div></div>`;
     C.bindMenu?.(el); return;
