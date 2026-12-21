@@ -6,7 +6,8 @@
 
 import * as RK from './equipo-ranking.js?v=16';
 import * as DIA from './equipo-dia.js?v=2';
-import * as RS from './equipo-resumen.js?v=7';
+import * as RS from './equipo-resumen.js?v=8';
+import * as CP from './equipo-comparativo.js?v=1';
 import { calcularSistema } from './comisiones.js?v=4';
 import { prevision, cobraServicios, hastaDeCarga } from './comisiones-mes.js?v=1';
 
@@ -276,7 +277,7 @@ function ponPeriodo(D, filas) {
       tmm: a.tw ? a.iw / a.tw : null, tmh: a.th ? a.ih / a.th : null, ocupacion: null, horas: null });
   }
 }
-const TABS = [['equipo', 'Equipo'], ['producto', 'Productos'], ['servicio', 'Servicios'], ['dia', 'Día a día'], ['resumen', 'Resumen']];
+const TABS = [['equipo', 'Equipo'], ['producto', 'Productos'], ['servicio', 'Servicios'], ['dia', 'Día a día'], ['resumen', 'Resumen'], ['comparativo', 'Comparativo día a día']];
 export async function renderDashboard(el, sid, ctx) {
   C = ctx || C; css();
   el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', 'Cargando…')}</div>`;
@@ -363,6 +364,13 @@ export async function renderDashboard(el, sid, ctx) {
       el.innerHTML = `<div class="page eq-dash">${C.headHtml('Dashboard de salones', 'Resumen semanal · importes sin IVA, para imprimir en dos hojas A4')}${tabsH}<div class="eq-bar" style="align-items:flex-end">${amSel}</div><div id="eq-rs"></div></div>`;
       C.bindMenu?.(el); bindTabs();
       RS.render(el.querySelector('#eq-rs'), { C, D, F, S: S0, nf, esc, isAdmin, famEje, setAm: (am) => { eqApilar(F); F.am = am; F.path = []; F.tab = 'equipo'; draw(); } });
+      return;
+    }
+    if (F.tab === 'comparativo') {
+      // Cada día frente al mismo día de la semana del año anterior; mismo periodo que «Resumen», con perímetro.
+      el.innerHTML = `<div class="page eq-dash">${C.headHtml('Dashboard de salones', 'Comparativo día a día · importes sin IVA')}${tabsH}<div class="eq-bar" style="align-items:flex-end">${amSel}${periSel}</div><div id="eq-cp"></div></div>`;
+      C.bindMenu?.(el); bindTabs();
+      CP.render(el.querySelector('#eq-cp'), { C, F, S, nf, esc, isAdmin });
       return;
     }
     if (F.tab === 'dia') {
