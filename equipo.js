@@ -268,7 +268,8 @@ function ponPeriodo(D, filas) {
     if (!r.p) { m.t = (+a.s || 0) + (+a.p || 0) + (+a.o || 0); m.py = (+b.s || 0) + (+b.p || 0) + (+b.o || 0); m.tk = +a.tk || 0; m.tkpy = +b.tk || 0; continue; }
     m.st.push({ mx_shop: r.s, local_id: s.local_id, salon: s.n, mes: 'R', prof_id: r.p, nombre: r.n || r.p, categoria: '',
       servicios: +a.s || 0, productos: +a.p || 0, total_py: (+b.s || 0) + (+b.p || 0), servicios_py: +b.s || 0, productos_py: +b.p || 0,
-      tickets: +a.tk || 0, tickets_py: +b.tk || 0, tickets_producto: a.tk != null ? +a.tp || 0 : null, tickets_producto_py: b.tk ? +b.tp || 0 : null,
+      tickets: +a.tk || 0, tickets_py: +b.tk || 0, // El histórico diario de Maxneo no trae tickets con producto (va a 0): sin dato, no 0 %.
+      tickets_producto: +a.tp ? +a.tp : null, tickets_producto_py: +b.tp ? +b.tp : null,
       unidades_producto: +a.up || 0, tickets_mujer: +a.tw || 0, tickets_hombre: +a.th || 0,
       tmm: a.tw ? a.iw / a.tw : null, tmh: a.th ? a.ih / a.th : null, ocupacion: null, horas: null });
   }
