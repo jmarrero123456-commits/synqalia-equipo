@@ -58,7 +58,7 @@ const bars = (rows, max, onclick) => rows.map(([l, v, c, id]) => `<div class="sk
 async function base() {
   const co = EMPRESA();
   const [locs, cg] = await Promise.all([
-    todo(() => C.sb.from('locales').select('id,nombre,marca,estado,responsable,responsable_email,propio').eq('company_id', co).order('id')),
+    todo(() => C.sb.from('locales').select('id,nombre,marca,estado,responsable,responsable_email,propio,zona,provincia').eq('company_id', co).order('id')),
     C.sb.from('stock_cargas').select('id,fecha,created_at,completa,n_items,n_movs,sin_local,fuente,archivo').eq('company_id', co).eq('completa', true).order('fecha', { ascending: false }).limit(1),
   ]);
   const ult = (cg.data || [])[0] || null;
@@ -161,8 +161,22 @@ async function tabRed(body, B, irSalon) {
 
 async function tabBuscar(body, B) {
   const q = C.S.skQ || '';
-  body.innerHTML = `<div class="sk-bar"><label style="flex:1;min-width:220px">Producto, marca o referencia<input id="sk-q" value="${esc(q)}" placeholder="Por ejemplo: GHD plancha" style="width:100%"></label></div><div id="sk-res"></div>`;
+  // Filtros por salón: área manager, zona, provincia y marca (de la ficha del local). Empieza con el AM elegido en Red.
+  const F = (C.S.skF ||= { am: C.S.skAm || '', zona: '', prov: '', marca: '' });
+  const loc = (id) => B.L.get(id) || {};
+  const val = { am: (id) => B.amDe(id), zona: (id) => loc(id).zona || 'Sin zona', prov: (id) => loc(id).provincia || 'Sin provincia', marca: (id) => loc(id).marca || 'Sin marca' };
+  const NOMF = { am: 'Área manager', zona: 'Zona', prov: 'Provincia', marca: 'Marca' };
+  const ids = [...new Set(B.dia.map((r) => r.local_id))];
+  const opciones = (k) => [...new Set(ids.map((id) => val[k](id)))].sort((x, y) => x.localeCompare(y));
+  const pasa = (id) => Object.keys(val).every((k) => !F[k] || val[k](id) === F[k]);
+  const sel = (k) => `<label>${NOMF[k]}<select data-skf="${k}"><option value="">Todas</option>${opciones(k).map((o) => `<option ${o === F[k] ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
+  const verFiltros = isAdmin() || opciones('am').length > 1;
+  body.innerHTML = `<div class="sk-bar"><label style="flex:1;min-width:220px">Producto, marca o referencia<input id="sk-q" value="${esc(q)}" placeholder="Por ejemplo: GHD plancha" style="width:100%"></label>
+    ${verFiltros ? sel('am') : ''}${sel('zona')}${sel('prov')}${sel('marca')}
+    ${Object.values(F).some(Boolean) ? '<button class="btn" id="sk-fx">Quitar filtros</button>' : ''}</div><div id="sk-res"></div>`;
   const inp = body.querySelector('#sk-q'), res = body.querySelector('#sk-res');
+  body.querySelectorAll('[data-skf]').forEach((s) => s.onchange = () => { F[s.dataset.skf] = s.value; tabBuscar(body, B); });
+  const fx = body.querySelector('#sk-fx'); if (fx) fx.onclick = () => { C.S.skF = { am: '', zona: '', prov: '', marca: '' }; tabBuscar(body, B); };
   let t;
   const buscar = async () => {
     const v = inp.value.trim(); C.S.skQ = v;
@@ -170,22 +184,28 @@ async function tabBuscar(body, B) {
     res.innerHTML = '<div class="card"><div class="empty">Buscando…</div></div>';
     let qy = C.sb.from('stock_actual').select('almacen,local_id,producto,cantidad,maximo,valor,ult_venta').eq('company_id', B.co).gt('cantidad', 0);
     v.split(/\s+/).filter(Boolean).slice(0, 5).forEach((w) => { qy = qy.ilike('producto', `%${w.replace(/[%_,()]/g, '')}%`); });
-    const { data, error } = await qy.order('cantidad', { ascending: false }).limit(1500);
+    const { data, error } = await qy.order('cantidad', { ascending: false }).limit(3000);
     if (error) { res.innerHTML = `<div class="card"><p class="sub">${esc(error.message)}</p></div>`; return; }
-    const rows = data || [];
-    if (!rows.length) { res.innerHTML = '<div class="card"><div class="empty">Ningún salón tiene stock de eso.</div></div>'; return; }
+    const rows = (data || []).filter((r) => pasa(r.local_id));
+    if (!rows.length) { res.innerHTML = `<div class="card"><div class="empty">Ningún salón${Object.values(F).some(Boolean) ? ' de este filtro' : ''} tiene stock de eso.</div></div>`; return; }
     const prods = {}; rows.forEach((r) => { (prods[r.producto] ||= []).push(r); });
     const lista = Object.entries(prods).map(([p, rs]) => [p, rs, rs.reduce((a, r) => a + Number(r.cantidad), 0)]).sort((a, b) => b[2] - a[2]);
     const totU = rows.reduce((a, r) => a + Number(r.cantidad), 0), totV = rows.reduce((a, r) => a + Number(r.valor || 0), 0);
+    // Reparto de lo encontrado por área manager y por zona; pulsar una fila filtra.
+    const reparto = (k) => { const g = {}; rows.forEach((r) => { const x = val[k](r.local_id); const o = (g[x] ||= { u: 0, v: 0, s: new Set() }); o.u += Number(r.cantidad); o.v += Number(r.valor || 0); o.s.add(r.local_id || r.almacen); });
+      return `<div class="card"><h3>Por ${NOMF[k].toLowerCase()}</h3><div class="sk-wrap"><table class="sk-t"><thead><tr><th>${NOMF[k]}</th><th class="n">Salones</th><th class="n">Uds</th><th class="n">Valor</th></tr></thead><tbody>
+        ${Object.entries(g).sort((a, b) => b[1].u - a[1].u).map(([x, o]) => `<tr><td>${F[k] ? esc(x) : `<button class="sk-in" data-skrep="${k}" data-v="${esc(x)}">${esc(x)}</button>`}</td><td class="n">${nf(o.s.size)}</td><td class="n">${nf(o.u)}</td><td class="n">${eur(o.v)}</td></tr>`).join('')}</tbody></table></div></div>`; };
     res.innerHTML = `<div class="sk-k"><div><div class="t">Unidades</div><div class="v">${nf(totU)}</div><div class="s">${nf(lista.length)} referencias</div></div>
       <div><div class="t">Salones</div><div class="v">${nf(new Set(rows.map((r) => r.almacen)).size)}</div></div><div><div class="t">Valor a coste</div><div class="v">${eur(totV)}</div></div></div>
+      <div class="sk-2" style="margin-bottom:14px">${verFiltros && !F.am ? reparto('am') : ''}${!F.zona ? reparto('zona') : ''}</div>
       ${lista.slice(0, 40).map(([p, rs, u]) => {
         const sobra = rs.filter((r) => Number(r.maximo) > 0 && Number(r.cantidad) > 2 * Number(r.maximo));
-        return `<div class="card"><h3>${esc(p)} · ${nf(u)} uds</h3><div class="sk-wrap"><table class="sk-t"><thead><tr><th>Salón</th><th>Área manager</th><th class="n">Uds</th><th class="n">Máx.</th><th>Última venta</th><th>Lectura</th></tr></thead><tbody>
+        return `<div class="card"><h3>${esc(p)} · ${nf(u)} uds</h3><div class="sk-wrap"><table class="sk-t"><thead><tr><th>Salón</th><th>Área manager</th><th>Zona</th><th class="n">Uds</th><th class="n">Máx.</th><th>Última venta</th><th>Lectura</th></tr></thead><tbody>
         ${rs.sort((a, b) => b.cantidad - a.cantidad).map((r) => { const c = Number(r.cantidad), m = Number(r.maximo || 0); const ce = B.cerrado(r.local_id);
-          return `<tr><td>${esc(B.nombreDe(r))}</td><td>${esc(B.amDe(r.local_id))}</td><td class="n">${nf(c)}</td><td class="n">${m ? nf(m) : '—'}</td><td>${r.ult_venta ? C.fmtD(r.ult_venta) : '—'}</td><td>${ce ? '<span class="sk-chip r">salón cerrado: recoger</span>' : m && c > 2 * m ? `<span class="sk-chip a">sobran ${nf(c - m)}</span>` : '<span class="sk-chip g">bien</span>'}</td></tr>`; }).join('')}
+          return `<tr><td>${esc(B.nombreDe(r))}</td><td>${esc(B.amDe(r.local_id))}</td><td>${esc(val.zona(r.local_id))}</td><td class="n">${nf(c)}</td><td class="n">${m ? nf(m) : '—'}</td><td>${r.ult_venta ? C.fmtD(r.ult_venta) : '—'}</td><td>${ce ? '<span class="sk-chip r">salón cerrado: recoger</span>' : m && c > 2 * m ? `<span class="sk-chip a">sobran ${nf(c - m)}</span>` : '<span class="sk-chip g">bien</span>'}</td></tr>`; }).join('')}
         </tbody></table></div>${sobra.length ? `<p class="sub" style="margin-top:6px">Se puede mover a salones de la misma área manager que estén a cero o devolver al almacén central. El traspaso se hace en Maxneo.</p>` : ''}</div>`; }).join('')}
       ${lista.length > 40 ? `<p class="sub">Hay ${lista.length - 40} referencias más: afina la búsqueda.</p>` : ''}`;
+    res.querySelectorAll('[data-skrep]').forEach((b) => b.onclick = () => { F[b.dataset.skrep] = b.dataset.v; tabBuscar(body, B); });
   };
   inp.oninput = () => { clearTimeout(t); t = setTimeout(buscar, 350); };
   buscar();
