@@ -368,6 +368,7 @@
       <button type="button" class="sqv-rb no" data-ring="no" aria-label="Rechazar" title="Rechazar">${I.end}</button>
       <button type="button" class="sqv-rb si" data-ring="si" aria-label="${teams ? 'Unirse en Teams' : 'Contestar'}" title="${teams ? 'Unirse en Teams' : 'Contestar'}">${teams ? I.teams : I.video}</button>`;
     document.body.appendChild(ringEl);
+    if (window.parent !== window) window.parent.__sqZonas?.alFrente(); // Mi trabajo cargado por detrás (zonas.js): se pone delante
     ringEl.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-ring]'); if (!b) return;
       const call = ringCall; stopRing();

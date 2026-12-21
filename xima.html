@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="zonas.js?v=1"></script>
 <script>/* Tablets (pantalla táctil con lado corto ≥ 700 px): todo más grande (hasta un 40 %) para leer cómodo, como la app de Claude, en cualquier tablet y en la aplicación instalada. El PC con ratón no cambia.
    Si el navegador no respeta el viewport (p. ej. «versión de escritorio» de Samsung Internet), se aplica zoom a la página.
    El zoom que hizo falta se recuerda y se aplica antes de pintar: al cambiar de zona la página (y la franja de arriba) no encoge ni crece. */
@@ -10,6 +11,7 @@
   var html = document.documentElement;
   try { if (localStorage.getItem('sq-xima') === '1') html.classList.add('sq-xima-on'); } catch (e) {}
   var m = document.querySelector('meta[name="viewport"]'); if (!m || !window.matchMedia) return;
+  if (html.classList.contains('sq-marco')) { try { if (parent.document.documentElement.classList.contains('sq-tablet')) html.classList.add('sq-tablet'); } catch (e) {} return; } // dentro de la página base (zonas.js): la escala ya la pone ella
   var ESCALA = 1.4, MIN_ANCHO = 680, KEY = 'sq-zoom';
   function guarda(z) { try { if (z) localStorage.setItem(KEY, z); else localStorage.removeItem(KEY); } catch (e) {} }
   function fit() {
@@ -1898,6 +1900,14 @@ async function saveConfigDoc(path,data,msg){
  try{if(store.db)await store.db.doc(path).set(data);else lsSet('sa.'+path,data);toast(msg)}
  catch(e){toast(e?.code==='invalid_argument'?'Solo los editores pueden guardar esto.':'No se pudo guardar.')}
 }
+// Proyecto pedido en la dirección (#proyecto-<id>/<pestaña>): se abre cuando ya está en la lista
+function xsAbrePendiente(){if(!pendingOpen)return false;const pr=PROJECTS.find(x=>x.id===pendingOpen);if(!pr)return false;
+ pendingOpen=null;xsOpenProject(pr.id);history.replaceState(null,'','#proyecto-'+P.id);
+ if(pendingTab){const o=OPENS.find(o=>o.p.id===pr.id);const t=pendingTab;pendingTab=null;if(o&&XS_SECS.includes(t))xsActivate(o,t)}return true}
+// zonas.js: abrir un enlace de otro módulo sin recargar Xima, y saber si hay cambios sin guardar
+window.__sqAbrir=url=>{const u=new URL(url),h=u.hash.slice(1);if(u.search||!h.startsWith('proyecto-'))return false;
+ pendingOpen=decodeURIComponent(h.slice(9).split('/')[0]);pendingTab=h.split('/')[1]||null;xsAbrePendiente();return true};
+window.__sqSinGuardar=()=>!!dirty||OPENS.some(o=>o.dirty);
 async function initCaps(){
  if(!window.claude?.use){loadLocal();return}
  try{sampleFn=await claude.use('sample')}catch{}
@@ -1906,7 +1916,7 @@ async function initCaps(){
  if(!db){loadLocal();return}
  store.db=db;
  try{const u=await claude.use('user');if(u){const ce=await u.canEdit?.();if(ce===false)store.canEdit=false}}catch{}
- db.collection('projects').onSnapshot(s=>{PROJECTS=s.docs.map(d=>d.data());if(typeof xsRestaura==='function'&&xsPendRestore)xsRestaura();if(pendingOpen){const pr=PROJECTS.find(x=>x.id===pendingOpen);if(pr){pendingOpen=null;xsOpenProject(pr.id);history.replaceState(null,'','#proyecto-'+P.id);if(pendingTab){const o=OPENS.find(o=>o.p.id===pr.id);const t=pendingTab;pendingTab=null;if(o&&XS_SECS.includes(t))xsActivate(o,t)}}}if(tab==='proyectos')renderProyectos();xsSync()},()=>{});
+ db.collection('projects').onSnapshot(s=>{PROJECTS=s.docs.map(d=>d.data());if(typeof xsRestaura==='function'&&xsPendRestore)xsRestaura();xsAbrePendiente();if(tab==='proyectos')renderProyectos();xsSync()},()=>{});
  db.doc('config/brands').onSnapshot(s=>{if(s.exists&&!cfgDirty){const d=s.data();if(d.brands&&Object.keys(d.brands).length){BRANDS=normBrands(clone(d.brands));if(!BRANDS[cfgBrand])cfgBrand=Object.keys(BRANDS)[0];if(tab==='config')renderConfig()}}},()=>{});
  db.doc('config/obra').onSnapshot(s=>{if(s.exists&&!cfgDirty){const d=s.data();if(Array.isArray(d.niveles)&&d.niveles.length){OBRA=clone(d.niveles);refreshAll()}}},()=>{});
  db.doc('config/agent').onSnapshot(s=>{if(s.exists&&!cfgDirty){const d=s.data();if(d.params)AGENT={params:{...DEFAULT_AGENT.params,...d.params},criterios:d.criterios||[]};renderKPIs();if(tab==='config')renderConfig();else if(tab==='analisis')updateAnalisis()}},()=>{});
