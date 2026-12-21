@@ -621,7 +621,7 @@ export async function renderDashboard(el, sid, ctx) {
         + k('T. medio mujer', eur(a.tmw), a.tw && tkT ? `${nf(a.tw)} tickets · ${nf(a.tw / tkT * 100, 0)} %` : '')
         + k('T. medio hombre', eur(a.tmh), a.tmn && tkT ? `${nf(a.tmn)} tickets · ${nf(a.tmn / tkT * 100, 0)} %` : '')
         + k('Tk c/ producto', pct(a.tpp), [a.up ? nf(a.up) + ' uds' : '', dpp(a.tpp, a.tppy)].filter(Boolean).join(' · '))
-        + (prof ? '' : k('Fact. / FTE', a.vfte != null ? eur(a.vfte) : '—', a.fte ? `al mes · ${nf(a.fte, 1)} FTE${a.fteUlt ? ` (${MES[+a.fteUlt.slice(5, 7) - 1]})` : ''}` : 'sin FTE en el P&amp;L'))
+        + (prof ? '' : k('Fact. / FTE', a.vfte != null ? eur(a.vfte) : '—', a.fte ? `${porDias ? 'en el periodo' : 'al mes'} · ${nf(a.fte, 1)} FTE${a.fteUlt ? ` (${MES[+a.fteUlt.slice(5, 7) - 1]})` : ''}` : 'sin FTE en el P&amp;L'))
         + k('Ocupación', pct(a.occ), dpp(a.occ, a.occpy) || (a.h ? `${nf(a.hb)} h de ${nf(a.h)} h` : ''))
         + k('Horas trab.', a.h ? nf(a.h) + ' h' : '—', a.h ? `ocupadas ${nf(a.hb)} h · libres ${nf(Math.max(0, a.h - a.hb))} h` : '')
         + k('€ / hora', eur(a.eh), dv(a.eh || 0, a.ehpy))
