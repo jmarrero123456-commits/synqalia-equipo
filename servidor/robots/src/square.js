@@ -1,7 +1,8 @@
 // Robot de Square (solo lectura) · salones Mondame de Tenerife (OMC! Añaza, La Laguna, Martiánez y Siam Mall).
 // Usa la API OFICIAL de Square con un permiso OAuth de solo lectura que el dueño de la cuenta autoriza una vez
 // (ver src/square-autorizar.js). No usa navegador ni la contraseña de nadie.
-// Junta en un JSON las ventas del mes en curso por salón, estilista, familia (categoría) y producto, y lo sube a
+// Junta en un JSON las ventas del mes en curso por salón, estilista, familia (categoría) y producto, y la venta de
+// cada día por salón y estilista (equipo_venta_dia), y lo sube a
 // Synqalia («ingesta», tipo square_dia). Synqalia lo carga con square_cargar_servicio() en las tablas equipo_*.
 //
 // Estilista de cada línea: la API de Square no da el «atribuido a» de cada línea (sí sale en el panel web). Se toma
@@ -190,7 +191,7 @@ async function main() {
     }
     const cat = await catalogo(ids);
 
-    const S = new Map(), P = new Map(), D = new Map();
+    const S = new Map(), P = new Map(), D = new Map(), V = new Map();
     const suma = (map, k, base, f) => { const x = map.get(k) || { ...base }; f(x); map.set(k, x); };
     for (const o of ords) {
       const dia = diaCanarias(Date.parse(o.closed_at || o.created_at));
@@ -207,11 +208,20 @@ async function main() {
         const uds = signo * Number(l.quantity || 0);
         const s = S.get(o.location_id) || { ubicacion: o.location_id, facturacion: 0, neta: 0, tickets: new Set(), servicios_n: 0, otros: {} };
         S.set(o.location_id, s);
-        if (c !== 'servicio' && c !== 'producto') { s.otros[c] = (s.otros[c] || 0) + imp; continue; }
-        s.facturacion += imp; s.neta += net; if (signo > 0) s.tickets.add(o.id); if (c === 'servicio') s.servicios_n += uds;
         const seg = segs.find((x) => x.service_variation_id === l.catalog_object_id) || segs[0];
         const tm = seg?.team_member_id || null;
         const prof = tm || `sin-${o.location_id}`;
+        // Venta diaria (equipo_venta_dia): total del salón (prof '') y por estilista.
+        for (const pid of ['', prof]) suma(V, [dia, o.location_id, pid].join('|'), { fecha: dia, ubicacion: o.location_id, prof: pid,
+          nombre: pid ? (tm ? (nombre.get(tm)?.nombre || tm) : 'Sin asignar') : null, servicios: 0, productos: 0, otros: 0, unidades_producto: 0,
+          tickets: new Set(), tickets_producto: new Set() }, (v) => {
+          if (c === 'servicio') v.servicios += imp;
+          else if (c === 'producto') { v.productos += imp; v.unidades_producto += uds; if (signo > 0) v.tickets_producto.add(o.id); }
+          else v.otros += imp;
+          if (signo > 0 && (c === 'servicio' || c === 'producto')) v.tickets.add(o.id);
+        });
+        if (c !== 'servicio' && c !== 'producto') { s.otros[c] = (s.otros[c] || 0) + imp; continue; }
+        s.facturacion += imp; s.neta += net; if (signo > 0) s.tickets.add(o.id); if (c === 'servicio') s.servicios_n += uds;
         suma(P, `${o.location_id}|${prof}`, { ubicacion: o.location_id, prof, nombre: tm ? (nombre.get(tm)?.nombre || tm) : 'Sin asignar',
           puesto: tm ? (nombre.get(tm)?.puesto || null) : null, servicios: 0, productos: 0, neto: 0, servicios_n: 0, unidades_producto: 0, tickets: new Set(), tickets_producto: new Set() }, (p) => {
           p.neto += net; if (signo > 0) p.tickets.add(o.id);
@@ -240,6 +250,8 @@ async function main() {
         tickets: p.tickets.size, tickets_producto: p.tickets_producto.size })),
       desgloses: [...D.values()].filter((d) => d.tipo.includes('_') || quedan.has(d)).map((d) => ({ ubicacion: d.ubicacion, tipo: d.tipo, prof: d.prof,
         etiqueta: d.etiqueta, grupo: d.grupo || null, importe: r2(d.importe), unidades: d.unidades, tickets: d.tickets.size })),
+      dias: [...V.values()].map((v) => ({ fecha: v.fecha, ubicacion: v.ubicacion, prof: v.prof, nombre: v.nombre, servicios: r2(v.servicios),
+        productos: r2(v.productos), otros: r2(v.otros), unidades_producto: v.unidades_producto, tickets: v.tickets.size, tickets_producto: v.tickets_producto.size })),
       sin_cita: r2([...P.values()].filter((p) => p.prof.startsWith('sin-')).reduce((a, p) => a + p.servicios + p.productos, 0)) });
     log(`Mes ${r.mes}: ${ords.length} tickets, ${bks.length} citas, ${P.size} estilistas`);
   }
