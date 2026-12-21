@@ -6,7 +6,7 @@
 
 import * as RK from './equipo-ranking.js?v=16';
 import * as DIA from './equipo-dia.js?v=2';
-import * as RS from './equipo-resumen.js?v=1';
+import * as RS from './equipo-resumen.js?v=2';
 import { calcularSistema } from './comisiones.js?v=4';
 import { prevision, cobraServicios, hastaDeCarga } from './comisiones-mes.js?v=1';
 
@@ -129,7 +129,7 @@ async function cargarDatos(anio) {
     for (const s of ss) { const m = s.m[mk]; const k = m && m.tn > 0 && m.t > 0 ? m.t / m.tn : 1.21; if (!m) s.m[mk] = { t: 0, py: 0, tn: 0, tk: 0, tkpy: 0, ex: null, st: [], fam: [], br: [], bg: {} }; s.m[mk].bg[r.escenario] = (s.m[mk].bg[r.escenario] || 0) + (+r.ventas || 0) * k / ss.length; }
   }
   // Perímetro: el del P&L (LFL, OP apertura, CL cierre); un local cerrado en su ficha cuenta como cierre.
-  for (const s of shops.values()) { const l = L.get(s.local_id); s.lfl = l?.estado === 'cerrado' ? 'CL' : (lflDe.get(s.local_id)?.lfl || ''); }
+  for (const s of shops.values()) { const l = L.get(s.local_id); s.lflPl = lflDe.get(s.local_id)?.lfl || ''; s.lfl = l?.estado === 'cerrado' ? 'CL' : s.lflPl; }
   const meses = [...new Set(sal.map((r) => r.mes.slice(0, 7)))].sort();
   return { shops: [...shops.values()], meses, cargas: cg.data || [], escenarios: [...escenarios] };
 }
