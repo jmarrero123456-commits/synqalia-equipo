@@ -27,6 +27,9 @@
   function esZona(u) { var z = zonaDe(u); return z === 'equipo' && u.searchParams.get('z') !== 'equipo' ? null : z; }
   var yo = zonaDe(location);
   if (!yo || !window.navigation || !navigation.addEventListener) return;
+  // APAGADO (21/12, 23:55): cargar los módulos por detrás ahogaba la base de datos (37 s en la tablet). Se cambia de página como
+  // antes de la PR 420. Para probarlo en un navegador concreto: localStorage['sq-zonas'] = '1' y recargar.
+  try { if (localStorage.getItem('sq-zonas') !== '1') return; } catch (e) { return; }
   var base = window;
   try { if (window.parent !== window && window.parent.__sqZonas) base = window.parent; } catch (e) { return; }
   if (base === window && window.parent !== window) return; // metida en otra página que no es Synqalia

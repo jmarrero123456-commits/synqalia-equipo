@@ -192,6 +192,7 @@ export function identifica(u) { if (u === usuario) return; vacia(); usuario = u;
 export function arranca(opts) {
   vista = opts.vista; repinta = opts.repinta; credencial = opts.cabeceras;
   if (arranca.ya) return; arranca.ya = true;
+  try { if (localStorage.getItem('sq-zonas') !== '1') return; } catch { return; } // la lectura anticipada va con el cambio de módulo (zonas.js), apagado
   setTimeout(() => calienta(VALE), 8000);
   setInterval(() => { if (document.visibilityState === 'visible') calienta(20 * 60000); }, 5 * 60000);
 }
