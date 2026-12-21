@@ -42,6 +42,7 @@ function css() {
   .lc-dni { font-family:ui-monospace,Menlo,monospace; font-size:12px; color:var(--muted); white-space:nowrap; }
   .lc-st { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; white-space:nowrap; } .lc-st i { width:8px; height:8px; border-radius:50%; display:inline-block; }
   .lc-rev { color:var(--warn); font-weight:700; font-size:12px; }
+  .lc-vence { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:999px; color:#fff; font-size:11px; font-weight:600; white-space:nowrap; }
   .lc-head { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:-4px 0 14px; color:var(--muted); font-size:13.5px; }
   .lc-fotos { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:12px; }
   .lc-fotos figure { margin:0; } .lc-fotos img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:8px; background:var(--soft); cursor:zoom-in; display:block; }
@@ -100,6 +101,15 @@ export function cargasButtons(sid, cur) {
 export function goView(kind, sid) { C.S.view = { kind, id: sid }; location.hash = kind + '-' + sid; }
 export function goLocal(id) { location.hash = 'local-' + id; }
 
+/* ---------- fin de contrato (franquicias) ---------- */
+export function venceTag(fin, nota) {
+  if (!fin && !nota) return '';
+  const d = fin ? Math.round((new Date(fin + 'T12:00:00') - Date.now()) / 864e5) : null;
+  const col = d != null && d < 0 ? '#e2445c' : d != null && d <= 365 ? '#fdab3d' : '#9aa3b2';
+  const t = d == null ? '' : d < 0 ? `venció ${fd(fin)}` : `vence ${fd(fin)}`;
+  return `<span class="lc-vence" style="background:${col}" title="Fin del contrato de franquicia">${esc([t, nota].filter(Boolean).join(' · '))}</span>`;
+}
+
 /* ---------- datos ---------- */
 async function loadLocales() {
   const { data, error } = await C.sb.from('locales')
@@ -115,7 +125,8 @@ export async function renderLista(el, sid, ctx) {
   C = ctx || C; css();
   const sp = C.space(sid);
   el.innerHTML = `<div class="page">${C.headHtml(sid === 'agenda' ? 'Locales' : 'Mis salones', 'Cargando…')}</div>`;
-  const [all, ui] = await Promise.all([loadLocales(), C.sb.rpc('locales_ultima_interaccion')]);
+  const [all, ui, cto] = await Promise.all([loadLocales(), C.sb.rpc('locales_ultima_interaccion'), C.sb.from('local_etapas').select('local_id,fin_contrato,contrato_nota').eq('company_id', EMPRESA()).is('hasta', null).not('fin_contrato', 'is', null)]);
+  const contrato = new Map((cto.data || []).map((r) => [r.local_id, r]));
   const ultima = new Map((ui.data || []).map((r) => [r.local_id, r.fecha]));
   const F = (C.S.lcF ||= {});
   const fijo = sid === 'propios' ? 'propio' : sid === 'franquicias' ? 'franquicia' : null;
@@ -144,7 +155,7 @@ export async function renderLista(el, sid, ctx) {
         ${todosMios ? '' : `<label style="font-size:13px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="lc-mios" ${F.mios ? 'checked' : ''}> Solo los que llevo yo</label>`}
       </div>
       <div class="lc-wrap"><table class="lc-t"><thead><tr><th>ID de salón</th><th>Local</th><th>Marca</th>${dosModelos ? '<th>Modelo</th>' : ''}<th>Titular</th><th>Situación</th><th>Ciudad</th>${todosMios ? '' : '<th>Lo lleva</th>'}<th>Última interacción</th></tr></thead><tbody>
-      ${list.map((l) => { const [t, c] = ESTADO[l.estado] || [l.estado, '#ccc']; return `<tr data-l="${l.id}"><td class="lc-dni">${esc(l.dni || '')}</td><td><b>${esc(l.nombre || '')}</b>${l.revisar ? ' <span class="lc-rev" title="' + esc(l.revisar_nota || '') + '">· revisar</span>' : ''}</td><td>${esc(l.marca || '')}</td>${dosModelos ? `<td>${l.propio ? 'Propio' : 'Franquicia'}</td>` : ''}<td>${esc((l.propio ? l.sociedad : l.franquiciado) || '')}</td><td><span class="lc-st"><i style="background:${c}"></i>${esc(t)}</span></td><td>${esc(l.ciudad || l.provincia || '')}</td>${todosMios ? '' : `<td>${esc(l.responsable || '')}</td>`}<td>${hace(ultima.get(l.id))}</td></tr>`; }).join('') || '<tr><td colspan="9"><div class="empty">No hay locales con estos filtros.</div></td></tr>'}
+      ${list.map((l) => { const [t, c] = ESTADO[l.estado] || [l.estado, '#ccc']; return `<tr data-l="${l.id}"><td class="lc-dni">${esc(l.dni || '')}</td><td><b>${esc(l.nombre || '')}</b>${l.revisar ? ' <span class="lc-rev" title="' + esc(l.revisar_nota || '') + '">· revisar</span>' : ''}${!l.propio && contrato.has(l.id) && (new Date(contrato.get(l.id).fin_contrato) - Date.now() < 365 * 864e5 || contrato.get(l.id).contrato_nota) ? venceTag(contrato.get(l.id).fin_contrato, contrato.get(l.id).contrato_nota) : ''}</td><td>${esc(l.marca || '')}</td>${dosModelos ? `<td>${l.propio ? 'Propio' : 'Franquicia'}</td>` : ''}<td>${esc((l.propio ? l.sociedad : l.franquiciado) || '')}</td><td><span class="lc-st"><i style="background:${c}"></i>${esc(t)}</span></td><td>${esc(l.ciudad || l.provincia || '')}</td>${todosMios ? '' : `<td>${esc(l.responsable || '')}</td>`}<td>${hace(ultima.get(l.id))}</td></tr>`; }).join('') || '<tr><td colspan="9"><div class="empty">No hay locales con estos filtros.</div></td></tr>'}
       </tbody></table></div></div>`;
     const qi = el.querySelector('#lc-q');
     qi.oninput = () => { F.q = qi.value; clearTimeout(F.t); F.t = setTimeout(() => { draw(); const n = el.querySelector('#lc-q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 200); };
@@ -253,6 +264,7 @@ export async function renderFicha(el, id, ctx) {
       <label>${l.propio ? 'Sociedad' : 'Franquiciado'}<span class="v">${esc((l.propio ? l.sociedad : l.franquiciado) || actual?.titular || '')}</span></label>
       <label>Lo lleva${puede.has('etapas') || isAdmin() ? `<select class="input" id="lc-resp"><option value="">— Sin asignar —</option>${(C.S.members || []).slice().sort((a, z) => String(a.name).localeCompare(String(z.name))).map((m) => `<option value="${esc(m.email.toLowerCase())}" ${(l.responsable_email || '').toLowerCase() === m.email.toLowerCase() ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}${l.responsable && !l.responsable_email ? `<option value="" selected>${esc(l.responsable)} (sin usuario)</option>` : ''}</select>` : `<span class="v">${esc(l.responsable || '')}</span>`}</label>
       ${!l.propio && actual ? `<label>Franquiciador (empresa del grupo del contrato)${puede.has('etapas') || isAdmin() ? `<select class="input" id="lc-franq"><option value="">— Sin indicar —</option>${SOCS.map((x) => `<option value="${esc(x.codigo)}" ${x.codigo === actual.franquiciador ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select>` : `<span class="v">${esc(socNom(actual.franquiciador))}</span>`}</label>` : ''}
+      ${!l.propio && actual ? `<label>Fin del contrato de franquicia${puede.has('etapas') || isAdmin() ? `<input class="input" type="date" id="lc-fincto" value="${esc(actual.fin_contrato || '')}">` : `<span class="v">${actual.fin_contrato ? esc(fd(actual.fin_contrato)) : ''}</span>`}${venceTag(actual.fin_contrato, actual.contrato_nota) ? `<span>${venceTag(actual.fin_contrato, actual.contrato_nota)}</span>` : ''}${actual.inicio_contrato ? `<small>Firmado el ${esc(fd(actual.inicio_contrato))}</small>` : ''}</label>` : ''}
       ${actual?.tercero_x3 ? `<label>Tercero X3 facturado (cliente)<span class="v">${esc(actual.tercero_x3)}</span></label>` : ''}
       ${actual?.cif ? `<label>CIF<span class="v">${esc(actual.cif)}</span></label>` : ''}
       ${l.datos?.lfl ? `<label>LFL / CL / OP<span class="v">${esc(l.datos.lfl)}</span></label>` : ''}
@@ -367,6 +379,13 @@ export async function renderFicha(el, id, ctx) {
     const { error } = await sb.rpc('local_cambiar_responsable', { p_local: id, p_email: rs.value || null });
     if (error) return C.err(error);
     C.toast('Cambiado'); again();
+  };
+  const fc = el.querySelector('#lc-fincto');
+  if (fc && actual) fc.onchange = async () => {
+    const { error } = await sb.from('local_etapas').update({ fin_contrato: fc.value || null, updated_by: C.S.me.email }).eq('company_id', EMPRESA()).eq('id', actual.id);
+    if (error) { C.err(error); again(); return; }
+    await sb.from('local_eventos').insert({ company_id: EMPRESA(), local_id: id, tipo: 'cambio', fecha: hoy(), texto: 'Fin del contrato: ' + (fc.value ? fd(fc.value) : 'sin indicar'), autor_email: C.S.me.email.toLowerCase(), autor: C.S.me.name });
+    C.toast('Guardado'); again();
   };
   const fq = el.querySelector('#lc-franq');
   if (fq && actual) fq.onchange = async () => {
