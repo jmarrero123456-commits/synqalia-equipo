@@ -78,13 +78,14 @@ export async function render(box, x) {
   const [d0, d1, c0, c1] = rango(R);
   box.innerHTML = '<p class="sub" style="padding:14px 4px">Cargando…</p>';
   const co = C.S.me?.company_id || 'provalliance';
-  let A = [], B = [], MAN = [], LOC = [];
+  let A = [], B = [], MAN = [], LOC = [], OBJ = [];
   try {
     const q = (a, b) => todo(() => C.sb.from('equipo_venta_dia').select('fecha,mx_shop,local_id,servicios,productos,otros').eq('company_id', co).eq('prof_id', '').gte('fecha', a).lte('fecha', b).order('fecha').order('mx_shop'));
-    [A, B, MAN, LOC] = await Promise.all([
+    [A, B, MAN, LOC, OBJ] = await Promise.all([
       q(d0, d1), q(c0, c1),
       todo(() => C.sb.from('equipo_venta_manual').select('id,local_id,desde,hasta,tipo,total,total_py,nota').eq('company_id', co).order('id')).catch(() => null),
       todo(() => C.sb.from('locales').select('id,nombre,marca,responsable,responsable_email,estado,propio').eq('company_id', co).order('id')),
+      isAdmin() ? todo(() => C.sb.from('resumen_objetivo').select('escenario,desde,hasta,linea,importe,fuente').eq('company_id', co).eq('escenario', 'fq4').order('id')).catch(() => []) : [],
     ]);
   } catch (e) { box.innerHTML = `<div class="card"><h3>No se pudo leer la venta diaria</h3><p class="sub">${esc(e.message || '')}</p></div>`; return; }
   const L = new Map(LOC.map((l) => [l.id, l]));
@@ -159,9 +160,18 @@ export async function render(box, x) {
   const sum = (L2, k2 = 'a') => L2.reduce((z, f) => ({ t: z.t + f[k2].t, s: z.s + f[k2].s, p: z.p + f[k2].p, e: z.e + f[k2].e }), { t: 0, s: 0, p: 0, e: 0 });
   const sbg = (L2) => { const v = L2.map((f) => f.bg); return v.some((x2) => x2 != null) ? v.reduce((z, x2) => z + (x2 || 0), 0) : null; };
   const sbgL = (L2, k) => { const v = L2.map((f) => f.bgl?.[k]); return v.some((x2) => x2 != null) ? v.reduce((z, x2) => z + (x2 || 0), 0) : null; };
+  // «F Q4» del Weekly del controller (tecleado, solo totales de red): el del mismo inicio de periodo con el último día
+  // que no pase del periodo elegido. Mientras financiero no pase el reforecast por salón y día, es la comparación por
+  // defecto (Jaime, 21/12). Con un área manager elegida no hay F Q4 (solo hay totales de red) y se usa el budget.
+  const fqH = (OBJ || []).filter((o) => o.desde === d0 && o.hasta <= d1).map((o) => o.hasta).sort().pop() || '';
+  const FQ = new Map((OBJ || []).filter((o) => o.desde === d0 && o.hasta === fqH).map((o) => [o.linea, +o.importe]));
+  const hayFq = FQ.size > 0 && !F.am;
+  const usaFq = hayFq && R.cmp !== 'bg';
+  const cmpTxt = usaFq ? 'F Q4' : 'Budget';
+  const ob = (k, bgv) => (usaFq ? (FQ.has(k) ? FQ.get(k) : null) : bgv);
   const nf0 = (n) => (n == null ? '' : Math.round(n) === 0 ? '-' : x.nf(n));
   const pc = (a, b) => { if (!b || a == null) return ''; const v = (a / b - 1) * 100; const t = x.nf(Math.abs(v), 1); return v >= 0 ? `<span class="up">${t} %</span>` : `<span class="dn">(${t}) %</span>`; };
-  const head = (fq = true) => `<tr><th class="ytd">YTD k€</th><th class="a26">A ${d1.slice(0, 4)}</th>${fq ? '<th class="g">Budget</th><th></th>' : ''}<th class="g">A${c1.slice(0, 4)}</th><th></th></tr>`;
+  const head = (fq = true) => `<tr><th class="ytd">YTD k€</th><th class="a26">A ${d1.slice(0, 4)}</th>${fq ? `<th class="g">${cmpTxt}</th><th></th>` : ''}<th class="g">A${c1.slice(0, 4)}</th><th></th></tr>`;
   const row = (cl, l, a, q, b, fq = true, attr = '') => `<tr class="${cl}"${attr}><td class="l">${l}</td><td class="n">${nf0(a)}</td>${fq ? `<td class="n">${nf0(q)}</td><td class="p">${pc(a, q)}</td>` : ''}<td class="n">${b == null ? '' : nf0(b)}</td><td class="p">${b == null ? '' : pc(a, b)}</td></tr>`;
   const sp = '<tr class="sp"><td colspan="6"></td></tr>';
 
@@ -172,30 +182,30 @@ export async function render(box, x) {
   const pLFL = grp(P, (f) => f.tipo === 'LFL' && !f.omc), pOP = grp(P, (f) => f.tipo !== 'LFL' && f.tipo !== 'CL' && !f.omc), pCL = grp(P, (f) => f.tipo === 'CL' && !f.omc);
   const pOMC = grp(P, (f) => f.omc && f.tipo !== 'CL'), pOMCcl = grp(P, (f) => f.omc && f.tipo === 'CL');
   const kLFL = grp(K, (f) => f.tipo === 'LFL' && !f.mond), kOP = grp(K, (f) => f.tipo !== 'LFL' && f.tipo !== 'CL' && !f.mond), kMON = grp(K, (f) => f.mond), kCL = grp(K, (f) => f.tipo === 'CL' && !f.mond);
-  const blq = (Lr, label, conc, cl = '') => { const a = sum(Lr), b = sum(Lr, 'b'), q = sbg(Lr);
-    return row(cl, label, a.t, q, b.t) + (conc ? row('', `Servicios [${conc}]`, a.s, sbgL(Lr, 's'), b.s) + row('', `Productos [${conc}]`, a.p, sbgL(Lr, 'p'), b.p) + row('', `Estética [${conc}]`, a.e, sbgL(Lr, 'e'), b.e) : ''); };
+  const blq = (Lr, label, conc, k, cl = '') => { const a = sum(Lr), b = sum(Lr, 'b'), q = ob(k, sbg(Lr));
+    return row(cl, label, a.t, q, b.t) + (conc ? row('', `Servicios [${conc}]`, a.s, ob(k + '_s', sbgL(Lr, 's')), b.s) + row('', `Productos [${conc}]`, a.p, ob(k + '_p', sbgL(Lr, 'p')), b.p) + row('', `Estética [${conc}]`, a.e, ob(k + '_e', sbgL(Lr, 'e')), b.e) : ''); };
   const t25 = (Lr) => sum(Lr, 'b').t;
-  const totP = { a: sum(P).t, q: sbg(P), b: t25(pLFL) + t25(pOP) + t25(pCL) };
-  const totK = { a: sum(K).t, q: sbg(K), b: t25(kLFL) + t25(kOP) + t25(kCL) };
-  const totT = { a: totP.a + totK.a, q: totP.q == null && totK.q == null ? null : (totP.q || 0) + (totK.q || 0), b: totP.b + totK.b };
-  const t1 = head() + blq(pLFL, 'LFL [Península]', 'LFL') + sp + blq(pOP, 'OP') + sp + blq(pCL, 'CL') + sp
-    + row('', 'OMC OP', sum(pOMC).t, sbg(pOMC), null) + row('', 'CL OMC', sum(pOMCcl).t, null, null) + sp
+  const totP = { a: sum(P).t, q: ob('pen_tot', sbg(P)), b: t25(pLFL) + t25(pOP) + t25(pCL) };
+  const totK = { a: sum(K).t, q: ob('can_tot', sbg(K)), b: t25(kLFL) + t25(kOP) + t25(kCL) };
+  const totT = { a: totP.a + totK.a, q: usaFq ? ob('tot', null) : totP.q == null && totK.q == null ? null : (totP.q || 0) + (totK.q || 0), b: totP.b + totK.b };
+  const t1 = head() + blq(pLFL, 'LFL [Península]', 'LFL', 'pen_lfl') + sp + blq(pOP, 'OP', '', 'pen_op') + sp + blq(pCL, 'CL', '', 'pen_cl') + sp
+    + row('', 'OMC OP', sum(pOMC).t, ob('pen_omc_op', sbg(pOMC)), null) + row('', 'CL OMC', sum(pOMCcl).t, null, null) + sp
     + row('tot', 'TOTAL PENÍNSULA', totP.a, totP.q, totP.b) + sp
-    + blq(kLFL, 'LFL [Canarias]', 'LFL Canarias') + sp + blq(kOP, 'OP [Canarias]')
-    + row('ye', 'OMC MONDAME', sum(kMON).t, sbg(kMON), null) + blq(kCL, 'CL C') + sp
+    + blq(kLFL, 'LFL [Canarias]', 'LFL Canarias', 'can_lfl') + sp + blq(kOP, 'OP [Canarias]', '', 'can_op')
+    + row('ye', 'OMC MONDAME', sum(kMON).t, ob('can_mon', sbg(kMON)), null) + blq(kCL, 'CL C', '', 'can_cl') + sp
     + row('tot', 'TOTAL CANARIAS', totK.a, totK.q, totK.b) + sp + row('gt', 'TOTAL SALONES', totT.a, totT.q, totT.b);
-  const LFL = [...pLFL, ...kLFL]; const la = sum(LFL), lb = sum(LFL, 'b'), lq = sbg(LFL);
-  const t2 = head() + row('', 'Servicios [LFL]', la.s, sbgL(LFL, 's'), lb.s) + sp + row('', 'Productos [LFL]', la.p, sbgL(LFL, 'p'), lb.p) + sp + row('', 'Estética [LFL]', la.e, sbgL(LFL, 'e'), lb.e) + sp + row('tot', 'Total', la.t, lq, lb.t);
+  const LFL = [...pLFL, ...kLFL]; const la = sum(LFL), lb = sum(LFL, 'b'), lq = ob('rev_t', sbg(LFL));
+  const t2 = head() + row('', 'Servicios [LFL]', la.s, ob('rev_s', sbgL(LFL, 's')), lb.s) + sp + row('', 'Productos [LFL]', la.p, ob('rev_p', sbgL(LFL, 'p')), lb.p) + sp + row('', 'Estética [LFL]', la.e, ob('rev_e', sbgL(LFL, 'e')), lb.e) + sp + row('tot', 'Total', la.t, lq, lb.t);
 
   // Hoja 2 · By area manager (LFL), suben/bajan, total.
   const ams = [...new Set(LFL.map((f) => f.am))].sort((u, v) => (/davinia/i.test(u) - /davinia/i.test(v)) || u.localeCompare(v));
   const t3 = head() + ams.map((am, i) => { const Lr = LFL.filter((f) => f.am === am), a = sum(Lr), b = sum(Lr, 'b');
-    return (i ? sp : '') + row('', `${esc(am)} [LFL]`, a.t, sbg(Lr), b.t, true, isAdmin() ? ` data-am="${esc(am)}" title="Abrir su Dashboard"` : '') + row('it', 'Servicios', a.s, sbgL(Lr, 's'), b.s) + row('it', 'Productos', a.p, sbgL(Lr, 'p'), b.p) + row('it', 'Estética', a.e, sbgL(Lr, 'e'), b.e); }).join('');
+    return (i ? sp : '') + row('', `${esc(am)} [LFL]`, a.t, ob('am:' + am, sbg(Lr)), b.t, true, isAdmin() ? ` data-am="${esc(am)}" title="Abrir su Dashboard"` : '') + row('it', 'Servicios', a.s, ob('am:' + am + '_s', sbgL(Lr, 's')), b.s) + row('it', 'Productos', a.p, ob('am:' + am + '_p', sbgL(Lr, 'p')), b.p) + row('it', 'Estética', a.e, ob('am:' + am + '_e', sbgL(Lr, 'e')), b.e); }).join('');
   const ud = (Lr) => [Lr.filter((f) => f.a.t >= f.b.t).length, Lr.filter((f) => f.a.t < f.b.t).length];
   const varp = (Lr) => { const a = sum(Lr).t, b = sum(Lr, 'b').t; if (!b) return ''; const v = (a / b - 1) * 100; return `<span class="${v >= 0 ? 'up' : 'dn'}">${v >= 0 ? '+' : '−'}${x.nf(Math.abs(v), 1)} %</span>`; };
   const t5 = '<tr><th style="text-align:left">Área manager</th><th>Salones LFL</th><th>Suben</th><th>Bajan</th><th>Variación</th></tr>'
     + [...ams.map((am) => [am, LFL.filter((f) => f.am === am)]), ['Total LFL', LFL]].map(([n, Lr], i, arr) => { const [u, d] = ud(Lr); return `<tr${i === arr.length - 1 ? ' class="tot"' : ''}><td class="l">${esc(n)}</td><td class="n">${Lr.length}</td><td class="n up">${u}</td><td class="n dn">${d}</td><td class="n">${varp(Lr)}</td></tr>`; }).join('');
-  const t4 = `<tr><th style="background:#000;color:#fff;text-align:left">SALES OWNED SALONS BY TYPE</th><th class="a26">A ${d1.slice(0, 4)}</th><th class="g">Budget</th><th></th><th class="g">A${c1.slice(0, 4)}</th><th></th></tr>` + row('gt', 'TOTAL SALONES', totT.a, totT.q, totT.b);
+  const t4 = `<tr><th style="background:#000;color:#fff;text-align:left">SALES OWNED SALONS BY TYPE</th><th class="a26">A ${d1.slice(0, 4)}</th><th class="g">${cmpTxt}</th><th></th><th class="g">A${c1.slice(0, 4)}</th><th></th></tr>` + row('gt', 'TOTAL SALONES', totT.a, totT.q, totT.b);
 
   // Avisos: fuentes con días sin cargar en el periodo.
   const fuenteDe = (id) => (/^dn-/.test(id) ? 'Dunasoft' : /^sq-/.test(id) ? 'Square' : 'Maxneo');
@@ -224,7 +234,7 @@ export async function render(box, x) {
   const sg = (v) => (v == null ? '—' : `${v >= 0 ? '+' : '−'}${x.nf(Math.abs(v), 1)} %`);
   const calTxt = desc.length ? `Festivos distintos: ${desc.map((z) => `${fdc(z.d)}${z.fa ? ' (' + z.fa + ')' : ''} frente a ${fdc(z.c)}${z.fb ? ' (' + z.fb + ')' : ''}: ${z.dif >= 0 ? '+' : '−'}${x.nf(Math.abs(z.dif))} €`).join('; ')}. Crecimiento LFL corregido por calendario (sin esos días): <b>${sg(gC)}</b> frente a ${sg(gT)} sin corregir (salones LFL, días con IVA).` : '';
   const avisoCal = calTxt ? `<div class="rs-aviso" style="background:#eff6ff;border-color:#bfdbfe;color:#1e3a8a">${calTxt}</div>` : '';
-  const sinBg = totT.q == null ? '<li>Sin budget del P&amp;L para este periodo: la columna Budget sale vacía.</li>' : '';
+  const sinBg = usaFq ? '' : totT.q == null ? '<li>Sin budget del P&amp;L para este periodo: la columna Budget sale vacía.</li>' : '';
 
   const tit = `SALONES PROPIOS · RESUMEN SEMANAL${F.am ? ' · ' + esc(F.am) : ''}`;
   const sub = `${fd(d0)} – ${fd(d1)} frente a ${fd(c0)} – ${fd(c1)} (mismo día de la semana) · importes sin IVA`;
@@ -249,6 +259,7 @@ export async function render(box, x) {
     <label>Periodo<select class="input" id="rs-per"><option value="ayer" ${!R.d0 && !R.d1 ? 'selected' : ''}>Este mes hasta ayer</option><option value="dom" ${R.per === 'dom' ? 'selected' : ''}>Este mes hasta el domingo pasado</option><option value="libre" ${(R.d0 || R.d1) && R.per !== 'dom' ? 'selected' : ''}>Entre fechas…</option></select></label>
     <label>Desde<input type="date" class="input" id="rs-d0" value="${d0}"></label>
     <label>Hasta<input type="date" class="input" id="rs-d1" value="${d1}"></label>
+    ${hayFq ? `<span class="sub" style="align-self:center">Comparar con: <a href="#" data-cmp="fq" style="${usaFq ? 'font-weight:700;text-decoration:none;color:inherit' : ''}">F Q4 del Weekly</a> · <a href="#" data-cmp="bg" style="${!usaFq ? 'font-weight:700;text-decoration:none;color:inherit' : ''}">Budget del P&amp;L</a></span>` : ''}
     <span class="sub" style="align-self:center">Se compara con ${fd(c0)} – ${fd(c1)}: mismos días de la semana del año anterior.</span>
     <button class="btn primary" id="rs-imp" style="margin-left:auto">Imprimir / PDF (2 hojas A4)</button>
   </div>
@@ -268,6 +279,7 @@ export async function render(box, x) {
       <ul class="rs-notas">
         <li>Importes sin IVA (IGIC en Canarias) con la relación real de cada salón. Estética = peso de las familias de estética en los servicios del mes.</li>
         <li>Canarias (Dunasoft): estética = familias de estética, cera, depilación y terapias; en ${c1.slice(0, 4)} con el peso de ${d1.slice(0, 4)} (Dunasoft no da familias del año anterior).</li>
+        ${usaFq ? `<li>F Q4: el forecast del Q4 que trae el Weekly del controller del ${fd(d0)} al ${fd(fqH)}, tecleado; solo hay totales de red (por área manager sale vacío).${fqH < d1 ? ` Ojo: el periodo llega al ${fd(d1)} y el F Q4 solo al ${fd(fqH)}.` : ''}</li>` : ''}
         <li>Budget: el del P&amp;L (servicios, productos y estética de Actuals) de cada mes × ${Object.entries(pctMes).map(([mk, p]) => `${Math.round(p * 100)} % de ${MESL[+mk.slice(5) - 1]}`).join(' + ')}.</li>
         <li>LFL, aperturas y cierres según el P&amp;L. Las OMC! de Península y Mondame no se comparan con ${c1.slice(0, 4)} (entonces eran franquicias). TBC Alisios va sumado a Nuevo Look Alisios.</li>
         ${sinBg}
@@ -289,6 +301,7 @@ export async function render(box, x) {
   box.querySelector('#rs-d0').addEventListener('change', go);
   box.querySelector('#rs-d1').addEventListener('change', go);
   box.querySelector('#rs-imp').addEventListener('click', () => window.print());
+  box.querySelectorAll('[data-cmp]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); R.cmp = a.dataset.cmp; render(box, x); }));
   box.querySelectorAll('tr[data-am]').forEach((tr) => tr.addEventListener('click', () => setAm(tr.dataset.am)));
   box.querySelector('#rs-mg')?.addEventListener('click', async () => {
     const num = (v) => { const t = String(v || '').trim(); if (!t) return null; const n = Number(t.replace(/\./g, '').replace(',', '.')); return isFinite(n) ? n : NaN; };
