@@ -773,10 +773,10 @@ export async function renderCarga(el, sid, ctx) {
       await Promise.all(Array.from({ length: 6 }, trabajador));
       const ok = out.filter((r) => r.archivo_ref).map(({ file, ...r }) => r);
       let n = 0;
-      for (let i = 0; i < ok.length; i += 300) {
-        const { data, error } = await C.sb.rpc('nominas_cargar', { p: { fuente, filas: ok.slice(i, i + 300) } });
+      for (let i = 0; i < ok.length; i += 100) {
+        const { data, error } = await C.sb.rpc('nominas_cargar', { p: { fuente, filas: ok.slice(i, i + 100) } });
         if (error) { C.err(error); go.textContent = 'Error al guardar'; return; }
-        n += data.nominas; bar.style.width = (90 + (i + 300) / ok.length * 10) + '%';
+        n += data.nominas; bar.style.width = (90 + (i + 100) / ok.length * 10) + '%';
       }
       bar.style.width = '100%';
       msg.innerHTML = `Hecho: ${nf(n, 0)} nóminas guardadas.${errores.length ? ` <span class="pg-bad">${errores.length} no se pudieron subir:</span><br>${errores.slice(0, 10).map(esc).join('<br>')}` : ''}`;
