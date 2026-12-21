@@ -197,7 +197,6 @@ export async function render(box, x) {
   if (!ultimo.Dunasoft) faltan.push('sin datos de Dunasoft (Gran Canaria) en el periodo');
   if (!ultimo.Square) faltan.push('sin datos de Square (Mondame) en el periodo');
   const sinMan = isAdmin() && !manPer.length ? ' Open Mall e Isabel Bedia no tienen venta tecleada para este periodo (abajo, sin IVA, la del Weekly).' : '';
-  const avisoCal = calTxt ? `<div class="rs-aviso" style="background:#eff6ff;border-color:#bfdbfe;color:#1e3a8a">${calTxt}</div>` : '';
   const aviso = faltan.length || sinMan ? `<div class="rs-aviso"><b>Cifras incompletas:</b> ${esc(faltan.join('; '))}${faltan.length ? '.' : ''}${sinMan}</div>` : '';
   // Festivos nacionales que no coinciden entre el periodo y su comparable (−364 días): el crecimiento corregido
   // por calendario quita esas parejas de días de los dos años (pedido por Jaime, 21/12).
@@ -219,6 +218,7 @@ export async function render(box, x) {
   const gT = crec(ta, tb), gC = crec(ca, cb);
   const sg = (v) => (v == null ? '—' : `${v >= 0 ? '+' : '−'}${x.nf(Math.abs(v), 1)} %`);
   const calTxt = desc.length ? `Festivos distintos: ${desc.map((z) => `${fdc(z.d)}${z.fa ? ' (' + z.fa + ')' : ''} frente a ${fdc(z.c)}${z.fb ? ' (' + z.fb + ')' : ''}: ${z.dif >= 0 ? '+' : '−'}${x.nf(Math.abs(z.dif))} €`).join('; ')}. Crecimiento corregido por calendario (sin esos días): <b>${sg(gC)}</b> frente a ${sg(gT)} sin corregir (con IVA).` : '';
+  const avisoCal = calTxt ? `<div class="rs-aviso" style="background:#eff6ff;border-color:#bfdbfe;color:#1e3a8a">${calTxt}</div>` : '';
   const sinBg = totT.q == null ? '<li>Sin budget del P&amp;L para este periodo: la columna Budget sale vacía.</li>' : '';
 
   const tit = `SALONES PROPIOS · RESUMEN SEMANAL${F.am ? ' · ' + esc(F.am) : ''}`;
