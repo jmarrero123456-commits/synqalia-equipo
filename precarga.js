@@ -68,8 +68,27 @@ function pide(k, r, input, init) {
   enCurso.set(k, { p, t }); return p;
 }
 
+/* ---------- turnos: pocas lecturas a la vez ---------- */
+// La base de datos contesta en 0,1 s si se le piden pocas cosas a la vez, y en 10-40 s si se le piden 20 de golpe.
+// Nunca hay más de 4 lecturas en marcha (2 si Equipo está escondido) y las pesadas van de una en una.
+const PESADA = /rpc\/equipo_|\/equipo_venta_dia\?|rpc\/stock_/;
+const espera = []; let enMarcha = 0, pesadas = 0;
+function reparte() {
+  for (let i = 0; i < espera.length && enMarcha < (document.hidden ? 2 : 4);) {
+    const t = espera[i]; if (t.pesada && pesadas) { i++; continue; }
+    espera.splice(i, 1); enMarcha++; if (t.pesada) pesadas++;
+    t.ya();
+  }
+}
+async function conTurno(url, f) {
+  const pesada = PESADA.test(url);
+  await new Promise((ya) => { espera.push({ pesada, ya }); reparte(); });
+  try { return await f(); } finally { enMarcha--; if (pesada) pesadas--; reparte(); }
+}
+document.addEventListener('visibilitychange', reparte);
+
 export function envuelve(fetchBase) {
-  base = fetchBase;
+  base = (input, init) => { const r = lee(input, init); return r.lectura ? conTurno(r.url, () => fetchBase(input, init)) : fetchBase(input, init); };
   return async (input, init) => {
     const r = lee(input, init);
     if (!r.lectura) {

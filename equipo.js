@@ -88,13 +88,15 @@ function css() {
   document.head.appendChild(s);
 }
 
-// Páginas de 1.000 filas pedidas de 4 en 4 a la vez (antes de una en una: el Dashboard tardaba ~11 s; Jaime, 21/12).
+// Páginas de 1.000 filas; si hay más de una, de 3 en 3 a la vez (antes de una en una: el Dashboard tardaba ~11 s; Jaime, 21/12).
 async function todo(q) {
   const out = [];
-  for (let f = 0; ; f += 4000) {
-    const rs = await Promise.all([0, 1, 2, 3].map((i) => q().range(f + i * 1000, f + i * 1000 + 999)));
-    for (const { data, error } of rs) { if (error) throw error; out.push(...(data || [])); }
-    if (rs.some(({ data }) => !data || data.length < 1000)) return out;
+  const { data, error } = await q().range(0, 999); if (error) throw error;
+  out.push(...(data || [])); if (out.length < 1000) return out; // casi siempre cabe en la primera página
+  for (let f = 1000; ; f += 3000) {
+    const rs = await Promise.all([0, 1, 2].map((i) => q().range(f + i * 1000, f + i * 1000 + 999)));
+    for (const r of rs) { if (r.error) throw r.error; out.push(...(r.data || [])); }
+    if (rs.some((r) => !r.data || r.data.length < 1000)) return out;
   }
 }
 
@@ -130,7 +132,10 @@ const COLS = {
   desglose: 'mx_shop,mes,tipo,etiqueta,importe,importe_py,unidades,ex_tickets,ex_eje'.split(','),
 };
 async function filasAnio(anio, que) {
-  const { data, error } = await C.sb.rpc('equipo_anio', { p_anio: anio, p_que: que }); if (error) throw error;
+  const pide = () => C.sb.rpc('equipo_anio', { p_anio: anio, p_que: que });
+  let { data, error } = await pide();
+  if (error?.code === '57014') { await new Promise((ok) => setTimeout(ok, 2000)); ({ data, error } = await pide()); } // cortada por tiempo: otra vez
+  if (error) throw error;
   return (data || []).map((f) => { const o = {}; COLS[que].forEach((c, i) => { o[c] = f[i]; }); return o; });
 }
 async function cargarDatos(anio) {
@@ -359,7 +364,7 @@ export async function renderDashboard(el, sid, ctx) {
       const g = DCACHE.k === ck ? { D: DCACHE.D } : await IDB.get(ck);
       if (g?.D?.shops) { D = g.D; DCACHE = { k: ck, t: 0, D }; refrescar = true; } else D = await leerFresco(F.anio);
     }
-  } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', '')}<div class="card"><h3>No puedes ver estos datos</h3><p class="sub">${esc(e.message || '')}</p></div></div>`; return; }
+  } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', '')}<div class="card"><h3>No se han podido leer los datos</h3><p class="sub">${esc(e.code === '57014' ? 'La base de datos ha tardado demasiado en contestar.' : e.message || '')}</p><p><button type="button" class="btn" id="eq-otra">Volver a intentarlo</button></p></div></div>`; el.querySelector('#eq-otra').onclick = () => renderDashboard(el, sid, ctx); return; }
   if (!D.shops.length) {
     el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', '')}<div class="card"><h3>Aún no hay datos de Maxneo de ${F.anio}</h3><p class="sub">${isAdmin() ? 'Súbelos en Red › Carga de Maxneo.' : 'Jaime los carga a cada cierre de mes y aquí verás tus salones.'}</p></div></div>`;
     C.bindMenu?.(el); return;
@@ -462,7 +467,7 @@ export async function renderDashboard(el, sid, ctx) {
       if (F._dKey !== key) {
         F._dKey = key; F._dOk = false;
         Promise.all([C.sb.rpc('equipo_periodo', { p: { desde: dR[0], hasta: dR[1], cdesde: dC?.[0] || null, chasta: dC?.[1] || null } }), C.sb.rpc('equipo_dias_cargados')])
-          .then(([r1, r2]) => { if (F._dKey !== key) return; if (r1.error) throw r1.error; ponPeriodo(D, r1.data || [], dR); F._dCarg = r2.data || []; F._dOk = true; draw(); })
+          .then(([r1, r2]) => { if (F._dKey !== key) return; if (r1.error) throw r1.error; ponPeriodo(D, r1.data || [], dR); F._dCarg = r2.data || F._dCarg || []; F._dOk = true; draw(); })
           .catch((e) => { if (F._dKey === key) { F._dKey = ''; C.toast?.('No se ha podido leer la venta diaria: ' + (e.message || e)); } });
       }
       if (!F._dOk) { for (const s0 of D.shops) delete s0.m.R; }
