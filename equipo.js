@@ -8,8 +8,8 @@ import * as RK from './equipo-ranking.js?v=16';
 import * as DIA from './equipo-dia.js?v=2';
 import * as RS from './equipo-resumen.js?v=11';
 import * as CP from './equipo-comparativo.js?v=4';
-import { calcularSistema } from './comisiones.js?v=4';
-import { prevision, cobraServicios, hastaDeCarga } from './comisiones-mes.js?v=1';
+import { calcularSistema } from './comisiones.js?v=5';
+import { prevision, cobraServicios, hastaDeCarga } from './comisiones-mes.js?v=2';
 
 let C;
 const esc = (s) => C.esc(s);
