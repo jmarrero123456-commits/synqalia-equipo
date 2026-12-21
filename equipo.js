@@ -6,7 +6,7 @@
 
 import * as RK from './equipo-ranking.js?v=16';
 import * as DIA from './equipo-dia.js?v=2';
-import * as RS from './equipo-resumen.js?v=8';
+import * as RS from './equipo-resumen.js?v=9';
 import * as CP from './equipo-comparativo.js?v=1';
 import { calcularSistema } from './comisiones.js?v=4';
 import { prevision, cobraServicios, hastaDeCarga } from './comisiones-mes.js?v=1';
@@ -101,7 +101,7 @@ async function cargarDatos(anio) {
     C.sb.from('equipo_cargas').select('*').eq('company_id', co).order('created_at', { ascending: false }).limit(5),
     C.sb.from('equipo_cargas').select('id').eq('company_id', co).eq('fuente', 'maxneo_franquicias'),
     // Budget y perímetro (LFL / apertura / cierre) del P&L de salones: ventas sin IVA en €, por local y mes.
-    todo(() => C.sb.from('local_pyg_mes').select('local_id,mes,escenario,ventas,lfl,fte,personal,personal_ic,alquiler').eq('company_id', co).gte('mes', `${anio - 1}-01-01`).lte('mes', d1).not('local_id', 'is', null).order('id')).catch(() => []),
+    todo(() => C.sb.from('local_pyg_mes').select('local_id,mes,escenario,ventas,servicios,estetica,lfl,fte,personal,personal_ic,alquiler').eq('company_id', co).gte('mes', `${anio - 1}-01-01`).lte('mes', d1).not('local_id', 'is', null).order('id')).catch(() => []),
   ]);
   const L = new Map(locs.map((l) => [l.id, l]));
   // Este cuadro es de salones propios: fuera las franquicias (ficha no propia o carga de franquicias).
@@ -123,7 +123,7 @@ async function cargarDatos(anio) {
     if (r.escenario === 'real') { const v = lflDe.get(r.local_id); if (r.lfl && (!v || r.mes >= v.mes)) lflDe.set(r.local_id, { mes: r.mes, lfl: r.lfl }); }
     if (!r.mes.startsWith(String(anio))) continue;
     // Cuenta del salón (P&L, sin IVA): ventas, FTE contratados, masa salarial (−personal + personal_ic) y alquiler, real y por escenario.
-    { const mk = r.mes.slice(0, 7); const pl = { v: (+r.ventas || 0) / ss.length, fte: (+r.fte || 0) / ss.length, masa: (-(+r.personal || 0) + (+r.personal_ic || 0)) / ss.length, alq: -(+r.alquiler || 0) / ss.length };
+    { const mk = r.mes.slice(0, 7); const pl = { v: (+r.ventas || 0) / ss.length, fte: (+r.fte || 0) / ss.length, masa: (-(+r.personal || 0) + (+r.personal_ic || 0)) / ss.length, alq: -(+r.alquiler || 0) / ss.length, ser: r.servicios == null ? null : +r.servicios / ss.length, est: r.estetica == null ? null : +r.estetica / ss.length };
       for (const s of ss) { (s.pl ||= {}); (s.pl[r.escenario] ||= {}); s.pl[r.escenario][mk] = pl; } }
     if (r.escenario === 'real') continue;
     escenarios.add(r.escenario); const mk = r.mes.slice(0, 7);

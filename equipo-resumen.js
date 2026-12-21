@@ -117,14 +117,16 @@ export async function render(box, x) {
   };
   // Peso de la estética en los servicios (familias con eje «Estética») en los meses del periodo; el año anterior con su importe_py.
   const meses = []; for (let m = d0.slice(0, 7); m <= mkA; ) { meses.push(m); const [y, mm] = m.split('-').map(Number); m = mm === 12 ? `${y + 1}-01` : `${y}-${String(mm + 1).padStart(2, '0')}`; }
-  const estDe = (s, py) => { let e = 0, t = 0; for (const mk of meses) for (const f of s.m?.[mk]?.fam || []) { const v = py ? f[2] : f[1]; t += v; if ((f[5] || famEje.get(f[0])) === 'Estética') e += v; } return t > 0 ? e / t : 0; };
+  // Sin familias del año anterior (Dunasoft solo las tiene de 2026), se usa el peso de este año.
+  const estDe = (s, py) => { let e = 0, t = 0; for (const mk of meses) for (const f of s.m?.[mk]?.fam || []) { const v = py ? f[2] : f[1]; t += v; if ((f[5] || famEje.get(f[0])) === 'Estética') e += v; } return t > 0 ? e / t : py ? estDe(s, false) : 0; };
   // Budget del P&L (sin IVA) prorrateado por días del periodo.
   const bgEsc = (D.escenarios || []).find((e) => /budget/i.test(e)) || (D.escenarios || [])[0];
   // Como el Weekly del controller: de cada mes se toma un % entero del budget (días del periodo / días del mes, redondeado:
   // del 1 al 20 de diciembre = 65 %). Pedido por Jaime el 21/12.
   const nMes = {}; for (let d = d0; d <= d1; d = addD(d, 1)) nMes[d.slice(0, 7)] = (nMes[d.slice(0, 7)] || 0) + 1;
   const pctMes = Object.fromEntries(Object.entries(nMes).map(([mk, n]) => [mk, Math.round((n / diasMes(mk)) * 100) / 100]));
-  const bgDe = (s) => { if (!bgEsc || !s.pl?.[bgEsc]) return null; let v = 0, ok = false; for (const [mk, p] of Object.entries(pctMes)) { const b = s.pl[bgEsc][mk]; if (b) { ok = true; v += b.v * p; } } return ok ? v : null; };
+  // Budget por líneas (hojas de servicios y estética de Actuals); producto = total − servicios − estética, como el Weekly.
+  const bgDe = (s) => { if (!bgEsc || !s.pl?.[bgEsc]) return null; let v = 0, sv = 0, ev = 0, ok = false, lin = false; for (const [mk, p] of Object.entries(pctMes)) { const b = s.pl[bgEsc][mk]; if (b) { ok = true; v += b.v * p; if (b.ser != null) { lin = true; sv += b.ser * p; ev += (b.est || 0) * p; } } } return ok ? { t: v, s: lin ? sv : null, e: lin ? ev : null, p: lin ? v - sv - ev : null } : null; };
 
   const filas = [];
   for (const o of sh.values()) {
@@ -140,7 +142,7 @@ export async function render(box, x) {
     // Reabiertos (Xanadú, Reina Victoria…): criterio del controller, aperturas sin año anterior (Jaime, 21/12).
     if (tipo === 'CL' && a.t > 0) { tipo = 'OP'; b.t = b.s = b.p = b.e = 0; }
     if (a.t <= 0 && b.t > 0) tipo = 'CL';
-    filas.push({ id: s.id, local_id: s.local_id, n: s.n, am: s.am, can, omc, mond: /^sq-/.test(s.id), tipo, a, b, bg: bgDe(s) });
+    filas.push({ id: s.id, local_id: s.local_id, n: s.n, am: s.am, can, omc, mond: /^sq-/.test(s.id), tipo, a, b, ...(() => { const q = bgDe(s); return { bg: q ? q.t : null, bgl: q }; })() });
   }
   // Venta tecleada del mismo periodo: salones sin conexión (Open Mall) o con otro programa (Isabel Bedia, Icosoft).
   // Si el salón ya está en el resumen, la cifra tecleada sustituye a la de 2026 (y a la de 2025 si se teclea).
@@ -156,6 +158,7 @@ export async function render(box, x) {
 
   const sum = (L2, k2 = 'a') => L2.reduce((z, f) => ({ t: z.t + f[k2].t, s: z.s + f[k2].s, p: z.p + f[k2].p, e: z.e + f[k2].e }), { t: 0, s: 0, p: 0, e: 0 });
   const sbg = (L2) => { const v = L2.map((f) => f.bg); return v.some((x2) => x2 != null) ? v.reduce((z, x2) => z + (x2 || 0), 0) : null; };
+  const sbgL = (L2, k) => { const v = L2.map((f) => f.bgl?.[k]); return v.some((x2) => x2 != null) ? v.reduce((z, x2) => z + (x2 || 0), 0) : null; };
   const nf0 = (n) => (n == null ? '' : Math.round(n) === 0 ? '-' : x.nf(n));
   const pc = (a, b) => { if (!b || a == null) return ''; const v = (a / b - 1) * 100; const t = x.nf(Math.abs(v), 1); return v >= 0 ? `<span class="up">${t} %</span>` : `<span class="dn">(${t}) %</span>`; };
   const head = (fq = true) => `<tr><th class="ytd">YTD k€</th><th class="a26">A ${d1.slice(0, 4)}</th>${fq ? '<th class="g">Budget</th><th></th>' : ''}<th class="g">A${c1.slice(0, 4)}</th><th></th></tr>`;
@@ -170,7 +173,7 @@ export async function render(box, x) {
   const pOMC = grp(P, (f) => f.omc && f.tipo !== 'CL'), pOMCcl = grp(P, (f) => f.omc && f.tipo === 'CL');
   const kLFL = grp(K, (f) => f.tipo === 'LFL' && !f.mond), kOP = grp(K, (f) => f.tipo !== 'LFL' && f.tipo !== 'CL' && !f.mond), kMON = grp(K, (f) => f.mond), kCL = grp(K, (f) => f.tipo === 'CL' && !f.mond);
   const blq = (Lr, label, conc, cl = '') => { const a = sum(Lr), b = sum(Lr, 'b'), q = sbg(Lr);
-    return row(cl, label, a.t, q, b.t) + (conc ? row('', `Servicios [${conc}]`, a.s, null, b.s) + row('', `Productos [${conc}]`, a.p, null, b.p) + row('', `Estética [${conc}]`, a.e, null, b.e) : ''); };
+    return row(cl, label, a.t, q, b.t) + (conc ? row('', `Servicios [${conc}]`, a.s, sbgL(Lr, 's'), b.s) + row('', `Productos [${conc}]`, a.p, sbgL(Lr, 'p'), b.p) + row('', `Estética [${conc}]`, a.e, sbgL(Lr, 'e'), b.e) : ''); };
   const t25 = (Lr) => sum(Lr, 'b').t;
   const totP = { a: sum(P).t, q: sbg(P), b: t25(pLFL) + t25(pOP) + t25(pCL) };
   const totK = { a: sum(K).t, q: sbg(K), b: t25(kLFL) + t25(kOP) + t25(kCL) };
@@ -182,12 +185,12 @@ export async function render(box, x) {
     + row('ye', 'OMC MONDAME', sum(kMON).t, sbg(kMON), null) + blq(kCL, 'CL C') + sp
     + row('tot', 'TOTAL CANARIAS', totK.a, totK.q, totK.b) + sp + row('gt', 'TOTAL SALONES', totT.a, totT.q, totT.b);
   const LFL = [...pLFL, ...kLFL]; const la = sum(LFL), lb = sum(LFL, 'b'), lq = sbg(LFL);
-  const t2 = head() + row('', 'Servicios [LFL]', la.s, null, lb.s) + sp + row('', 'Productos [LFL]', la.p, null, lb.p) + sp + row('', 'Estética [LFL]', la.e, null, lb.e) + sp + row('tot', 'Total', la.t, lq, lb.t);
+  const t2 = head() + row('', 'Servicios [LFL]', la.s, sbgL(LFL, 's'), lb.s) + sp + row('', 'Productos [LFL]', la.p, sbgL(LFL, 'p'), lb.p) + sp + row('', 'Estética [LFL]', la.e, sbgL(LFL, 'e'), lb.e) + sp + row('tot', 'Total', la.t, lq, lb.t);
 
   // Hoja 2 · By area manager (LFL), suben/bajan, total.
   const ams = [...new Set(LFL.map((f) => f.am))].sort((u, v) => (/davinia/i.test(u) - /davinia/i.test(v)) || u.localeCompare(v));
-  const t3 = head(false) + ams.map((am, i) => { const Lr = LFL.filter((f) => f.am === am), a = sum(Lr), b = sum(Lr, 'b');
-    return (i ? sp : '') + row('', `${esc(am)} [LFL]`, a.t, null, b.t, false, isAdmin() ? ` data-am="${esc(am)}" title="Abrir su Dashboard"` : '') + row('it', 'Servicios', a.s, null, b.s, false) + row('it', 'Productos', a.p, null, b.p, false) + row('it', 'Estética', a.e, null, b.e, false); }).join('');
+  const t3 = head() + ams.map((am, i) => { const Lr = LFL.filter((f) => f.am === am), a = sum(Lr), b = sum(Lr, 'b');
+    return (i ? sp : '') + row('', `${esc(am)} [LFL]`, a.t, sbg(Lr), b.t, true, isAdmin() ? ` data-am="${esc(am)}" title="Abrir su Dashboard"` : '') + row('it', 'Servicios', a.s, sbgL(Lr, 's'), b.s) + row('it', 'Productos', a.p, sbgL(Lr, 'p'), b.p) + row('it', 'Estética', a.e, sbgL(Lr, 'e'), b.e); }).join('');
   const ud = (Lr) => [Lr.filter((f) => f.a.t >= f.b.t).length, Lr.filter((f) => f.a.t < f.b.t).length];
   const varp = (Lr) => { const a = sum(Lr).t, b = sum(Lr, 'b').t; if (!b) return ''; const v = (a / b - 1) * 100; return `<span class="${v >= 0 ? 'up' : 'dn'}">${v >= 0 ? '+' : '−'}${x.nf(Math.abs(v), 1)} %</span>`; };
   const t5 = '<tr><th style="text-align:left">Área manager</th><th>Salones LFL</th><th>Suben</th><th>Bajan</th><th>Variación</th></tr>'
@@ -264,7 +267,8 @@ export async function render(box, x) {
       <div class="rs-blk"><table>${t4}</table></div>
       <ul class="rs-notas">
         <li>Importes sin IVA (IGIC en Canarias) con la relación real de cada salón. Estética = peso de las familias de estética en los servicios del mes.</li>
-        <li>Budget: el del P&amp;L de cada mes × ${Object.entries(pctMes).map(([mk, p]) => `${Math.round(p * 100)} % de ${MESL[+mk.slice(5) - 1]}`).join(' + ')}.</li>
+        <li>Canarias (Dunasoft): estética = familias de estética, cera, depilación y terapias; en ${c1.slice(0, 4)} con el peso de ${d1.slice(0, 4)} (Dunasoft no da familias del año anterior).</li>
+        <li>Budget: el del P&amp;L (servicios, productos y estética de Actuals) de cada mes × ${Object.entries(pctMes).map(([mk, p]) => `${Math.round(p * 100)} % de ${MESL[+mk.slice(5) - 1]}`).join(' + ')}.</li>
         <li>LFL, aperturas y cierres según el P&amp;L. Las OMC! de Península y Mondame no se comparan con ${c1.slice(0, 4)} (entonces eran franquicias). TBC Alisios va sumado a Nuevo Look Alisios.</li>
         ${sinBg}
         ${calTxt ? `<li>${calTxt}</li>` : ''}
