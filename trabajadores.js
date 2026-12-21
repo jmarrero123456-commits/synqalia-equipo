@@ -698,7 +698,7 @@ function parseCSV(txt) {
 const num = (s) => { const v = String(s || '').trim(); return v ? Number(v.replace(/\./g, '').replace(',', '.')) : null; };
 const sumLiq = (s) => String(s || '').split('+').map(num).filter((v) => v != null).reduce((a, b) => a + b, 0);
 
-function filasDelIndice(csv, files) {
+function filasDelIndice(csv, files, lineas) {
   const porRuta = new Map();
   for (const f of files) {
     const p = (f.webkitRelativePath || f.name).split('/');
@@ -709,14 +709,16 @@ function filasDelIndice(csv, files) {
   for (const r of csv) {
     const file = porRuta.get(String(r['Archivo']).normalize('NFC'));
     if (!file) { falta.push(r['Archivo']); continue; }
-    const [dd, mm] = String(r['Correo']).split('-');
+    const [dd, mm] = String(r['Correo'] || '').split('-');
+    const correo = r['Fecha'] || (dd && mm ? `2026-${mm}-${dd}` : null);
     const conceptos = String(r['Comisión en nómina'] || '').split(/\s*[|;]\s*/).filter(Boolean).map((c) => { const m = c.match(/^(.*)\s([\d.]+,\d\d)$/); return m ? { concepto: m[1].trim(), importe: num(m[2]) } : null; }).filter(Boolean);
     const centro = (r['Centro'] || '').trim();
     out.push({
-      dni: r['DNI'] || r['Trabajador'], nombre: r['Trabajador'], cif: 'B56676919',
-      mes: r['Mes'] + '-01', correo: `2026-${mm}-${dd}`, estado: r['Versión'] === 'final' ? 'final' : 'sustituida',
+      dni: r['DNI'] || r['Trabajador'], nombre: r['Trabajador'], cif: r['CIF'] || 'B56676919',
+      mes: r['Mes'] + '-01', correo, estado: r['Versión'] === 'final' ? 'final' : 'sustituida',
       liquido: sumLiq(r['Líquido']), comision: conceptos.length ? conceptos.reduce((s, c) => s + c.importe, 0) : null, conceptos,
-      centro, local_id: CENTRO_LOCAL[centro.normalize('NFC')] || null, origen: r['Origen'], file,
+      centro, local_id: (r['Local'] ? +r['Local'] : null) || CENTRO_LOCAL[centro.normalize('NFC')] || null, origen: r['Origen'], file,
+      lineas: lineas?.[r['Archivo']] || null,
     });
   }
   return { out, falta };
@@ -725,7 +727,7 @@ function filasDelIndice(csv, files) {
 export async function renderCarga(el, sid, ctx) {
   C = ctx || C; css();
   if (!isAdmin()) { el.innerHTML = `<div class="page">${C.headHtml('Carga de nóminas', '')}<div class="card"><div class="empty">Solo el administrador carga nóminas.</div></div></div>`; return; }
-  el.innerHTML = `<div class="page">${C.headHtml('Carga de nóminas', 'Elige la carpeta «por-trabajador» (Descargas › nominas-canarias-2026): una carpeta por trabajador, un PDF por mes y el índice.', '<button class="btn" id="tr-ver">Ver trabajadores</button>')}
+  el.innerHTML = `<div class="page">${C.headHtml('Carga de nóminas', 'Elige la carpeta «por-trabajador» (Descargas › nominas-2026 o nominas-canarias-2026): una carpeta por trabajador, un PDF por mes y el índice.', '<button class="btn" id="tr-ver">Ver trabajadores</button>')}
     <label class="tr-drop"><input type="file" id="tr-dir" webkitdirectory directory multiple hidden><b>Elegir la carpeta «por-trabajador»</b><br><span class="sub">Se suben los PDF a un almacén privado (solo tú) y se guarda cada nómina en la ficha de su trabajador. Si vuelves a cargar, se actualiza sin duplicar.</span></label>
     <div id="tr-prev" style="margin-top:14px"></div>
     <label class="tr-drop" style="margin-top:14px"><input type="file" id="tr-com" accept=".json" hidden><b>Cargar la comprobación de comisiones</b><br><span class="sub">Archivo comisiones-canarias-2026.json (ventas de Dunasoft por estilista y mes, variante de cálculo y lo pagado).</span></label>
@@ -747,8 +749,12 @@ export async function renderCarga(el, sid, ctx) {
     const files = [...e.target.files];
     const prev = el.querySelector('#tr-prev');
     const idx = files.find((f) => /^indice-nominas.*\.csv$/i.test(f.name));
-    if (!idx) { prev.innerHTML = '<div class="card"><div class="empty">En esa carpeta no está el índice (indice-nominas-canarias-2026.csv). Elige la carpeta «por-trabajador».</div></div>'; return; }
-    const { out, falta } = filasDelIndice(parseCSV(await idx.text()), files.filter((f) => /\.pdf$/i.test(f.name)));
+    if (!idx) { prev.innerHTML = '<div class="card"><div class="empty">En esa carpeta no está el índice (indice-nominas-….csv). Elige la carpeta «por-trabajador».</div></div>'; return; }
+    // Líneas de cada nómina (devengos y deducciones), si la carpeta trae lineas-nominas*.json junto al índice.
+    const fl = files.find((f) => /^lineas-nominas.*\.json$/i.test(f.name));
+    const lineas = fl ? JSON.parse(await fl.text()) : null;
+    const fuente = idx.name.replace(/^indice-|\.csv$/gi, '');
+    const { out, falta } = filasDelIndice(parseCSV(await idx.text()), files.filter((f) => /\.pdf$/i.test(f.name)), lineas);
     const nT = new Set(out.map((r) => r.dni)).size;
     prev.innerHTML = `<div class="card"><h3>${nf(out.length, 0)} nóminas de ${nf(nT, 0)} trabajadores</h3><p>${out.filter((r) => r.estado === 'final').length} finales y ${out.filter((r) => r.estado !== 'final').length} sustituidas.${falta.length ? ` <span class="pg-bad">Faltan ${falta.length} PDF del índice.</span>` : ''}</p><button class="btn primary" id="tr-go">Subir y cargar</button><div class="tr-prog"><i id="tr-bar"></i></div><div class="sub" id="tr-msg"></div></div>`;
     prev.querySelector('#tr-go').onclick = async () => {
@@ -767,10 +773,10 @@ export async function renderCarga(el, sid, ctx) {
       await Promise.all(Array.from({ length: 6 }, trabajador));
       const ok = out.filter((r) => r.archivo_ref).map(({ file, ...r }) => r);
       let n = 0;
-      for (let i = 0; i < ok.length; i += 300) {
-        const { data, error } = await C.sb.rpc('nominas_cargar', { p: { fuente: 'correo_rrhh_canarias_2026', filas: ok.slice(i, i + 300) } });
+      for (let i = 0; i < ok.length; i += 100) {
+        const { data, error } = await C.sb.rpc('nominas_cargar', { p: { fuente, filas: ok.slice(i, i + 100) } });
         if (error) { C.err(error); go.textContent = 'Error al guardar'; return; }
-        n += data.nominas; bar.style.width = (90 + (i + 300) / ok.length * 10) + '%';
+        n += data.nominas; bar.style.width = (90 + (i + 100) / ok.length * 10) + '%';
       }
       bar.style.width = '100%';
       msg.innerHTML = `Hecho: ${nf(n, 0)} nóminas guardadas.${errores.length ? ` <span class="pg-bad">${errores.length} no se pudieron subir:</span><br>${errores.slice(0, 10).map(esc).join('<br>')}` : ''}`;

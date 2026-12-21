@@ -58,7 +58,7 @@ const bars = (rows, max, onclick) => rows.map(([l, v, c, id]) => `<div class="sk
 async function base() {
   const co = EMPRESA();
   const [locs, cg] = await Promise.all([
-    todo(() => C.sb.from('locales').select('id,nombre,marca,estado,responsable,responsable_email,propio').eq('company_id', co).order('id')),
+    todo(() => C.sb.from('locales').select('id,nombre,marca,estado,responsable,responsable_email,propio,zona,provincia').eq('company_id', co).order('id')),
     C.sb.from('stock_cargas').select('id,fecha,created_at,completa,n_items,n_movs,sin_local,fuente,archivo').eq('company_id', co).eq('completa', true).order('fecha', { ascending: false }).limit(1),
   ]);
   const ult = (cg.data || [])[0] || null;
@@ -159,36 +159,214 @@ async function tabRed(body, B, irSalon) {
   body.querySelectorAll('[data-sk-red]').forEach((b) => b.onclick = () => { C.S.skAm = ''; re(); });
 }
 
-async function tabBuscar(body, B) {
-  const q = C.S.skQ || '';
-  body.innerHTML = `<div class="sk-bar"><label style="flex:1;min-width:220px">Producto, marca o referencia<input id="sk-q" value="${esc(q)}" placeholder="Por ejemplo: GHD plancha" style="width:100%"></label></div><div id="sk-res"></div>`;
-  const inp = body.querySelector('#sk-q'), res = body.querySelector('#sk-res');
-  let t;
-  const buscar = async () => {
-    const v = inp.value.trim(); C.S.skQ = v;
-    if (v.length < 3) { res.innerHTML = '<div class="card"><div class="empty">Escribe al menos 3 letras. Busca en todos los salones que puedes ver.</div></div>'; return; }
-    res.innerHTML = '<div class="card"><div class="empty">Buscando…</div></div>';
-    let qy = C.sb.from('stock_actual').select('almacen,local_id,producto,cantidad,maximo,valor,ult_venta').eq('company_id', B.co).gt('cantidad', 0);
-    v.split(/\s+/).filter(Boolean).slice(0, 5).forEach((w) => { qy = qy.ilike('producto', `%${w.replace(/[%_,()]/g, '')}%`); });
-    const { data, error } = await qy.order('cantidad', { ascending: false }).limit(1500);
-    if (error) { res.innerHTML = `<div class="card"><p class="sub">${esc(error.message)}</p></div>`; return; }
-    const rows = data || [];
-    if (!rows.length) { res.innerHTML = '<div class="card"><div class="empty">Ningún salón tiene stock de eso.</div></div>'; return; }
-    const prods = {}; rows.forEach((r) => { (prods[r.producto] ||= []).push(r); });
-    const lista = Object.entries(prods).map(([p, rs]) => [p, rs, rs.reduce((a, r) => a + Number(r.cantidad), 0)]).sort((a, b) => b[2] - a[2]);
-    const totU = rows.reduce((a, r) => a + Number(r.cantidad), 0), totV = rows.reduce((a, r) => a + Number(r.valor || 0), 0);
-    res.innerHTML = `<div class="sk-k"><div><div class="t">Unidades</div><div class="v">${nf(totU)}</div><div class="s">${nf(lista.length)} referencias</div></div>
-      <div><div class="t">Salones</div><div class="v">${nf(new Set(rows.map((r) => r.almacen)).size)}</div></div><div><div class="t">Valor a coste</div><div class="v">${eur(totV)}</div></div></div>
-      ${lista.slice(0, 40).map(([p, rs, u]) => {
-        const sobra = rs.filter((r) => Number(r.maximo) > 0 && Number(r.cantidad) > 2 * Number(r.maximo));
-        return `<div class="card"><h3>${esc(p)} · ${nf(u)} uds</h3><div class="sk-wrap"><table class="sk-t"><thead><tr><th>Salón</th><th>Área manager</th><th class="n">Uds</th><th class="n">Máx.</th><th>Última venta</th><th>Lectura</th></tr></thead><tbody>
-        ${rs.sort((a, b) => b.cantidad - a.cantidad).map((r) => { const c = Number(r.cantidad), m = Number(r.maximo || 0); const ce = B.cerrado(r.local_id);
-          return `<tr><td>${esc(B.nombreDe(r))}</td><td>${esc(B.amDe(r.local_id))}</td><td class="n">${nf(c)}</td><td class="n">${m ? nf(m) : '—'}</td><td>${r.ult_venta ? C.fmtD(r.ult_venta) : '—'}</td><td>${ce ? '<span class="sk-chip r">salón cerrado: recoger</span>' : m && c > 2 * m ? `<span class="sk-chip a">sobran ${nf(c - m)}</span>` : '<span class="sk-chip g">bien</span>'}</td></tr>`; }).join('')}
-        </tbody></table></div>${sobra.length ? `<p class="sub" style="margin-top:6px">Se puede mover a salones de la misma área manager que estén a cero o devolver al almacén central. El traspaso se hace en Maxneo.</p>` : ''}</div>`; }).join('')}
-      ${lista.length > 40 ? `<p class="sub">Hay ${lista.length - 40} referencias más: afina la búsqueda.</p>` : ''}`;
+/* ---------- ¿Dónde está? · tabla tipo Excel (Jaime 21/12) ----------
+   Referencias en filas (código de barras + descripción + marca) y salones en columnas, agrupados por área manager.
+   Filtros de salón (área manager, zona, provincia, marca del salón) en desplegables; marcas de producto y referencias
+   con casillas, como el autofiltro de Excel. Canarias (Dunasoft) se suma en la fila de Maxneo cuando el nombre casa
+   seguro (dunasoft_articulos.metodo = 'nombre'). Los salones cerrados no salen aquí (su stock está en Alertas). */
+const MAX_FILAS = 400;
+const marcaNormal = (m) => { const x = String(m || '').trim().toUpperCase().replace(/\s+COFRE$/, ''); return x || 'SIN MARCA'; };
+const normTxt = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+async function stockTabla(B) {
+  if (C.S.skX && C.S.skX.fecha === B.ult.fecha) return C.S.skX;
+  // Lectura por id (sin OFFSET): con la RLS de stock_actual, saltar filas con OFFSET cuesta segundos por página y con
+  // 30.000 líneas se pasaba de los 8 s de la base. Por id cada página tarda décimas. El catálogo de Maxneo, aparte.
+  const porId = async (tabla, sel, filtro) => {
+    const out = []; let desde = 0;
+    for (;;) {
+      let q = C.sb.from(tabla).select('id,' + sel).eq('company_id', B.co).gt('id', desde);
+      if (filtro) q = filtro(q);
+      const { data, error } = await q.order('id').limit(1000);
+      if (error) throw error; out.push(...(data || []));
+      if (!data || data.length < 1000) return out;
+      desde = data[data.length - 1].id;
+    }
   };
-  inp.oninput = () => { clearTimeout(t); t = setTimeout(buscar, 350); };
-  buscar();
+  const [paginas, cat] = await Promise.all([
+    porId('stock_actual', 'local_id,almacen,producto,cantidad,valor,maximo', (q) => q.gt('cantidad', 0)),
+    porId('maxneo_productos', 'producto,marca,ean'),
+  ]);
+  const catU = new Map(cat.map((m) => [String(m.producto).toUpperCase(), m]));
+  paginas.forEach((r) => { const m = catU.get(String(r.producto).toUpperCase()); r.marca = m?.marca || null; r.ean = m?.ean || null; });
+  // Canarias: nombre de Dunasoft → producto de Maxneo (solo los casados seguro).
+  const dn = await todo(() => C.sb.from('dunasoft_articulos').select('producto,maxneo_producto').eq('company_id', B.co).eq('metodo', 'nombre').order('producto'));
+  const mx = new Map(cat.map((m) => [m.producto, m]));
+  const dnA = new Map(dn.map((d) => [d.producto.toUpperCase(), mx.get(d.maxneo_producto)]).filter(([, m]) => m && m.ean));
+  const P = [], pid = new Map(), D = [];
+  for (const r of paginas) {
+    if (r.local_id == null || B.cerrado(r.local_id)) continue;
+    let nombre = r.producto, marca = r.marca, ean = r.ean;
+    if (!ean && (r.almacen || '').startsWith('DN ')) { const m = dnA.get(String(r.producto).toUpperCase()); if (m) { nombre = m.producto; marca = m.marca; ean = m.ean; } }
+    const k = ean ? 'e:' + ean : 'n:' + String(r.producto).toUpperCase();
+    let p = pid.get(k);
+    if (p == null) { p = P.length; pid.set(k, p); P.push({ n: nombre, m: marcaNormal(marca), e: ean || '', t: '' }); }
+    else if (ean && !(r.almacen || '').startsWith('DN ')) P[p].n = nombre;   // manda el nombre de Maxneo
+    D.push([r.local_id, p, Number(r.cantidad) || 0, Number(r.valor) || 0, Number(r.maximo) || 0]);
+  }
+  P.forEach((p) => { p.t = normTxt(p.n + ' ' + p.e + ' ' + p.m); });
+  C.S.skX = { fecha: B.ult.fecha, P, D, marcas: [...new Set(P.map((p) => p.m))].sort((a, b) => a.localeCompare(b)) };
+  return C.S.skX;
+}
+
+function cssX() {
+  if (document.getElementById('sx-css')) return;
+  const s = document.createElement('style'); s.id = 'sx-css';
+  s.textContent = `
+  .sx-bar { display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; margin-bottom:8px; }
+  .sx-bar label { display:grid; gap:1px; font-size:11px; color:var(--muted); font-weight:700; }
+  .sx-bar select, .sx-bar input, .sx-dd { font:inherit; font-size:13px; height:32px; padding:3px 8px; border:1px solid var(--line); border-radius:7px; background:var(--panel); color:var(--ink); }
+  .sx-bar input { width:210px; } .sx-dd { cursor:pointer; text-align:left; min-width:140px; } .sx-dd.on { border-color:var(--ink); font-weight:700; }
+  .sx-seg { display:flex; border:1px solid var(--line); border-radius:7px; overflow:hidden; height:32px; }
+  .sx-seg button { border:0; background:none; color:var(--muted); font:inherit; font-size:12.5px; padding:0 10px; cursor:pointer; }
+  .sx-seg button[aria-pressed="true"] { background:var(--ink); color:var(--panel); font-weight:700; }
+  .sx-sum { margin-left:auto; font-size:12px; color:var(--muted); align-self:center; } .sx-sum b { color:var(--ink); font-size:13px; }
+  .sx-grid { overflow:auto; max-height:calc(100vh - 230px); border:1px solid var(--line); border-radius:8px; background:var(--panel); }
+  table.sx { border-collapse:separate; border-spacing:0; font-size:12px; font-variant-numeric:tabular-nums; }
+  table.sx th, table.sx td { border-bottom:1px solid var(--line); border-right:1px solid var(--line); padding:2px 5px; white-space:nowrap; text-align:right; height:22px; }
+  table.sx thead th { position:sticky; background:var(--soft); z-index:2; font-weight:700; }
+  table.sx thead tr:first-child th { top:0; height:20px; } table.sx thead tr:nth-child(2) th { top:20px; }
+  table.sx th.s { writing-mode:vertical-rl; transform:rotate(180deg); text-align:left; height:104px; max-height:104px; font-weight:500; padding:4px 2px; cursor:pointer; overflow:hidden; text-overflow:ellipsis; font-size:11px; }
+  table.sx .k0, table.sx .k1, table.sx .k2 { position:sticky; background:var(--panel); text-align:left; z-index:1; overflow:hidden; text-overflow:ellipsis; }
+  table.sx .k0 { left:0; width:104px; min-width:104px; max-width:104px; color:var(--muted); font-size:11px; }
+  table.sx .k1 { left:104px; width:250px; min-width:250px; max-width:250px; }
+  table.sx .k2 { left:354px; width:84px; min-width:84px; max-width:84px; color:var(--muted); border-right:2px solid var(--line); }
+  table.sx thead .k0, table.sx thead .k1, table.sx thead .k2 { z-index:3; background:var(--soft); vertical-align:bottom; color:var(--ink); }
+  .sx-hf { display:flex; justify-content:space-between; align-items:center; gap:4px; }
+  .sx-hf button { height:20px; padding:0 5px; font-size:11px; line-height:1; border:1px solid var(--line); border-radius:5px; background:var(--panel); color:var(--ink); cursor:pointer; } .sx-hf button.on { background:var(--ink); color:var(--panel); }
+  .sx-hf .o { border:0; background:none; padding:0; height:auto; font:inherit; font-weight:700; }
+  table.sx .tot { font-weight:700; background:var(--soft); min-width:54px; cursor:pointer; }
+  table.sx tr.sb td { background:var(--soft); font-weight:700; }
+  table.sx tfoot td { position:sticky; bottom:0; background:var(--soft); font-weight:700; z-index:1; } table.sx tfoot td.k0, table.sx tfoot td.k1, table.sx tfoot td.k2 { z-index:2; }
+  table.sx td.c { min-width:30px; } table.sx td.x { color:#e8251a; font-weight:700; }
+  table.sx .amh { text-align:center; font-size:11px; color:var(--muted); border-bottom:2px solid var(--ink); }
+  .sx-pop { position:fixed; z-index:50; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:0 12px 30px rgba(0,0,0,.25); width:min(360px,92vw); padding:8px; }
+  .sx-pop .lst { max-height:300px; overflow:auto; margin:6px 0; border:1px solid var(--line); border-radius:6px; }
+  .sx-pop label { display:flex; gap:7px; align-items:center; font-size:12.5px; padding:4px 7px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .sx-pop label input { width:16px; height:16px; flex:none; } .sx-pop label small { color:var(--muted); margin-left:auto; font-size:11px; }
+  .sx-pop .row { display:flex; gap:6px; justify-content:space-between; align-items:center; } .sx-pop input[type=search] { width:100%; font:inherit; height:32px; padding:3px 8px; border:1px solid var(--line); border-radius:7px; }
+  `;
+  document.head.appendChild(s);
+}
+
+async function tabBuscar(body, B) {
+  cssX();
+  body.innerHTML = '<div class="card"><div class="empty">Cargando el stock de todos los salones…</div></div>';
+  const X = await stockTabla(B);
+  const loc = (id) => B.L.get(id) || {};
+  const val = { am: (id) => B.amDe(id), zona: (id) => loc(id).zona || 'Sin zona', prov: (id) => loc(id).provincia || 'Sin provincia', msal: (id) => loc(id).marca || 'Sin marca' };
+  const NOMF = { am: 'Área manager', zona: 'Zona', prov: 'Provincia', msal: 'Marca del salón' };
+  // Estado (se recuerda al cambiar de pestaña). Las bolsas salen desmarcadas de entrada.
+  const st = (C.S.skXs ||= { q: C.S.skQ || '', f: { am: C.S.skAm || '', zona: '', prov: '', msal: '' }, ver: 'u', sb: true, offM: [], offP: null, ord: null });
+  if (!st.offP) st.offP = X.P.map((p, i) => (/^bolsa/i.test(p.n) ? i : -1)).filter((i) => i >= 0);
+  const ids = [...new Set(X.D.map((d) => d[0]))];
+  const opciones = (k) => [...new Set(ids.map((id) => val[k](id)))].sort((x, y) => x.localeCompare(y));
+  const verAm = isAdmin() || opciones('am').length > 1;
+  const sel = (k) => `<label>${NOMF[k]}<select data-sxf="${k}"><option value="">Todas</option>${opciones(k).map((o) => `<option ${o === st.f[k] ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
+  const seg = (id, a, b, on) => `<div class="sx-seg" id="${id}"><button aria-pressed="${on}" data-v="1">${a}</button><button aria-pressed="${!on}" data-v="0">${b}</button></div>`;
+  body.innerHTML = `<div class="sx-bar">
+    <label>Buscar<input type="search" id="sx-q" value="${esc(st.q)}" placeholder="descripción o código de barras"></label>
+    ${verAm ? sel('am') : ''}${sel('zona')}${sel('prov')}${sel('msal')}
+    <label>Marca del producto<button class="sx-dd" id="sx-fm" type="button"></button></label>
+    <label>Ver${seg('sx-ver', 'Unidades', 'Valor €', st.ver === 'u')}</label>
+    <label>Subtotal por marca${seg('sx-sb', 'Sí', 'No', st.sb)}</label>
+    <button class="btn" id="sx-lim">Quitar filtros</button><div class="sx-sum" id="sx-sum"></div></div>
+    <div class="sx-grid" id="sx-grid"></div>
+    <p class="sub" style="margin-top:6px">▾ en «Descripción» o «Marca» abre el autofiltro con casillas. Pulsa un salón para ordenar por él y «Total» para volver. En rojo: más del doble de su máximo en ese salón (se puede mover a otro salón o al almacén central; el traspaso se hace en Maxneo).</p>`;
+  const $ = (s) => body.querySelector(s);
+  const nfx = (n) => nf(Math.round(n));
+
+  function draw() {
+    const offM = new Set(st.offM), offP = new Set(st.offP);
+    const sOk = (id) => Object.keys(val).every((k) => !st.f[k] || val[k](id) === st.f[k]);
+    const w = normTxt(st.q).split(/\s+/).filter(Boolean);
+    const pOk = X.P.map((p, i) => !offP.has(i) && !offM.has(p.m) && w.every((x) => p.t.includes(x)));
+    const cell = new Map(), rt = new Map(), ct = new Map(), mt = new Map(), mct = new Map(); let tot = 0, totU = 0;
+    for (const [s, p, u, v, m] of X.D) {
+      if (!pOk[p] || !sOk(s)) continue;
+      const x = st.ver === 'u' ? u : v, k = p + '|' + s, c = cell.get(k);
+      if (c) { c.x += x; c.u += u; c.m += m; } else cell.set(k, { x, u, m });
+      rt.set(p, (rt.get(p) || 0) + x); ct.set(s, (ct.get(s) || 0) + x); tot += x; totU += u;
+      const b = X.P[p].m; mt.set(b, (mt.get(b) || 0) + x); mct.set(b + '|' + s, (mct.get(b + '|' + s) || 0) + x);
+    }
+    const cols = [...ct.keys()].sort((a, b) => B.amDe(a).localeCompare(B.amDe(b)) || ct.get(b) - ct.get(a));
+    const cx = (p) => cell.get(p + '|' + st.ord)?.x || 0;
+    const by = st.ord != null ? (a, b) => cx(b) - cx(a) || rt.get(b) - rt.get(a) : (a, b) => rt.get(b) - rt.get(a);
+    let rows = [...rt.keys()].sort(by);
+    const nRef = rows.length; rows = rows.slice(0, MAX_FILAS);
+    if (st.sb) rows.sort((a, b) => mt.get(X.P[b].m) - mt.get(X.P[a].m) || X.P[a].m.localeCompare(X.P[b].m) || by(a, b));
+    const f = (x) => (st.ver === 'u' ? nfx(x) : nfx(x) + ' €');
+    $('#sx-sum').innerHTML = `<b>${nfx(totU)}</b> uds${st.ver === 'e' ? ` · <b>${eur(Math.round(tot))}</b>` : ''} · <b>${nf(nRef)}</b> referencias · <b>${nf(cols.length)}</b> salones`;
+    const on = X.marcas.filter((m) => !offM.has(m));
+    const fm = $('#sx-fm'); fm.textContent = (!offM.size ? 'Todas' : on.length <= 2 ? on.join(', ') || 'Ninguna' : `${on.length} de ${X.marcas.length}`) + ' ▾'; fm.classList.toggle('on', offM.size > 0);
+    const g = $('#sx-grid');
+    if (!rows.length) { g.innerHTML = '<div class="empty" style="padding:14px">Nada que mostrar con estos filtros.</div>'; return; }
+    const mxc = Math.max(1, ...[...cell.values()].map((c) => c.x));
+    const grupos = []; cols.forEach((i) => { const gg = grupos.at(-1); if (gg && gg.am === B.amDe(i)) gg.n++; else grupos.push({ am: B.amDe(i), n: 1 }); });
+    const enFilas = new Set(rows);
+    const sub = (b) => `<tr class="sb"><td class="k0"></td><td class="k1">${esc(b)}</td><td class="k2"></td>${cols.map((s) => `<td>${mct.get(b + '|' + s) ? f(mct.get(b + '|' + s)) : ''}</td>`).join('')}<td class="tot">${f(mt.get(b))}</td></tr>`;
+    let html = '', prev = null;
+    for (const p of rows) {
+      const P = X.P[p];
+      if (st.sb && P.m !== prev) { html += sub(P.m); prev = P.m; }
+      html += `<tr><td class="k0">${esc(P.e || '—')}</td><td class="k1" title="${esc(P.n)}">${esc(P.n)}</td><td class="k2">${esc(P.m)}</td>${cols.map((s) => {
+        const c = cell.get(p + '|' + s); if (!c) return '<td class="c"></td>';
+        const a = Math.min(0.5, 0.06 + 0.45 * c.x / mxc), x = c.m && c.u > 2 * c.m;
+        return `<td class="c${x ? ' x' : ''}" style="background:color-mix(in srgb,#0f766e ${Math.round(a * 100)}%,transparent)" title="${esc(B.L.get(s)?.nombre || '')} · ${nfx(c.u)} uds${c.m ? ' · máx. ' + nfx(c.m) : ''}">${f(c.x)}</td>`; }).join('')}<td class="tot">${f(rt.get(p))}</td></tr>`;
+    }
+    g.innerHTML = `<table class="sx" data-nosort><thead><tr><th class="k0" rowspan="2">Referencia</th>
+      <th class="k1" rowspan="2"><div class="sx-hf">Descripción<button id="sx-fp" class="${offP.size ? 'on' : ''}" aria-label="Elegir referencias">▾</button></div></th>
+      <th class="k2" rowspan="2"><div class="sx-hf">Marca<button id="sx-fm2" class="${offM.size ? 'on' : ''}" aria-label="Elegir marcas">▾</button></div></th>
+      ${grupos.map((gg) => `<th class="amh" colspan="${gg.n}">${esc(gg.am)}</th>`).join('')}<th class="tot" rowspan="2" id="sx-tt">Total</th></tr>
+      <tr>${cols.map((i) => `<th class="s" data-s="${i}" title="${esc(B.L.get(i)?.nombre || '')} · ${esc(val.zona(i))}">${st.ord === i ? '▼ ' : ''}${esc(B.L.get(i)?.nombre || i)}</th>`).join('')}</tr></thead>
+      <tbody>${html}</tbody><tfoot><tr><td class="k0"></td><td class="k1">Total${nRef > MAX_FILAS ? ` · se ven ${nf(MAX_FILAS)} de ${nf(nRef)} referencias` : ''}</td><td class="k2"></td>${cols.map((s) => `<td>${f(ct.get(s))}</td>`).join('')}<td>${f(tot)}</td></tr></tfoot></table>
+      ${nRef > MAX_FILAS ? `<div class="sub" style="padding:8px">Se ven las ${nf(MAX_FILAS)} referencias con más ${st.ver === 'u' ? 'unidades' : 'valor'}. Elige marca o busca para ver el resto.</div>` : ''}`;
+    $('#sx-fp').onclick = (e) => abrir(e, 'P', enFilas);
+    $('#sx-fm2').onclick = (e) => abrir(e, 'M');
+    $('#sx-tt').onclick = () => { st.ord = null; draw(); };
+    g.querySelectorAll('th[data-s]').forEach((t) => t.onclick = () => { const i = Number(t.dataset.s); st.ord = st.ord === i ? null : i; draw(); });
+  }
+
+  // Autofiltro con casillas (marcas o referencias). En referencias se listan las de las marcas y la búsqueda actuales.
+  function abrir(e, modo, enFilas) {
+    e.stopPropagation(); document.querySelector('.sx-pop')?.remove();
+    const offM = new Set(st.offM);
+    const w = normTxt(st.q).split(/\s+/).filter(Boolean);
+    const items = modo === 'M' ? X.marcas.map((m) => ({ k: m, t: m, s: '' }))
+      : X.P.map((p, i) => ({ k: i, t: p.n, s: p.e, p })).filter((x) => !offM.has(x.p.m) && w.every((y) => x.p.t.includes(y))).sort((a, b) => a.t.localeCompare(b.t));
+    const tmp = new Set(modo === 'M' ? st.offM : st.offP);
+    const pop = document.createElement('div'); pop.className = 'sx-pop'; pop.setAttribute('role', 'dialog');
+    pop.innerHTML = `<input type="search" placeholder="Buscar en la lista"><div class="row" style="margin-top:6px"><button class="btn" data-a="1">Marcar todas</button><button class="btn" data-a="0">Desmarcar todas</button></div><div class="lst"></div><div class="row"><span class="sub"></span><button class="btn primary" data-ok>Aceptar</button></div>`;
+    document.body.appendChild(pop);
+    const r = e.currentTarget.getBoundingClientRect();
+    pop.style.left = Math.max(8, Math.min(r.left, innerWidth - 370)) + 'px'; pop.style.top = Math.max(8, Math.min(r.bottom + 4, innerHeight - 440)) + 'px';
+    const q = pop.querySelector('input'), lst = pop.querySelector('.lst'), cnt = pop.querySelector('.sub');
+    const visibles = () => { const v = normTxt(q.value); return items.filter((x) => normTxt(x.t + ' ' + x.s).includes(v)); };
+    const cuenta = () => { cnt.textContent = `${nf(items.filter((x) => !tmp.has(x.k)).length)} de ${nf(items.length)} marcadas`; };
+    const pinta = () => {
+      const vs = visibles(); const ver = vs.slice(0, 600);
+      lst.innerHTML = ver.map((x) => `<label><input type="checkbox" data-k="${esc(x.k)}" ${tmp.has(x.k) ? '' : 'checked'}>${esc(x.t)}<small>${esc(x.s)}</small></label>`).join('') + (vs.length > 600 ? `<div class="sub" style="padding:6px">Y ${nf(vs.length - 600)} más: escribe para encontrarlas.</div>` : '');
+      lst.querySelectorAll('input').forEach((c) => c.onchange = () => { const k = modo === 'M' ? c.dataset.k : Number(c.dataset.k); if (c.checked) tmp.delete(k); else tmp.add(k); cuenta(); });
+      cuenta();
+    };
+    q.oninput = pinta;
+    pop.querySelectorAll('[data-a]').forEach((b) => b.onclick = () => { visibles().forEach((x) => (b.dataset.a === '1' ? tmp.delete(x.k) : tmp.add(x.k))); pinta(); });
+    const cerrar = () => { pop.remove(); document.removeEventListener('click', fuera, true); document.removeEventListener('keydown', esc_); };
+    const fuera = (ev) => { if (!pop.contains(ev.target)) cerrar(); };
+    const esc_ = (ev) => { if (ev.key === 'Escape') cerrar(); };
+    setTimeout(() => { document.addEventListener('click', fuera, true); document.addEventListener('keydown', esc_); }, 0);
+    pop.querySelector('[data-ok]').onclick = () => { if (modo === 'M') st.offM = [...tmp]; else st.offP = [...tmp]; cerrar(); draw(); };
+    pinta(); q.focus();
+  }
+
+  let t;
+  $('#sx-q').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { st.q = e.target.value; C.S.skQ = st.q; draw(); }, 250); };
+  body.querySelectorAll('[data-sxf]').forEach((s) => s.onchange = () => { st.f[s.dataset.sxf] = s.value; draw(); });
+  $('#sx-fm').onclick = (e) => abrir(e, 'M');
+  const segOn = (id, fn) => body.querySelectorAll(`#${id} button`).forEach((b) => b.onclick = () => { fn(b.dataset.v === '1'); body.querySelectorAll(`#${id} button`).forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
+  segOn('sx-ver', (v) => { st.ver = v ? 'u' : 'e'; }); segOn('sx-sb', (v) => { st.sb = v; });
+  $('#sx-lim').onclick = () => { C.S.skXs = null; C.S.skQ = ''; tabBuscar(body, B); };
+  draw();
 }
 
 async function tabSalon(body, B) {
