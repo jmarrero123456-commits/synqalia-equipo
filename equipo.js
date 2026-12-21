@@ -6,7 +6,7 @@
 
 import * as RK from './equipo-ranking.js?v=16';
 import * as DIA from './equipo-dia.js?v=2';
-import * as RS from './equipo-resumen.js?v=3';
+import * as RS from './equipo-resumen.js?v=4';
 import { calcularSistema } from './comisiones.js?v=4';
 import { prevision, cobraServicios, hastaDeCarga } from './comisiones-mes.js?v=1';
 
@@ -232,7 +232,7 @@ const eqApilar = (F) => {
 /* ---------- periodos por días comparables (venta diaria de Maxneo, equipo_venta_dia) ----------
    Del día 1 a ayer frente a los mismos días de la semana del año anterior (364 días antes: martes con martes),
    el mismo periodo por fechas, el periodo anterior (desplazado semanas enteras, como Maxneo) o sin comparación. */
-const DPER = [['d_ayer', 'Ayer'], ['d_sem', 'Semana pasada (lun–dom)'], ['d_mes', 'Este mes hasta ayer'], ['d_mesant', 'Mes anterior'], ['d_anio', 'Este año hasta ayer'], ['d_rango', 'Entre fechas…']];
+const DPER = [['d_ayer', 'Ayer'], ['d_sem', 'Semana pasada (lun–dom)'], ['d_mes', 'Este mes hasta ayer'], ['d_mesdom', 'Este mes hasta el domingo pasado'], ['d_mesant', 'Mes anterior'], ['d_anio', 'Este año hasta ayer'], ['d_rango', 'Entre fechas…']];
 const DCMP = [['py7', 'Año anterior, mismos días de la semana'], ['py', 'Año anterior, mismas fechas'], ['ant', 'Periodo anterior'], ['no', 'Sin comparación']];
 const ymd = (d) => d.toLocaleDateString('sv-SE');
 const addD = (x, n) => { const d = new Date(x + 'T12:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
@@ -246,6 +246,7 @@ function rangoDias(F) {
   switch (F.per) {
     case 'd_ayer': return [ayer, ayer];
     case 'd_sem': { const hoy = ymd(new Date()); const dom = addD(hoy, -(new Date(hoy + 'T12:00:00').getDay() || 7)); return [addD(dom, -6), dom]; }
+    case 'd_mesdom': { const hoy = ymd(new Date()); const dom = addD(hoy, -(new Date(hoy + 'T12:00:00').getDay() || 7)); return [dom.slice(0, 8) + '01', dom]; }
     case 'd_mesant': { const fin = addD(ayer.slice(0, 8) + '01', -1); return [fin.slice(0, 8) + '01', fin]; }
     case 'd_anio': return [ayer.slice(0, 4) + '-01-01', ayer];
     case 'd_rango': { const a = F.d0 || ayer.slice(0, 8) + '01', b = F.d1 || ayer; return a <= b ? [a, b] : [b, a]; }
@@ -279,8 +280,9 @@ const TABS = [['equipo', 'Equipo'], ['producto', 'Productos'], ['servicio', 'Ser
 export async function renderDashboard(el, sid, ctx) {
   C = ctx || C; css();
   el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', 'Cargando…')}</div>`;
-  const F = (C.S.eqF ||= { anio: new Date().getFullYear(), am: '', mes: '', per: 'mes', path: [] });
-  F.per ||= 'mes'; F.det ||= {}; F.modo ||= {};
+  // Por defecto (pedido de Jaime 21/12): este mes hasta ayer y solo salones like for like; luego se puede cambiar.
+  const F = (C.S.eqF ||= { anio: new Date().getFullYear(), am: '', mes: '', per: 'd_mes', peri: 'LFL', path: [] });
+  F.per ||= 'd_mes'; F.det ||= {}; F.modo ||= {};
   let D;
   try { D = await cargarDatos(F.anio); } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', '')}<div class="card"><h3>No puedes ver estos datos</h3><p class="sub">${esc(e.message || '')}</p></div></div>`; return; }
   if (!D.shops.length) {

@@ -217,6 +217,7 @@ export async function render(box, x) {
 
   box.innerHTML = `
   <div class="rs-tools">
+    <label>Periodo<select class="input" id="rs-per"><option value="ayer" ${!R.d0 && !R.d1 ? 'selected' : ''}>Este mes hasta ayer</option><option value="dom" ${R.per === 'dom' ? 'selected' : ''}>Este mes hasta el domingo pasado</option><option value="libre" ${(R.d0 || R.d1) && R.per !== 'dom' ? 'selected' : ''}>Entre fechas…</option></select></label>
     <label>Desde<input type="date" class="input" id="rs-d0" value="${d0}"></label>
     <label>Hasta<input type="date" class="input" id="rs-d1" value="${d1}"></label>
     <span class="sub" style="align-self:center">Se compara con ${fd(c0)} – ${fd(c1)}: mismos días de la semana del año anterior.</span>
@@ -246,7 +247,14 @@ export async function render(box, x) {
   </div></div>
   ${manHtml}`;
 
-  const go = () => { R.d0 = box.querySelector('#rs-d0').value; R.d1 = box.querySelector('#rs-d1').value; render(box, x); };
+  box.querySelector('#rs-per').addEventListener('change', (e) => {
+    const v = e.target.value; R.per = v;
+    if (v === 'ayer') { R.d0 = ''; R.d1 = ''; }
+    else if (v === 'dom') { const hoy = iso(new Date()); const dom = addD(hoy, -(new Date(hoy + 'T12:00:00').getDay() || 7)); R.d0 = dom.slice(0, 8) + '01'; R.d1 = dom; }
+    else return;
+    render(box, x);
+  });
+  const go = () => { R.per = 'libre'; R.d0 = box.querySelector('#rs-d0').value; R.d1 = box.querySelector('#rs-d1').value; render(box, x); };
   box.querySelector('#rs-d0').addEventListener('change', go);
   box.querySelector('#rs-d1').addEventListener('change', go);
   box.querySelector('#rs-imp').addEventListener('click', () => window.print());
