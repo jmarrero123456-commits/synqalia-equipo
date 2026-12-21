@@ -133,13 +133,17 @@ export async function render(box, x) {
     // Tipo del P&L (LFL/OP/CL). Un salón que vende en el periodo no es un cierre aunque su ficha diga «cerrado»
     // (lo trata como apertura, igual que el Weekly); uno sin venta y con venta el año pasado, sí.
     let tipo = s.lflPl || (s.lfl !== 'CL' ? s.lfl : '') || (a.t > 0 ? (b.t > 0 ? 'LFL' : 'OP') : 'CL');
-    if (tipo === 'CL' && a.t > 0) tipo = 'OP';
+    // Reabiertos (Xanadú, Reina Victoria…): criterio del controller, aperturas sin año anterior (Jaime, 21/12).
+    if (tipo === 'CL' && a.t > 0) { tipo = 'OP'; b.t = b.s = b.p = b.e = 0; }
     if (a.t <= 0 && b.t > 0) tipo = 'CL';
-    filas.push({ id: s.id, n: s.n, am: s.am, can, omc, mond: /^sq-/.test(s.id), tipo, a, b, bg: bgDe(s) });
+    filas.push({ id: s.id, local_id: s.local_id, n: s.n, am: s.am, can, omc, mond: /^sq-/.test(s.id), tipo, a, b, bg: bgDe(s) });
   }
-  // Salones sin conexión (Open Mall…): venta tecleada del mismo periodo.
+  // Venta tecleada del mismo periodo: salones sin conexión (Open Mall) o con otro programa (Isabel Bedia, Icosoft).
+  // Si el salón ya está en el resumen, la cifra tecleada sustituye a la de 2026 (y a la de 2025 si se teclea).
   const manPer = (MAN || []).filter((m) => m.desde === d0 && m.hasta === d1);
   for (const m of manPer) {
+    const f0 = filas.find((f) => f.local_id === m.local_id);
+    if (f0) { const t = +m.total || 0; f0.a = { t, s: t, p: 0, e: 0 }; if (m.total_py != null) { const tp = +m.total_py; f0.b = { t: tp, s: tp, p: 0, e: 0 }; } f0.tipo = m.tipo; f0.man = true; continue; }
     const l = L.get(m.local_id); if (!l) continue; const am = l.responsable || 'Sin área manager';
     if (isAdmin() ? (F.am && am !== F.am) : (l.responsable_email || '').toLowerCase() !== me) continue;
     const t = +m.total || 0, tp = m.total_py == null ? 0 : +m.total_py;
@@ -192,8 +196,29 @@ export async function render(box, x) {
   const faltan = Object.entries(ultimo).filter(([, u]) => u < d1).map(([f, u]) => `${f} llega hasta el ${fd(u)}`);
   if (!ultimo.Dunasoft) faltan.push('sin datos de Dunasoft (Gran Canaria) en el periodo');
   if (!ultimo.Square) faltan.push('sin datos de Square (Mondame) en el periodo');
-  const sinMan = isAdmin() && !manPer.length ? ' Open Mall no tiene venta tecleada para este periodo (abajo).' : '';
+  const sinMan = isAdmin() && !manPer.length ? ' Open Mall e Isabel Bedia no tienen venta tecleada para este periodo (abajo, sin IVA, la del Weekly).' : '';
+  const avisoCal = calTxt ? `<div class="rs-aviso" style="background:#eff6ff;border-color:#bfdbfe;color:#1e3a8a">${calTxt}</div>` : '';
   const aviso = faltan.length || sinMan ? `<div class="rs-aviso"><b>Cifras incompletas:</b> ${esc(faltan.join('; '))}${faltan.length ? '.' : ''}${sinMan}</div>` : '';
+  // Festivos nacionales que no coinciden entre el periodo y su comparable (−364 días): el crecimiento corregido
+  // por calendario quita esas parejas de días de los dos años (pedido por Jaime, 21/12).
+  const pascua = (y) => { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k2 = c % 4, l = (32 + 2 * e + 2 * i - h - k2) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1; return `${y}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`; };
+  const FIJOS = { '01-01': 'Año Nuevo', '01-06': 'Reyes', '05-01': 'Día del Trabajo', '08-15': 'Asunción', '10-12': 'Fiesta Nacional', '11-01': 'Todos los Santos', '12-06': 'Constitución', '12-08': 'Inmaculada', '12-25': 'Navidad' };
+  const festivo = (d) => FIJOS[d.slice(5)] || (addD(pascua(+d.slice(0, 4)), -2) === d ? 'Viernes Santo' : '');
+  const incl = new Set([...sh.keys()]);
+  const porDia = (rows) => { const m = {}; for (const r of rows) if (incl.has(r.mx_shop)) m[r.fecha] = (m[r.fecha] || 0) + (+r.servicios || 0) + (+r.productos || 0) + (+r.otros || 0); return m; };
+  const dA = porDia(A), dB = porDia(B);
+  const DS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  const fdc = (d) => { const z = new Date(d + 'T12:00:00'); return `${DS[z.getDay()]} ${z.getDate()}/${z.getMonth() + 1}/${String(z.getFullYear()).slice(2)}`; };
+  const desc = []; let ca = 0, cb = 0, ta = 0, tb = 0;
+  for (let d = d0; d <= d1; d = addD(d, 1)) {
+    const c = addD(d, -364), va = dA[d] || 0, vb = dB[c] || 0; ta += va; tb += vb;
+    const fa = festivo(d), fb = festivo(c);
+    if (!!fa !== !!fb) desc.push({ d, c, fa, fb, dif: va - vb }); else { ca += va; cb += vb; }
+  }
+  const crec = (a, b) => (b ? (a / b - 1) * 100 : null);
+  const gT = crec(ta, tb), gC = crec(ca, cb);
+  const sg = (v) => (v == null ? '—' : `${v >= 0 ? '+' : '−'}${x.nf(Math.abs(v), 1)} %`);
+  const calTxt = desc.length ? `Festivos distintos: ${desc.map((z) => `${fdc(z.d)}${z.fa ? ' (' + z.fa + ')' : ''} frente a ${fdc(z.c)}${z.fb ? ' (' + z.fb + ')' : ''}: ${z.dif >= 0 ? '+' : '−'}${x.nf(Math.abs(z.dif))} €`).join('; ')}. Crecimiento corregido por calendario (sin esos días): <b>${sg(gC)}</b> frente a ${sg(gT)} sin corregir (con IVA).` : '';
   const sinBg = totT.q == null ? '<li>Sin budget del P&amp;L para este periodo: la columna Budget sale vacía.</li>' : '';
 
   const tit = `SALONES PROPIOS · RESUMEN SEMANAL${F.am ? ' · ' + esc(F.am) : ''}`;
@@ -203,8 +228,7 @@ export async function render(box, x) {
   const pie = (n) => `<div class="rs-pie"><span>Fuentes: Maxneo · Dunasoft · Square${manPer.length ? ' · venta tecleada (sin conexión)' : ''} · generado ${fd(iso(new Date()))}</span><span>Página ${n} de 2</span></div>`;
 
   const manHtml = isAdmin() ? (() => {
-    const conDatos = new Set(filas.map((f) => String(f.id).startsWith('man-') ? null : (byId.get(f.id)?.local_id)).filter(Boolean));
-    const cands = LOC.filter((l) => l.propio && l.estado !== 'cerrado' && !conDatos.has(l.id) && !D.shops.some((s) => s.local_id === l.id)).sort((u, v) => u.nombre.localeCompare(v.nombre));
+    const cands = LOC.filter((l) => l.propio && (l.estado !== 'cerrado' || filas.some((f) => f.local_id === l.id))).sort((u, v) => u.nombre.localeCompare(v.nombre));
     if (MAN === null) return '<div class="rs-man">Para teclear la venta de los salones sin conexión (Open Mall) falta aplicar la migración <code>20261221120000_equipo_venta_manual</code>.</div>';
     return `<div class="rs-man"><b>Salones sin conexión</b> <span class="sub">(no se imprime) · venta sin IVA del ${fd(d0)} al ${fd(d1)} y de los mismos días de ${c1.slice(0, 4)}</span>
       <table><tr><th>Salón</th><th>Tipo</th><th>${d1.slice(0, 4)}</th><th>${c1.slice(0, 4)}</th><th></th></tr>
@@ -223,7 +247,7 @@ export async function render(box, x) {
     <span class="sub" style="align-self:center">Se compara con ${fd(c0)} – ${fd(c1)}: mismos días de la semana del año anterior.</span>
     <button class="btn primary" id="rs-imp" style="margin-left:auto">Imprimir / PDF (2 hojas A4)</button>
   </div>
-  ${aviso}
+  ${aviso}${avisoCal}
   <div class="rs-hojas"><div id="rs-print">
     <div class="rs-page">
       <div class="rs-top"><div><h1>${tit}</h1><div class="sub">${sub}</div></div><div class="rs-big">${x.nf(totT.a)} €<span>${x.nf(totT.b)} € en ${c1.slice(0, 4)} · ${totT.b ? (totT.a >= totT.b ? '+' : '−') + x.nf(Math.abs(totT.a / totT.b - 1) * 100, 1) + ' %' : ''}</span></div></div>
@@ -241,6 +265,7 @@ export async function render(box, x) {
         <li>Budget: el del P&amp;L de cada mes × ${Object.entries(pctMes).map(([mk, p]) => `${Math.round(p * 100)} % de ${MESL[+mk.slice(5) - 1]}`).join(' + ')}.</li>
         <li>LFL, aperturas y cierres según el P&amp;L. Las OMC! de Península y Mondame no se comparan con ${c1.slice(0, 4)} (entonces eran franquicias). TBC Alisios va sumado a Nuevo Look Alisios.</li>
         ${sinBg}
+        ${calTxt ? `<li>${calTxt}</li>` : ''}
       </ul>
       ${pie(2)}
     </div>
