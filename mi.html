@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="zonas.js?v=1"></script>
 <script>/* Tablets (pantalla táctil con lado corto ≥ 700 px): todo más grande (hasta un 40 %) para leer cómodo, como la app de Claude, en cualquier tablet y en la aplicación instalada. El PC con ratón no cambia.
    Si el navegador no respeta el viewport (p. ej. «versión de escritorio» de Samsung Internet), se aplica zoom a la página.
    El zoom que hizo falta se recuerda y se aplica antes de pintar: al cambiar de zona la página (y la franja de arriba) no encoge ni crece. */
@@ -10,6 +11,7 @@
   var html = document.documentElement;
   try { if (localStorage.getItem('sq-xima') === '1') html.classList.add('sq-xima-on'); } catch (e) {}
   var m = document.querySelector('meta[name="viewport"]'); if (!m || !window.matchMedia) return;
+  if (html.classList.contains('sq-marco')) { try { if (parent.document.documentElement.classList.contains('sq-tablet')) html.classList.add('sq-tablet'); } catch (e) {} return; } // dentro de la página base (zonas.js): la escala ya la pone ella
   var ESCALA = 1.4, MIN_ANCHO = 680, KEY = 'sq-zoom';
   function guarda(z) { try { if (z) localStorage.setItem(KEY, z); else localStorage.removeItem(KEY); } catch (e) {} }
   function fit() {
@@ -7191,7 +7193,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <script src="plaud.js?v=20261127a" defer></script>
 <script src="chat-storage.js?v=1" defer></script>
 <script src="mensajes.js?v=20261204c" defer></script>
-<script src="llamada.js?v=20261130a" defer></script>
+<script src="llamada.js?v=20261221a" defer></script>
 <script src="correo.js?v=20261124a" defer></script>
 <script src="firma.js?v=20261202c" defer></script>
 <script src="firma-storage.js?v=20261202a" defer></script>

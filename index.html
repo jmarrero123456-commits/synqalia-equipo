@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="zonas.js?v=1"></script>
 <script>/* Tablets (pantalla táctil con lado corto ≥ 700 px): todo más grande (hasta un 40 %) para leer cómodo, como la app de Claude, en cualquier tablet y en la aplicación instalada. El PC con ratón no cambia.
    Si el navegador no respeta el viewport (p. ej. «versión de escritorio» de Samsung Internet), se aplica zoom a la página.
    El zoom que hizo falta se recuerda y se aplica antes de pintar: al cambiar de zona la página (y la franja de arriba) no encoge ni crece. */
@@ -10,6 +11,7 @@
   var html = document.documentElement;
   try { if (localStorage.getItem('sq-xima') === '1') html.classList.add('sq-xima-on'); } catch (e) {}
   var m = document.querySelector('meta[name="viewport"]'); if (!m || !window.matchMedia) return;
+  if (html.classList.contains('sq-marco')) { try { if (parent.document.documentElement.classList.contains('sq-tablet')) html.classList.add('sq-tablet'); } catch (e) {} return; } // dentro de la página base (zonas.js): la escala ya la pone ella
   var ESCALA = 1.4, MIN_ANCHO = 680, KEY = 'sq-zoom';
   function guarda(z) { try { if (z) localStorage.setItem(KEY, z); else localStorage.removeItem(KEY); } catch (e) {} }
   function fit() {
@@ -740,12 +742,15 @@ import * as AQ from './adquisiciones.js?v=4';
 import * as MO from './menu-orden.js?v=1';
 import * as MI from './menu-iconos.js?v=2';
 import * as ED from './educacion.js?v=1';
+import * as PR from './precarga.js?v=1';
 { const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
 ORD.instalar();   // toda tabla se ordena pulsando su cabecera
 
 const SUPABASE_URL = 'https://bijxbyoahhbvvegvwrlu.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6';
-const sb = createClient(SUPABASE_URL, SUPABASE_KEY, window.__sqSbOpts || {});
+// Las lecturas pasan por precarga.js: al cambiar de pantalla salen al momento de memoria y se ponen al día por detrás
+const optsSb = window.__sqSbOpts || {};
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { ...optsSb, global: { ...(optsSb.global || {}), fetch: PR.envuelve(optsSb.global?.fetch || window.fetch.bind(window)) } });
 if (window.__sqVc && window.__sqVcUser) { const g0 = sb.auth.getSession.bind(sb.auth); sb.auth.getSession = async () => { const r = await g0(); if (r && r.data && r.data.session) r.data.session = { ...r.data.session, user: window.__sqVcUser(r.data.session.user) }; return r; }; }
 
 const S = {
@@ -785,7 +790,7 @@ async function boot() {
   await loadAll();
 }
 sb.auth.onAuthStateChange((ev, session) => {
-  if (ev === 'SIGNED_OUT') { snapBorra(); S.user = null; renderLogin(); }
+  if (ev === 'SIGNED_OUT') { snapBorra(); PR.olvida(); S.user = null; renderLogin(); }
 });
 
 const MS_ICON = '<svg width="18" height="18" viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>';
@@ -900,6 +905,7 @@ function aplicaVerComo() {
 }
 async function loadAll() {
   const email = S.user.email.toLowerCase();
+  PR.identifica(email + '|' + (window.__sqVc?.email || ''));
   const snap = snapLee(email);
   let pintado = false;
   if (snap) {
@@ -927,11 +933,16 @@ async function loadAll() {
     UP.init(CTX());
     await Promise.all([RS.loadGoals(CTX()), OB.loadSalones(CTX()), UP.loadBubbles(CTX())]);
     subscribe();
+    PR.arranca({
+      vista: () => S.curHash || '', repinta: () => renderMain(),
+      cabeceras: async () => { const { data: d } = await sb.auth.getSession(); return d.session ? { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + d.session.access_token, ...(optsSb.global?.headers || {}) } : null; },
+    });
+    S.listo = true;
     posRestaura(email);
     { const qs2 = new URLSearchParams(location.search); const qi = +qs2.get('item'); if (qi) { S.reopen = qi; S.reopenCom = qs2.get('com') === '1'; S.reopenTab = qs2.get('tab') || ''; history.replaceState(null, '', location.pathname + '?z=equipo' + location.hash); } }
     if (pintado) scheduleRender(); else route();
     sessionStorage.removeItem('sq-recarga');
-    if (S.reopen) { const id = S.reopen; S.reopen = null; const it = S.items.find((i) => i.id === id); if (it) { const com = S.reopenCom; S.reopenCom = false; if (S.view.kind !== 'board' || S.view.id !== it.board_id) go({ kind: 'board', id: it.board_id }); const rt = S.reopenTab; S.reopenTab = ''; setTimeout(() => openItem(id, com ? { tab: 'com' } : rt ? { tab: rt } : {}), 50); } }  // enlace ?item=: abre su tablero aunque se estuviera en otra vista
+    abrePendiente();
   } catch (e) {
     console.error(e);
     // Justo después de publicar, el navegador puede quedarse con un módulo antiguo en caché (GitHub Pages cachea 10 min)
@@ -945,6 +956,26 @@ async function loadAll() {
     $app.innerHTML = `<div class="loading">No se ha podido cargar: ${esc(e.message)} <br><br><button class="btn" id="out">Salir</button></div>`; document.getElementById('out').onclick = () => sb.auth.signOut();
   }
 }
+// Enlace ?item=: abre su tablero aunque se estuviera en otra vista
+function abrePendiente() {
+  const id = S.reopen; if (!id) return false; S.reopen = null;
+  const com = S.reopenCom, rt = S.reopenTab; S.reopenCom = false; S.reopenTab = '';
+  const it = S.items.find((i) => i.id === id); if (!it) return false;
+  if (S.view.kind !== 'board' || S.view.id !== it.board_id) go({ kind: 'board', id: it.board_id });
+  setTimeout(() => openItem(id, com ? { tab: 'com' } : rt ? { tab: rt } : {}), 50);
+  return true;
+}
+// zonas.js: abrir un enlace de otro módulo (o un aviso) sin recargar Equipo
+window.__sqAbrir = (url) => {
+  if (!S.listo || !S.user) return false;
+  const u = new URL(url), q = u.searchParams; const otros = [...q.keys()].filter((k) => !['z', 'item', 'com', 'tab'].includes(k));
+  if (otros.length) return false;
+  const id = +q.get('item');
+  if (!id) { if (u.hash.length > 1) location.hash = u.hash; return true; }
+  if (!S.items.some((i) => i.id === id)) return false;
+  S.reopen = id; S.reopenCom = q.get('com') === '1'; S.reopenTab = q.get('tab') || '';
+  return abrePendiente();
+};
 // Fichas en páginas de 1000, pidiendo las dos primeras a la vez
 async function fetchItems() {
   const page = (from) => sb.from('items').select('*').order('position').order('id').range(from, from + 999);
@@ -1112,6 +1143,7 @@ function route() {
   else if (h.startsWith('com-')) S.view = CM.parseHash(h);
   else if (h === 'team' && S.me.role === 'admin') S.view = { kind: 'team' };
   else S.view = { kind: 'home' };
+  PR.navega();
   renderShell();
 }
 window.addEventListener('hashchange', () => { if (S.user) route(); });
