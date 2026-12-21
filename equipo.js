@@ -6,8 +6,8 @@
 
 import * as RK from './equipo-ranking.js?v=16';
 import * as DIA from './equipo-dia.js?v=2';
-import * as RS from './equipo-resumen.js?v=10';
-import * as CP from './equipo-comparativo.js?v=2';
+import * as RS from './equipo-resumen.js?v=11';
+import * as CP from './equipo-comparativo.js?v=4';
 import { calcularSistema } from './comisiones.js?v=4';
 import { prevision, cobraServicios, hastaDeCarga } from './comisiones-mes.js?v=1';
 
@@ -107,12 +107,20 @@ async function cargarDatos(anio) {
   // Este cuadro es de salones propios: fuera las franquicias (ficha no propia o carga de franquicias).
   const cFr = new Set((fr.data || []).map((x) => x.id));
   sal = sal.filter((r) => (r.local_id ? L.get(r.local_id)?.propio !== false : !cFr.has(r.carga_id)));
+  // Tienda dentro de otra (TBC Los Alisios, Fresha, dentro de Nuevo Look Alisios): Jaime, 21/12: no es otro salón, su
+  // venta se suma al salón del mismo local. Se pasa su código al del anfitrión en salón, estilistas y desgloses.
+  const host = new Map(); for (const r of sal) if (r.local_id && !/^fr-/.test(r.mx_shop) && !host.has(r.local_id)) host.set(r.local_id, r.mx_shop);
+  const alias = new Map(); for (const r of sal) if (/^fr-/.test(r.mx_shop) && host.has(r.local_id)) alias.set(r.mx_shop, host.get(r.local_id));
+  const sumaA = (m, r) => { m.t += +r.facturacion || 0; m.py += +r.facturacion_py || 0; m.tn += +r.facturacion_neta || 0; m.tk += r.tickets || 0; m.tkpy += r.tickets_py || 0; };
+  if (alias.size) { for (const r of prof) if (alias.has(r.mx_shop)) r.mx_shop = alias.get(r.mx_shop); for (const r of des) if (alias.has(r.mx_shop)) r.mx_shop = alias.get(r.mx_shop); }
   const shops = new Map();
-  for (const r of sal) {
+  for (const r of sal.filter((r2) => !alias.has(r2.mx_shop))) {
     const l = L.get(r.local_id) || {};
     if (!shops.has(r.mx_shop)) shops.set(r.mx_shop, { id: r.mx_shop, local_id: r.local_id, n: l.nombre || r.salon, marca: l.marca || r.marca || 'Sin marca', city: l.ciudad || '', am: l.responsable || 'Sin área manager', am_email: (l.responsable_email || '').toLowerCase(), cluster: r.cluster || '', m: {} });
     shops.get(r.mx_shop).m[r.mes.slice(0, 7)] = { t: +r.facturacion || 0, py: +r.facturacion_py || 0, tn: +r.facturacion_neta || 0, bg: {}, tk: r.tickets || 0, tkpy: r.tickets_py || 0, ex: r.extra || null, st: [], fam: [], br: [] };
   }
+  for (const r of sal) { if (!alias.has(r.mx_shop)) continue; const s = shops.get(alias.get(r.mx_shop)); if (!s) continue; const mk = r.mes.slice(0, 7);
+    if (!s.m[mk]) s.m[mk] = { t: 0, py: 0, tn: 0, bg: {}, tk: 0, tkpy: 0, ex: null, st: [], fam: [], br: [] }; sumaA(s.m[mk], r); }
   for (const r of prof) { const s = shops.get(r.mx_shop); const m = s?.m[r.mes.slice(0, 7)]; if (m) { r.salon = s.n; m.st.push(r); } }
   for (const r of des) { const m = shops.get(r.mx_shop)?.m[r.mes.slice(0, 7)]; if (m) { if (r.tipo === 'familia_servicio') m.fam.push([r.etiqueta, +r.importe || 0, +r.importe_py || 0, r.extra?.tickets ?? null, r.unidades ?? null, r.extra?.eje || null]); else m.br.push([r.etiqueta, +r.importe || 0, +r.importe_py || 0, null, r.unidades ?? null]); } }
   // Budget del P&L (sin IVA) pasado a con IVA con la proporción de cada salón y mes en Maxneo (≈ 1,21), para compararlo con la facturación de aquí.

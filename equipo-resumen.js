@@ -107,7 +107,11 @@ export async function render(box, x) {
     }
     const o = { s, a: { t: 0, s: 0, p: 0 }, b: { t: 0, s: 0, p: 0 }, man: false }; sh.set(id, o); return o;
   };
-  for (const [rows, k] of [[A, 'a'], [B, 'b']]) for (const r of rows) { const o = ponShop(r.mx_shop, r.local_id); if (!o) continue; const v = o[k]; v.t += (+r.servicios || 0) + (+r.productos || 0) + (+r.otros || 0); v.s += +r.servicios || 0; v.p += +r.productos || 0; }
+  // Tienda dentro de otra (TBC Los Alisios, Fresha, dentro de Nuevo Look Alisios): su venta se suma al salón del mismo
+  // local (Jaime, 21/12). Solo las de Fresha; el resto de fuentes tienen un salón por local.
+  const anfitrion = new Map(); for (const s2 of D.shops) if (s2.local_id && !/^fr-/.test(s2.id) && !anfitrion.has(s2.local_id)) anfitrion.set(s2.local_id, s2.id);
+  const idDe = (r) => (/^fr-/.test(r.mx_shop) && anfitrion.has(r.local_id) ? anfitrion.get(r.local_id) : r.mx_shop);
+  for (const [rows, k] of [[A, 'a'], [B, 'b']]) for (const r of rows) { const o = ponShop(idDe(r), r.local_id); if (!o) continue; const v = o[k]; v.t += (+r.servicios || 0) + (+r.productos || 0) + (+r.otros || 0); v.s += +r.servicios || 0; v.p += +r.productos || 0; }
 
   // Con IVA → sin IVA: relación facturación / facturación neta del salón (mes del periodo o el último que la tenga).
   const mkA = d1.slice(0, 7);
