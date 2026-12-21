@@ -59,7 +59,7 @@ const PERIODOS = [['curso', 'Mes en curso'], ['mes', 'Un mes'], ['3m', 'Últimos
 const FISCAL = { wella: 6, ghd: 6 }; // mes (1–12) en que empieza su año fiscal: julio
 const qTxt = (i) => `Q${Math.floor((i % 12) / 3) + 1} ${Math.floor(i / 12)}`;
 const qFiscal = (p, i) => { const m0 = FISCAL[p]; if (m0 == null) return ''; const k = (i % 12) - m0; const yF = Math.floor(i / 12) + (k >= 0 ? 1 : 0); const q = Math.floor(((k + 12) % 12) / 3) + 1; return `${PROV[p]}: Q${q} FY${String(yF).slice(2)}`; };
-const VERPOR = [['local', 'Local'], ['titular', 'Franquiciado / sociedad'], ['modelo', 'Propios / franquicias'], ['am', 'Área manager']];
+const VERPOR = [['local', 'Local'], ['modelo', 'Propios / franquicias'], ['am', 'Área manager']];
 const ix = (mes) => +mes.slice(0, 4) * 12 + +mes.slice(5, 7) - 1;          // 'YYYY-MM-..' → nº de mes
 const ixMes = (i) => ym(Math.floor(i / 12), (i % 12) + 1);
 const ixTxt = (i) => `${MESES[i % 12]} ${Math.floor(i / 12)}`;
@@ -145,11 +145,8 @@ export async function renderCompras(el, sid, ctx) {
       const G = new Map();
       for (const s of list) {
         const l = L.get(s.local_id);
-        const tit = (l.propio ? l.sociedad : l.franquiciado) || '';
-        const [g, nom] = F.ver === 'modelo' ? (l.propio ? ['propio', 'Propios'] : ['franquicia', 'Franquicias'])
-          : F.ver === 'titular' ? [(l.propio ? 'p:' : 'f:') + norm(tit), tit || 'Sin titular']
-          : [(l.responsable_email || l.responsable || '').toLowerCase(), l.responsable || l.responsable_email || 'Sin asignar'];
-        if (!G.has(g)) G.set(g, { grupo: g, nombre: nom, tipo: F.ver === 'titular' ? (l.propio ? 'Propio' : 'Franquicia') : '', n: 0, m: {}, tot: 0, cmpA: 0, cmpB: 0, prov: {}, obj: 0, anual: 0, totO: 0 });
+        const [g, nom] = F.ver === 'modelo' ? (l.propio ? ['propio', 'Propios'] : ['franquicia', 'Franquicias']) : [(l.responsable_email || l.responsable || '').toLowerCase(), l.responsable || l.responsable_email || 'Sin asignar'];
+        if (!G.has(g)) G.set(g, { grupo: g, nombre: nom, n: 0, m: {}, tot: 0, cmpA: 0, cmpB: 0, prov: {}, obj: 0, anual: 0, totO: 0 });
         const t = G.get(g); t.n++;
         for (const k of ['tot', 'cmpA', 'cmpB', 'obj', 'anual', 'totO']) t[k] += s[k] || 0;
         for (const [k, v] of Object.entries(s.m)) t.m[k] = (t.m[k] || 0) + v;
@@ -208,7 +205,7 @@ export async function renderCompras(el, sid, ctx) {
         <div><span>Cumplimiento</span><b>${conObj && tO ? pct(tAO / tO) : '—'}</b>${conObj && tO ? `<small>al ritmo tocaría ${pct(ritmo)}</small>` : '<small>&nbsp;</small>'}</div>
       </div>
       <div class="lc-wrap"><table class="lc-t"><thead><tr>${RL.colsHead(ctxL).replace('<th>ID de salón</th>', `<th data-sort="dni">ID de salón${RL.flecha(F, 'dni')}</th>`).replace('<th>Local</th>', `<th data-sort="local">Local${RL.flecha(F, 'local')}</th>`)}${head}</tr></thead>
-      <tbody>${list.map((s) => (s.grupo != null ? `<tr data-g="${esc(s.grupo)}" title="Ver sus locales"><td colspan="${nI}"><b>${esc(s.nombre)}</b><span class="rl-sub">${s.tipo ? esc(s.tipo) + ' · ' : ''}${s.n} ${s.n === 1 ? 'local' : 'locales'}</span></td>${body(s)}</tr>` : `<tr data-l="${s.local_id}">${RL.colsRow(C, L.get(s.local_id), ctxL)}${body(s)}</tr>`)).join('') || `<tr><td colspan="${nCols}"><div class="empty">No hay locales con estos filtros.</div></td></tr>`}</tbody>
+      <tbody>${list.map((s) => (s.grupo != null ? `<tr data-g="${esc(s.grupo)}" title="Ver sus locales"><td colspan="${nI}"><b>${esc(s.nombre)}</b><span class="rl-sub">${s.n} ${s.n === 1 ? 'local' : 'locales'}</span></td>${body(s)}</tr>` : `<tr data-l="${s.local_id}">${RL.colsRow(C, L.get(s.local_id), ctxL)}${body(s)}</tr>`)).join('') || `<tr><td colspan="${nCols}"><div class="empty">No hay locales con estos filtros.</div></td></tr>`}</tbody>
       ${list.length ? `<tfoot><tr><td colspan="${nI}">Total (${nLoc} locales)</td>${foot}</tr></tfoot>` : ''}</table></div>
       ${isAdmin() && sinLocal.length ? `<details class="card" style="margin-top:14px"><summary style="cursor:pointer;font-weight:700">Códigos sin local (${sinLocal.length}) · ${eur(sinLocal.reduce((t, s) => t + s.tot, 0))} en el periodo</summary>
         <p class="sub">Compras cuyo código no está en ninguna ficha. Al asignarlo, el código se guarda en Códigos del local y las compras pasan a la lista.</p>
@@ -227,7 +224,7 @@ export async function renderCompras(el, sid, ctx) {
     S('#cp-ver').onchange = (e) => { F.ver = e.target.value; F.sort = null; draw(); };
     const sc = S('#cp-sincompra'); if (sc) sc.onclick = (e) => { e.preventDefault(); F.verSinCompra = !F.verSinCompra; draw(); };
     el.querySelectorAll('[data-verprov]').forEach((a) => a.onclick = (e) => { e.preventDefault(); F.prov = a.dataset.verprov; F.sort = null; draw(); });
-    el.querySelectorAll('tr[data-g]').forEach((tr) => tr.onclick = () => { const g = tr.dataset.g; if (F.ver === 'modelo') F.modelo = g; else if (F.ver === 'titular') { const s = list.find((x) => x.grupo === g); F.q = s && s.nombre !== 'Sin titular' ? s.nombre : ''; } else F.am = g; F.ver = 'local'; F.sort = null; draw(); });
+    el.querySelectorAll('tr[data-g]').forEach((tr) => tr.onclick = () => { if (F.ver === 'modelo') F.modelo = tr.dataset.g; else F.am = tr.dataset.g; F.ver = 'local'; F.sort = null; draw(); });
     const de = S('#cp-desde'); if (de) de.onchange = (e) => { F.desde = +e.target.value; draw(); };
     el.querySelectorAll('tr[data-l]').forEach((tr) => tr.onclick = (e) => { if (e.target.closest('input,button')) return; C.S.lcTab = 'compras'; location.hash = 'local-' + tr.dataset.l; });
     el.querySelectorAll('[data-asig]').forEach((b) => b.onclick = async () => {
