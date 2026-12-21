@@ -78,7 +78,7 @@ export async function render(box, x) {
   else {
     box.innerHTML = '<p class="sub" style="padding:14px 4px">Cargando…</p>';
     try {
-      const q = (a, b) => todo(() => C.sb.from('equipo_venta_dia').select('fecha,mx_shop,servicios,productos,otros,tickets').eq('company_id', co).eq('prof_id', '').gte('fecha', a).lte('fecha', b).order('fecha').order('mx_shop'));
+      const q = (a, b) => todo(() => C.sb.from('equipo_venta_dia').select('fecha,mx_shop,local_id,servicios,productos,otros,tickets').eq('company_id', co).eq('prof_id', '').gte('fecha', a).lte('fecha', b).order('fecha').order('mx_shop'));
       [A, B] = await Promise.all([q(d0, d1), q(c0, c1)]);
       CACHE = { clave, t: Date.now(), A, B };
     } catch (e) { box.innerHTML = `<div class="card"><h3>No se pudo leer la venta diaria</h3><p class="sub">${esc(e.message || '')}</p></div>`; return; }
@@ -99,9 +99,12 @@ export async function render(box, x) {
     if (P.med === 'p') return (+r.productos || 0) / k;
     return ((+r.servicios || 0) + (+r.productos || 0) + (+r.otros || 0)) / k;
   };
+  // TBC Los Alisios (Fresha) va dentro de Nuevo Look Alisios: su venta se suma al salón del mismo local (Jaime, 21/12).
+  const anf = new Map(); for (const s of byId.values()) if (s.local_id && !anf.has(s.local_id)) anf.set(s.local_id, s.id);
+  for (const r of [...A, ...B]) if (/^fr-/.test(r.mx_shop) && !byId.has(r.mx_shop) && anf.has(r.local_id)) r.mx_shop = anf.get(r.local_id);
   const dA = {}, dB = {}, sA = {}, sB = {}; const conVenta = new Set(); let ultimo = '';
-  for (const r of A) { if (!byId.has(r.mx_shop)) continue; const v = val(r); dA[r.fecha] = (dA[r.fecha] || 0) + v; (sA[r.fecha] ||= {})[r.mx_shop] = v; if (v > 0) conVenta.add(r.mx_shop); if (r.fecha > ultimo) ultimo = r.fecha; }
-  for (const r of B) { if (!byId.has(r.mx_shop)) continue; const v = val(r); dB[r.fecha] = (dB[r.fecha] || 0) + v; (sB[r.fecha] ||= {})[r.mx_shop] = v; }
+  for (const r of A) { if (!byId.has(r.mx_shop)) continue; const v = val(r); dA[r.fecha] = (dA[r.fecha] || 0) + v; (sA[r.fecha] ||= {})[r.mx_shop] = ((sA[r.fecha] || {})[r.mx_shop] || 0) + v; if (v > 0) conVenta.add(r.mx_shop); if (r.fecha > ultimo) ultimo = r.fecha; }
+  for (const r of B) { if (!byId.has(r.mx_shop)) continue; const v = val(r); dB[r.fecha] = (dB[r.fecha] || 0) + v; (sB[r.fecha] ||= {})[r.mx_shop] = ((sB[r.fecha] || {})[r.mx_shop] || 0) + v; }
 
   const tk = P.med === 'k';
   const nf = (v) => x.nf(Math.round(v));
