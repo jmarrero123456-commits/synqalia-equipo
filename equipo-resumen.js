@@ -13,6 +13,10 @@ const addD = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDat
 const MESL = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const fd = (s) => { const d = new Date(s + 'T12:00:00'); return `${d.getDate()} ${MESL[d.getMonth()].slice(0, 3)} ${d.getFullYear()}`; };
 const diasMes = (mk) => new Date(+mk.slice(0, 4), +mk.slice(5, 7), 0).getDate();
+// Festivos nacionales (fijos + Viernes Santo). Los usan Resumen y Comparativo día a día.
+export const pascua = (y) => { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k2 = c % 4, l = (32 + 2 * e + 2 * i - h - k2) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1; return `${y}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`; };
+export const FIJOS = { '01-01': 'Año Nuevo', '01-06': 'Reyes', '05-01': 'Día del Trabajo', '08-15': 'Asunción', '10-12': 'Fiesta Nacional', '11-01': 'Todos los Santos', '12-06': 'Constitución', '12-08': 'Inmaculada', '12-25': 'Navidad' };
+export const festivo = (d) => FIJOS[d.slice(5)] || (addD(pascua(+d.slice(0, 4)), -2) === d ? 'Viernes Santo' : '');
 
 async function todo(q) { const out = []; for (let f = 0; ; f += 1000) { const { data, error } = await q().range(f, f + 999); if (error) throw error; out.push(...(data || [])); if (!data || data.length < 1000) break; } return out; }
 
@@ -200,9 +204,6 @@ export async function render(box, x) {
   const aviso = faltan.length || sinMan ? `<div class="rs-aviso"><b>Cifras incompletas:</b> ${esc(faltan.join('; '))}${faltan.length ? '.' : ''}${sinMan}</div>` : '';
   // Festivos nacionales que no coinciden entre el periodo y su comparable (−364 días): el crecimiento corregido
   // por calendario quita esas parejas de días de los dos años (pedido por Jaime, 21/12).
-  const pascua = (y) => { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k2 = c % 4, l = (32 + 2 * e + 2 * i - h - k2) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1; return `${y}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`; };
-  const FIJOS = { '01-01': 'Año Nuevo', '01-06': 'Reyes', '05-01': 'Día del Trabajo', '08-15': 'Asunción', '10-12': 'Fiesta Nacional', '11-01': 'Todos los Santos', '12-06': 'Constitución', '12-08': 'Inmaculada', '12-25': 'Navidad' };
-  const festivo = (d) => FIJOS[d.slice(5)] || (addD(pascua(+d.slice(0, 4)), -2) === d ? 'Viernes Santo' : '');
   // Solo salones LFL (mismo perímetro que «LFL» del resumen): si no, los cierres y aperturas tapan el efecto calendario.
   const incl = new Set(filas.filter((f) => !f.man && f.tipo === 'LFL' && (f.can ? !f.mond : !f.omc) && f.a.t > 0 && f.b.t > 0).map((f) => f.id));
   const porDia = (rows) => { const m = {}; for (const r of rows) if (incl.has(r.mx_shop)) m[r.fecha] = (m[r.fecha] || 0) + (+r.servicios || 0) + (+r.productos || 0) + (+r.otros || 0); return m; };
