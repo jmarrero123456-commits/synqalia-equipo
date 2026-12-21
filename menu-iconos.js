@@ -95,13 +95,48 @@ export function decorar(nav) {
   }
 }
 
-/* Con el menú recogido, el nombre sale al pasar el ratón por el icono; desplegado no hace falta. */
-export function titulos(nav, recogido) {
-  if (!nav) return;
-  for (const b of nav.querySelectorAll(':scope > button')) {
-    const nm = b.querySelector(':scope > .lbl')?.textContent.replace(/^\+\s*/, '').trim();
-    if (!nm) continue;
-    if (recogido) { if (!b.title) { b.title = nm; b.dataset.mitit = '1'; } }
-    else if (b.dataset.mitit) { b.removeAttribute('title'); delete b.dataset.mitit; }
+/* Con el menú recogido, al pasar el ratón por un icono sale al momento una burbuja con el nombre de la pestaña
+   (a la derecha del icono, fuera de la franja). Desplegado no hace falta. No usa el «title» del navegador, que tarda
+   en salir. */
+let REC = false, BUR = null, ENGANCHADO = false;
+function burbuja() {
+  if (BUR) return BUR;
+  BUR = document.createElement('div'); BUR.className = 'mi-bur'; BUR.setAttribute('role', 'tooltip');
+  document.body.appendChild(BUR);
+  if (!document.getElementById('mi-bur-css')) {
+    const st = document.createElement('style'); st.id = 'mi-bur-css';
+    st.textContent = `.mi-bur { position:fixed; z-index:200; pointer-events:none; background:#121821; color:#fff; font-family:inherit; font-size:13px; font-weight:600; line-height:1.2;
+      padding:7px 11px; border-radius:8px; white-space:nowrap; box-shadow:0 6px 20px rgba(0,0,0,.3); border:1px solid rgba(95,224,207,.35);
+      opacity:0; transform:translate(-4px,-50%); transition:opacity .08s, transform .08s; }
+    .mi-bur.on { opacity:1; transform:translate(0,-50%); }
+    .mi-bur::before { content:''; position:absolute; left:-6px; top:50%; margin-top:-6px; border:6px solid transparent; border-left:0; border-right-color:#121821; }
+    @media (hover:none) { .mi-bur { display:none; } }`;
+    document.head.appendChild(st);
   }
+  return BUR;
+}
+const ocultar = () => { if (BUR) BUR.classList.remove('on'); };
+function mostrar(b) {
+  const nm = b.querySelector(':scope > .lbl')?.textContent.replace(/^\+\s*/, '').trim(); if (!nm) return ocultar();
+  const n = b.querySelector(':scope > .n')?.textContent.trim();
+  const x = burbuja(); x.textContent = n ? `${nm} · ${n}` : nm;
+  const r = b.getBoundingClientRect();
+  x.style.left = (r.right + 10) + 'px'; x.style.top = (r.top + r.height / 2) + 'px';
+  x.classList.add('on');
+}
+function enganchar() {
+  if (ENGANCHADO) return; ENGANCHADO = true;
+  document.addEventListener('mouseover', (e) => {
+    const b = REC && innerWidth > 860 && e.target.closest?.('#side .nav > button');
+    if (b && b.querySelector(':scope > .ic')) mostrar(b); else ocultar();
+  });
+  document.addEventListener('scroll', ocultar, true);
+  document.addEventListener('mousedown', ocultar, true);
+  window.addEventListener('blur', ocultar);
+}
+export function titulos(nav, recogido) {
+  REC = !!recogido; enganchar(); ocultar();
+  if (!nav) return;
+  // por si quedaba algún «title» de la versión anterior
+  for (const b of nav.querySelectorAll(':scope > button[data-mitit]')) { b.removeAttribute('title'); delete b.dataset.mitit; }
 }
