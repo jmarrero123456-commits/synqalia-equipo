@@ -123,12 +123,22 @@ export function precargar(ctx, maxEdad = 300000) {
   leerFresco(anio).catch(() => {});
 }
 /* ---------- datos ---------- */
+// Estilistas y desgloses del año en una sola consulta (función equipo_anio): por páginas, cada una releía el año entero
+// y saturaba la base de datos. Las filas llegan como listas, en este orden.
+const COLS = {
+  prof: 'mx_shop,local_id,mes,prof_id,nombre,categoria,servicios,productos,total_py,servicios_py,productos_py,ocupacion,ocupacion_py,horas,horas_ocupadas,horas_py,tickets,tickets_py,tickets_producto,tickets_producto_py,unidades_producto,tickets_mujer,tickets_hombre,horas_ocupadas_py,tmm,tmh,tkx'.split(','),
+  desglose: 'mx_shop,mes,tipo,etiqueta,importe,importe_py,unidades,ex_tickets,ex_eje'.split(','),
+};
+async function filasAnio(anio, que) {
+  const { data, error } = await C.sb.rpc('equipo_anio', { p_anio: anio, p_que: que }); if (error) throw error;
+  return (data || []).map((f) => { const o = {}; COLS[que].forEach((c, i) => { o[c] = f[i]; }); return o; });
+}
 async function cargarDatos(anio) {
   const co = EMPRESA(); const d0 = `${anio}-01-01`, d1 = `${anio}-12-31`;
   let [sal, prof, des, locs, cg, fr, pyg] = await Promise.all([
     todo(() => C.sb.from('equipo_salon_mes').select('mx_shop,local_id,salon,marca,cluster,mes,facturacion,facturacion_py,facturacion_neta,tickets,tickets_py,carga_id,extra').eq('company_id', co).gte('mes', d0).lte('mes', d1).order('id')),
-    todo(() => C.sb.from('equipo_prof_mes').select('mx_shop,local_id,mes,prof_id,nombre,categoria,servicios,productos,total_py,servicios_py,productos_py,ocupacion,ocupacion_py,horas,horas_ocupadas,horas_py,tickets,tickets_py,tickets_producto,tickets_producto_py,unidades_producto,tickets_mujer,tickets_hombre,horas_ocupadas_py,tmm:extra->tm_m,tmh:extra->tm_h,tkx:extra->tk_x').eq('company_id', co).gte('mes', d0).lte('mes', d1).order('id')),
-    todo(() => C.sb.from('equipo_desglose_mes').select('mx_shop,mes,tipo,prof_id,etiqueta,importe,importe_py,unidades,extra').eq('company_id', co).eq('prof_id', '').in('tipo', ['familia_servicio', 'marca_producto']).gte('mes', d0).lte('mes', d1).order('id')),
+    filasAnio(anio, 'prof'),
+    filasAnio(anio, 'desglose'),
     todo(() => C.sb.from('locales').select('id,nombre,marca,ciudad,responsable,responsable_email,propio,estado').eq('company_id', co).order('id')),
     C.sb.from('equipo_cargas').select('*').eq('company_id', co).order('created_at', { ascending: false }).limit(5),
     C.sb.from('equipo_cargas').select('id').eq('company_id', co).eq('fuente', 'maxneo_franquicias'),
@@ -154,7 +164,7 @@ async function cargarDatos(anio) {
   for (const r of sal) { if (!alias.has(r.mx_shop)) continue; const s = shops.get(alias.get(r.mx_shop)); if (!s) continue; const mk = r.mes.slice(0, 7);
     if (!s.m[mk]) s.m[mk] = { t: 0, py: 0, tn: 0, bg: {}, tk: 0, tkpy: 0, ex: null, st: [], fam: [], br: [] }; sumaA(s.m[mk], r); }
   for (const r of prof) { const s = shops.get(r.mx_shop); const m = s?.m[r.mes.slice(0, 7)]; if (m) { r.salon = s.n; m.st.push(r); } }
-  for (const r of des) { const m = shops.get(r.mx_shop)?.m[r.mes.slice(0, 7)]; if (m) { if (r.tipo === 'familia_servicio') m.fam.push([r.etiqueta, +r.importe || 0, +r.importe_py || 0, r.extra?.tickets ?? null, r.unidades ?? null, r.extra?.eje || null]); else m.br.push([r.etiqueta, +r.importe || 0, +r.importe_py || 0, null, r.unidades ?? null]); } }
+  for (const r of des) { const m = shops.get(r.mx_shop)?.m[r.mes.slice(0, 7)]; if (m) { if (r.tipo === 'familia_servicio') m.fam.push([r.etiqueta, +r.importe || 0, +r.importe_py || 0, r.ex_tickets ?? null, r.unidades ?? null, r.ex_eje || null]); else m.br.push([r.etiqueta, +r.importe || 0, +r.importe_py || 0, null, r.unidades ?? null]); } }
   // Budget del P&L (sin IVA) pasado a con IVA con la proporción de cada salón y mes en Maxneo (≈ 1,21), para compararlo con la facturación de aquí.
   const porLocal = new Map(); for (const s of shops.values()) if (s.local_id) { if (!porLocal.has(s.local_id)) porLocal.set(s.local_id, []); porLocal.get(s.local_id).push(s); }
   const escenarios = new Set(); const lflDe = new Map();

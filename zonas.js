@@ -84,6 +84,10 @@
     }
   });
 
+  document.addEventListener('pointerover', function (e) {
+    var a = e.target.closest && e.target.closest('.sq-switch a[href]'); if (a) B.acerca(esZona(new URL(a.href)));
+  }, { passive: true });
+
   if (marco) {
     // La dirección y el título de arriba siguen a los del módulo que se ve
     navigation.addEventListener('currententrychange', function () { if (aLaVista()) B.apunta(); });
@@ -212,14 +216,14 @@
     version(yo).then(function (v) { miVersion = v; });
     var cola = ['equipo', 'mi', 'xima'].filter(function (z) {
       if (z === yo || marcos[z]) return false;
-      if (tactil) return z === 'equipo'; // en el móvil, Xima se carga al entrar
-      return z !== 'xima' || (html.classList.contains('sq-xima-on') && !html.classList.contains('sq-no-xima'));
+      return z !== 'xima' && !(tactil && z === 'mi'); // Xima se empieza a cargar al acercarse a su botón: así no compite con el arranque
     });
     (function sigue() {
       var z = cola.shift(); if (!z) return;
       if (!marcos[z]) { if (!quien()) return; crea(z).f.addEventListener('load', function () { setTimeout(sigue, 5000); }, { once: true }); } else sigue();
     })();
   }
+  B.acerca = function (z) { if (z && z !== yo && !marcos[z] && quien() && !(tactil && z === 'mi')) crea(z); };
   addEventListener('load', function () { setTimeout(function () { (window.requestIdleCallback || setTimeout)(precarga, { timeout: 3000 }); }, 2000); });
 
   // Al contestar una llamada o abrir una reunión desde el aviso flotante, se pasa a Mi trabajo

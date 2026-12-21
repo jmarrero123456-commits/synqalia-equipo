@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script src="zonas.js?v=1"></script>
+<script src="zonas.js?v=2"></script>
 <script>/* Tablets (pantalla táctil con lado corto ≥ 700 px): todo más grande (hasta un 40 %) para leer cómodo, como la app de Claude, en cualquier tablet y en la aplicación instalada. El PC con ratón no cambia.
    Si el navegador no respeta el viewport (p. ej. «versión de escritorio» de Samsung Internet), se aplica zoom a la página.
    El zoom que hizo falta se recuerda y se aplica antes de pintar: al cambiar de zona la página (y la franja de arriba) no encoge ni crece. */
@@ -731,7 +731,7 @@ import * as MS from './maestro.js?v=2';
 import * as PG from './pyg.js?v=9';
 import * as SK from './stock.js?v=8';
 import * as DD from './deuda.js?v=5';
-import * as EQ from './equipo.js?v=65';
+import * as EQ from './equipo.js?v=66';
 import * as TR from './trabajadores.js?v=14';
 import * as GR from './resenas.js?v=5';
 import * as CP from './compras.js?v=6';
@@ -742,7 +742,7 @@ import * as AQ from './adquisiciones.js?v=4';
 import * as MO from './menu-orden.js?v=1';
 import * as MI from './menu-iconos.js?v=2';
 import * as ED from './educacion.js?v=1';
-import * as PR from './precarga.js?v=1';
+import * as PR from './precarga.js?v=2';
 { const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
 ORD.instalar();   // toda tabla se ordena pulsando su cabecera
 
@@ -857,7 +857,7 @@ function renderLogin(mode = 'ms', msg = '', cls = '') {
 
 /* ---------------- data ---------------- */
 // Copia de la última carga en este dispositivo: Equipo se pinta al instante con ella y se pone al día por detrás
-const SNAP_KEY = 'sq-equipo-snap-v1';
+const SNAP_KEY = 'sq-equipo-snap-v1' + (window.__sqVc ? '-vc' : ''); // «Ver como» no pisa la copia propia
 function snapLee(email) {
   try { const s = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null'); return s && s.email === email ? s : null; } catch { return null; }
 }
@@ -866,7 +866,7 @@ function snapGuarda(email) {
 }
 /* recordar dónde estaba (vista, filtros, fases plegadas, subtareas abiertas, desplazamientos, ficha abierta) */
 const POS_KEY = 'sq-eq-pos';
-const viewKey = (v = S.view) => v.kind === 'board' ? 'board-' + v.id : v.kind === 'com' ? 'com-' + v.id + '-' + (v.sec || 'inicio') : ['space', 'presupuesto', 'pagos', 'peticiones', 'locales', 'local', 'redpermisos', 'deuda', 'compras', 'seguimiento', 'retro', 'pyg', 'pygcarga', 'equipo', 'equipocarga', 'stock', 'stockcarga', 'trabajadores', 'nominascarga', 'resenas', 'adquisiciones', 'edu'].includes(v.kind) ? v.kind + '-' + v.id : v.kind;
+const viewKey = (v = S.view) => v.kind === 'board' ? 'board-' + v.id : v.kind === 'com' ? 'com-' + v.id + '-' + (v.sec || 'inicio') : ['space', 'maestro', 'presupuesto', 'pagos', 'peticiones', 'locales', 'local', 'redpermisos', 'deuda', 'compras', 'seguimiento', 'retro', 'pyg', 'pygcarga', 'equipo', 'equipocarga', 'stock', 'stockcarga', 'trabajadores', 'nominascarga', 'resenas', 'adquisiciones', 'edu'].includes(v.kind) ? v.kind + '-' + v.id : v.kind;
 let posT;
 function posGuarda(now) {
   if (!S.me) return;
@@ -889,7 +889,7 @@ function posRestaura(email) {
 }
 addEventListener('pagehide', () => posGuarda(true));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') posGuarda(true); });
-function snapBorra() { try { localStorage.removeItem(SNAP_KEY); } catch {} }
+function snapBorra() { try { for (const k of ['sq-equipo-snap-v1', 'sq-equipo-snap-v1-vc']) localStorage.removeItem(k); } catch {} }
 // «Ver como» (solo administradores, sq-vercomo.js): Equipo con los grupos de trabajo y el papel de esa persona
 function aplicaVerComo() {
   let vc = null; try { vc = JSON.parse(localStorage.getItem('sq-vercomo') || 'null'); } catch {}
@@ -2811,7 +2811,7 @@ async function newSpace() {
 boot();
 </script>
 <script src="xima-nav.js?v=20261130b" defer></script>
-<script src="sq-vercomo.js?v=20261201b" defer></script>
+<script src="sq-vercomo.js?v=20261221a" defer></script>
 <script src="campana.js?v=20261216a" defer></script>
 </body>
 </html>

@@ -14,11 +14,11 @@ const VENTANA = 4000;             // tras cambiar de pantalla, tiempo en que se 
 const MAX = 60e6;                 // tope de memoria (caracteres)
 const RUTAS = 'sq-rutas-v1', MAX_RUTAS = 220, DIAS = 14;
 // Las guarda ya el Dashboard por su cuenta (equipo.js)
-const FUERA = /\/rest\/v1\/(equipo_prof_mes|equipo_desglose_mes)\?/;
+const FUERA = /\/rest\/v1\/(equipo_prof_mes\?|equipo_desglose_mes\?|rpc\/equipo_anio)/;
 const CON_HORA = /\d{4}-\d\d-\d\dT\d\d(:|%3A)/i;   // consultas con la hora exacta: no se repiten nunca igual
 // Funciones de la base de datos que solo leen (STABLE). Cualquier otra se trata como escritura.
 const LEEN = new Set(('admin_members adq_resumen com_detalle com_lista com_personas com_peticiones_lista com_registro '
-  + 'edu_rol edu_salones equipo_dias_cargados equipo_penetracion equipo_periodo equipo_ranking equipo_tickets '
+  + 'edu_rol edu_salones equipo_anio equipo_dias_cargados equipo_penetracion equipo_periodo equipo_ranking equipo_tickets '
   + 'google_es_gestor google_locales google_puntos google_reto_progreso local_secciones locales_ultima_interaccion '
   + 'mis_burbujas obra_aprobadores prov_reclamaciones_abiertas pyg_locales pyg_red red_maestro retro_locales '
   + 'stock_movs_resumen ver_como_info').split(' '));
@@ -142,23 +142,28 @@ function apunta(k, r, v) {
 }
 
 /* ---------- lectura anticipada, poco a poco y cediendo el paso a lo que se está usando ---------- */
+// De una en una, descansando entre medias lo que ha tardado cada una. Si la base de datos va lenta, se deja para más tarde:
+// adelantar lecturas nunca puede frenar a quien está trabajando.
+const LENTA = 1500;
 let leyendo = false, credencial = null;
 async function calienta(edad) {
   if (leyendo || !navigator.onLine || navigator.connection?.saveData) return;
   leyendo = true;
   try {
     const cola = [...lista().values()].reverse(); // primero lo último que se ha usado
-    const obrero = async () => {
-      for (let r; (r = cola.shift());) {
-        while (dentro > 0) await new Promise((ok) => setTimeout(ok, 150));
-        const rr = lee(r.url, { method: r.metodo, headers: r.cab, body: r.cuerpo ?? undefined });
-        if (!guardable(rr)) continue;
-        const v = memoria.get(r.k); if (v && Date.now() - v.t < edad && limpia(rr, v.t)) continue;
-        const cab = await credencial(); if (!cab) return;
-        await pide(r.k, rr, r.url, { method: r.metodo, headers: { ...r.cab, ...cab }, body: r.cuerpo ?? undefined }).catch(() => {});
-      }
-    };
-    await Promise.all([obrero(), obrero()]);
+    const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    let lentas = 0;
+    for (let r; (r = cola.shift());) {
+      while (dentro > 0) await espera(200);
+      const rr = lee(r.url, { method: r.metodo, headers: r.cab, body: r.cuerpo ?? undefined });
+      if (!guardable(rr)) continue;
+      const v = memoria.get(r.k); if (v && Date.now() - v.t < edad && limpia(rr, v.t)) continue;
+      const cab = await credencial(); if (!cab) return;
+      const t = Date.now();
+      const x = await pide(r.k, rr, r.url, { method: r.metodo, headers: { ...r.cab, ...cab }, body: r.cuerpo ?? undefined }).catch(() => null);
+      const ms = Date.now() - t; if (!x || x.estado >= 500 || ms > LENTA) { if (++lentas >= 2) return; }
+      await espera(Math.max(100, ms));
+    }
   } finally { leyendo = false; }
 }
 
@@ -168,7 +173,7 @@ export function identifica(u) { if (u === usuario) return; vacia(); usuario = u;
 export function arranca(opts) {
   vista = opts.vista; repinta = opts.repinta; credencial = opts.cabeceras;
   if (arranca.ya) return; arranca.ya = true;
-  setTimeout(() => calienta(VALE), 2500);
+  setTimeout(() => calienta(VALE), 8000);
   setInterval(() => { if (document.visibilityState === 'visible') calienta(20 * 60000); }, 5 * 60000);
 }
 function vacia() { clearTimeout(guardaT); memoria.clear(); enCurso.clear(); ocupa = 0; usuario = ''; rutas = null; nav = null; }
