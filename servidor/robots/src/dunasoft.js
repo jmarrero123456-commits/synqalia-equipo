@@ -107,13 +107,15 @@ async function ticketsEstilistas(centro, desde, hasta, sx) {
     if (f[1]) cod = partir(f[1])[0];
     if (!f[3] || !cod) continue;
     const k = `${f[7]}|${f[3]}`, s = sexoDe(sx, f[7]);
-    const p = per.get(cod) || { codigo: cod, t: new Set(), ts: new Set(), tp: new Set(), tm: new Set(), th: new Set(), sin: 0 };
+    const p = per.get(cod) || { codigo: cod, t: new Set(), ts: new Set(), tp: new Set(), tm: new Set(), th: new Set(), sin: 0, sm: 0, sh: 0 };
     p.t.add(k); p.sin += eur(f[10]); (f[2] === 'Serv' ? p.ts : p.tp).add(k);
-    if (s === 'M') p.tm.add(k); else if (s === 'H') p.th.add(k);
+    if (s === 'M') { p.tm.add(k); p.sm += eur(f[10]); } else if (s === 'H') { p.th.add(k); p.sh += eur(f[10]); }
     per.set(cod, p);
   }
   return new Map([...per].map(([c, p]) => [c, { tickets: p.t.size, tickets_servicio: p.ts.size, tickets_producto: p.tp.size,
-    tickets_mujer: p.tm.size, tickets_hombre: p.th.size, sin_igic: Math.round(p.sin * 100) / 100 }]));
+    tickets_mujer: p.tm.size, tickets_hombre: p.th.size, sin_igic: Math.round(p.sin * 100) / 100,
+    // Ticket medio mujer / hombre de cada estilista (sin IGIC); el dashboard lo reparte con el ticket medio del salón.
+    tm_m: p.tm.size ? Math.round(p.sm / p.tm.size * 100) / 100 : null, tm_h: p.th.size ? Math.round(p.sh / p.th.size * 100) / 100 : null }]));
 }
 async function ocupacion(centro, desde, hasta) {
   const { filas } = await informe('ocupacionPorCentro', { finiciohoy: desde, ffinhoy: hasta, centros: [centro], tipoFiltroDiasNaturales: false, diasnaturales: 0 });
