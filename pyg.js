@@ -136,7 +136,7 @@ function prevision(X) {
 /* Bajar al árbol de equipo (Salones propios › Equipo de salones, equipo.js) en un mes y, si se da, en un salón. */
 function irEquipo(localId, mes, am) {
   const anio = +String(mes).slice(0, 4) || new Date().getFullYear();
-  C.S.eqF = { ...(C.S.eqF || {}), anio, mes: String(mes).slice(0, 7), am: am || '', path: localId ? ['@local', +localId] : [] };
+  C.S.eqF = { ...(C.S.eqF || {}), per: 'mes', anio, mes: String(mes).slice(0, 7), am: am || '', path: localId ? ['@local', +localId] : [] };
   location.hash = 'equipo-propios';
 }
 const VER_EQ = ' · <a data-eq style="cursor:pointer;text-decoration:underline">ver equipo ›</a>';
