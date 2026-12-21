@@ -270,7 +270,22 @@ function rangoCmp(d0, d1, k) {
   return [y(d0), y(d1)];
 }
 // Pone en cada salón un «mes» virtual R con la suma del periodo (a) y de su comparable (b), para que todo el cuadro lo use igual.
-function ponPeriodo(D, filas) {
+// Horas, horas ocupadas y ocupación del estilista: la venta diaria no las trae. Si el periodo empieza el día 1, se toman
+// de su panel mensual de Maxneo (equipo_prof_mes) de esos meses (el mes en curso, hasta el último volcado). Jaime, 21/12.
+function horasMes(s, pid, d0, d1) {
+  if (!d0 || d0.slice(8) !== '01') return null;
+  let h = 0, ho = 0, hp = 0, hop = 0, ow = 0, ov = 0, owp = 0, ovp = 0, hay = false;
+  for (let mk = d0.slice(0, 7); mk <= d1.slice(0, 7); ) {
+    for (const r of s.m[mk]?.st || []) if (r.prof_id === pid) {
+      hay = true; h += +r.horas || 0; ho += +r.horas_ocupadas || 0; hp += +r.horas_py || 0; hop += +r.horas_ocupadas_py || 0;
+      if (r.ocupacion != null) { ov += r.ocupacion * (+r.horas || 0); ow += +r.horas || 0; }
+      if (r.ocupacion_py != null) { ovp += r.ocupacion_py * (+r.horas_py || 0); owp += +r.horas_py || 0; }
+    }
+    const [y, m] = mk.split('-').map(Number); mk = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+  }
+  return hay ? { horas: h || null, horas_ocupadas: ho || null, horas_py: hp || null, horas_ocupadas_py: hop || null, ocupacion: ow ? ov / ow : null, ocupacion_py: owp ? ovp / owp : null } : null;
+}
+function ponPeriodo(D, filas, dR = null) {
   const vacio = () => ({ t: 0, py: 0, tn: 0, tk: 0, tkpy: 0, ex: null, st: [], fam: [], br: [], bg: {} });
   for (const s of D.shops) s.m.R = vacio();
   const by = new Map(D.shops.map((s) => [s.id, s]));
@@ -282,7 +297,7 @@ function ponPeriodo(D, filas) {
       tickets: +a.tk || 0, tickets_py: +b.tk || 0, // El histórico diario de Maxneo no trae tickets con producto (va a 0): sin dato, no 0 %.
       tickets_producto: +a.tp ? +a.tp : null, tickets_producto_py: +b.tp ? +b.tp : null,
       unidades_producto: +a.up || 0, tickets_mujer: +a.tw || 0, tickets_hombre: +a.th || 0,
-      tmm: a.tw ? a.iw / a.tw : null, tmh: a.th ? a.ih / a.th : null, ocupacion: null, horas: null });
+      tmm: a.tw ? a.iw / a.tw : null, tmh: a.th ? a.ih / a.th : null, ocupacion: null, horas: null, ...(horasMes(s, r.p, dR?.[0], dR?.[1]) || {}) });
   }
 }
 const TABS = [['equipo', 'Equipo'], ['producto', 'Productos'], ['servicio', 'Servicios'], ['dia', 'Día a día'], ['resumen', 'Resumen'], ['comparativo', 'Comparativo día a día']];
@@ -396,7 +411,7 @@ export async function renderDashboard(el, sid, ctx) {
       if (F._dKey !== key) {
         F._dKey = key; F._dOk = false;
         Promise.all([C.sb.rpc('equipo_periodo', { p: { desde: dR[0], hasta: dR[1], cdesde: dC?.[0] || null, chasta: dC?.[1] || null } }), C.sb.rpc('equipo_dias_cargados')])
-          .then(([r1, r2]) => { if (F._dKey !== key) return; if (r1.error) throw r1.error; ponPeriodo(D, r1.data || []); F._dCarg = r2.data || []; F._dOk = true; draw(); })
+          .then(([r1, r2]) => { if (F._dKey !== key) return; if (r1.error) throw r1.error; ponPeriodo(D, r1.data || [], dR); F._dCarg = r2.data || []; F._dOk = true; draw(); })
           .catch((e) => { if (F._dKey === key) { F._dKey = ''; C.toast?.('No se ha podido leer la venta diaria: ' + (e.message || e)); } });
       }
       if (!F._dOk) { for (const s0 of D.shops) delete s0.m.R; }
@@ -517,9 +532,10 @@ export async function renderDashboard(el, sid, ctx) {
       } else {
         const id = P[2];
         const porMes = MES.map((_, k) => D.shops.flatMap((x) => (x.m[mkOf(k)]?.st || []).filter((r) => r.prof_id === id)));
-        const una = porMes.flat()[0]; const nom = una ? una.nombre : 'Profesional'; crumbs.push([nom, 3]);
-        const enPer = MS.flatMap((k) => porMes[+k.slice(5, 7) - 1]);
+        // MS puede traer el periodo libre por días («R»), que no es un mes: se lee de cada salón, no de porMes.
+        const enPer = D.shops.flatMap((x) => MS.flatMap((k) => (x.m[k]?.st || []).filter((r) => r.prof_id === id)));
         a = agg(enPer);
+        const una = porMes.flat()[0] || enPer[0]; const nom = una ? una.nombre : 'Profesional'; crumbs.push([nom, 3]);
         const salones = [...new Set(porMes.flat().map((r) => r.salon))];
         const det = F.det[id];
         if (!det) detalleProf(F.anio, id).then((d) => { F.det[id] = d; if (F.path[2] === id) draw(); }).catch(() => { F.det[id] = { des: [], ex: [] }; });
