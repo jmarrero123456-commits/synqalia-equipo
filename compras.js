@@ -98,6 +98,10 @@ export async function renderCompras(el, sid, ctx) {
     enCob[p] = Object.fromEntries(n.map(([i, c]) => [i, c >= med * 0.6 ? 'ok' : 'part']));
   }
   const estado = (p, i) => enCob[p]?.[i] || '';
+  // Compras por local, proveedor y mes, para el desplegable de cada local en Red.
+  const porLocal = new Map();
+  for (const r of rows) { if (!r.local_id) continue; const a = porLocal.get(r.local_id) || porLocal.set(r.local_id, {}).get(r.local_id); const b = (a[r.proveedor] ||= {}); b[r.i] = (b[r.i] || 0) + (+r.importe || 0); }
+  F.abiertos ||= [];
   const ultimo = (p) => Math.max(-1, ...Object.keys(enCob[p] || {}).map(Number));
   const primero = Math.min(...rows.map((r) => r.i), ix(ym(new Date().getFullYear(), 1)));
   const draw = () => {
@@ -139,7 +143,7 @@ export async function renderCompras(el, sid, ctx) {
     let list = [...acc.values()].filter((s) => s.local_id && RL.pasa(L.get(s.local_id), F));
     const ocultos = F.verSinCompra ? 0 : list.filter((s) => !compran.has(s.local_id) && !s.obj).length;
     if (!F.verSinCompra) list = list.filter((s) => compran.has(s.local_id) || s.obj);
-    const nLoc = list.length;
+    const nLoc = list.length; const idsVista = list.map((s) => s.local_id);
     if (F.ver !== 'local') {
       // Ver por propios/franquicias o por área manager: una fila por grupo con la suma de sus locales.
       const G = new Map();
@@ -179,6 +183,9 @@ export async function renderCompras(el, sid, ctx) {
       body = (s) => `${meses.map((i) => `<td class="n ${s.m[i] ? '' : 'muted'}">${dash(s.m[i])}</td>`).join('')}<td class="n sep"><b>${eur(s.tot)}</b></td><td class="n">${dash(s.cmpB)}</td>${varC(s.cmpA, s.cmpB)}${conObj ? `<td class="n">${isAdmin() && !s.grupo ? `<input class="input cp-obj" data-obj="${s.local_id}" inputmode="decimal" value="${s.obj || ''}" placeholder="${s.anual ? Math.round(s.anual) : ''}">` : dash(s.obj)}</td>${cumpC(s)}` : `<td class="n">${dash(s.anual)}</td>`}`;
       foot = `${meses.map((i) => { const v = T((s) => s.m[i]); return `<td class="n ${v ? '' : 'muted'}">${dash(v)}</td>`; }).join('')}<td class="n sep">${eur(tA)}</td><td class="n">${dash(cB)}</td>${varC(cA, cB)}${conObj ? `<td class="n">${tO ? eur(tO) : ''}</td>${cumpC({ tot: tA, totO: tAO, obj: tO })}` : `<td class="n">${dash(T((s) => s.anual))}</td>`}`;
       nCols = nI + meses.length + 5;
+      // Segunda fila del pie: crecimiento de cada mes frente al mismo mes del año anterior.
+      const ant = (i) => idsVista.reduce((t, id) => t + (porLocal.get(id)?.[P]?.[i - 12] || 0), 0);
+      foot += `</tr><tr class="cp-crec"><td colspan="${nI}">Crecimiento frente a ${Y - 1}</td>${meses.map((i) => { const a = T((s) => s.m[i]), b = ant(i); return !(estado(P, i) === 'ok' && estado(P, i - 12) === 'ok') || !b ? '<td class="n muted">—</td>' : `<td class="n ${a < b ? 'bad' : 'ok'}">${a >= b ? '+' : ''}${pct(a / b - 1)}</td>`; }).join('')}${varC(cA, cB).replace('class="n ', 'class="n sep ')}${'<td></td>'.repeat(conObj ? 4 : 3)}`;
     }
     // avisos: meses del periodo que faltan o están incompletos (no entran en la comparación)
     const avisos = ps.map((p) => { const t = []; if (faltan[p].length) t.push(`faltan ${mesesTxt(faltan[p])}`); if (parciales[p].length) t.push(`${mesesTxt(parciales[p])} ${parciales[p].length > 1 ? 'parecen incompletos' : 'parece incompleto'}`); return t.length ? `<b>${esc(PROV[p])}</b>: ${t.join('; ')}` : ''; }).filter(Boolean);
@@ -187,6 +194,24 @@ export async function renderCompras(el, sid, ctx) {
     const finMapa = Math.max(h, ...provs.map(ultimo)); const mapa = rango(finMapa - 23, finMapa);
     const optsMes = rango(primero, Math.max(finMapa, h)).reverse().map((i) => [i, ixTxt(i)]);
     const optsQ = rango(primero - (primero % 3), Math.max(finMapa, h, hoyIx)).filter((i) => i % 3 === 0).reverse().map((i) => [i, `${qTxt(i)} · ${MESES[i % 12]}–${MESES[(i + 2) % 12]}${ps.some((p) => FISCAL[p] != null) ? ' (' + ps.map((p) => qFiscal(p, i)).filter(Boolean).join(', ') + ')' : ''}`]);
+    // Desplegable en Red: este año, el anterior y el crecimiento de cada mes, solo de los proveedores que se miran.
+    const mY = rango(Y * 12, Math.max(h, Y * 12));
+    const detalle = (id) => {
+      const a = porLocal.get(id) || {};
+      const pp = ps.filter((p) => a[p] && [...mY, ...mY.map((i) => i - 12)].some((i) => a[p][i]));
+      if (!pp.length) return `<p class="sub" style="margin:4px 0">No ha comprado ${P === 'todos' ? 'nada' : 'a ' + esc(PROV[P])} en ${Y - 1} ni en ${Y}.</p>`;
+      const v = (p, i) => a[p][i] || 0;
+      const varT = (x, y) => (y ? `<span class="${x < y ? 'bad' : 'ok'}">${x >= y ? '+' : ''}${pct(x / y - 1)}</span>` : '<span class="muted">—</span>');
+      const filas = pp.map((p) => {
+        const tA = mY.reduce((t, i) => t + v(p, i), 0), tB = mY.reduce((t, i) => t + v(p, i - 12), 0);
+        return `<tr><td class="l"><b>${esc(PROV[p])}</b> ${Y}</td>${mY.map((i) => `<td class="${v(p, i) ? '' : 'muted'}">${dash(v(p, i))}</td>`).join('')}<td><b>${eur(tA)}</b></td></tr>
+          <tr><td class="l">${Y - 1}</td>${mY.map((i) => `<td class="${v(p, i - 12) ? '' : 'muted'}">${dash(v(p, i - 12))}</td>`).join('')}<td>${eur(tB)}</td></tr>
+          <tr class="ant"><td class="l">Crecimiento</td>${mY.map((i) => `<td>${estado(p, i) && estado(p, i - 12) ? varT(v(p, i), v(p, i - 12)) : '<span class="muted" title="Falta el mes en uno de los dos años">·</span>'}</td>`).join('')}<td>${varT(tA, tB)}</td></tr>`;
+      }).join('');
+      return `<table class="cp-xl" style="margin:4px 0"><thead><tr><th style="text-align:left"></th>${mY.map((i) => `<th>${MESES[i % 12]}</th>`).join('')}<th>Total</th></tr></thead><tbody>${filas}</tbody></table>
+        <div style="text-align:right;margin-top:4px"><a href="#" data-ficha="${id}" style="font-size:12px">Abrir la ficha del local</a></div>`;
+    };
+    const desplegar = !fijo;
     el.innerHTML = `<div class="page">${C.headHtml('Compras y objetivos', `${esc(TABS[P])} · ${perTxt} · ${nLoc} locales`, isAdmin() ? '<button class="btn primary" id="cp-up">Cargar compras</button><input type="file" id="cp-file" accept=".xlsx,.xlsm,.xls,.csv" hidden>' : '')}
       <div class="rl-tabs" role="tablist">${Object.entries(TABS).map(([k, t]) => `<button role="tab" data-prov="${k}" aria-selected="${P === k}">${t}</button>`).join('')}</div>
       ${RL.barra(C, F, ctxL, all, { antes: RL.sel(C, 'cp-per', 'Periodo', F.per, PERIODOS) + (F.per === 'libre' ? RL.sel(C, 'cp-desde', 'Desde', d, optsMes) : '') + (F.per === 'q' ? RL.sel(C, 'cp-trim', 'Trimestre', d, optsQ) : F.per === 'curso' ? '' : RL.sel(C, 'cp-hasta', F.per === 'mes' ? 'Mes' : 'Hasta', h, optsMes)), extra: RL.sel(C, 'cp-ver', 'Ver por', F.ver, VERPOR) })}
@@ -205,7 +230,7 @@ export async function renderCompras(el, sid, ctx) {
         <div><span>Cumplimiento</span><b>${conObj && tO ? pct(tAO / tO) : '—'}</b>${conObj && tO ? `<small>al ritmo tocaría ${pct(ritmo)}</small>` : '<small>&nbsp;</small>'}</div>
       </div>
       <div class="lc-wrap"><table class="lc-t"><thead><tr>${RL.colsHead(ctxL).replace('<th>ID de salón</th>', `<th data-sort="dni">ID de salón${RL.flecha(F, 'dni')}</th>`).replace('<th>Local</th>', `<th data-sort="local">Local${RL.flecha(F, 'local')}</th>`)}${head}</tr></thead>
-      <tbody>${list.map((s) => (s.grupo != null ? `<tr data-g="${esc(s.grupo)}" title="Ver sus locales"><td colspan="${nI}"><b>${esc(s.nombre)}</b><span class="rl-sub">${s.n} ${s.n === 1 ? 'local' : 'locales'}</span></td>${body(s)}</tr>` : `<tr data-l="${s.local_id}">${RL.colsRow(C, L.get(s.local_id), ctxL)}${body(s)}</tr>`)).join('') || `<tr><td colspan="${nCols}"><div class="empty">No hay locales con estos filtros.</div></td></tr>`}</tbody>
+      <tbody>${list.map((s) => (s.grupo != null ? `<tr data-g="${esc(s.grupo)}" title="Ver sus locales"><td colspan="${nI}"><b>${esc(s.nombre)}</b><span class="rl-sub">${s.n} ${s.n === 1 ? 'local' : 'locales'}</span></td>${body(s)}</tr>` : `<tr data-l="${s.local_id}"${desplegar ? ` title="${F.abiertos.includes(s.local_id) ? 'Plegar' : 'Ver mes a mes'}"` : ''}>${RL.colsRow(C, L.get(s.local_id), ctxL)}${body(s)}</tr>${desplegar && F.abiertos.includes(s.local_id) ? `<tr class="cp-det"><td colspan="${nCols}" style="background:var(--soft);text-align:left;padding:6px 12px">${detalle(s.local_id)}</td></tr>` : ''}`)).join('') || `<tr><td colspan="${nCols}"><div class="empty">No hay locales con estos filtros.</div></td></tr>`}</tbody>
       ${list.length ? `<tfoot><tr><td colspan="${nI}">Total (${nLoc} locales)</td>${foot}</tr></tfoot>` : ''}</table></div>
       ${isAdmin() && sinLocal.length ? `<details class="card" style="margin-top:14px"><summary style="cursor:pointer;font-weight:700">Códigos sin local (${sinLocal.length}) · ${eur(sinLocal.reduce((t, s) => t + s.tot, 0))} en el periodo</summary>
         <p class="sub">Compras cuyo código no está en ninguna ficha. Al asignarlo, el código se guarda en Códigos del local y las compras pasan a la lista.</p>
@@ -226,7 +251,14 @@ export async function renderCompras(el, sid, ctx) {
     el.querySelectorAll('[data-verprov]').forEach((a) => a.onclick = (e) => { e.preventDefault(); F.prov = a.dataset.verprov; F.sort = null; draw(); });
     el.querySelectorAll('tr[data-g]').forEach((tr) => tr.onclick = () => { if (F.ver === 'modelo') F.modelo = tr.dataset.g; else F.am = tr.dataset.g; F.ver = 'local'; F.sort = null; draw(); });
     const de = S('#cp-desde'); if (de) de.onchange = (e) => { F.desde = +e.target.value; draw(); };
-    el.querySelectorAll('tr[data-l]').forEach((tr) => tr.onclick = (e) => { if (e.target.closest('input,button')) return; C.S.lcTab = 'compras'; location.hash = 'local-' + tr.dataset.l; });
+    el.querySelectorAll('tr[data-l]').forEach((tr) => tr.onclick = (e) => {
+      if (e.target.closest('input,button')) return;
+      const id = +tr.dataset.l;
+      // En Red se despliega debajo; en Propios y Franquicias se abre la ficha.
+      if (desplegar) { const k = F.abiertos.indexOf(id); if (k >= 0) F.abiertos.splice(k, 1); else F.abiertos.push(id); draw(); return; }
+      C.S.lcTab = 'compras'; location.hash = 'local-' + id;
+    });
+    el.querySelectorAll('[data-ficha]').forEach((a) => a.onclick = (e) => { e.preventDefault(); C.S.lcTab = 'compras'; location.hash = 'local-' + a.dataset.ficha; });
     el.querySelectorAll('[data-asig]').forEach((b) => b.onclick = async () => {
       const q = await C.ask('Asignar local', `¿De qué local es el código ${b.dataset.asig} de ${PROV[b.dataset.p]}? Escribe su ID de salón (LC-00123) o parte del nombre:`, '');
       if (!q) return;
