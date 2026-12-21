@@ -1,5 +1,5 @@
 import * as DD from './deuda.js?v=5';
-import * as CP from './compras.js?v=5';
+import * as CP from './compras.js?v=6';
 import * as SG from './seguimiento.js?v=3';
 import * as RT from './retro.js?v=2';
 import * as PG from './pyg.js?v=9';
