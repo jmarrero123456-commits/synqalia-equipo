@@ -170,21 +170,28 @@ const normTxt = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[
 
 async function stockTabla(B) {
   if (C.S.skX && C.S.skX.fecha === B.ult.fecha) return C.S.skX;
-  const sel = 'local_id,almacen,producto,cantidad,valor,maximo,marca,ean';
-  const paginas = []; let f = 0, fin = false;
-  while (!fin) {   // de 6 en 6 páginas de 1.000 filas a la vez
-    const lote = await Promise.all([0, 1, 2, 3, 4, 5].map((k) => C.sb.from('stock_actual_cat').select(sel).eq('company_id', B.co).gt('cantidad', 0).order('local_id').order('producto').range(f + k * 1000, f + k * 1000 + 999)));
-    for (const { data, error } of lote) { if (error) throw error; paginas.push(...(data || [])); if (!data || data.length < 1000) fin = true; }
-    f += 6000;
-  }
+  // Lectura por id (sin OFFSET): con la RLS de stock_actual, saltar filas con OFFSET cuesta segundos por página y con
+  // 30.000 líneas se pasaba de los 8 s de la base. Por id cada página tarda décimas. El catálogo de Maxneo, aparte.
+  const porId = async (tabla, sel, filtro) => {
+    const out = []; let desde = 0;
+    for (;;) {
+      let q = C.sb.from(tabla).select('id,' + sel).eq('company_id', B.co).gt('id', desde);
+      if (filtro) q = filtro(q);
+      const { data, error } = await q.order('id').limit(1000);
+      if (error) throw error; out.push(...(data || []));
+      if (!data || data.length < 1000) return out;
+      desde = data[data.length - 1].id;
+    }
+  };
+  const [paginas, cat] = await Promise.all([
+    porId('stock_actual', 'local_id,almacen,producto,cantidad,valor,maximo', (q) => q.gt('cantidad', 0)),
+    porId('maxneo_productos', 'producto,marca,ean'),
+  ]);
+  const catU = new Map(cat.map((m) => [String(m.producto).toUpperCase(), m]));
+  paginas.forEach((r) => { const m = catU.get(String(r.producto).toUpperCase()); r.marca = m?.marca || null; r.ean = m?.ean || null; });
   // Canarias: nombre de Dunasoft → producto de Maxneo (solo los casados seguro).
   const dn = await todo(() => C.sb.from('dunasoft_articulos').select('producto,maxneo_producto').eq('company_id', B.co).eq('metodo', 'nombre').order('producto'));
-  const mxN = [...new Set(dn.map((d) => d.maxneo_producto).filter(Boolean))];
-  const mx = new Map();
-  for (let i = 0; i < mxN.length; i += 150) {
-    const { data, error } = await C.sb.from('maxneo_productos').select('producto,marca,ean').eq('company_id', B.co).in('producto', mxN.slice(i, i + 150));
-    if (error) throw error; (data || []).forEach((m) => mx.set(m.producto, m));
-  }
+  const mx = new Map(cat.map((m) => [m.producto, m]));
   const dnA = new Map(dn.map((d) => [d.producto.toUpperCase(), mx.get(d.maxneo_producto)]).filter(([, m]) => m && m.ean));
   const P = [], pid = new Map(), D = [];
   for (const r of paginas) {
