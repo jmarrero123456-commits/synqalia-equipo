@@ -99,6 +99,29 @@ async function todo(q) {
 }
 
 let DCACHE = { k: '', t: 0, D: null };
+// Copia de los datos del año en el navegador (IndexedDB, por persona y «Ver como»): al abrir Salones propios se pinta
+// al momento con la última copia y se refresca por detrás (Jaime, 21/12: «tiene que ser instantáneo»).
+const IDB = {
+  db: null,
+  abrir() { if (this.db) return this.db; this.db = new Promise((ok, ko) => { const r = indexedDB.open('sq-equipo', 1); r.onupgradeneeded = () => r.result.createObjectStore('d'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); }).catch(() => null); return this.db; },
+  async get(k) { const db = await this.abrir(); if (!db) return null; return new Promise((ok) => { const q = db.transaction('d').objectStore('d').get(k); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }); },
+  async put(k, v) { const db = await this.abrir(); if (!db) return; try { db.transaction('d', 'readwrite').objectStore('d').put(v, k); } catch { /* copia opcional */ } },
+};
+const claveD = (anio) => [EMPRESA(), C.S.me?.email || '', JSON.stringify(C.S.verComo || null), C.S.me?.role || '', anio].join('|');
+let PRE = null; // carga en curso (precarga o refresco), para no pedir dos veces lo mismo
+function leerFresco(anio) {
+  const k = claveD(anio);
+  if (PRE && PRE.k === k) return PRE.p;
+  const p = cargarDatos(anio).then((D) => { DCACHE = { k, t: Date.now(), D }; IDB.put(k, { t: Date.now(), D }); return D; }).finally(() => { if (PRE && PRE.p === p) PRE = null; });
+  PRE = { k, p }; return p;
+}
+// index.html lo llama al arrancar Synqalia y cada 4 minutos: el Dashboard abre siempre con datos ya leídos.
+export function precargar(ctx, maxEdad = 300000) {
+  C = ctx || C; if (!C?.S?.me) return;
+  const anio = C.S.eqF?.anio || new Date().getFullYear(); const k = claveD(anio);
+  if ((DCACHE.k === k && Date.now() - DCACHE.t < maxEdad) || (PRE && PRE.k === k)) return;
+  leerFresco(anio).catch(() => {});
+}
 /* ---------- datos ---------- */
 async function cargarDatos(anio) {
   const co = EMPRESA(); const d0 = `${anio}-01-01`, d1 = `${anio}-12-31`;
@@ -319,8 +342,14 @@ export async function renderDashboard(el, sid, ctx) {
   let D;
   // Los datos del año se guardan 5 minutos en memoria (por persona y «Ver como»): volver de la ficha de un trabajador
   // o de otra pantalla no los vuelve a leer.
-  const ck = [EMPRESA(), C.S.me?.email || '', JSON.stringify(C.S.verComo || null), C.S.me?.role || '', F.anio].join('|');
-  try { if (DCACHE.k === ck && Date.now() - DCACHE.t < 300000) D = DCACHE.D; else { D = await cargarDatos(F.anio); DCACHE = { k: ck, t: Date.now(), D }; } } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', '')}<div class="card"><h3>No puedes ver estos datos</h3><p class="sub">${esc(e.message || '')}</p></div></div>`; return; }
+  const ck = claveD(F.anio); let refrescar = false;
+  try {
+    if (DCACHE.k === ck && Date.now() - DCACHE.t < 300000) D = DCACHE.D;
+    else {
+      const g = DCACHE.k === ck ? { D: DCACHE.D } : await IDB.get(ck);
+      if (g?.D?.shops) { D = g.D; DCACHE = { k: ck, t: 0, D }; refrescar = true; } else D = await leerFresco(F.anio);
+    }
+  } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', '')}<div class="card"><h3>No puedes ver estos datos</h3><p class="sub">${esc(e.message || '')}</p></div></div>`; return; }
   if (!D.shops.length) {
     el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', '')}<div class="card"><h3>Aún no hay datos de Maxneo de ${F.anio}</h3><p class="sub">${isAdmin() ? 'Súbelos en Red › Carga de Maxneo.' : 'Jaime los carga a cada cierre de mes y aquí verás tus salones.'}</p></div></div>`;
     C.bindMenu?.(el); return;
@@ -744,6 +773,8 @@ export async function renderDashboard(el, sid, ctx) {
   };
   eqVolver = (o) => { F.tab = o.tab; F.am = o.am; F.path = o.path; if (F.rk && o.rs != null) F.rk.salon = o.rs; draw(); window.scrollTo(0, o.y || 0); };
   draw();
+  // Pintado con la copia del navegador: se leen los datos frescos por detrás y se vuelve a pintar (mismo sitio y filtros).
+  if (refrescar) leerFresco(F.anio).then(() => { if (!el.isConnected || C.S.eqF !== F) return; F._dKey = ''; const y = window.scrollY; renderDashboard(el, sid, ctx).then(() => window.scrollTo(0, y)); }).catch(() => {});
 }
 
 /* Horas día a día del estilista: cada día una cápsula con el turno (claro) y lo ocupado (verde) por dentro,

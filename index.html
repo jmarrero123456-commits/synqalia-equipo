@@ -729,7 +729,7 @@ import * as MS from './maestro.js?v=2';
 import * as PG from './pyg.js?v=9';
 import * as SK from './stock.js?v=8';
 import * as DD from './deuda.js?v=5';
-import * as EQ from './equipo.js?v=63';
+import * as EQ from './equipo.js?v=65';
 import * as TR from './trabajadores.js?v=14';
 import * as GR from './resenas.js?v=5';
 import * as CP from './compras.js?v=6';
@@ -1200,6 +1200,13 @@ function bindMenu(root) { const m = root.querySelector('#menu'); if (m) m.title 
 
 function renderMain() {
   renderSide();
+  // Salones propios: los datos del Dashboard de salones se empiezan a leer al entrar en el grupo (equipo.js, precargar).
+  // Jaime 21/12: que nunca espere. Se precarga en cualquier pantalla de Synqalia (si tiene algún grupo de salones) y se
+  // refresca cada 4 minutos mientras la pestaña está a la vista; el Dashboard entra siempre con la última copia.
+  if (S.spaces?.some((x) => LC.isRed(x.id))) {
+    setTimeout(() => { try { EQ.precargar?.(CTX()); } catch { /* opcional */ } }, 1500);
+    if (!S._eqPre) S._eqPre = setInterval(() => { if (document.visibilityState === 'visible') { try { EQ.precargar?.(CTX(), 240000); } catch { /* opcional */ } } }, 240000);
+  }
   const el = document.getElementById('main'); if (!el) return;
   const v = S.view; const vk = viewKey(v);
   if (S.lastVK && S.lastVK !== vk) { (S.scrolls ||= {})[S.lastVK] = el.scrollTop; (S.wscrolls ||= {})[S.lastVK] = [...el.querySelectorAll('.lc-wrap, .tablewrap')].map((x) => [x.scrollTop, x.scrollLeft]); }
