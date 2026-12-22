@@ -93,7 +93,7 @@ const ERRS = {
 };
 const errTxt = (e) => { const m = String(e?.message || e); const k = Object.keys(ERRS).find((x) => m.includes(x)); return k ? ERRS[k] : m; };
 const main = $('#main');
-let YO = null, ADMIN = false, CONTACTOS = [], AJ = null, CFG = { sms: false }, SOCS = [];
+let YO = null, ADMIN = false, EDITOR = false, CONTACTOS = [], AJ = null, CFG = { sms: false }, SOCS = [];
 const socDe = (cod) => SOCS.find((x) => x.codigo === cod);
 const cargarSocs = async () => { SOCS = (await sb.from('grupo_sociedades').select('*').eq('activa', true).order('nombre')).data || []; };
 
@@ -115,7 +115,8 @@ async function init() {
     sb.rpc('acuerdo_contactos'), sb.from('acuerdo_ajustes').select('*').maybeSingle(), fn('config').catch(() => ({ sms: false })), cargarSocs(),
   ]);
   ADMIN = m.data?.role === 'admin'; CONTACTOS = c.data || []; AJ = aj.data; CFG = cfg;
-  $('#navAj').hidden = !ADMIN;
+  EDITOR = ADMIN || (AJ?.editores || []).includes(String(YO.email || '').toLowerCase());
+  $('#navAj').hidden = !EDITOR;
   $$('#nav button').forEach((b) => b.onclick = () => { DENTRO = true; ir(b.dataset.v); });
   // Volver: dentro de Acuerdos, a la lista; si se llegó desde otra pantalla (ficha del salón, aviso…), a esa pantalla
   $('#volver').onclick = () => {
@@ -189,7 +190,7 @@ function formulario(a, pre = {}) {
       <label class="f" style="grid-column:1/-1">Dirección del salón (como figura en el contrato)<input id="sdir" value="${esc(d.salon_direccion)}"></label>
       <label class="f">Fecha del contrato de franquicia<input id="cfecha" type="date" value="${esc(d.contrato_fecha || '')}"></label>
       <label class="f">Contrato resuelto el (vacío si sigue vigente)<input id="cfin" type="date" value="${esc(d.contrato_fin || '')}"></label>
-      <label class="f" style="grid-column:1/-1">Empresa del grupo con la que tiene el contrato (firma el acuerdo)<select id="franq"><option value="">— Elige la sociedad —</option>${SOCS.map((x) => `<option value="${esc(x.codigo)}" ${x.codigo === d.franquiciador ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></label></div></div>
+      <label class="f" style="grid-column:1/-1" ${ADMIN ? '' : 'hidden'}>Empresa del grupo con la que tiene el contrato (firma el acuerdo)<select id="franq"><option value="">— Elige la sociedad —</option>${SOCS.map((x) => `<option value="${esc(x.codigo)}" ${x.codigo === d.franquiciador ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></label></div></div>
       <p class="msg" id="faltan" style="margin:8px 0 0;color:var(--warn)"></p>
     <div class="card" id="pp"><h2>Deuda y calendario</h2><div class="grid">
       <label class="f">Deuda reconocida (€)<input id="importe" type="number" step="0.01" min="0" value="${esc(a?.importe ?? '')}"></label>
@@ -224,7 +225,7 @@ function formulario(a, pre = {}) {
     <div class="card"><h2>Condiciones particulares</h2><textarea id="condiciones" rows="3" placeholder="Opcional">${esc(d.condiciones)}</textarea>
       <label style="display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:14.5px"><input type="checkbox" id="confirma" ${d.sin_firma ? '' : 'checked'} style="width:20px;height:20px;margin-top:1px"><span><b>Necesita documento firmado por el franquiciado</b><br><span class="msg">Desmárcalo si basta con la aprobación (por ejemplo, mantener la bonificación un mes más). Quedará registrado en la ficha del salón, sin PDF ni firma.</span></span></label>
       <p class="err" id="err"></p>
-      <div class="row"><button class="b" id="previa">Vista previa del PDF</button><button class="b" id="borr">Guardar borrador</button><button class="b ok" id="pedir">Pedir aprobación</button></div>
+      <div class="row">${EDITOR ? '<button class="b" id="previa">Vista previa del PDF</button>' : ''}<button class="b" id="borr">Guardar borrador</button><button class="b ok" id="pedir">Pedir aprobación</button></div>
       <p class="msg" style="margin:10px 0 0">Lo aprueba tu responsable. Si supera los límites (más de ${AJ?.limites?.max_cuotas ?? 24} cuotas, quita o bonificación de más del ${AJ?.limites?.max_bonif_pct ?? 50} %), se marca para revisión de jurídico.</p></div>`;
   // Salón desde la ficha única del local: al elegirlo se rellenan sociedad, CIF y tercero X3 de la etapa abierta
   let localId = a?.local_id || null, LOCS = [];
@@ -328,7 +329,7 @@ function formulario(a, pre = {}) {
   };
   const valida = (p) => {
     if (!p.franquiciado.sociedad) return 'Falta la sociedad del franquiciado.';
-    if (SOCS.length && !p.datos.franquiciador && !p.datos.sin_firma) return 'Elige la empresa del grupo con la que el franquiciado tiene el contrato.';
+    if (ADMIN && SOCS.length && !p.datos.franquiciador && !p.datos.sin_firma) return 'Elige la empresa del grupo con la que el franquiciado tiene el contrato.';
     if (p.tipo === 'plan_pago' && (!p.importe || !p.datos.calendario.length)) return 'Falta el importe o el calendario.';
     if (p.tipo === 'gestion_google' && !p.local_id) return 'Elige el salón de la lista.';
     if (p.tipo === 'gestion_google' && (!p.datos.cuota_mes || !p.datos.inicio)) return 'Falta la cuota o la fecha de inicio.';
@@ -336,7 +337,7 @@ function formulario(a, pre = {}) {
     if (p.tipo === 'bonificacion' && p.desde > p.hasta) return 'La fecha «hasta» es anterior a «desde».';
     return '';
   };
-  $('#previa').onclick = async () => {
+  if ($('#previa')) $('#previa').onclick = async () => {
     const w = window.open('', '_blank');
     try { const r = await fn('previa', { acuerdo: recoger(true) }, true); const url = URL.createObjectURL(await r.blob()); if (w) w.location = url; else location.href = url; }
     catch (e) { w?.close(); $('#err').textContent = errTxt(e); }
@@ -369,7 +370,7 @@ async function ver(id) {
   const lector = ADMIN || (AJ && [...AJ.juridico, ...AJ.financiero].includes(yo));
   const nomF = new Map((fs || []).map((x) => [x.id, x.nombre]));
   let h = `<div class="card"><div class="row" style="justify-content:space-between"><div><p class="sub">${TIPO[a.tipo]}${a.numero ? ' · ' + esc(a.numero) : ''}</p>
-    <h1>${esc(f.sociedad || 'Sin franquiciado')}</h1><p class="sub">${esc(a.local_nombre || '')}${a.tercero_x3 ? ' · X3 ' + esc(a.tercero_x3) : ''}${d.franquiciador ? ' · firma con ' + esc(socDe(d.franquiciador)?.nombre || d.franquiciador) : ''}</p></div>${pill(a.estado)}</div>
+    <h1>${esc(f.sociedad || 'Sin franquiciado')}</h1><p class="sub">${esc(a.local_nombre || '')}${a.tercero_x3 ? ' · X3 ' + esc(a.tercero_x3) : ''}${d.franquiciador && EDITOR ? ' · firma con ' + esc(socDe(d.franquiciador)?.nombre || d.franquiciador) : ''}</p></div>${pill(a.estado)}</div>
     <div class="kp" style="margin-top:14px">${a.tipo === 'plan_pago'
       ? `<div>Deuda reconocida<b>${eur(a.importe)}</b></div><div>Entrada<b>${eur(d.entrada || 0)}</b></div><div>Cuotas<b>${(d.calendario || []).length}</b></div><div>Primera cuota<b>${fd(d.calendario?.[0]?.vence)}</b></div>`
       : a.tipo === 'gestion_google'
@@ -382,21 +383,21 @@ async function ver(id) {
   // Acciones según el estado
   if (a.estado === 'pendiente' && soyAprob) {
     h += `<div class="card"><h2>Tu decisión</h2><label class="f">Comentario (le llega a ${esc(nombreDe(a.propuesto_por))})<textarea id="nota" rows="2"></textarea></label>
-      <div class="row" style="margin-top:10px"><button class="b" id="previa">Ver PDF de vista previa</button><button class="b ok" data-d="aprobado">Aprobar</button><button class="b" data-d="devuelto">Devolver para cambios</button><button class="b bad" data-d="rechazado">Rechazar</button></div><p class="err" id="err"></p></div>`;
+      <div class="row" style="margin-top:10px">${EDITOR ? '<button class="b" id="previa">Ver PDF de vista previa</button>' : ''}<button class="b ok" data-d="aprobado">Aprobar</button><button class="b" data-d="devuelto">Devolver para cambios</button><button class="b bad" data-d="rechazado">Rechazar</button></div><p class="err" id="err"></p></div>`;
   } else if (a.estado === 'pendiente') {
     h += `<div class="card"><p class="msg">Esperando la aprobación de ${esc(nombreDe(a.aprobador))}.</p></div>`;
   }
   if (['borrador', 'devuelto'].includes(a.estado) && (soyProp || ADMIN)) h += `<div class="card"><div class="row"><button class="b ok" id="editar">Editar y pedir aprobación</button><button class="b bad" id="anular">Anular</button></div></div>`;
   if (a.estado === 'aprobado' && d.sin_firma) h += `<div class="card"><p class="msg" style="margin:0"><b style="color:var(--okd)">Aprobado sin documento a firmar.</b> Queda registrado en la ficha del salón${a.tipo === 'bonificacion' ? `: vigente del ${fd(a.desde)} al ${fd(a.hasta)}` : ''}.</p></div>`;
   if (a.estado === 'aprobado' && !a.pdf_ref && !d.sin_firma) h += `<div class="card"><p class="msg">Generando el documento… <button class="b" id="recarga">Actualizar</button></p></div>`;
-  if (a.estado === 'aprobado' && a.pdf_ref && (soyProp || soyAprob)) h += formFirma(a, f);
+  if (a.estado === 'aprobado' && a.pdf_ref && soyAprob) h += formFirma(a, f);
   if (['en_firma', 'firmado', 'caducado', 'aprobado'].includes(a.estado) && (fs || []).length) {
     h += `<div class="card"><h2>Firmas</h2><table><tbody>${fs.map((x) => `<tr><td><b>${esc(x.nombre)}</b><div class="msg">${x.parte === 'compania' ? 'Compañía' : 'Franquiciado'} · ${esc(x.email)}${x.movil ? ' · ' + esc(x.movil) : ''}</div></td>
       <td>${x.estado === 'firmado' ? '<b style="color:var(--okd)">Firmado</b> ' + fh(x.firmado_at) : x.estado === 'rechazado' ? '<b style="color:var(--bad)">No firma</b>: «' + esc(x.motivo_rechazo) + '»' : x.estado === 'abierto' ? 'Lo ha abierto ' + fh(x.abierto_at) : x.estado === 'enviado' ? 'Enviado ' + fh(x.enviado_at) : 'Espera su turno'}</td></tr>`).join('')}</tbody></table>
       ${a.estado === 'en_firma' && (soyProp || soyAprob) ? '<div class="row" style="margin-top:10px"><button class="b bad" id="anular">Anular el envío</button></div>' : ''}</div>`;
   }
   if (a.pdf_ref || a.firmado_ref) {
-    h += `<div class="card"><h2>Documentos</h2><div class="row">${a.pdf_ref ? '<button class="b" data-pdf="documento">Documento para firmar</button>' : ''}${a.firmado_ref ? '<button class="b ok" data-pdf="firmado">Documento firmado con evidencias</button>' : ''}</div>
+    if (soyAprob || lector || EDITOR) h += `<div class="card"><h2>Documentos</h2><div class="row">${a.pdf_ref ? '<button class="b" data-pdf="documento">Documento para firmar</button>' : ''}${a.firmado_ref ? '<button class="b ok" data-pdf="firmado">Documento firmado con evidencias</button>' : ''}</div>
       ${a.firmado_ref ? `<p class="msg" style="margin:10px 0 0">Enviado a jurídico y financiero: ${esc((a.enviado_a || []).map(nombreDe).join(', ') || '—')}. Huella SHA-256 del documento firmado: <code style="font-size:11px;word-break:break-all">${esc(a.pdf_sha256)}</code></p>` : ''}</div>`;
   }
   if ((cuotas || []).length) {
@@ -449,7 +450,8 @@ function engancharSelector(box, lista, repintar) {
 function formFirma(a, f) {
   const faltan = !AJ || !AJ.juridico?.length || !AJ.financiero?.length;
   const s0 = socDe(a.datos?.franquiciador) || {};
-  const comp = { ...(AJ?.compania || {}), ...(s0.firmante_email ? { firmante_email: s0.firmante_email, firmante_cargo: s0.firmante_cargo } : {}) };
+  const ft = AJ?.firmantes?.[a.tipo] || {};
+  const comp = { ...(AJ?.compania || {}), ...(s0.firmante_email ? { firmante_email: s0.firmante_email, firmante_cargo: s0.firmante_cargo } : {}), ...(ft.email ? { firmante_email: ft.email, firmante_cargo: ft.cargo } : {}) };
   return `<div class="card" id="ff"><h2>Enviar a firmar</h2>
     <p class="msg" style="margin-top:0">Firman en este orden: primero el franquiciado y después la compañía. Cada uno recibe un enlace personal por correo y confirma con un código${a.nivel_firma === 'reforzada' ? ' por correo y otro por SMS' : ' por correo'}.</p>
     <div class="grid"><label class="f">1 · Nombre (franquiciado)<input id="f1n" value="${esc(f.representante)}"></label><label class="f">Correo<input id="f1e" type="email" value="${esc(f.email)}"></label>
@@ -493,12 +495,13 @@ function engancharFirma(a) {
 
 /* ---------- ajustes y plantillas (administradores) ---------- */
 async function ajustes() {
-  if (!ADMIN) return lista();
+  if (!EDITOR) return lista();
   AJ = (await sb.from('acuerdo_ajustes').select('*').maybeSingle()).data;
+  const FT = { ...(AJ?.firmantes || {}) }, E = [...(AJ?.editores || [])];
   const { data: pls } = await sb.from('acuerdo_plantillas').select('*').order('tipo').order('version', { ascending: false });
   const J = [...(AJ?.juridico || [])], F = [...(AJ?.financiero || [])], c = AJ?.compania || {}, lim = AJ?.limites || { max_cuotas: 24, max_bonif_pct: 50 };
   const act = (t) => (pls || []).find((p) => p.tipo === t && p.activa);
-  main.innerHTML = `<div class="card"><h1>Ajustes de acuerdos</h1><p class="sub">Datos de la compañía para las plantillas, a quién llega el firmado y cuándo revisa jurídico.</p></div>
+  main.innerHTML = `<div class="card"><h1>${ADMIN ? 'Ajustes de acuerdos' : 'Plantillas de acuerdos'}</h1>${ADMIN ? `<p class="sub">Datos de la compañía para las plantillas, a quién llega el firmado y cuándo revisa jurídico.</p>` : ''}</div>${ADMIN ? `
     <div class="card"><h2>Compañía</h2><div class="grid">
       <label class="f">Razón social<input id="cn" value="${esc(c.nombre)}"></label><label class="f">CIF<input id="cc" value="${esc(c.cif)}"></label>
       <label class="f">Ciudad de firma<input id="cci" value="${esc(c.ciudad)}"></label>
@@ -510,11 +513,16 @@ async function ajustes() {
         <td><select data-sk="firmante_email"><option value="">— El de arriba —</option>${CONTACTOS.map((cc) => `<option value="${esc(cc.email)}" ${cc.email === x.firmante_email ? 'selected' : ''}>${esc(cc.nombre)}</option>`).join('')}</select></td><td><input data-sk="firmante_cargo" value="${esc(x.firmante_cargo)}" style="max-width:150px"></td></tr>`).join('')}
       </tbody></table></div><p class="err" id="errs"></p></div>
     <div class="card"><h2>Destinatarios del documento firmado</h2><div class="grid"><label class="f">Jurídico<span id="sj"></span></label><label class="f">Financiero<span id="sf"></span></label></div></div>
+    <div class="card"><h2>Quién firma por la compañía</h2><p class="msg" style="margin-top:0">Firma por todas las sociedades del grupo, según el tipo de acuerdo.</p>
+      <div style="overflow-x:auto"><table data-nosort><thead><tr><th>Tipo de acuerdo</th><th>Firma</th><th>Cargo</th></tr></thead><tbody>
+      ${Object.keys(TIPO).map((t) => `<tr><td><b>${TIPO[t]}</b></td><td><select data-ft="${t}" data-fk="email"><option value="">— El de la sociedad o el general —</option>${CONTACTOS.map((x) => `<option value="${esc(x.email)}" ${x.email === FT[t]?.email ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></td><td><input data-ft="${t}" data-fk="cargo" value="${esc(FT[t]?.cargo)}" style="min-width:240px"></td></tr>`).join('')}
+      </tbody></table></div><p class="msg" style="margin:8px 0 0">Si alguien no sale en la lista, añádelo antes como contacto en Synqalia.</p></div>
+    <div class="card"><h2>Quién puede ver y editar las plantillas</h2><p class="msg" style="margin-top:0">Además de los administradores. Por ejemplo, alguien de Legal. Los área managers no ven las plantillas ni los documentos.</p><span id="se"></span></div>
     <div class="card"><h2>Revisión de jurídico</h2><div class="grid">
       <label class="f">Más de este número de cuotas<input id="lc" type="number" min="1" value="${esc(lim.max_cuotas)}"></label>
       <label class="f">Bonificación por encima de (%)<input id="lb" type="number" min="0" max="100" value="${esc(lim.max_bonif_pct)}"></label></div>
       <p class="msg" style="margin:10px 0 0">Toda quita de deuda se marca también para revisión.</p>
-      <p class="err" id="erra"></p><button class="b ok" id="gaj">Guardar ajustes</button></div>
+      <p class="err" id="erra"></p><button class="b ok" id="gaj">Guardar ajustes</button></div>` : ''}
     ${['plan_pago', 'bonificacion', 'gestion_google'].map((t) => { const p = act(t); return `<div class="card"><h2>Plantilla: ${TIPO[t]}</h2>
       <p class="msg" style="margin-top:0">Versión ${p?.version || '—'} · ${p?.validada_por ? 'validada por ' + esc(nombreDe(p.validada_por)) + ' el ' + fd(p.validada_at) : '<b style="color:var(--warn)">pendiente de validar por jurídico</b>'}. Cada cambio crea una versión nueva; lo ya firmado no cambia.
       Huecos: {{compania.intro}}, {{franquiciado.intro}}, {{franquiciado.corto}}, {{contrato.fecha}}, {{contrato.situacion}}, {{salon.direccion}}, {{tabla_facturas}}, {{importe_letras}}, {{num_cuotas}}, {{dia_pago}}, {{primera_cuota}}, {{ultima_cuota}}, {{cuotas_texto}}, {{entrada_texto}}, {{franquiciado.iban}}, {{jurisdiccion}}, {{franquiciado.sociedad}}, {{franquiciado.cif}}, {{franquiciado.domicilio}}, {{franquiciado.representante}}, {{franquiciado.dni}}, {{compania.nombre}}, {{compania.cif}}, {{compania.domicilio}}, {{compania.firmante}}, {{local}}, {{ciudad}}, {{fecha}}, {{importe}}, {{entrada}}, {{tabla_cuotas}}, {{detalle_deuda}}, {{forma_pago}}, {{intereses}}, {{bonificacion}}, {{desde}}, {{hasta}}, {{motivo}}, {{condiciones}}, {{cuota}}, {{cuota_letras}}, {{inicio}}, {{ficha.nombre}}, {{ficha.enlace}}, {{cuenta_gestion}}, {{respuestas_auto}}. «# » título, «## » apartado.</p>
@@ -525,7 +533,7 @@ async function ajustes() {
         <option value="reforzada" ${p?.nivel_firma === 'reforzada' ? 'selected' : ''} ${CFG.sms ? '' : 'disabled'}>Reforzada: correo + SMS${CFG.sms ? '' : ' (falta contratar SMS)'}</option></select></label>
         <label style="display:flex;gap:8px;align-items:center;font-weight:700;font-size:14px"><input type="checkbox" data-t="${t}" data-k="validada" style="width:auto">Validada por jurídico</label>
         <button class="b ok" data-gp="${t}">Guardar nueva versión</button></div></div>`; }).join('')}`;
-  const pinta = () => { $('#sj').innerHTML = selectorContactos('j', J); $('#sf').innerHTML = selectorContactos('f', F); engancharSelector($('#sj'), J, pinta); engancharSelector($('#sf'), F, pinta); };
+  const pinta = () => { if (!ADMIN) return; $('#sj').innerHTML = selectorContactos('j', J); $('#sf').innerHTML = selectorContactos('f', F); $('#se').innerHTML = selectorContactos('e', E); engancharSelector($('#sj'), J, pinta); engancharSelector($('#sf'), F, pinta); engancharSelector($('#se'), E, pinta); };
   pinta();
   $$('[data-soc]').forEach((tr) => $$('[data-sk]', tr).forEach((x) => x.onchange = async () => {
     const s = socDe(tr.dataset.soc), g = (k) => $(`[data-sk="${k}"]`, tr).value.trim();
@@ -533,9 +541,10 @@ async function ajustes() {
     const { error } = await sb.rpc('grupo_sociedad_guardar', { p });
     $('#errs').textContent = error ? errTxt(error) : ''; if (!error) { $('#errs').innerHTML = '<span style="color:var(--okd)">Guardado.</span>'; await cargarSocs(); }
   }));
-  $('#gaj').onclick = async () => {
+  if ($('#gaj')) $('#gaj').onclick = async () => {
     const p = { juridico: J, financiero: F, compania: { nombre: $('#cn').value.trim(), cif: $('#cc').value.trim(), ciudad: $('#cci').value.trim(), firmante_email: $('#cf').value, firmante: $('#cf').value ? nombreDe($('#cf').value) : '', firmante_cargo: $('#cfc').value.trim() },
-      limites: { max_cuotas: +$('#lc').value || 24, max_bonif_pct: +$('#lb').value || 50 } };
+      limites: { max_cuotas: +$('#lc').value || 24, max_bonif_pct: +$('#lb').value || 50 }, editores: E,
+      firmantes: Object.fromEntries(Object.keys(TIPO).map((t) => { const em = $(`[data-ft="${t}"][data-fk="email"]`).value; return [t, em ? { email: em, nombre: nombreDe(em), cargo: $(`[data-ft="${t}"][data-fk="cargo"]`).value.trim() } : {}]; })) };
     const { error } = await sb.rpc('acuerdo_guardar_ajustes', { p });
     $('#erra').textContent = error ? errTxt(error) : ''; if (!error) { $('#erra').innerHTML = '<span style="color:var(--okd)">Guardado.</span>'; AJ = (await sb.from('acuerdo_ajustes').select('*').maybeSingle()).data; }
   };
