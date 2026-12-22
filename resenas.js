@@ -9,7 +9,8 @@
    Quién ve qué: el administrador toda la red; cada área manager sus salones (RLS con pyg_locales()).
    Fase 2 (resenas-gestion.js, función google-gestion): Casos (1-3★: marketing → AM → publicar), Bandeja con respuesta en bloque,
    Ficha (datos, horario, festivos, cambios de Google), Fotos, Publicaciones, Estadísticas, QR y Ajustes. Marketing = google_gestores. */
-import * as GG from './resenas-gestion.js?v=20261222esp';
+import * as GG from './resenas-gestion.js?v=20261222inf';
+import * as IF from './resenas-informe.js?v=20261222inf';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -68,7 +69,7 @@ function css() {
 
 async function fn(op, extra = {}, funcion = 'google-resenas') {
   const { data, error } = await C.sb.functions.invoke(funcion, { body: { op, ...extra } });
-  if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); }
+  if (error) { let m = error.message; try { const j = await error.context.json(); m = j.error || j.message || m; } catch {} throw new Error(m); } // «Ver como» responde con message
   if (data?.error) throw new Error(data.error);
   return data;
 }
@@ -208,6 +209,7 @@ export function bindFichaGoogle(el, localId, ctx, again) {
   bindRevs(el, C.S.grFicha?.revs || [], again);
   bindAlarmas(el, again);
   bindEnlazar(el, again);
+  IF.init({ C, fn, empresa: EMPRESA }); IF.bind(el);
 }
 function bindAlarmas(el, again) {
   el.querySelectorAll('[data-alc]').forEach((b) => b.onclick = async () => {
@@ -297,6 +299,7 @@ export async function render(el, sid, ctx) {
   if (P.v === 'conexion') bindConexion(el, again, L_cache);
   const cxq = el.querySelector('#gr-cxq');
   if (cxq) cxq.oninput = () => { const q = cxq.value.trim().toLowerCase(); el.querySelectorAll('.gr-t tbody tr').forEach((tr) => { const t = [...tr.cells].slice(0, 2).map((c) => c.textContent).join(' ').toLowerCase(); tr.style.display = !q || t.includes(q) ? '' : 'none'; }); };
+  IF.init({ C, fn, empresa: EMPRESA }); IF.bind(el);
   if (P.v === 'salon') {
     const t = C.S.grSalonBind || [];
     t.forEach((k) => (k === 'google' ? bindFichaGoogle(el, +P.loc, C, again) : GG.bind(k, el, again, P)));
@@ -446,6 +449,8 @@ async function gestionFranq(l, est) {
   else if (est !== 'con') { paso = 2; txt = `Firmado ${a.firmado_at ? 'el ' + fecha(a.firmado_at) : ''} (${esc(a.numero || '')}${cuota}). Falta que el franquiciado añada nuestra cuenta como Administrador en su Perfil de Empresa › Personas y acceso.`; }
   else { paso = 3; txt = `Gestionada por nosotros · ${esc(a.numero || '')}${cuota}.`; }
   const pasos = ['Acordar', 'Firma', 'Conectar la ficha', 'Gestionada'].map((t, i) => `<span class="gr-tag ${i < paso ? 'ok' : i === paso ? 'warn' : ''}">${i + 1}. ${t}</span>`).join(' ');
+  // informe para convencer y guía de alta (22/12/2026): mientras la ficha no la gestionemos nosotros
+  if (paso < 3) btn = `<span class="gr-row" style="flex-wrap:wrap">${IF.botones(l)}${btn}</span>`;
   return `<div class="card" style="margin:0 0 8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:260px"><b>Gestión de la ficha de Google</b> <span style="margin-left:6px">${pasos}</span>
     <div class="muted" style="font-size:13px;margin-top:4px">${txt}</div></div>${btn}</div>`;
 }
