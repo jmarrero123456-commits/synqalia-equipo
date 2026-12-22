@@ -55,14 +55,16 @@ async function cargar(id: number) {
   return { a, aj: aj || { juridico: [], financiero: [], compania: {}, remitente: null } };
 }
 // Sociedad del grupo con la que se firma (datos.franquiciador): sus datos sustituyen a los generales de Ajustes
-async function companiaDe(company: string, datos: any, general: any) {
+// Firmante: el del tipo de acuerdo (Ajustes › Quién firma), que firma por todas las sociedades; si no hay, el de la sociedad o el general
+async function companiaDe(company: string, datos: any, general: any, firm?: any) {
   const base = general || {};
+  const porTipo = firm?.nombre ? { firmante: firm.nombre, firmante_email: firm.email || '', firmante_cargo: firm.cargo || '' } : {};
   const cod = datos?.franquiciador;
-  if (!cod) return base;
+  if (!cod) return { ...base, ...porTipo };
   const { data: s } = await db().from('grupo_sociedades').select('*').eq('company_id', company).eq('codigo', cod).maybeSingle();
-  if (!s) return base;
+  if (!s) return { ...base, ...porTipo };
   return { ...base, nombre: s.nombre, cif: s.cif || '', domicilio: s.domicilio || '',
-    ...(s.firmante ? { firmante: s.firmante, firmante_email: s.firmante_email, firmante_cargo: s.firmante_cargo } : {}) };
+    ...(s.firmante ? { firmante: s.firmante, firmante_email: s.firmante_email, firmante_cargo: s.firmante_cargo } : {}), ...porTipo };
 }
 // Remitente: el de ajustes; si no, quien aprobó o propuso, si tiene Microsoft conectado (lo comprueba lib/correo)
 const remitenteDe = (a: any, aj: any) => aj.remitente || a.decidido_por || a.propuesto_por;
@@ -80,7 +82,7 @@ async function generar(id: number, company: string) {
   if (a.estado !== 'aprobado' || a.pdf_ref) return;
   const { data: pl } = await db().from('acuerdo_plantillas').select('titulo,cuerpo,version').eq('id', a.plantilla_id).single();
   const sobre: Sobre = { id: crypto.randomUUID().toUpperCase(), cajas: [] };
-  const bytes = await documento(a as Acuerdo, pl!, await companiaDe(a.company_id, a.datos, aj.compania), sobre);
+  const bytes = await documento(a as Acuerdo, pl!, await companiaDe(a.company_id, a.datos, aj.compania, aj.firmantes?.[a.tipo]), sobre);
   const sha = await sha256Hex(bytes);
   const ref = await almacenAcuerdos.guardar(a.company_id, a.id, 'documento', bytes);
   await db().from('acuerdos').update({ pdf_ref: ref, pdf_sha256: sha, firma_cajas: sobre, updated_at: new Date().toISOString() }).eq('id', id);
@@ -339,6 +341,11 @@ async function interna(req: Request, b: any) {
 
   if (b.op === 'url') {
     const a0 = await puedeVer(+b.id); if (!a0) return json({ error: 'no_autorizado' }, 403);
+    // Los documentos no los ven los área managers que lo propusieron: solo quien aprueba, administradores, editores de plantillas, jurídico y financiero
+    if (u.rol !== 'admin' && String(a0.aprobador || '').toLowerCase() !== u.email) {
+      const { data: aj } = await db().from('acuerdo_ajustes').select('juridico,financiero,editores').eq('company_id', u.companyId).maybeSingle();
+      if (![...(aj?.juridico || []), ...(aj?.financiero || []), ...(aj?.editores || [])].map((x: string) => x.toLowerCase()).includes(u.email)) return json({ error: 'no_autorizado' }, 403);
+    }
     const { a } = await cargar(+b.id);
     const ref = b.cual === 'firmado' ? a.firmado_ref : a.pdf_ref;
     if (!ref) return json({ error: 'sin_documento' }, 404);
@@ -350,8 +357,10 @@ async function interna(req: Request, b: any) {
     // Vista previa del borrador antes de proponer (no se guarda)
     const { data: pl } = await db().from('acuerdo_plantillas').select('titulo,cuerpo,version').eq('company_id', u.companyId).eq('tipo', b.acuerdo?.tipo).eq('activa', true).order('version', { ascending: false }).limit(1).maybeSingle();
     if (!pl) return json({ error: 'sin_plantilla' }, 404);
-    const { data: aj } = await db().from('acuerdo_ajustes').select('compania').eq('company_id', u.companyId).maybeSingle();
-    const bytes = await documento({ ...b.acuerdo, id: 0, numero: null } as Acuerdo, pl, await companiaDe(u.companyId, b.acuerdo?.datos, aj?.compania));
+    const { data: aj } = await db().from('acuerdo_ajustes').select('compania,firmantes,editores').eq('company_id', u.companyId).maybeSingle();
+    // El documento y la plantilla solo los ven administradores y editores de plantillas (no los área managers)
+    if (u.rol !== 'admin' && !(aj?.editores || []).map((x: string) => x.toLowerCase()).includes(u.email)) return json({ error: 'no_autorizado' }, 403);
+    const bytes = await documento({ ...b.acuerdo, id: 0, numero: null } as Acuerdo, pl, await companiaDe(u.companyId, b.acuerdo?.datos, aj?.compania, aj?.firmantes?.[b.acuerdo?.tipo]));
     return new Response(bytes, { headers: { ...cors, 'Content-Type': 'application/pdf' } });
   }
   if (b.op === 'tick') return json({ hechos: await tick() });
