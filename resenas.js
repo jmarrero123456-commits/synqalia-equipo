@@ -6,12 +6,13 @@
    - Retos: «N reseñas positivas que te nombren = X €». Al cerrar, el premio pasa a la ficha del trabajador como incentivo.
    - Salones sin ficha conectada: la función busca su ficha en Google (Places API) y lee cada semana la nota, el número
      de reseñas y 5 reseñas destacadas («solo lectura»). Si el salón tiene ficha conectada, manda la conectada.
-   Quién ve qué: el administrador toda la red; cada área manager sus salones (RLS con pyg_locales()).
+   Quién ve qué: el administrador toda la red; cada área manager sus salones (RLS con pyg_locales()) y, solo en el mapa, los demás
+   salones de España sin poder abrirlos (rpc mapa_salones).
    Fase 2 (resenas-gestion.js, función google-gestion): Casos (1-3★: marketing → AM → publicar), Bandeja con respuesta en bloque,
    Ficha (datos, horario, festivos, cambios de Google), Fotos, Publicaciones, Estadísticas, QR y Ajustes. Marketing = google_gestores. */
 import * as GG from './resenas-gestion.js?v=20261222inf';
 import * as IF from './resenas-informe.js?v=20261222a4';
-import * as MP from './resenas-mapa.js?v=20261222mapa';
+import * as MP from './resenas-mapa.js?v=20261222am';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -272,7 +273,7 @@ export async function render(el, sid, ctx) {
       return (!P.sTipo || (P.sTipo === 'propio') === !!l.propio) && (!P.sMarca || l.marca === P.sMarca) && (!P.sAm || l.responsable === P.sAm) && (!P.sFr || l.franquiciado === P.sFr) && (!P.sZo || !P.zoDe || P.zoDe.get(id) === P.sZo) && (!q || [l.dni, l.nombre, l.ciudad, P.zoDe?.get(id), l.marca, l.responsable, l.franquiciado].join(' ').toLowerCase().includes(q)); };
     const enAmbito = P.v === 'salon' ? (id) => id === +P.loc && enAmbito0(id) : P.v && !['retos', 'ajustes', 'conexion'].includes(P.v) ? enZona : enAmbito0;
     C.S.grH = { C, locs, locInfo, enAmbito, gestor, amPublica, puede: (id) => gestor || !!(mios && mios.has(+id)), isAdmin, empresa: EMPRESA, esc, nf, fecha, estrellas, haceDias, menciones, revHtml, todas, fn, P };
-    if (P.v === '') body = await vSalones(locInfo, enAmbito0, P, gestor);
+    if (P.v === '') body = await vSalones(locInfo, enAmbito0, P, gestor, mios);
     else if (P.v === 'salon') body = await vSalon(P, locInfo, enAmbito0, gestor);
     else {
       let z = '';
@@ -346,8 +347,10 @@ function cabZona(P, gestor) {
 const gbpMal = (f) => f.origen === 'gbp' && !!f.last_error && /403|permission|permiso/i.test(f.last_error);
 
 /* ---------- lista de salones (entrada) ---------- */
-async function vSalones(locInfo, enAmbito, P, gestor) {
+async function vSalones(locInfo, enAmbito0, P, gestor, mios) {
   const enMapa = P.sVista === 'mapa';
+  // en el mapa, el área manager ve juntos todos sus salones, propios y franquiciados, aunque entre desde un solo grupo
+  const enAmbito = enMapa && mios ? (id) => mios.has(id) && locInfo.get(id)?.estado === 'explotacion' : enAmbito0;
   const si = (f) => (enMapa ? Promise.resolve([]) : todas(f)); // el mapa solo necesita el estado de la ficha
   const [F, N, R, K, CA, FO] = await Promise.all([
     todas(() => C.sb.from('google_fichas').select('id,local_id,origen,place_id,nota,total,leida_at,busqueda,last_error,titulo,gstat:datos->openInfo->>status').eq('company_id', EMPRESA()).not('local_id', 'is', null)),
@@ -374,6 +377,7 @@ async function vSalones(locInfo, enAmbito, P, gestor) {
   if (!all.length) return `<div class="card"><div class="empty">No hay salones abiertos en este ámbito.</div></div>`;
   await MP.situar(all, C.sb, EMPRESA(), todas);
   P.zoDe = new Map(all.map((r) => [r.id, r.zona]));
+  if (enMapa && mios) { all.forEach((r) => { r.fuera = !enAmbito0(r.id); }); all.push(...await MP.ajenos(C.sb, all)); }
   if (enMapa) { C.S.grMapa = all; return '<div class="gr-f todos" data-gr-filtros></div><div data-gr-mapa></div>'; }
   const est = P.sEst || '', nota = P.sNota || '';
   const base = all.filter((r) => MP.pasa(r, P, 'sEst'));

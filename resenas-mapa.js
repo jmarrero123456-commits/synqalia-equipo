@@ -3,6 +3,8 @@
    · Mismos filtros que la lista (tipo, marca, lo lleva, franquiciado, país o provincia, ficha de Google y buscar).
    · Posición de cada salón: tabla local_posicion. Manda la puesta a mano; si no, la de su ficha de Google (se vuelve a leer
      antes de 30 días, el máximo que Google deja guardarla); si no, el centro de su ciudad (aproximada).
+   · Quién ve qué (Jaime 22/12/2026): el área manager ve en el mapa todos los salones de España, pero solo abre los suyos. De los
+     demás, el servidor (rpc mapa_salones) solo entrega nombre, marca, tipo, ciudad y posición.
    · Normas de Google Maps Platform: en el mapa, o junto a él, de Google solo puede salir la posición. Ni nota ni reseñas ni dirección.
    Portable: MapLibre (copia local en vendor/) y teselas abiertas OpenMapTiles. Para usar un servidor propio basta cambiar TESELAS. */
 const TESELAS = { datos: 'https://tiles.openfreemap.org/planet', letras: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf' };
@@ -10,7 +12,8 @@ const TESELAS = { datos: 'https://tiles.openfreemap.org/planet', letras: 'https:
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const nf = (n) => Number(n || 0).toLocaleString('es-ES', { useGrouping: 'always' });
 const FICHA = { con: 'Administrada', sinp: 'Conectada sin permiso', lec: 'Solo lectura', eleg: 'Por elegir', sin: 'Sin ficha en Google', nob: 'Sin buscar aún' };
-const VAL = { tipo: (r) => (r.tipo === 'propio' ? 'Propio' : 'Franquicia'), marca: (r) => r.marca || 'Sin marca', am: (r) => r.am || 'Sin asignar', est: (r) => FICHA[r.est] };
+const AJENO = 'De otro área manager'; // salones que un área manager ve en el mapa pero cuya ficha no puede abrir
+const VAL = { tipo: (r) => (r.tipo === 'propio' ? 'Propio' : 'Franquicia'), marca: (r) => r.marca || 'Sin marca', am: (r) => (r.ajeno ? AJENO : r.am || 'Sin asignar'), est: (r) => (r.ajeno ? AJENO : FICHA[r.est]) };
 const PALETA = ['#3f5bd9', '#17a596', '#c9569b', '#e08a3c', '#8463d6', '#3b9bd1', '#c75450', '#6f9a3a', '#b58a2b', '#57708f', '#a0633f', '#2f7f7a', '#d18ab5'];
 const VISTAS = [['España', [[-18.3, 27.4], [4.6, 43.9]]], ['Península', [[-9.6, 35.9], [4.5, 43.9]]], ['Canarias', [[-18.2, 27.5], [-13.3, 29.4]]], ['Latinoamérica', [[-88, -42], [-48, 24]]], ['Mundo', [[-105, -48], [50, 60]]]];
 
@@ -26,6 +29,16 @@ function provinciaDe(lng, lat, P) {
   }
   return mejor;
 }
+// el resto de salones de España, para el área manager: solo lo que se pinta en el mapa (sin ID, responsable, franquiciado ni datos de Google)
+export async function ajenos(sb, propias) {
+  const { data, error } = await sb.rpc('mapa_salones'); if (error) throw error;
+  const ya = new Set(propias.map((r) => r.id)), P = await cargaProvincias();
+  return (data || []).filter((l) => !ya.has(+l.id)).map((l) => {
+    const pos = l.lat == null ? null : { lat: +l.lat, lng: +l.lng, origen: l.origen };
+    return { id: +l.id, dni: '', nombre: l.nombre || '', marca: l.marca || '', am: '', fr: '', est: '', ciudad: l.ciudad || '', provincia: l.provincia || '', pais: l.pais || '', tipo: l.propio ? 'propio' : 'franq',
+      pos, zona: l.pais && l.pais !== 'España' ? l.pais : (pos && provinciaDe(pos.lng, pos.lat, P)) || l.provincia || '', ajeno: true };
+  });
+}
 // añade a cada fila su posición (pos) y su zona (país si está fuera de España; si no, la provincia)
 export async function situar(filas, sb, empresa, todas) {
   const [pos, P] = await Promise.all([
@@ -40,7 +53,7 @@ export async function situar(filas, sb, empresa, todas) {
 }
 export const pasa = (r, P, sin) => (sin === 'sTipo' || !P.sTipo || r.tipo === P.sTipo) && (sin === 'sMarca' || !P.sMarca || r.marca === P.sMarca)
   && (sin === 'sAm' || !P.sAm || r.am === P.sAm) && (sin === 'sFr' || !P.sFr || r.fr === P.sFr) && (sin === 'sZo' || !P.sZo || r.zona === P.sZo)
-  && (sin === 'sEst' || !P.sEst || (P.sEst === 'falta' ? !['con', 'lec'].includes(r.est) : r.est === P.sEst))
+  && (sin === 'sMio' || !P.sMio || !r.ajeno) && (sin === 'sEst' || !P.sEst || !r.ajeno && (P.sEst === 'falta' ? !['con', 'lec'].includes(r.est) : r.est === P.sEst))
   && (!(P.sQ || '').trim() || [r.dni, r.nombre, r.ciudad, r.zona, r.marca, r.am, r.fr].join(' ').toLowerCase().includes(P.sQ.trim().toLowerCase()));
 
 // desplegables comunes a la lista y al mapa
@@ -57,12 +70,13 @@ export function filtrosHtml(all, P, extra = '') {
     + (new Set(all.map((r) => r.am).filter(Boolean)).size > 1 || P.sAm ? sel('sAm', 'Lo lleva', lista('sAm', 'am', 'Todos')) : '')
     + (all.some((r) => r.fr) ? sel('sFr', 'Franquiciado', lista('sFr', 'fr', 'Todos')) : '')
     + sel('sZo', 'País o provincia', op('', 'Todas', P.sZo) + (ex ? `<optgroup label="Fuera de España">${ex}</optgroup>` : '') + `<optgroup label="España">${lista('sZo', 'zona', '', (r) => !fuera(r))}</optgroup>`)
+    + (all.some((r) => r.ajeno) ? sel('sMio', 'Salones', op('', 'Toda España', P.sMio) + op('1', 'Solo los míos', P.sMio)) : '')
     + sel('sEst', 'Ficha de Google', [['', 'Todas'], ['con', 'Administradas'], ['lec', 'Solo lectura'], ['falta', 'Les falta la ficha'], ['sinp', 'Conectadas sin permiso'], ['eleg', 'Por elegir'], ['sin', 'Sin ficha en Google']].map(([k, t]) => op(k, t, P.sEst)).join(''))
     + extra
     + `<label>Buscar<input class="input" data-grd="sQ" value="${esc(P.sQ || '')}" placeholder="ID de salón, nombre, ciudad…"></label>`
-    + (['sTipo', 'sMarca', 'sAm', 'sFr', 'sZo', 'sEst', 'sNota', 'sQ'].some((k) => P[k] && !(k === 'sNota' && P.sVista !== 'lista')) ? '<button class="btn sm ghost" data-gr-limpia>Quitar filtros</button>' : '');
+    + (['sTipo', 'sMarca', 'sAm', 'sFr', 'sZo', ...(all.some((r) => r.ajeno) ? ['sMio'] : []), 'sEst', 'sNota', 'sQ'].some((k) => P[k] && !(k === 'sNota' && P.sVista !== 'lista')) ? '<button class="btn sm ghost" data-gr-limpia>Quitar filtros</button>' : '');
 }
-export const LIMPIA = ['sTipo', 'sMarca', 'sAm', 'sFr', 'sZo', 'sEst', 'sNota', 'sQ'];
+export const LIMPIA = ['sTipo', 'sMarca', 'sAm', 'sFr', 'sZo', 'sMio', 'sEst', 'sNota', 'sQ'];
 
 /* ---------- estilo del mapa: tonos cálidos y agua azul, con versión de noche ---------- */
 function estilo(noche) {
@@ -186,7 +200,7 @@ export async function montar(el, all, P, { sb, toast, abrir, ficha }) {
     const sinPos = F.filter((r) => !r.pos), f = VAL[P.mCol], c = new Map(); D.forEach((r) => c.set(f(r), (c.get(f(r)) || 0) + 1));
     q('.gm-r > b').textContent = nf(D.length); q('.gm-r > span').textContent = D.length === F.length ? 'salones en el mapa' : `en pantalla, de ${nf(F.length)}`;
     q('.gm-ley').innerHTML = Object.keys(col).filter((v) => c.has(v)).map((v) => `<button class="gm-k" data-v="${esc(v)}" title="Ver solo ${esc(v)}"><i style="background:${col[v]}"></i><span>${esc(v)}</span><b>${nf(c.get(v))}</b></button>`).join('');
-    q('.gm-ley').querySelectorAll('button').forEach((b) => b.onclick = () => { const r = all.find((x) => f(x) === b.dataset.v), k = { tipo: 'sTipo', marca: 'sMarca', am: 'sAm', est: 'sEst' }[P.mCol], v = r?.[P.mCol]; if (!v) return; P[k] = P[k] === v ? '' : v; cambia(false); });
+    q('.gm-ley').querySelectorAll('button').forEach((b) => b.onclick = () => { const r = all.find((x) => f(x) === b.dataset.v), k = { tipo: 'sTipo', marca: 'sMarca', am: 'sAm', est: 'sEst' }[P.mCol], v = r?.[P.mCol]; if (b.dataset.v === AJENO || !v) return; P[k] = P[k] === v ? '' : v; cambia(false); });
     const li = (r) => `<button data-s="${r.id}" class="${sel === r.id ? 'on' : ''}"><b>${esc(r.nombre)}</b><span>${esc([r.marca, r.ciudad].filter(Boolean).join(' · '))}</span></button>`;
     q('.gm-s').innerHTML = (D.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map(li).join('') + (sinPos.length ? `<h4>Sin situar todavía (${nf(sinPos.length)})</h4>${sinPos.map(li).join('')}` : '')) || '<h4>Ningún salón en esta zona con estos filtros.</h4>';
     q('.gm-s').querySelectorAll('button').forEach((b) => b.onclick = () => elige(+b.dataset.s, true));
@@ -200,10 +214,11 @@ export async function montar(el, all, P, { sb, toast, abrir, ficha }) {
     if (ir && r.pos) M.flyTo({ center: [r.pos.lng, r.pos.lat], zoom: Math.max(M.getZoom(), r.pos.origen === 'ciudad' ? 12.6 : 15), duration: quieto ? 0 : 1100 });
     fic.style.setProperty('--gmc', col[VAL[P.mCol](r)]);
     fic.innerHTML = `<button class="x" aria-label="Cerrar">×</button><h3>${esc(r.nombre)}</h3><div class="muted" style="font-size:12.5px">${esc([r.dni, r.ciudad].filter(Boolean).join(' · '))}</div>
-      <dl><dt>Tipo</dt><dd>${VAL.tipo(r)}</dd><dt>Marca</dt><dd>${esc(r.marca)}</dd><dt>Lo lleva</dt><dd>${esc(r.am || 'Sin asignar')}</dd>${r.fr ? `<dt>Franquiciado</dt><dd>${esc(r.fr)}</dd>` : ''}${!r.pos ? '<dt>Ubicación</dt><dd>Sin situar</dd>' : r.pos.origen === 'ciudad' ? '<dt>Ubicación</dt><dd>Aproximada, por ciudad</dd>' : ''}</dl>
-      <div class="gr-row" style="gap:6px"><button class="btn sm primary" data-a="abrir">Abrir en Locations</button><button class="btn sm" data-a="ficha">Ficha del salón</button><button class="btn sm ghost" data-a="situar">${r.pos ? 'Corregir ubicación' : 'Situar en el mapa'}</button></div>`;
+      <dl><dt>Tipo</dt><dd>${VAL.tipo(r)}</dd><dt>Marca</dt><dd>${esc(r.marca)}</dd>${r.ajeno ? '' : `<dt>Lo lleva</dt><dd>${esc(r.am || 'Sin asignar')}</dd>`}${r.fr ? `<dt>Franquiciado</dt><dd>${esc(r.fr)}</dd>` : ''}${!r.pos ? '<dt>Ubicación</dt><dd>Sin situar</dd>' : r.pos.origen === 'ciudad' ? '<dt>Ubicación</dt><dd>Aproximada, por ciudad</dd>' : ''}</dl>
+      ${r.ajeno ? '<div class="muted" style="font-size:12.5px">Lo lleva otro área manager. Su ficha solo la abre quien lo tiene asignado.</div>' : `<div class="gr-row" style="gap:6px">${r.fuera ? '' : '<button class="btn sm primary" data-a="abrir">Abrir en Locations</button>'}<button class="btn sm" data-a="ficha">Ficha del salón</button><button class="btn sm ghost" data-a="situar">${r.pos ? 'Corregir ubicación' : 'Situar en el mapa'}</button></div>`}`;
     fic.hidden = false; fic.querySelector('.x').onclick = cierra;
-    fic.querySelector('[data-a=abrir]').onclick = () => abrir(id); fic.querySelector('[data-a=ficha]').onclick = () => ficha(id);
+    if (r.ajeno) return pinta();
+    fic.querySelector('[data-a=abrir]')?.addEventListener('click', () => abrir(id)); fic.querySelector('[data-a=ficha]').onclick = () => ficha(id);
     fic.querySelector('[data-a=situar]').onclick = () => { situa = r; fic.hidden = true; avi.innerHTML = `<span>Acércate y pulsa el sitio exacto de <b>${esc(r.nombre)}</b></span><button>Cancelar</button>`; avi.hidden = false; avi.querySelector('button').onclick = () => { situa = null; avi.hidden = true; }; M.getCanvas().style.cursor = 'crosshair'; };
     pinta();
   }
