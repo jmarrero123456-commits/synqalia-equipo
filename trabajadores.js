@@ -550,14 +550,24 @@ function filasPrenomina(D, X, nomMes) {
     const empresa = vr[0]?.empresa_cif || t.empresa_cif || null;
     const hayArchivo = (D.VAR || []).some((v) => v.mes === nomMes && v.empresa_cif === empresa);
     const com = r ? cs + cp : null;
+    // Se compara con lo que RRHH mete en los conceptos de comisión, que a veces incluye incentivos o pluses (p. ej. responsables).
+    const extra = inc + ajI;
+    const comp = r ? com + extra : null;
+    const dS = r ? rrS - cs - extra : null, dP = r ? rrP - cp : null;
+    const donde = () => {
+      const p = [];
+      if (Math.abs(dS) > 1) p.push(`servicios ${dS > 0 ? '+' : ''}${eur(dS)}${dS > 0 && Math.abs(dS - Math.round(dS / 50) * 50) < 0.01 ? ' (cifra redonda: ¿plus o incentivo?)' : ''}`);
+      if (Math.abs(dP) > 1) p.push(`producto ${dP > 0 ? '+' : ''}${eur(dP)}`);
+      return p.join(' · ');
+    };
     const man = (D.VER || []).find((v) => v.trabajador_id === t.id && v.mes === nomMes);
     let ver;
     if (man?.estado === 'verificado') ver = { k: 'ok', txt: 'Verificado a mano', nota: man.nota, por: man.por };
     else if (!hayArchivo) ver = { k: 'sin', txt: 'Falta el archivo de RRHH' };
     else if (com == null && !rr) ver = { k: 'na', txt: 'Sin comisión' };
     else if (com == null) ver = { k: 'pend', txt: 'RRHH paga y no hay cálculo' };
-    else if (Math.abs(com - (rr || 0)) <= 1) ver = { k: 'ok', txt: 'Coincide' };
-    else ver = { k: 'dif', txt: `Diferencia ${eur(com - (rr || 0))}` };
+    else if (Math.abs(comp - (rr || 0)) <= 1) ver = { k: 'ok', txt: extra ? 'Coincide (con incentivos)' : 'Coincide' };
+    else ver = { k: 'dif', txt: `RRHH ${eur((rr || 0) - comp)}`, nota: donde() };
     if (man?.estado === 'revisar') ver = { ...ver, k: ver.k === 'ok' ? 'dif' : ver.k, txt: ver.txt + ' · a revisar', nota: man.nota, por: man.por };
     out.push({ t, empresa, salon: X.locs.get(t.local_id) || capital(t.centro || '') || '—', sis: sis?.codigo || '', serv: c ? +c.servicios : null, prod: c ? +c.productos : null,
       cs, cp, inc, ajI, total: r ? cs + cp + inc + ajI : (inc + ajI) || null, pendiente: !!c && !sis, incid: txtInci, ajustes: txtAj, incentivos: txtInc, avisos,
