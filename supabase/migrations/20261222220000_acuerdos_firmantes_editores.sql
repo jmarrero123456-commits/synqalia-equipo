@@ -59,3 +59,11 @@ begin
     updated_by = me, updated_at = now();
   insert into audit_log(company_id, accion, detalle) values (comp, 'acuerdo.ajustes', p || jsonb_build_object('por', me));
 end $function$;
+
+-- Los editores de plantillas también leen los acuerdos (como jurídico y financiero)
+create or replace function public.acuerdo_lector(p_company text) returns boolean
+language sql stable security definer set search_path to 'public' as $function$
+  select public.is_admin()
+      or exists (select 1 from acuerdo_ajustes a where a.company_id = p_company
+                 and public.me_email() = any (select lower(x) from unnest(a.juridico || a.financiero || a.editores) x))
+$function$;
