@@ -37,6 +37,11 @@ export function almacen(db: SupabaseClient) {
       if (error || !data) throw error || new Error('sin archivo');
       return new Uint8Array(await data.arrayBuffer());
     },
+    async borrar(r: string): Promise<void> {
+      const x = deRef(r); if (!x) throw new Error('Referencia no válida');
+      const { error } = await db.storage.from(x.bucket).remove([x.path]);
+      if (error) throw error;
+    },
     async existe(r: string): Promise<boolean> {
       const x = deRef(r); if (!x) return false;
       const dir = x.path.split('/').slice(0, -1).join('/'), name = x.path.split('/').pop()!;

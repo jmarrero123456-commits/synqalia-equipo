@@ -7,6 +7,8 @@
 //   Microsoft avisa a los asistentes; si es solo tuya, se borra; si te han invitado, se rechaza (con aviso al organizador si «avisar»).
 // 26/11/2026: action «asistentes» {enlace} = organizador y asistentes de una reunión, con su respuesta (para la sala de la reunión).
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { cifrar, descifrar } from "../_shared/cifrado.ts";
+import { sesionCompleta } from "../_shared/sesion.ts";
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SB_SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -30,10 +32,10 @@ const idFromEnlace = (l: string) => { const m = /\/calendar\/item\/([^?#/]+)/.ex
 const addDays = (f: string, n: number) => { const d = new Date(f + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
 async function token(acc: any) {
-  const r = await fetch(`${AUTH}/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: CLIENT_SECRET, grant_type: "refresh_token", refresh_token: acc.refresh_token, scope: REFRESH_SCOPE }) });
+  const r = await fetch(`${AUTH}/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: CLIENT_SECRET, grant_type: "refresh_token", refresh_token: await descifrar(acc.refresh_token), scope: REFRESH_SCOPE }) });
   const j = await r.json();
   if (!r.ok) throw new Error(j.error_description?.split("\r\n")[0] || j.error || "token");
-  if (j.refresh_token) await db.from("graph_accounts").update({ refresh_token: j.refresh_token }).eq("owner", acc.owner);
+  if (j.refresh_token) await db.from("graph_accounts").update({ refresh_token: await cifrar(j.refresh_token) }).eq("owner", acc.owner);
   return j.access_token as string;
 }
 async function gAll(tok: string, url: string, max = 1500) {
@@ -70,7 +72,7 @@ Deno.serve(async (req) => {
   if (!jwt) return json({ error: "Inicia sesión" }, 401);
   const { data: ud } = await db.auth.getUser(jwt);
   const user = ud.user;
-  if (!user) return json({ error: "Inicia sesión" }, 401);
+  if (!user || !sesionCompleta(user, jwt)) return json({ error: "Inicia sesión" }, 401);
   const { data: member } = await db.from("members").select("email").eq("email", (user.email || "").toLowerCase()).maybeSingle();
   if (!member) return json({ error: "No eres miembro de synqalia" }, 403);
   const b = await req.json().catch(() => ({}));

@@ -23,10 +23,10 @@ const hoy = () => new Date().toISOString().slice(0, 10);
 const fd = (d) => (d ? C.fmtD(String(d).slice(0, 10)) : '');
 const quien = (e) => (e ? C.member(e)?.name || e : '');
 const uid = () => Math.random().toString(36).slice(2, 10);
-import { teamStorage, obrasStorage, isObraRef, isRef, refName } from './storage.js?v=2';
+import { teamStorage, obrasStorage, isObraRef, isRef, refName } from './storage.js?v=20261222s';
 /* Todo lo que se pasa a pago va a este buzón de financiero (Jaime, 18/12/2026), siempre con el PDF validado adjunto. */
 export const FACTURAS_MAIL = 'facturas@correo-provalliance.es';
-import * as OC from './obra-coste.js?v=20261218a';
+import * as OC from './obra-coste.js?v=20261222s';
 
 const TIPOS = ['obras', 'mantenimiento', 'clima'];
 export const isWorksBoard = (b) => TIPOS.includes(b?.settings?.tipo);
@@ -686,6 +686,7 @@ async function crearValidado(b, it, f) {
   return await teamStorage(C.sb).upload(b.id, it.id, file);
 }
 const me = () => C.S.me.email.toLowerCase();
+const stVer = (ref) => (isObraRef(ref) ? obrasStorage(C.sb) : teamStorage(C.sb)).ver(ref);
 const stUrl = (ref) => (isObraRef(ref) ? obrasStorage(C.sb) : teamStorage(C.sb)).url(ref);
 /* Correo a facturas@ con el PDF validado. Con Microsoft 365 se prepara el borrador en Outlook con el adjunto
    (función correo-borrador); si no hay Microsoft 365 conectado, se descarga un correo .eml con el adjunto que se abre
@@ -753,7 +754,7 @@ export function bindDrawer(root, b, it, rerender) {
   if (MISUP === undefined && root.querySelector('.ob-facs')) cargarSup().then((s) => { if (s) rerender(); });
   /* Portal de proveedores (18/12/2026): solicitudes, ofertas, facturas y reclamaciones de la ficha.
      reclamarPortal: apunta la reclamación del proveedor en la línea y la reenvía a financiero con el correo de siempre. */
-  if (root.querySelector('.pv[data-pv]')) import('./proveedores-equipo.js?v=2').then((PV) => PV.montar(root, {
+  if (root.querySelector('.pv[data-pv]')) import('./proveedores-equipo.js?v=20261222s').then((PV) => PV.montar(root, {
     C, b, it, rerender, eur, fd, quien, teamStorage, categorias: OC.CATEGORIAS,
     reclamarPortal: async (lineaId, quienTxt, nota) => {
       const list = facturas(C.S.items.find((x) => x.id === it.id) || it).map((x) => ({ ...x })); const f = list.find((x) => x.id === lineaId);
@@ -767,7 +768,7 @@ export function bindDrawer(root, b, it, rerender) {
       await C.setField(it.id, 'facturas', list); return true;
     },
   })).catch((e) => C.err?.(e));
-  root.querySelectorAll('.ob-facs [data-sqv]').forEach((a) => a.onclick = async (e) => { e.preventDefault(); e.stopPropagation(); const w = window.open('about:blank', '_blank'); try { const u = await stUrl(a.dataset.sqv); if (w) w.location = u; else location.href = u; } catch (er) { if (w) w.close(); C.toast('No se pudo abrir el validado'); } });
+  root.querySelectorAll('.ob-facs [data-sqv]').forEach((a) => a.onclick = async (e) => { e.preventDefault(); e.stopPropagation(); const w = window.open('about:blank', '_blank'); try { const u = stVer(a.dataset.sqv); if (w) w.location = u; else location.href = u; } catch (er) { if (w) w.close(); C.toast('No se pudo abrir el validado'); } });
   root.querySelectorAll('.ob-facs [data-fa]').forEach((btn) => btn.onclick = async () => {
     const a = btn.dataset.fa; const list = facturas(it).map((x) => ({ ...x }));
     const fid = btn.closest('[data-fid]')?.dataset.fid; const f = list.find((x) => x.id === fid);

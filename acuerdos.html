@@ -57,6 +57,7 @@ button:disabled{opacity:.5;cursor:default}
   <nav id="nav"><button data-v="lista">Acuerdos</button><button data-v="nuevo">Nuevo acuerdo</button><button data-v="ajustes" id="navAj" hidden>Ajustes y plantillas</button></nav></header>
 <main id="main"><div class="card"><p class="msg">Cargando…</p></div></main>
 <script src="sesion.js"></script>
+<script src="acceso.js?v=1"></script>
 <script type="module">
 import { instalar as ordenarTablas } from './ordenar.js?v=3'; ordenarTablas();
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
@@ -100,6 +101,7 @@ const procesar = () => fn('tick').catch(() => {}); // procesa la cola ya; si fal
 async function init() {
   YO = await Ses.usuario();
   if (!YO) { main.innerHTML = '<div class="card"><p class="msg">Entra en Synqalia y vuelve a abrir esta página. <a href="./">Entrar</a></p></div>'; return; }
+  await window.__sqAcceso(sb);
   const [m, c, aj, cfg] = await Promise.all([
     sb.from('members').select('email,name,role').ilike('email', YO.email).maybeSingle(),
     sb.rpc('acuerdo_contactos'), sb.from('acuerdo_ajustes').select('*').maybeSingle(), fn('config').catch(() => ({ sms: false })), cargarSocs(),
