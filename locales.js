@@ -1,6 +1,6 @@
 import * as DD from './deuda.js?v=5';
 import * as CP from './compras.js?v=7';
-import * as SG from './seguimiento.js?v=20261222nota';
+import * as SG from './seguimiento.js?v=20261222hist';
 import * as RT from './retro.js?v=3';
 import * as PG from './pyg.js?v=9';
 import { redStorage, isRedRef } from './storage.js?v=20261222t';
@@ -414,7 +414,7 @@ export async function renderFicha(el, id, ctx) {
   if (tab === 'cuenta') PG.bindFicha(el, id, l, C);
   if (tab === 'google') GR.bindFichaGoogle(el, id, C, again);
   if (tab === 'contratos') CT.bindFicha(el, ct, C, again);
-  const sgEl = el.querySelector('#lc-seg'); if (sgEl) SG.fichaSeguimiento(sgEl, id, puede, C, again).catch((e) => C.err(e));
+  const sgEl = el.querySelector('#lc-seg'); if (sgEl) SG.fichaSeguimiento(sgEl, l, eventos, puede, C, again).catch((e) => { sgEl.innerHTML = '<div class="card"><div class="empty">No se ha podido cargar el historial. Vuelve a abrir la pestaña.</div></div>'; C.err(e); });
   const rtEl = el.querySelector('#lc-retro'); if (rtEl) RT.fichaRetro(rtEl, id, puede, C, again).catch((e) => C.err(e));
   C.bindMenu?.(el);
   el.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { C.S.lcTab = b.dataset.tab; again(); });
