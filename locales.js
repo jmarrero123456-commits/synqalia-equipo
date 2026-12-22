@@ -1,6 +1,6 @@
 import * as DD from './deuda.js?v=5';
 import * as CP from './compras.js?v=7';
-import * as SG from './seguimiento.js?v=20261222t';
+import * as SG from './seguimiento.js?v=20261222seg';
 import * as RT from './retro.js?v=3';
 import * as PG from './pyg.js?v=9';
 import { redStorage, isRedRef } from './storage.js?v=20261222t';
@@ -23,7 +23,6 @@ const hoy = () => new Date().toISOString().slice(0, 10);
 const RED = ['agenda', 'franquicias', 'propios'];
 export const isRed = (sid) => RED.includes(sid);
 const ESTADO = { explotacion: ['En explotación', '#00c875'], estudio: ['En estudio', '#579bfc'], apertura: ['En apertura', '#a25ddc'], cerrado: ['Cerrado', '#7f8794'], descartado: ['Descartado', '#c4c4c4'] };
-const TIPO_EV = { visita: 'Visita', llamada: 'Llamada', comentario: 'Comentario', acuerdo: 'Acuerdo', cambio: 'Cambio' };
 const SISTEMA = { cco_pyg: 'P&L de salones · CCO', comisiones: 'Comisiones · tienda', cco_x3: 'Contabilidad · CCO X3 (salón)', tercero_pedido: 'Contabilidad · tercero X3 pedido (salón)', codigo_cliente: 'Código cliente (maestro)', loreal: "L'Oréal · SoldTo", wella: 'Wella · ship-to', ghd: 'GHD', maxneo: 'Maxneo', central_compras: 'Central de compras', otro: 'Otro' };
 const SECCIONES = ['datos', 'etapas', 'codigos', 'historial', 'obras', 'expedientes', 'deuda', 'compras', 'mantenimiento', 'retroplanning'];
 const SEC_TXT = { datos: 'Datos del local', etapas: 'Etapas (marca, modelo, titular, quién lo lleva)', codigos: 'Códigos de otros sistemas', historial: 'Historial (visitas, llamadas, acuerdos)', obras: 'Obras', expedientes: 'Expedientes de Expansión', deuda: 'Deuda', compras: 'Compras y objetivos', mantenimiento: 'Presupuestos de mantenimiento', retroplanning: 'Retroplanning (apertura, adquisición, traspaso)' };
@@ -85,7 +84,7 @@ export function sideButtons(sid, cur, ctx) {
   if (sid === 'propios' || sid === 'franquicias' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="resenas" aria-current="${cur('resenas', sid)}">Synqalia Local</button>`;
   if ((sid === 'propios' || sid === 'agenda') && isAdmin()) h += `<button data-lcv="trabajadores" aria-current="${cur('trabajadores', sid)}">Trabajadores</button>`;
   if (sid === 'franquicias' || (sid === 'agenda' && (isAdmin() || (C.S.spaces || []).some((x) => x.id === 'franquicias')))) h += `<button data-lcv="deuda" aria-current="${cur('deuda', sid)}">Deuda</button>`;
-  h += `<button data-lcv="seguimiento" aria-current="${cur('seguimiento', sid)}">Seguimiento mensual</button>`;
+  h += `<button data-lcv="seguimiento" aria-current="${cur('seguimiento', sid)}">Seguimiento</button>`;
   if (sid !== 'agenda' || isAdmin()) h += `<button data-lcv="compras" aria-current="${cur('compras', sid)}">Compras y objetivos</button>`;
   if (sid === 'agenda' && isAdmin()) h += `<button data-lcv="redpermisos" aria-current="${cur('redpermisos', sid)}">Permisos de la ficha</button>`;
   return h;
@@ -257,7 +256,7 @@ export async function renderFicha(el, id, ctx) {
   const tabs = [['resumen', 'Ficha del local']];
   if (l.propio && (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL))) tabs.push(['cuenta', 'Dashboard']);
   if (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL)) tabs.push(['google', 'Google']);
-  tabs.push(['historial', `Historial (${eventos.length + etapas.length})`], ['expedientes', `Expedientes (${items.length + xima.length})`]);
+  tabs.push(['historial', 'Historial'], ['expedientes', `Expedientes (${items.length + xima.length})`]);
   if (!l.propio && (puede.has('deuda') || isAdmin())) tabs.push(['deuda', 'Deuda']);
   const llevaLocal = [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL);
   if (!l.propio && (isAdmin() || llevaLocal || puede.has('deuda'))) tabs.push(['acuerdos', 'Acuerdos']);
@@ -322,11 +321,6 @@ export async function renderFicha(el, id, ctx) {
     <p class="sub" style="margin-top:10px">Para cambiar marca, modelo, titular o quién lo lleva, se abre una etapa nueva en Historial: así el local guarda todo su recorrido.</p></div>
     ${royHtml}`;
   } else if (tab === 'historial') {
-    const form = puede.has('historial') ? `<div class="card"><h3>Anotar</h3><form class="lc-form" id="lc-evf">
-      <label class="field"><span>Tipo</span><select class="input" name="tipo">${Object.entries(TIPO_EV).filter(([k]) => k !== 'cambio').map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
-      <label class="field"><span>Fecha</span><input class="input" type="date" name="fecha" value="${hoy()}"></label>
-      <textarea class="input" name="texto" placeholder="Qué se habló, qué se vio, qué se acordó…" required></textarea>
-      <div><button class="btn primary">Guardar en el historial</button></div></form></div>` : '';
     const etForm = puede.has('etapas') ? `<details class="card"><summary style="cursor:pointer;font-weight:700">Nueva etapa (cambio de marca, de modelo, de titular o de quién lo lleva)</summary><form class="lc-form" id="lc-etf" style="margin-top:10px">
       <label class="field"><span>Desde</span><input class="input" type="date" name="desde" value="${hoy()}" required></label>
       <label class="field"><span>Marca</span><input class="input" name="marca" value="${esc(l.marca || '')}"></label>
@@ -339,7 +333,7 @@ export async function renderFicha(el, id, ctx) {
       <textarea class="input" name="notas" placeholder="Notas de esta etapa (motivo del cambio, condiciones…)"></textarea>
       <div><button class="btn primary">Abrir etapa</button></div></form></details>` : '';
     body = `<div class="ob-lay" style="display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start">
-      <div style="display:grid;gap:14px"><div id="lc-seg" style="display:grid;gap:14px"><div class="card"><div class="empty">Cargando seguimiento…</div></div></div>${form}<div class="card"><h3>Notas e interacciones</h3><div class="lc-ev">${eventos.map((e) => `<div class="r"><div class="m"><b>${esc(TIPO_EV[e.tipo] || e.tipo)}</b><span>${esc(fd(e.fecha))}</span><span>${esc(e.autor || C.member(e.autor_email)?.name || e.autor_email || '')}</span></div><div class="x">${esc(e.texto || '')}</div></div>`).join('') || '<div class="empty">Aún no hay nada anotado.</div>'}</div></div></div>
+      <div style="display:grid;gap:14px"><div id="lc-seg" style="display:grid;gap:14px"><div class="card"><div class="empty">Cargando seguimiento…</div></div></div></div>
       <div style="display:grid;gap:14px"><div class="card"><h3>Etapas del local</h3><div class="lc-tl">${etapas.map((e) => `<div class="e ${e.hasta ? '' : 'on'}"><b>${esc([e.marca, e.modelo === 'propio' ? 'Propio' : e.modelo === 'franquicia' ? 'Franquicia' : ''].filter(Boolean).join(' · '))}</b><span>${e.desde ? 'Desde ' + esc(fd(e.desde)) : 'Desde (sin fecha)'}${e.hasta ? ' hasta ' + esc(fd(e.hasta)) : ' · actual'}</span>${e.titular ? `<span style="display:block">${esc(e.titular)}</span>` : ''}${e.responsable ? `<span style="display:block">Lo lleva ${esc(e.responsable)}</span>` : ''}${e.notas ? `<span style="display:block">${esc(e.notas)}</span>` : ''}</div>`).join('') || '<div class="empty" style="padding-left:16px">Sin etapas.</div>'}</div></div>${etForm}</div></div>`;
   } else if (tab === 'expedientes') {
     const xl = xima.map((x) => `<div class="r" data-xima="${esc(x.id)}"><span class="t">${esc(x.nombre || x.id)}</span><span class="tag muted">Xima · ${x.modo === 'inversion' ? 'Sólo obra' : 'Estudio'}</span><span class="d">${esc(x.estado || '')}</span></div>`).join('');
@@ -464,8 +458,6 @@ export async function renderFicha(el, id, ctx) {
     C.toast('Guardado');
   };
   const rv = el.querySelector('#lc-revok'); if (rv) rv.onclick = async () => { if (await upd({ revisar: false })) again(); };
-  const evf = el.querySelector('#lc-evf');
-  if (evf) evf.onsubmit = async (e) => { e.preventDefault(); const f = new FormData(evf); const { error } = await sb.from('local_eventos').insert({ company_id: EMPRESA(), local_id: id, tipo: f.get('tipo'), fecha: f.get('fecha') || hoy(), texto: String(f.get('texto') || '').trim(), autor_email: C.S.me.email.toLowerCase(), autor: C.S.me.name }); if (error) return C.err(error); again(); };
   const etf = el.querySelector('#lc-etf');
   if (etf) etf.onsubmit = async (e) => {
     e.preventDefault(); const f = new FormData(etf); const re = f.get('resp'); const mm = (C.S.members || []).find((x) => x.email === re);
