@@ -9,7 +9,7 @@
    Quién ve qué: el administrador toda la red; cada área manager sus salones (RLS con pyg_locales()).
    Fase 2 (resenas-gestion.js, función google-gestion): Casos (1-3★: marketing → AM → publicar), Bandeja con respuesta en bloque,
    Ficha (datos, horario, festivos, cambios de Google), Fotos, Publicaciones, Estadísticas, QR y Ajustes. Marketing = google_gestores. */
-import * as GG from './resenas-gestion.js?v=20261222v';
+import * as GG from './resenas-gestion.js?v=20261222w';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -323,10 +323,10 @@ async function vSalones(locInfo, enAmbito, P, gestor) {
   const suma = (k) => adm.reduce((s, r) => s + (+r[k] || 0), 0);
   const aviso = (v, t, n, s) => `<button class="card gr-aviso" data-grv="${v}" ${adm.length ? '' : 'disabled'}><span class="t">${t}</span><span class="v" style="color:${n ? '#c2410c' : 'inherit'}">${nf(n)}</span><span class="s">${s}</span></button>`;
   const falta = base.filter((r) => !['con', 'lec'].includes(r.est)).length;
-  const bloque = gestor ? `<select class="input" data-gr-bloque aria-label="Acciones en bloque" style="font-weight:700"><option value="">Acciones en bloque…</option>
+  const bloque = gestor ? `<select class="input" data-gr-bloque aria-label="Acciones en bloque" style="font-weight:700;width:auto"><option value="">Acciones en bloque…</option>
     <option value="bandeja">Responder reseñas en bloque</option><option value="festivos">Festivos y horarios especiales</option><option value="posts">Publicar en varios salones</option>
     <option value="fotos">Fotos de todas las fichas</option><option value="stats">Estadísticas de la zona</option><option value="qr">Carteles QR</option></select>`
-    : `<select class="input" data-gr-bloque aria-label="Ver de la zona" style="font-weight:700"><option value="">Ver de la zona…</option><option value="bandeja">Reseñas sin responder</option><option value="stats">Estadísticas</option><option value="qr">Carteles QR</option></select>`;
+    : `<select class="input" data-gr-bloque aria-label="Ver de la zona" style="font-weight:700;width:auto"><option value="">Ver de la zona…</option><option value="bandeja">Reseñas sin responder</option><option value="stats">Estadísticas</option><option value="qr">Carteles QR</option></select>`;
   return `<div class="gr-f">
       ${sel('sTipo', 'Tipo', tipo, [['', 'Todos'], ['propio', 'Propios'], ['franq', 'Franquicias']])}
       ${sel('sMarca', 'Marca', marca, [['', 'Todas'], ...uniq('marca', 'marca').map((m) => [m, m])])}

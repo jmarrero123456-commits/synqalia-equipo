@@ -296,8 +296,19 @@ async function tick() {
       const { data: rs } = await db.from("google_resenas").select("id,local_id,texto").eq("company_id", co).gte("estrellas", 4).is("respuesta", null).is("borrada_at", null).gte("creada", desde).limit(30);
       for (const r of (rs || []).filter((x: any) => !String(x.texto || "").trim())) {
         const t = await tonoDe(co, r.local_id);
-        if (!t.gracias) continue;
-        try { await publicarRespuesta(co, r.id, `${t.gracias.replace(/\{salon\}/gi, t.salon)}\n${t.firma}`, "synqalia (automática)"); out.auto++; }
+        const gracias = t.gracias || "¡Muchas gracias por tu valoración! Nos alegra que te haya gustado. Te esperamos pronto.";
+        try { await publicarRespuesta(co, r.id, `${gracias.replace(/\{salon\}/gi, t.salon)}\n${t.firma}`, "synqalia (automática)"); out.auto++; }
+        catch (e) { out.errores.push(errTxt(e)); }
+      }
+    }
+    // 1b) 4-5★ con texto: la respuesta de la IA se publica sola pasadas «horas_auto» horas (tiempo para revisarla en la bandeja).
+    //     Solo borradores de la IA (si alguien lo ha tocado, lo publica esa persona) y nunca las de 1 a 3★, que van a Casos.
+    if (reg?.auto_con_texto) {
+      const antes = new Date(Date.now() - Math.max(0, +reg.horas_auto || 0) * 36e5).toISOString();
+      const { data: rs } = await db.from("google_resenas").select("id,texto,borrador").eq("company_id", co).gte("estrellas", 4).is("respuesta", null).is("borrada_at", null)
+        .eq("borrador_por", "ia").not("borrador", "is", null).lte("borrador_at", antes).gte("creada", desde).limit(30);
+      for (const r of (rs || []).filter((x: any) => String(x.texto || "").trim() && String(x.borrador || "").trim())) {
+        try { await publicarRespuesta(co, r.id, String(r.borrador).trim(), "synqalia (IA automática)"); out.auto++; }
         catch (e) { out.errores.push(errTxt(e)); }
       }
     }

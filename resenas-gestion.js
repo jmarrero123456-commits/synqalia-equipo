@@ -400,15 +400,18 @@ export async function vAjustes() {
     C.sb.from('google_tonos').select('*').eq('company_id', H.empresa()),
     C.sb.from('google_gestores').select('*').eq('company_id', H.empresa()).order('email'),
   ]);
-  const r = R || { auto_sin_texto: false, ia_con_texto: true, negativas_a: 'marketing', am_publica: false, horas_recordar: 24, horas_escalar: 48 };
+  const r = R || { auto_sin_texto: false, ia_con_texto: true, auto_con_texto: false, horas_auto: 2, negativas_a: 'marketing', am_publica: false, horas_recordar: 24, horas_escalar: 48 };
   const marcas = [...new Set([...H.locInfo.values()].filter((l) => l.estado === 'explotacion' && H.enAmbito(l.id)).map((l) => l.marca).filter(Boolean))].sort();
   const tono = (m) => (T || []).find((t) => t.marca === m) || {};
   const adm = H.isAdmin();
   return `<div class="grg-cols">
     <div class="card side"><h3 style="margin-top:0">Reglas de respuesta</h3>
       <form class="grg-form" id="grg-reglas">
-        <label class="gr-row" style="font-size:13px;color:inherit"><input type="checkbox" name="auto" ${r.auto_sin_texto ? 'checked' : ''} ${adm ? '' : 'disabled'}> 4 y 5★ sin texto: se responden solas con la frase de la marca</label>
+        <label class="gr-row" style="font-size:13px;color:inherit"><input type="checkbox" name="auto" ${r.auto_sin_texto ? 'checked' : ''} ${adm ? '' : 'disabled'}> 4 y 5★ sin texto: se responden solas con la frase de la marca (si la marca no tiene, un «¡Muchas gracias!» estándar)</label>
         <label class="gr-row" style="font-size:13px;color:inherit"><input type="checkbox" name="ia" ${r.ia_con_texto ? 'checked' : ''} ${adm ? '' : 'disabled'}> 4 y 5★ con texto: borrador de la IA listo para aprobar</label>
+        <label class="gr-row" style="font-size:13px;color:inherit"><input type="checkbox" name="autoia" ${r.auto_con_texto ? 'checked' : ''} ${adm ? '' : 'disabled'}> 4 y 5★ con texto: publicar sola la respuesta de la IA pasadas
+          <input class="input" type="number" min="0" max="72" name="hauto" value="${r.horas_auto ?? 2}" style="width:64px" ${adm ? '' : 'disabled'}> horas (mientras, puedes cambiarla en la bandeja)</label>
+        <p class="muted" style="font-size:12px;margin:0">Las de 1 a 3★ nunca se contestan solas: abren un caso. Solo se contestan solas las de los últimos 14 días.</p>
         <label>Las de 1 a 3★ van primero a<select class="input" name="neg" ${adm ? '' : 'disabled'}><option value="marketing" ${r.negativas_a === 'marketing' ? 'selected' : ''}>Marketing (y marketing decide si se la pide al AM)</option><option value="am" ${r.negativas_a === 'am' ? 'selected' : ''}>Directamente al área manager del salón</option></select></label>
         <label class="gr-row" style="font-size:13px;color:inherit"><input type="checkbox" name="amp" ${r.am_publica ? 'checked' : ''} ${adm ? '' : 'disabled'}> Todos los área managers pueden publicar sin pasar por marketing</label>
         <div class="two"><label>Recordar al cabo de (h)<input class="input" type="number" min="1" name="hr" value="${r.horas_recordar}" ${adm ? '' : 'disabled'}></label><label>Avisar a dirección a las (h)<input class="input" type="number" min="1" name="he" value="${r.horas_escalar}" ${adm ? '' : 'disabled'}></label></div>
@@ -427,7 +430,7 @@ export async function vAjustes() {
 function bindAjustes(el, again) {
   const g = async (p, msg) => { const { error } = await C.sb.rpc('google_gestion_guardar', { p }); if (error) return C.err(error); C.toast(msg); again(); };
   const fr = el.querySelector('#grg-reglas');
-  if (fr) fr.onsubmit = (e) => { e.preventDefault(); g({ tipo: 'reglas', auto_sin_texto: fr.auto.checked, ia_con_texto: fr.ia.checked, negativas_a: fr.neg.value, am_publica: fr.amp.checked, horas_recordar: +fr.hr.value, horas_escalar: +fr.he.value }, 'Reglas guardadas'); };
+  if (fr) fr.onsubmit = (e) => { e.preventDefault(); g({ tipo: 'reglas', auto_sin_texto: fr.auto.checked, ia_con_texto: fr.ia.checked || fr.autoia.checked, auto_con_texto: fr.autoia.checked, horas_auto: +fr.hauto.value, negativas_a: fr.neg.value, am_publica: fr.amp.checked, horas_recordar: +fr.hr.value, horas_escalar: +fr.he.value }, 'Reglas guardadas'); };
   el.querySelectorAll('form[data-tono]').forEach((f) => f.onsubmit = (e) => { e.preventDefault(); g({ tipo: 'tono', marca: f.dataset.tono, tono: f.tono.value, firma: f.firma.value, gracias: f.gracias.value }, 'Tono guardado'); });
   const fg = el.querySelector('#grg-gest');
   if (fg) fg.onsubmit = (e) => { e.preventDefault(); g({ tipo: 'gestor', email: fg.email.value, rol: fg.rol.value }, 'Añadido'); };
