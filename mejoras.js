@@ -61,6 +61,7 @@ dialog.sqm[open]{display:grid;grid-template-rows:auto 1fr}dialog.sqm::backdrop{b
 .sqm-ac{border:1px solid #dfe3ee;border-radius:14px;padding:16px;align-self:start}.sqm-ac h4:first-child{margin-top:0}.sqm-bs{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .sqm-fo{display:grid;gap:16px;max-width:680px}.sqm-fo label,.sqm-ac label{display:grid;gap:5px;font-weight:650;font-size:14px}.sqm-ac form{display:grid;gap:12px}.sqm label small{font-weight:400;color:#5d6680}.sqm label input,.sqm label textarea,.sqm label select{font-weight:400}
 .sqm fieldset{border:0;padding:0;margin:0;display:flex;gap:8px;flex-wrap:wrap}.sqm legend{font-weight:650;font-size:14px;margin-bottom:6px;padding:0}.sqm-op{position:relative;display:block!important}.sqm-op input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}.sqm-op span{display:block;border:1px solid #cdd4de;border-radius:9px;padding:9px 13px}.sqm-op input:checked+span{border-color:#0b6b62;background:#e3f8f5;color:#0b4f48}.sqm-op input:focus-visible+span{outline:2px solid #0b8f82;outline-offset:2px}
+.sqm-ab{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;background:#fff1d6;color:#5f3e00;border-radius:10px;padding:10px 14px;margin:0 0 14px}
 .sqm-er{color:#a3202f;font-weight:600;margin:0}.sqm-er:empty{display:none}.sqm-ok{background:#dcf5e6;color:#0b4f2c;border-radius:10px;padding:10px 14px;margin:0 0 14px}
 @media (max-width:820px){.sqm-d.dos{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:899px){.sq-mej-b span:not(.sq-mej-n){display:none}.sq-mej-b{width:36px;padding:0;justify-content:center}}
@@ -123,10 +124,18 @@ dialog.sqm{width:100vw;height:100dvh;border-radius:0}.sqm-h{padding:10px 12px}.s
     var sel = function (k, t, ops) { return '<select data-f="' + k + '" aria-label="' + t + '"><option value="">' + t + '</option>' + ops.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (st[k] === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>'; };
     var par = function (v) { return [v, v]; };
     marco('Mejoras', (aviso ? '<p class="sqm-ok" role="status">' + esc(aviso) + '</p>' : '')
+      + (datos.dev && !soloVer() ? '<div class="sqm-ab"><span>' + (datos.abierto ? 'Abierto: todos los usuarios ven la campana de Mejoras.' : 'En pruebas: de momento solo tú ves el buzón.') + '</span><button type="button" class="sqm-bt" data-abrir>' + (datos.abierto ? 'Ocultar a los usuarios' : 'Abrir a todos los usuarios') + '</button><p class="sqm-er" role="alert"></p></div>' : '')
       + '<div class="sqm-t">' + T.map(function (t) { return '<button type="button" data-tab="' + t[0] + '" aria-pressed="' + (t[0] === st.tab) + '">' + t[1] + ' · ' + datos.lista.filter(t[2]).length + '</button>'; }).join('') + '</div>'
       + (datos.lista.length ? '<div class="sqm-fi"><input type="search" data-f="q" placeholder="Buscar" aria-label="Buscar" value="' + esc(st.q) + '">' + sel('tipo', 'Todos los tipos', Object.entries(TIPO))
         + (datos.dev ? sel('modulo', 'Todos los módulos', unicos('modulo').map(par)) + sel('de', 'Todas las personas', unicos('de').map(par)) : '') + '</div>' : '')
       + '<div data-tabla></div>');
+    var ab = dlg.querySelector('[data-abrir]');
+    if (ab) ab.onclick = async function () {
+      if (!ab.dataset.seguro) { ab.dataset.seguro = '1'; ab.textContent = datos.abierto ? 'Confirmar: ocultar' : 'Confirmar: abrir a todos'; return; }
+      ab.disabled = true; var a = !datos.abierto, r = await sb.rpc('mejoras_abrir', { p_abierto: a });
+      if (r.error) { ab.disabled = false; ab.parentElement.querySelector('.sqm-er').textContent = r.error.message; return; }
+      lista(a ? 'Buzón abierto. Los usuarios verán la campana la próxima vez que carguen Synqalia.' : 'Buzón oculto para los usuarios.');
+    };
     dlg.querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function () { st.tab = b.dataset.tab; dlg.querySelectorAll('[data-tab]').forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); }); tabla(); }; });
     dlg.querySelectorAll('[data-f]').forEach(function (i) { i.oninput = function () { st[i.dataset.f] = i.value; tabla(); }; });
     tabla();

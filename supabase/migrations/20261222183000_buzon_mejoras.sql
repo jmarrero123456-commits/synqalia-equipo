@@ -70,6 +70,15 @@ create table if not exists public.mejora_archivos (
 );
 create index if not exists mejora_archivos_idx on public.mejora_archivos (mejora_id);
 
+-- Mientras «abierto» sea false, el buzón solo existe para el administrador (también con «Ver como»)
+create table if not exists public.mejora_ajustes (
+  company_id  text primary key,
+  abierto     boolean not null default false,
+  updated_at  timestamptz not null default now()
+);
+alter table public.mejora_ajustes enable row level security;
+revoke all on public.mejora_ajustes from anon, authenticated;
+
 alter table public.mejoras enable row level security;
 alter table public.mejora_mensajes enable row level security;
 alter table public.mejora_encargos enable row level security;
@@ -103,6 +112,13 @@ begin
   return app_empresa_actual();
 end $$;
 
+-- ¿Puede usar el buzón quien llama? Se mira la cuenta real, para que el administrador pueda comprobarlo con «Ver como».
+create or replace function public.mejora_acceso() returns boolean
+language sql stable security definer set search_path = public as $$
+  select app_empresa_actual() is not null and (
+    exists (select 1 from mejora_ajustes where company_id = app_empresa_actual() and abierto)
+    or exists (select 1 from members where lower(email) = lower(coalesce(auth.jwt() ->> 'email', '')) and role = 'admin' and company_id = app_empresa_actual())) $$;
+
 -- ---------- Lectura (STABLE: también valen con «Ver como») ----------
 -- Lo que enseña la campana y la lista. Al usuario, solo lo suyo; al desarrollador, todo lo de su empresa.
 create or replace function public.mejoras_lista() returns jsonb
@@ -117,6 +133,7 @@ language sql stable security definer set search_path = public as $$
      order by m.updated_at desc limit 1000)
   select jsonb_build_object(
     'dev', (select dev from yo),
+    'abierto', exists (select 1 from mejora_ajustes a, yo where a.company_id = yo.co and a.abierto),
     'lista', coalesce((select jsonb_agg(jsonb_build_object(
         'id', id, 'tipo', tipo, 'titulo', titulo, 'modulo', modulo, 'creada', created_at, 'cambio', updated_at,
         'estado', case when not dev and estado = 'revisar' then 'desarrollo' else estado end,
@@ -124,7 +141,8 @@ language sql stable security definer set search_path = public as $$
         'nuevo', case when dev then not dev_leido else not sol_leido end,
         'respuesta', left(respuesta, 200))
       || case when dev then jsonb_build_object('de', persona_nombre(company_id, email), 'grupo', grupo, 'unida_a', unida_a, 'unidas', unidas) else '{}'::jsonb end
-      order by updated_at desc) from f), '[]'::jsonb)) $$;
+      order by updated_at desc) from f), '[]'::jsonb))
+  where mejora_acceso() $$;
 
 create or replace function public.mejora_detalle(p_id bigint) returns jsonb
 language sql stable security definer set search_path = public as $$
@@ -145,7 +163,7 @@ language sql stable security definer set search_path = public as $$
                             from mejoras h where h.unida_a = m.id), '[]'::jsonb),
       'encargo', (select jsonb_build_object('version', e.version, 'que', e.que, 'donde', e.donde, 'quien', e.quien, 'comprobar', e.comprobar, 'fecha', e.aprobado_at)
                     from mejora_encargos e where e.mejora_id = m.id order by e.version desc limit 1)) else '{}'::jsonb end
-  from m $$;
+  from m where mejora_acceso() $$;
 
 -- ---------- Escritura: la persona ----------
 create or replace function public.mejora_crear(p jsonb) returns bigint
@@ -153,6 +171,7 @@ language plpgsql security definer set search_path = public as $$
 declare co text := app_empresa_actual(); yo text := me_email(); v bigint; a jsonb; pre text; t text := p ->> 'tipo';
 begin
   if co is null or coalesce(yo, '') = '' then raise exception 'Inicia sesión' using errcode = '42501'; end if;
+  if not mejora_acceso() then raise exception 'El buzón de mejoras todavía no está abierto' using errcode = '42501'; end if;
   perform pg_advisory_xact_lock(hashtextextended('mejoras' || co || yo, 7));
   if (select count(*) from mejoras where company_id = co and email = yo and created_at > now() - interval '1 day') >= 30 then
     raise exception 'Has enviado muchas propuestas hoy. Prueba mañana.';
@@ -183,6 +202,7 @@ create or replace function public.mejora_escribir(p_id bigint, p_texto text) ret
 language plpgsql security definer set search_path = public as $$
 declare co text := app_empresa_actual(); yo text := me_email(); m mejoras; tx text := left(mejora_limpio(p_texto), 4000);
 begin
+  if not mejora_acceso() then raise exception 'El buzón de mejoras todavía no está abierto' using errcode = '42501'; end if;
   select * into m from mejoras where id = p_id and company_id = co and email = yo for update;
   if not found then raise exception 'No existe esta propuesta' using errcode = '42501'; end if;
   if tx is null then raise exception 'Escribe algo'; end if;
@@ -257,6 +277,15 @@ begin
   perform mejora_registro(p_id, p_accion, jsonb_strip_nulls(jsonb_build_object('antes', m.estado, 'despues', nuevo, 'version', ver, 'unida_a', p_unir)));
 end $$;
 
+create or replace function public.mejoras_abrir(p_abierto boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare co text := mejora_exige_dev();
+begin
+  insert into mejora_ajustes(company_id, abierto) values (co, coalesce(p_abierto, false))
+  on conflict (company_id) do update set abierto = excluded.abierto, updated_at = now();
+  perform mejora_registro(null, case when p_abierto then 'abierto' else 'cerrado' end);
+end $$;
+
 -- ---------- Archivos: almacén privado, siempre por la puerta de archivos ----------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('mejoras', 'mejoras', false, 10485760, array['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf'])
@@ -282,11 +311,11 @@ language sql stable security definer set search_path = public as $$
 
 -- ---------- Permisos ----------
 do $$ declare f text; begin
-  foreach f in array array['mejora_encargo_fijo()', 'mejora_limpio(text)', 'mejora_registro(bigint, text, jsonb)', 'mejora_exige_dev()'] loop
+  foreach f in array array['mejora_encargo_fijo()', 'mejora_limpio(text)', 'mejora_registro(bigint, text, jsonb)', 'mejora_exige_dev()', 'mejora_acceso()'] loop
     execute 'revoke all on function public.' || f || ' from public, anon, authenticated';
   end loop;
   foreach f in array array['mejoras_lista()', 'mejora_detalle(bigint)', 'mejora_crear(jsonb)', 'mejora_escribir(bigint, text)', 'mejora_vista(bigint)',
-                           'mejora_decidir(bigint, text, text, jsonb, bigint)'] loop
+                           'mejora_decidir(bigint, text, text, jsonb, bigint)', 'mejoras_abrir(boolean)'] loop
     execute 'revoke all on function public.' || f || ' from public, anon';
     execute 'grant execute on function public.' || f || ' to authenticated';
   end loop;
