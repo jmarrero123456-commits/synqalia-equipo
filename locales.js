@@ -10,7 +10,7 @@ import * as GR from './resenas.js?v=20261222a4m';
 import * as RL from './red-lista.js?v=20261222esp';
 import * as LX from './locales-exportar.js?v=1';
 import * as CT from './contratos.js?v=20261222esp';
-import * as FQ from './franquiciado.js?v=20261222fq';
+import * as FQ from './franquiciado.js?v=20261222fr';
 /* Synqalia · Red · Ficha única del local
    Cada local físico tiene un ID de salón fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
    titular y quién lo lleva), códigos en otros sistemas, interacciones y fichas enlazadas (obras, Expansión).
@@ -337,7 +337,7 @@ export async function renderFicha(el, id, ctx) {
       <label>Situación${isAdmin() ? `<select class="input" data-k="estado">${Object.entries(ESTADO).map(([k, [t]]) => `<option value="${k}" ${k === l.estado ? 'selected' : ''}>${t}</option>`).join('')}</select>` : `<span class="v">${esc(et_t)}</span>`}</label>
       <label>Ubicación${puede.has('datos') ? `<select class="input" data-k="ubicacion"><option value="">— Sin indicar —</option><option value="centro_comercial" ${esCC ? 'selected' : ''}>Centro comercial</option><option value="calle" ${l.ubicacion === 'calle' ? 'selected' : ''}>Calle</option></select>` : `<span class="v">${esCC ? 'Centro comercial' : l.ubicacion === 'calle' ? 'Calle' : ''}</span>`}</label>
       ${esCC ? V('centro_comercial', 'Nombre del centro comercial') : ''}
-      ${V('direccion', 'Dirección')}${V('num_local', 'Nº de local')}${V('cp', 'Código postal')}${V('ciudad', 'Ciudad')}${V('provincia', 'Provincia')}${V('zona', 'Zona')}${V('m2', 'm²')}
+      ${V('direccion', 'Dirección')}${V('num_local', 'Nº de local')}${V('cp', 'Código postal')}${V('ciudad', 'Ciudad')}${V('provincia', 'Provincia')}${V('zona', 'Zona')}${V('telefono', 'Teléfono del salón')}${V('email', 'Correo del salón')}${V('m2', 'm²')}
       ${l.datos?.direccion_fuente ? `<p class="sub" style="grid-column:1/-1;margin:0">Dirección tomada de ${esc(l.datos.direccion_fuente)}. Corrígela si no es la del salón.</p>` : ''}
       <label>Carpeta de SharePoint${puede.has('datos') ? `<input class="input" data-k="carpeta" value="${esc(l.carpeta ?? '')}" placeholder="Pega aquí el enlace de la carpeta">` : ''}${carpetaOk ? `<a href="${esc(l.carpeta)}" target="_blank" rel="noopener" style="font-size:13px">Abrir la carpeta</a>` : puede.has('datos') ? '' : '<span class="v"></span>'}</label>
     </div></div>
@@ -359,7 +359,7 @@ export async function renderFicha(el, id, ctx) {
     <p class="sub" style="margin-top:10px">Para cambiar marca, modelo, titular o quién lo lleva, se abre una etapa nueva en Historial: así el local guarda todo su recorrido.</p></div>
     ${royHtml}`;
   } else if (tab === 'franquiciado') {
-    body = FQ.fichaHtml(fqd, { edita: isAdmin() || puede.has('datos'), enlaza: isAdmin() || puede.has('etapas') }, C);
+    body = FQ.fichaHtml(fqd, l, { edita: isAdmin() || puede.has('datos'), enlaza: isAdmin() || puede.has('etapas') }, C);
   } else if (tab === 'historial') {
     const etForm = puede.has('etapas') ? `<details class="card"><summary style="cursor:pointer;font-weight:700">Nueva etapa (cambio de marca, de modelo, de titular o de quién lo lleva)</summary><form class="lc-form" id="lc-etf" style="margin-top:10px">
       <label class="field"><span>Desde</span><input class="input" type="date" name="desde" value="${hoy()}" required></label>
@@ -426,7 +426,7 @@ export async function renderFicha(el, id, ctx) {
   }
   const back = C.S.lcBack || 'locales-agenda';
   const backTxt = C.S.lcBack ? C.S.lcBackTxt || 'Locales' : 'Locales';
-  const cab = `<span class="lc-head"><span class="lc-dni" style="font-size:13px">${esc(l.dni || '')}</span><span class="lc-st"><i style="background:${et_c}"></i>${esc(et_t)}</span><span>${esc(l.marca || '')}</span><span>${l.propio ? 'Propio' : 'Franquicia'}</span>${l.ciudad ? `<span>${esc(l.ciudad)}</span>` : ''}${l.responsable ? `<span>Lo lleva ${esc(l.responsable)}</span>` : ''}${l.propio ? '' : FQ.cabHtml(fqd, C)}</span>`;
+  const cab = `<span class="lc-head"><span class="lc-dni" style="font-size:13px">${esc(l.dni || '')}</span><span class="lc-st"><i style="background:${et_c}"></i>${esc(et_t)}</span><span>${esc(l.marca || '')}</span><span>${l.propio ? 'Propio' : 'Franquicia'}</span>${l.ciudad ? `<span>${esc(l.ciudad)}</span>` : ''}${l.responsable ? `<span>Lo lleva ${esc(l.responsable)}</span>` : ''}${l.propio ? '' : FQ.cabHtml(fqd, l, C)}</span>`;
   // Si se llega estudiando un acuerdo (acuerdos.html lo apunta), barra fija para volver a decidirlo
   let ac = null; try { ac = JSON.parse(sessionStorage.getItem('sq-acuerdo') || 'null'); } catch { /* sin almacenamiento */ }
   if (ac && (+ac.local !== id || Date.now() - ac.t > 4 * 3600e3)) ac = null;
