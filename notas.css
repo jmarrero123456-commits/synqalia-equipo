@@ -45,6 +45,9 @@
 .lb-title { border: 0; background: transparent; font-size: 24px; font-weight: 800; letter-spacing: -.02em; width: 100%; padding: 2px 0; outline: none; }
 .lb-title::placeholder { color: var(--muted); opacity: .6; }
 .lb-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.lb-aviso { display: inline-flex; gap: 6px; align-items: center; }
+.lb-meta select, .lb-aviso input { font-family: inherit; color: inherit; }
+.lb-aviso input,
 .lb-meta select { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 4px 8px; font-size: 12.5px; max-width: 170px; }
 .lb-tools { display: flex; gap: 6px; flex-wrap: wrap; }
 .lb-tools .btn { display: inline-flex; align-items: center; gap: 6px; }
