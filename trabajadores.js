@@ -46,6 +46,18 @@ function css() {
   .tr-chips { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
   .tr-chip { border:1px solid var(--line); background:var(--panel); border-radius:10px; padding:6px 10px; font:inherit; font-size:12.5px; cursor:pointer; text-align:left; }
   .tr-chip.on { border-color:#2563eb; background:#eff6ff; }
+  .pn-bar { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin:4px 0 8px; }
+  .pn-bar label { display:flex; flex-direction:column; gap:3px; font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); font-weight:700; }
+  .pn-bar select { font:inherit; font-size:13px; text-transform:none; letter-spacing:0; font-weight:400; color:var(--ink,inherit); border:1px solid var(--line); border-radius:9px; padding:6px 8px; background:var(--panel); max-width:280px; }
+  .pn-bar label.pn-chk { flex-direction:row; align-items:center; gap:6px; text-transform:none; letter-spacing:0; font-weight:400; font-size:13px; padding-bottom:7px; }
+  .pn-est { margin:0 0 8px; font-size:13px; }
+  .pn-k { grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:8px; margin-bottom:10px; } .pn-k > div { padding:8px 10px; } .pn-k .v { font-size:16px; }
+  .pn-soc { margin:0 0 10px; } .pn-soc summary { cursor:pointer; font-weight:700; margin:4px 0 6px; }
+  table.pn-t td, table.pn-t th { padding:5px 8px; } table.pn-t td { vertical-align:top; }
+  table.pn-t tfoot td { background:var(--soft); border-top:2px solid var(--line); }
+  .pn-s { font-size:11.5px; color:var(--muted); font-weight:400; } .pn-sal { max-width:170px; overflow:hidden; text-overflow:ellipsis; }
+  .pn-n { white-space:normal !important; min-width:180px; max-width:300px; font-size:12px; color:var(--muted); }
+  .pn-mk { border:1px solid var(--line); background:var(--panel); border-radius:6px; font-size:11px; padding:0 5px; cursor:pointer; margin-left:4px; }
   .tr-form { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:10px; }
   .tr-form label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted); }
   .tr-est { font-size:11.5px; padding:2px 8px; border-radius:20px; background:var(--soft); }
@@ -506,19 +518,22 @@ const VER_CLS = { ok: 'pg-ok', dif: 'tr-menos', pend: 'tr-menos', sin: 'sub', na
 
 function filasPrenomina(D, X, nomMes) {
   const venta = mesAnt(nomMes).slice(0, 7);
+  const v3 = mesAnt(mesAnt(venta + '-01')).slice(0, 7);
+  // En plantilla del salón: con ventas en los 3 meses hasta el de venta (aunque este mes vendan 0).
+  const activos = new Set(X.CM.filter((x) => x.mes.slice(0, 7) >= v3 && x.mes.slice(0, 7) <= venta && (+x.servicios || +x.productos)).map((x) => x.trabajador_id));
   const out = [];
   for (const t of D.T) {
     const c = X.CM.find((x) => x.trabajador_id === t.id && x.mes.slice(0, 7) === venta);
     const incis = D.INCI.filter((i) => i.trabajador_id === t.id && (i.mes === nomMes || (i.mes.slice(0, 7) === venta && (i.tipo === 'descuento' || i.tipo === 'abono'))));
     const incs = incDelMes(D.INC, t.id, venta);
     const vr = (D.VAR || []).filter((v) => v.trabajador_id === t.id && v.mes === nomMes);
-    if (!c && !incis.length && !incs.length && !vr.length) continue;
+    if (!c && !incis.length && !incs.length && !vr.length && !activos.has(t.id)) continue;
     const sis = D.sisPorId.get(t.sistema_id);
     const r = c && sis ? calcularSistema(sis.params, +c.servicios, +c.productos, { mes: venta, variante: c.variante, marcas: c.marcas }) : null;
     const inc = incs.reduce((x, i) => x + +i.importe, 0);
     const ajI = ajusteIncidencias(D.INCI, t.id, venta);
     const avisos = [];
-    if (!c) avisos.push('Sin ventas cargadas');
+    if (!c) avisos.push(activos.has(t.id) ? 'Sin ventas este mes' : 'Sin ventas cargadas');
     else if (!sis) avisos.push('Sin sistema comprobado: comisión pendiente');
     if (c?.variante === 'vac1' || c?.variante === 'vac2') avisos.push(VARIANTES[c.variante]);
     const txtInci = incis.filter((i) => !(i.tipo === 'descuento' || i.tipo === 'abono')).map((i) =>
@@ -574,39 +589,47 @@ function renderPrenomina(el, sid, D, X) {
   const sum = (k) => vis.reduce((s, f) => s + (f[k] || 0), 0);
   const tot = { cs: sum('cs'), cp: sum('cp'), inc: sum('inc'), ajI: sum('ajI'), total: sum('total') };
   const nPend = vis.filter((f) => f.pendiente).length, nInci = vis.filter((f) => f.incid.length).length;
-  const td = (v) => `<td data-v="${v ?? ''}">${v == null ? '—' : v ? eur(v) : '—'}</td>`;
+  const td = (v, cero = '—') => `<td data-v="${v ?? ''}">${v == null ? '—' : v ? eur(v) : cero}</td>`;
   const lista = (a, cls = '') => a.length ? `<span class="${cls}">${a.map(esc).join('<br>')}</span>` : '';
-  const body = vis.map((f) => `<tr data-t="${f.t.id}"><td class="l">${esc(capital(f.t.nombre))}</td><td class="l">${esc(f.t.dni)}</td><td class="l">${esc(f.salon)}</td><td class="l">${esc(f.sis || '—')}</td>
-    ${td(f.serv)}${td(f.prod)}${f.pendiente ? '<td class="l" colspan="2"><span class="tr-menos">Pendiente</span></td>' : td(f.cs) + td(f.cp)}${td(f.inc)}<td data-v="${f.ajI}" class="${f.ajI < 0 ? 'tr-menos' : f.ajI > 0 ? 'tr-mas' : ''}">${f.ajI ? eur(f.ajI) : '—'}</td>
+  const conSalon = !F.preSalon;
+  const totV = { serv: sum('serv'), prod: sum('prod') };
+  const body = vis.map((f) => `<tr data-t="${f.t.id}"><td class="l"><b>${esc(capital(f.t.nombre))}</b><div class="pn-s">${esc(f.t.dni || '')}${f.sis ? ' · ' + esc(f.sis) : ''}</div></td>${conSalon ? `<td class="l pn-sal">${esc(f.salon)}</td>` : ''}
+    ${td(f.serv, '0,00 €')}${td(f.prod, '0,00 €')}${f.pendiente ? '<td class="l" colspan="2"><span class="tr-menos">Pendiente</span></td>' : td(f.cs, f.r ? '0,00 €' : '—') + td(f.cp, f.r ? '0,00 €' : '—')}
+    <td data-v="${(f.inc || 0) + (f.ajI || 0)}" class="${f.ajI < 0 ? 'tr-menos' : ''}">${(f.inc || 0) + (f.ajI || 0) ? eur((f.inc || 0) + (f.ajI || 0)) : '—'}</td>
     <td data-v="${f.total ?? ''}"><b>${f.pendiente && !f.total ? '—' : eur(f.total || 0)}</b></td>
     <td data-v="${f.rr ?? ''}" title="${f.rr != null ? `Servicios ${eur(f.rrS)} · producto ${eur(f.rrP)}` : ''}">${f.rr == null ? '—' : eur(f.rr)}</td>
-    <td class="l" data-v="${f.ver.k}"><span class="${VER_CLS[f.ver.k]}">${esc(f.ver.txt)}</span>${f.ver.nota ? `<br><span class="sub">${esc(f.ver.nota)}</span>` : ''}
-      <br><button class="tr-open" data-ver="${f.t.id}" data-est="${f.manual === 'verificado' ? '' : 'verificado'}">${f.manual === 'verificado' ? 'Quitar marca' : 'Marcar verificado'}</button></td>
-    <td class="l" style="white-space:normal;min-width:220px">${[lista(f.incid), lista(f.ajustes), lista(f.incentivos, 'sub'), lista(f.otros, 'sub')].filter(Boolean).join('<br>')}</td>
-    <td class="l" style="white-space:normal">${lista(f.avisos, 'tr-menos')}</td></tr>`).join('')
-    || '<tr><td class="l" colspan="15"><div class="empty">Nadie en este filtro.</div></td></tr>';
+    <td class="l" data-v="${f.ver.k}"><span class="${VER_CLS[f.ver.k]}">${esc(f.ver.txt)}</span> <button class="pn-mk" data-ver="${f.t.id}" data-est="${f.manual === 'verificado' ? '' : 'verificado'}" title="${f.manual === 'verificado' ? 'Quitar la marca' : 'Marcar como verificado'}">${f.manual === 'verificado' ? '✕' : '✓'}</button>${f.ver.nota ? `<div class="pn-s">${esc(f.ver.nota)}</div>` : ''}</td>
+    <td class="l pn-n">${[lista(f.avisos, 'tr-menos'), lista(f.incid), lista(f.ajustes), lista(f.incentivos, 'sub'), lista(f.otros, 'sub')].filter(Boolean).join('<br>')}</td></tr>`).join('')
+    || `<tr><td class="l" colspan="${conSalon ? 11 : 10}"><div class="empty">Nadie en este filtro.</div></td></tr>`;
+  const pie = vis.length ? `<tfoot><tr><td class="l"><b>Total · ${nf(vis.length, 0)} trabajadores</b></td>${conSalon ? '<td></td>' : ''}<td><b>${eur(totV.serv)}</b></td><td><b>${eur(totV.prod)}</b></td><td><b>${eur(tot.cs)}</b></td><td><b>${eur(tot.cp)}</b></td><td><b>${eur(tot.inc + tot.ajI)}</b></td><td><b>${eur(tot.total)}</b></td><td><b>${eur(totRR)}</b></td><td></td><td></td></tr></tfoot>` : '';
+  const opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(t)}</option>`;
+  const nA3 = (cif) => (D.A3 || []).filter((p) => p.empresa_cif === cif).length;
   el.innerHTML = `<div class="page">${C.headHtml('Prenómina para RRHH', 'Propuesta para revisar. No se envía a nadie desde aquí.', '<button class="btn" id="pn-csv">Descargar para Excel</button> <button class="btn" id="pn-back">‹ Volver</button>')}
-    <div class="tr-chips">${meses.map((m) => `<button class="tr-chip ${m === F.preMes ? 'on' : ''}" data-m="${m}">Nómina de ${mesTxt(m).toLowerCase()}</button>`).join('')}</div>
-    ${F.preMes ? `<p class="sub" style="margin:0 0 10px">Comisiones de las ventas de <b>${mesTxt(venta).toLowerCase()}</b> según el sistema de cada trabajador, incentivos vigentes, descuentos y abonos anotados para ese mes, e incidencias de <b>${mesTxt(F.preMes).toLowerCase()}</b> (bajas, vacaciones, permisos…). Importes de venta sin IGIC ni IVA, de Dunasoft o Maxneo. Ojo: el Dashboard enseña el mes en curso; esta nómina usa el mes de venta ya cerrado.</p>
-    <div class="tr-k"><div><div class="t">Trabajadores</div><div class="v">${nf(vis.length, 0)}</div></div><div><div class="t">Comisión servicios</div><div class="v">${eur(tot.cs)}</div></div><div><div class="t">Comisión producto</div><div class="v">${eur(tot.cp)}</div></div><div><div class="t">Incentivos</div><div class="v">${eur(tot.inc)}</div></div><div><div class="t">Descuentos y abonos</div><div class="v">${eur(tot.ajI)}</div></div><div><div class="t">Total propuesto</div><div class="v">${eur(tot.total)}</div></div><div><div class="t">Con incidencias</div><div class="v">${nf(nInci, 0)}</div></div><div><div class="t">Comisión pendiente (sin sistema)</div><div class="v ${nPend ? 'tr-menos' : ''}">${nf(nPend, 0)}</div></div><div><div class="t">Comisión Synqalia / RRHH</div><div class="v">${eur(totCom)} / ${eur(totRR)}</div></div><div><div class="t">Coinciden con RRHH</div><div class="v">${nf(nVer('ok'), 0)} de ${nf(vis.length - nVer('sin') - nVer('na'), 0)}</div></div></div>
-    <p style="margin:0 0 10px">${cerrado ? `<span class="pg-ok">Mes cerrado</span> Las ventas de ${mesTxt(venta).toLowerCase()} están completas: el cálculo de Synqalia es el definitivo para esta nómina.` : `<span class="tr-menos">Mes en curso</span> Las ventas de ${mesTxt(venta).toLowerCase()} aún no están cerradas.`}</p>
-    <h3 style="margin:6px 0">Por sociedad</h3>
-    <div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Sociedad</th><th>Trabajadores</th><th>Comisión Synqalia</th><th>Comisión RRHH</th><th>Diferencia</th><th>Coinciden</th><th>No coinciden</th><th class="l">Archivo de RRHH</th><th class="l">Excel para la asesoría</th></tr></thead><tbody>
-    ${socResumen.map((x) => `<tr data-soc="${esc(x.cif)}" class="${F.preSoc === x.cif ? 'sel' : ''}"><td class="l"><b>${esc(socTxt(x.cif))}</b></td><td>${nf(x.n, 0)}</td><td data-v="${x.com}">${eur(x.com)}</td><td data-v="${x.rr}">${x.sin === x.n ? '—' : eur(x.rr)}</td><td data-v="${x.com - x.rr}">${x.sin === x.n ? '—' : eur(x.com - x.rr)}</td><td><span class="pg-ok">${nf(x.ok, 0)}</span></td><td class="${x.dif ? 'tr-menos' : ''}">${nf(x.dif, 0)}</td><td class="l">${x.sin === x.n ? '<span class="sub">Falta</span>' : 'Cargado'}</td><td class="l">${(D.A3 || []).some((p) => p.empresa_cif === x.cif) ? `<button class="tr-open" data-a3="${esc(x.cif)}">Descargar (${(D.A3 || []).filter((p) => p.empresa_cif === x.cif).length} ${(D.A3 || []).filter((p) => p.empresa_cif === x.cif).length === 1 ? 'archivo' : 'archivos'} + comparación)</button>` : '<span class="sub">Sin formato</span>'}</td></tr>`).join('')}
-    </tbody></table></div>
-    <div class="tr-chips" style="margin-top:10px"><button class="tr-chip ${F.preSoc == null ? 'on' : ''}" data-soc="*">Todas las sociedades</button>${socs.map((c) => `<button class="tr-chip ${F.preSoc === c ? 'on' : ''}" data-soc="${esc(c)}">${esc(socTxt(c))}</button>`).join('')}</div>
-    <div class="tr-chips"><button class="tr-chip ${!F.preVer ? 'on' : ''}" data-ver-f="">Todos</button>${[['ok', 'Coinciden'], ['dif', 'No coinciden'], ['pend', 'RRHH paga sin cálculo'], ['sin', 'Falta el archivo de RRHH']].map(([k, t]) => `<button class="tr-chip ${F.preVer === k ? 'on' : ''}" data-ver-f="${k}">${t} (${nVer(k, filas)})</button>`).join('')}</div>
-    <div class="tr-chips"><button class="tr-chip ${!F.preSalon ? 'on' : ''}" data-s="">Todos los salones</button>${salones.map((s) => `<button class="tr-chip ${s === F.preSalon ? 'on' : ''}" data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div>
-    <div class="tr-chips"><button class="tr-chip ${!F.preSolo ? 'on' : ''}" data-solo="">Todos</button><button class="tr-chip ${F.preSolo ? 'on' : ''}" data-solo="1">Solo con incidencias o avisos</button></div>
-    <div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Trabajador</th><th class="l">DNI</th><th class="l">Salón</th><th class="l">Sistema</th><th>Servicios ${esc(mesCorto(venta))} sin IGIC/IVA</th><th>Productos ${esc(mesCorto(venta))} sin IGIC/IVA</th><th>Com. servicios</th><th>Com. producto</th><th>Incentivos</th><th>Descuentos y abonos</th><th>Total</th><th>Comisión de RRHH (archivo de variables)</th><th class="l">Verificado</th><th class="l">Incidencias y conceptos</th><th class="l">Avisos</th></tr></thead><tbody>${body}</tbody></table></div>
-    <p class="sub" style="margin-top:8px">Las comisiones sin sistema comprobado quedan pendientes: no se calculan con una tabla supuesta. Pulsa un trabajador para ver su ficha. Cuando la des por buena, se prepara el envío a RRHH con tu OK.</p>`
+    ${F.preMes ? `<div class="pn-bar">
+      <label>Nómina<select id="pn-mes">${meses.map((m) => opt(m, `${mesTxt(m)} (ventas de ${mesTxt(mesAnt(m)).toLowerCase()})`, F.preMes)).join('')}</select></label>
+      <label>Sociedad<select id="pn-soc">${opt('*', 'Todas', F.preSoc == null ? '*' : '')}${socs.map((c) => opt(c, socTxt(c), F.preSoc)).join('')}</select></label>
+      <label>Salón<select id="pn-sal">${opt('', `Todos (${salones.length})`, F.preSalon || '')}${[...salones].sort((x, y) => x.localeCompare(y, 'es')).map((x) => opt(x, x, F.preSalon)).join('')}</select></label>
+      <label>Comparación con RRHH<select id="pn-ver">${opt('', 'Todos', F.preVer || '')}${[['ok', 'Coinciden'], ['dif', 'No coinciden'], ['pend', 'RRHH paga sin cálculo'], ['na', 'Sin comisión'], ['sin', 'Falta el archivo de RRHH']].map(([k, t]) => opt(k, `${t} (${nVer(k, filas)})`, F.preVer || '')).join('')}</select></label>
+      <label class="pn-chk"><input type="checkbox" id="pn-solo" ${F.preSolo ? 'checked' : ''}> Solo con incidencias o avisos</label>
+    </div>
+    <p class="pn-est">${cerrado ? `<span class="pg-ok">Mes cerrado</span> Ventas de ${mesTxt(venta).toLowerCase()} completas: cálculo definitivo.` : `<span class="tr-menos">Mes en curso</span> Las ventas de ${mesTxt(venta).toLowerCase()} aún no están cerradas.`} <span class="sub">Ventas sin IVA ni IGIC. Salen todos los que vendieron en los últimos 3 meses, aunque este mes tengan 0.</span></p>
+    <div class="tr-k pn-k"><div><div class="t">Trabajadores</div><div class="v">${nf(vis.length, 0)}</div></div><div><div class="t">Ventas servicios / productos</div><div class="v">${eur(totV.serv)} <span class="sub">/ ${eur(totV.prod)}</span></div></div><div><div class="t">Comisión servicios / producto</div><div class="v">${eur(tot.cs)} <span class="sub">/ ${eur(tot.cp)}</span></div></div><div><div class="t">Total Synqalia / RRHH</div><div class="v">${eur(totCom)} <span class="sub">/ ${eur(totRR)}</span></div></div><div><div class="t">Coinciden con RRHH</div><div class="v">${nf(nVer('ok'), 0)} <span class="sub">de ${nf(vis.length - nVer('sin') - nVer('na'), 0)}</span></div></div><div><div class="t">Sin sistema</div><div class="v ${nPend ? 'tr-menos' : ''}">${nf(nPend, 0)}</div></div></div>
+    <details class="pn-soc" ${F.preSoc == null && !F.preSalon ? 'open' : ''}><summary>Por sociedad y Excel para la asesoría</summary>
+    <div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Sociedad</th><th>Trab.</th><th>Synqalia</th><th>RRHH</th><th>Diferencia</th><th>Coinciden</th><th>No coinciden</th><th class="l">Archivo RRHH</th><th class="l">Excel asesoría</th></tr></thead><tbody>
+    ${socResumen.map((x) => `<tr data-soc="${esc(x.cif)}" class="${F.preSoc === x.cif ? 'sel' : ''}"><td class="l"><b>${esc(socTxt(x.cif))}</b></td><td>${nf(x.n, 0)}</td><td data-v="${x.com}">${eur(x.com)}</td><td data-v="${x.rr}">${x.sin === x.n ? '—' : eur(x.rr)}</td><td data-v="${x.com - x.rr}">${x.sin === x.n ? '—' : eur(x.com - x.rr)}</td><td><span class="pg-ok">${nf(x.ok, 0)}</span></td><td class="${x.dif ? 'tr-menos' : ''}">${nf(x.dif, 0)}</td><td class="l">${x.sin === x.n ? '<span class="sub">Falta</span>' : 'Cargado'}</td><td class="l">${nA3(x.cif) ? `<button class="tr-open" data-a3="${esc(x.cif)}">Descargar ${nA3(x.cif)} ${nA3(x.cif) === 1 ? 'archivo' : 'archivos'} + comparación</button>` : '<span class="sub">Sin formato</span>'}</td></tr>`).join('')}
+    </tbody></table></div></details>
+    <div class="tr-wrap"><table class="tr-t pn-t"><thead><tr><th class="l">Trabajador</th>${conSalon ? '<th class="l">Salón</th>' : ''}<th>Servicios sin IVA</th><th>Productos sin IVA</th><th>Com. servicios</th><th>Com. productos</th><th>Incentivos y ajustes</th><th>Total</th><th>RRHH</th><th class="l">Comparación</th><th class="l">Notas</th></tr></thead><tbody>${body}</tbody>${pie}</table></div>
+    <p class="sub" style="margin-top:8px">Sin sistema comprobado la comisión queda «Pendiente»: no se calcula con una tabla supuesta. Pulsa un trabajador para abrir su ficha; ✓ lo marca como verificado a mano.</p>`
     : '<div class="card"><div class="empty">Aún no hay ventas cargadas para preparar una prenómina.</div></div>'}
   </div>`;
   C.bindMenu?.(el);
   el.querySelector('#pn-back').onclick = () => { F.vista = null; D.refrescar(); };
-  el.querySelectorAll('[data-m]').forEach((b) => b.onclick = () => { F.preMes = b.dataset.m; D.refrescar(); });
-  el.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => { F.preSalon = b.dataset.s || null; D.refrescar(); });
-  el.querySelectorAll('[data-solo]').forEach((b) => b.onclick = () => { F.preSolo = !!b.dataset.solo; D.refrescar(); });
+  const on = (id, fn) => el.querySelector(id)?.addEventListener('change', (e) => { fn(e.target); D.refrescar(); });
+  on('#pn-mes', (x) => { F.preMes = x.value; });
+  on('#pn-soc', (x) => { F.preSoc = x.value === '*' ? null : x.value; F.preSalon = null; });
+  on('#pn-sal', (x) => { F.preSalon = x.value || null; });
+  on('#pn-ver', (x) => { F.preVer = x.value || null; });
+  on('#pn-solo', (x) => { F.preSolo = x.checked; });
   el.querySelectorAll('[data-soc]').forEach((b) => b.onclick = () => { F.preSoc = b.dataset.soc === '*' || F.preSoc === b.dataset.soc && b.tagName === 'TR' ? null : b.dataset.soc; F.preSalon = null; D.refrescar(); });
   el.querySelectorAll('[data-a3]').forEach((b) => b.onclick = async (ev) => {
     ev.stopPropagation();
@@ -616,12 +639,11 @@ function renderPrenomina(el, sid, D, X) {
     const { error } = await C.sb.rpc('prenomina_exportar', { p_mes: F.preMes, p_filas: fs.length, p_total: Math.round(fs.reduce((s, f) => s + (f.com || 0), 0) * 100) / 100 });
     if (error) return C.err(error);
     try {
-      const E = await import('./a3-export.js?v=1');
+      const E = await import('./a3-export.js?v=2');
       const r = await E.descargarSociedad(cif, nom, todasF, D.A3, D.VAR, F.preMes);
       C.toast?.(`${r.archivos} archivos, ${r.trabajadores} trabajadores${r.sinCodigo ? ` · ${r.sinCodigo} sin código A3 (ver Comparación)` : ''}`);
     } catch (e) { C.err(e); }
   });
-  el.querySelectorAll('[data-ver-f]').forEach((b) => b.onclick = () => { F.preVer = b.dataset.verF || null; D.refrescar(); });
   el.querySelectorAll('[data-ver]').forEach((b) => b.onclick = async (ev) => {
     ev.stopPropagation();
     const { error } = await C.sb.rpc('trabajador_comision_verificar', { p_trabajador: +b.dataset.ver, p_mes: F.preMes, p_estado: b.dataset.est || null, p_nota: null });
