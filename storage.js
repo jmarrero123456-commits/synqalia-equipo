@@ -136,3 +136,19 @@ export function googleStorage(sb) {
     },
   };
 }
+
+/* Capturas y PDF del buzón de mejoras. Bucket privado «mejoras», ruta <empresa>/<persona>/<marca>-<nombre>.
+   Solo se sube: para abrirlos se pasa por la función «archivos», que comprueba que la propuesta es suya o es el administrador. */
+const MJ_BUCKET = 'mejoras';
+export function mejorasStorage(sb) {
+  return {
+    async upload(file) {
+      const [{ data: emp, error: e1 }, { data: s }] = await Promise.all([sb.rpc('app_empresa_actual'), sb.auth.getSession()]);
+      if (e1 || !emp || !s?.session) throw e1 || new Error('Vuelve a entrar en Synqalia');
+      const path = `${emp}/${s.session.user.id}/${Date.now()}-${safe(file.name)}`;
+      const { error } = await sb.storage.from(MJ_BUCKET).upload(path, file, { contentType: file.type, upsert: false });
+      if (error) throw error;
+      return 'sq:' + MJ_BUCKET + '/' + path;
+    },
+  };
+}
