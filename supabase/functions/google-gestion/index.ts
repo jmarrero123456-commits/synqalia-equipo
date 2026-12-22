@@ -175,17 +175,22 @@ async function guardarDatos(f: Ficha, token: string, campos: any) {
 async function aplicarFestivo(companyId: string, id: number, por: string) {
   const { data: fe } = await db.from("google_festivos").select("*").eq("company_id", companyId).eq("id", id).maybeSingle();
   if (!fe) throw new Error("Festivo no encontrado");
-  const [y, m, d] = String(fe.dia).split("-").map(Number);
-  const fecha = { year: y, month: m, day: d };
+  // uno o varios días seguidos (fin), máx. 31; Google quiere un periodo por día cuando hay horario
+  const dias: { year: number; month: number; day: number }[] = [];
+  const d0 = new Date(String(fe.dia) + "T12:00:00Z"), d1 = new Date(String(fe.fin || fe.dia) + "T12:00:00Z");
+  for (let t = d0.getTime(); t <= d1.getTime() && dias.length < 31; t += 864e5) { const x = new Date(t); dias.push({ year: x.getUTCFullYear(), month: x.getUTCMonth() + 1, day: x.getUTCDate() }); }
+  const mismo = (a: any, b: any) => a?.year === b.year && a?.month === b.month && a?.day === b.day;
   const res: Record<string, string> = {};
   for (const localId of fe.salones || []) {
     try {
       const { f, token } = await fichaDe(companyId, localId);
       const loc = soloLoc(f.location);
       const act = await g(token, `${BI}/${loc}?readMask=specialHours`);
-      const otros = (act?.specialHours?.specialHourPeriods || []).filter((p: any) => !(p.startDate?.year === y && p.startDate?.month === m && p.startDate?.day === d));
-      const nuevo = fe.cerrado ? { startDate: fecha, endDate: fecha, closed: true } : { startDate: fecha, endDate: fecha, openTime: hora(fe.abre), closeTime: hora(fe.cierra) };
-      await g(token, `${BI}/${loc}?updateMask=specialHours`, { method: "PATCH", body: JSON.stringify({ specialHours: { specialHourPeriods: [...otros, nuevo] } }) });
+      const otros = (act?.specialHours?.specialHourPeriods || []).filter((p: any) => !dias.some((x) => mismo(p.startDate, x)));
+      const nuevos = fe.quitar ? [] : dias.map((x) => fe.cerrado ? { startDate: x, endDate: x, closed: true } : { startDate: x, endDate: x, openTime: hora(fe.abre), closeTime: hora(fe.cierra) });
+      const lista = [...otros, ...nuevos];
+      await g(token, `${BI}/${loc}?updateMask=specialHours`, { method: "PATCH", body: JSON.stringify({ specialHours: { specialHourPeriods: lista } }) });
+      await db.from("google_fichas").update({ datos: { ...(f.datos || {}), specialHours: { specialHourPeriods: lista } } }).eq("id", f.id);
       res[localId] = "ok";
     } catch (e) { res[localId] = errTxt(e); }
   }
@@ -273,7 +278,13 @@ async function publicarPost(companyId: string, id: number, por: string) {
   const res: Record<string, any> = { ...(p.resultado || {}) };
   for (const localId of p.salones || []) {
     if (res[localId]?.name) continue;   // ya publicada en ese salón
-    try { const { f, token } = await fichaDe(companyId, localId); const j = await g(token, `${V4}/${v4Loc(f)}/localPosts`, { method: "POST", body: JSON.stringify(cuerpo) }); res[localId] = { name: j.name, url: j.searchUrl || null }; }
+    try {
+      const { f, token } = await fichaDe(companyId, localId);
+      // {salon} en el texto o el título = nombre del salón en Google (plantillas)
+      const pon = (t: string) => t.replaceAll("{salon}", f.titulo || "");
+      const c = { ...cuerpo, summary: pon(cuerpo.summary), ...(cuerpo.event ? { event: { ...cuerpo.event, title: pon(cuerpo.event.title).slice(0, 58) } } : {}) };
+      const j = await g(token, `${V4}/${v4Loc(f)}/localPosts`, { method: "POST", body: JSON.stringify(c) }); res[localId] = { name: j.name, url: j.searchUrl || null };
+    }
     catch (e) { res[localId] = { error: errTxt(e) }; }
   }
   const mal = Object.values(res).some((v: any) => v.error);
@@ -296,8 +307,19 @@ async function tick() {
       const { data: rs } = await db.from("google_resenas").select("id,local_id,texto").eq("company_id", co).gte("estrellas", 4).is("respuesta", null).is("borrada_at", null).gte("creada", desde).limit(30);
       for (const r of (rs || []).filter((x: any) => !String(x.texto || "").trim())) {
         const t = await tonoDe(co, r.local_id);
-        if (!t.gracias) continue;
-        try { await publicarRespuesta(co, r.id, `${t.gracias.replace(/\{salon\}/gi, t.salon)}\n${t.firma}`, "synqalia (automática)"); out.auto++; }
+        const gracias = t.gracias || "¡Muchas gracias por tu valoración! Nos alegra que te haya gustado. Te esperamos pronto.";
+        try { await publicarRespuesta(co, r.id, `${gracias.replace(/\{salon\}/gi, t.salon)}\n${t.firma}`, "synqalia (automática)"); out.auto++; }
+        catch (e) { out.errores.push(errTxt(e)); }
+      }
+    }
+    // 1b) 4-5★ con texto: la respuesta de la IA se publica sola pasadas «horas_auto» horas (tiempo para revisarla en la bandeja).
+    //     Solo borradores de la IA (si alguien lo ha tocado, lo publica esa persona) y nunca las de 1 a 3★, que van a Casos.
+    if (reg?.auto_con_texto) {
+      const antes = new Date(Date.now() - Math.max(0, +reg.horas_auto || 0) * 36e5).toISOString();
+      const { data: rs } = await db.from("google_resenas").select("id,texto,borrador").eq("company_id", co).gte("estrellas", 4).is("respuesta", null).is("borrada_at", null)
+        .eq("borrador_por", "ia").not("borrador", "is", null).lte("borrador_at", antes).gte("creada", desde).limit(30);
+      for (const r of (rs || []).filter((x: any) => String(x.texto || "").trim() && String(x.borrador || "").trim())) {
+        try { await publicarRespuesta(co, r.id, String(r.borrador).trim(), "synqalia (IA automática)"); out.auto++; }
         catch (e) { out.errores.push(errTxt(e)); }
       }
     }
