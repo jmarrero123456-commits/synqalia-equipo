@@ -66,6 +66,16 @@ async function companiaDe(company: string, datos: any, general: any, firm?: any)
   return { ...base, nombre: s.nombre, cif: s.cif || '', domicilio: s.domicilio || '',
     ...(s.firmante ? { firmante: s.firmante, firmante_email: s.firmante_email, firmante_cargo: s.firmante_cargo } : {}), ...porTipo };
 }
+// Acuerdo de gestión de la ficha de Google: guía de alta como última página y dirección a la que nos invitan (Locations › Ajustes)
+async function anexoDe(company: string, a: any) {
+  if (a?.tipo !== 'gestion_google') return { a, anexo: null };
+  const [{ data: an }, { data: gr }] = await Promise.all([
+    db().from('acuerdo_plantillas').select('titulo,cuerpo,version').eq('company_id', company).eq('tipo', 'anexo_gestion_google').eq('activa', true).order('version', { ascending: false }).limit(1).maybeSingle(),
+    db().from('google_reglas').select('*').eq('company_id', company).maybeSingle(),
+  ]);
+  const email = String((gr as any)?.email_alta || '').trim();
+  return { a: { ...a, datos: { ...(a.datos || {}), ...(email ? { email_alta: email } : {}) } }, anexo: an || null };
+}
 // Remitente: el de ajustes; si no, quien aprobó o propuso, si tiene Microsoft conectado (lo comprueba lib/correo)
 const remitenteDe = (a: any, aj: any) => aj.remitente || a.decidido_por || a.propuesto_por;
 
@@ -82,7 +92,8 @@ async function generar(id: number, company: string) {
   if (a.estado !== 'aprobado' || a.pdf_ref) return;
   const { data: pl } = await db().from('acuerdo_plantillas').select('titulo,cuerpo,version').eq('id', a.plantilla_id).single();
   const sobre: Sobre = { id: crypto.randomUUID().toUpperCase(), cajas: [] };
-  const bytes = await documento(a as Acuerdo, pl!, await companiaDe(a.company_id, a.datos, aj.compania, aj.firmantes?.[a.tipo]), sobre);
+  const ax = await anexoDe(a.company_id, a);
+  const bytes = await documento(ax.a as Acuerdo, pl!, await companiaDe(a.company_id, a.datos, aj.compania, aj.firmantes?.[a.tipo]), sobre, ax.anexo);
   const sha = await sha256Hex(bytes);
   const ref = await almacenAcuerdos.guardar(a.company_id, a.id, 'documento', bytes);
   await db().from('acuerdos').update({ pdf_ref: ref, pdf_sha256: sha, firma_cajas: sobre, updated_at: new Date().toISOString() }).eq('id', id);
@@ -360,7 +371,8 @@ async function interna(req: Request, b: any) {
     const { data: aj } = await db().from('acuerdo_ajustes').select('compania,firmantes,editores').eq('company_id', u.companyId).maybeSingle();
     // El documento y la plantilla solo los ven administradores y editores de plantillas (no los área managers)
     if (u.rol !== 'admin' && !(aj?.editores || []).map((x: string) => x.toLowerCase()).includes(u.email)) return json({ error: 'no_autorizado' }, 403);
-    const bytes = await documento({ ...b.acuerdo, id: 0, numero: null } as Acuerdo, pl, await companiaDe(u.companyId, b.acuerdo?.datos, aj?.compania, aj?.firmantes?.[b.acuerdo?.tipo]));
+    const ax = await anexoDe(u.companyId, { ...b.acuerdo, id: 0, numero: null });
+    const bytes = await documento(ax.a as Acuerdo, pl, await companiaDe(u.companyId, b.acuerdo?.datos, aj?.compania, aj?.firmantes?.[b.acuerdo?.tipo]), undefined, ax.anexo);
     return new Response(bytes, { headers: { ...cors, 'Content-Type': 'application/pdf' } });
   }
   if (b.op === 'tick') return json({ hechos: await tick() });
