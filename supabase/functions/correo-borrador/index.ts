@@ -1,7 +1,7 @@
 // synqalia · función correo-borrador (16/12/2026): borradores de Outlook con adjuntos para Xima (solicitud de pago de obra).
 // Función aparte de «graph» para no tocar la sincronización de correo y Teams. Usa la misma cuenta de Microsoft 365
 // (graph_accounts, permiso Mail.ReadWrite ya concedido).
-//   POST { action: "draftNew", para, cc, asunto, texto, adjuntos: ["sq:obras/…"] } → { id, webLink, sinAdjuntar }
+//   POST { action: "draftNew", para, cc, asunto, texto | html, adjuntos: ["sq:obras/…"] } → { id, webLink, sinAdjuntar }
 //   POST { action: "draftStatus", id } → { existe, enviado, fecha, webLink }
 // El borrador se crea con id inmutable (Prefer IdType="ImmutableId"): al enviarse sigue siendo el mismo, ya en Enviados.
 // Los adjuntos se leen de lib/storage con la sesión de quien lo pide (mismas reglas de acceso que en la app, sin rol de
@@ -53,9 +53,11 @@ async function draftNew(token: string, acc: any, b: any, userJwt: string) {
   const to = lista(b.para), cc = lista(b.cc);
   if (!to.length) throw new Error("Falta un destinatario válido en «Para»");
   const texto = String(b.texto || "").trimEnd();
-  if (!texto) throw new Error("El correo está vacío");
+  // html (22/12/2026): cuerpo ya maquetado por la app (informe de la ficha de Google); va al borrador de quien lo pide
+  const html = typeof b.html === "string" ? b.html.slice(0, 400000) : "";
+  if (!texto && !html) throw new Error("El correo está vacío");
   const firma = String(acc.state?.firma || ""); // la firma de Outlook que ya guardó la función graph
-  const draft: any = await g(token, "/me/messages", { method: "POST", body: JSON.stringify({ subject: String(b.asunto || "").trim().slice(0, 250), body: { contentType: "HTML", content: `<html><body>${toHtml(texto)}${firma ? "<br>" + firma : ""}</body></html>` }, toRecipients: to, ccRecipients: cc }) });
+  const draft: any = await g(token, "/me/messages", { method: "POST", body: JSON.stringify({ subject: String(b.asunto || "").trim().slice(0, 250), body: { contentType: "HTML", content: `<html><body>${html || toHtml(texto)}${firma ? "<br>" + firma : ""}</body></html>` }, toRecipients: to, ccRecipients: cc }) });
   const refs: string[] = (Array.isArray(b.adjuntos) ? b.adjuntos : []).filter((r: unknown) => typeof r === "string" && r.startsWith("sq:obras/")).slice(0, 10);
   const sinAdjuntar: string[] = [];
   if (refs.length) {
