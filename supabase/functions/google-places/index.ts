@@ -7,6 +7,7 @@
 //
 // Rutas (POST /google-places { op, ... }):
 //   tick          con cabecera x-cron-secret → pasada en segundo plano (google_places_tick_llamar, cron 03:00-03:45 UTC)
+//                 (con solo:"posiciones", lee solo la posición de los salones para el mapa de Locations)
 //   estado        (admin) fichas encontradas por búsqueda, con candidatos de las dudosas
 //   places_buscar (admin) busca la ficha de los salones abiertos que aún no la tienen
 //   places_leer   (admin) lee ahora la nota de un lote
@@ -276,7 +277,41 @@ async function competencia(companyId: string, limite = LOTE_COMP, localId?: numb
   }
   return out;
 }
-async function pasadaPlaces(companyId: string | null) {
+/* ---------- posición de los salones para el mapa de Locations (22/12/2026) ----------
+   Normas de Google Maps Platform: latitud y longitud, como mucho 30 días guardadas. Se releen a los 25 y se borran las que
+   caducan o las de una ficha que ya no es la del salón. La puesta a mano (origen 'manual') no se toca nunca. */
+const POS_DIAS = 25;
+const LOTE_POS = 120;
+async function posiciones(companyId: string, limite = LOTE_POS, localId?: number) {
+  await db.from("local_posicion").delete().eq("company_id", companyId).eq("origen", "google").lt("leida_at", new Date(Date.now() - 29 * 864e5).toISOString());
+  const [{ data: locs, error: e1 }, { data: fic, error: e2 }, { data: pos, error: e3 }] = await Promise.all([
+    db.from("locales").select("id").eq("company_id", companyId).eq("estado", "explotacion").limit(5000),
+    db.from("google_fichas").select("local_id,place_id,origen").eq("company_id", companyId).not("place_id", "is", null).not("local_id", "is", null).limit(5000),
+    db.from("local_posicion").select("local_id,place_id,leida_at").eq("company_id", companyId).eq("origen", "google").limit(5000),
+  ]);
+  if (e1 || e2 || e3) throw new Error((e1 || e2 || e3)!.message);
+  const abiertos = new Set((locs || []).map((l: any) => l.id)), ficha = new Map<number, any>();
+  for (const f of fic || []) if (abiertos.has(f.local_id) && (!ficha.has(f.local_id) || f.origen === "gbp")) ficha.set(f.local_id, f);
+  const ya = new Map((pos || []).map((p: any) => [p.local_id, p]));
+  const sobran = (pos || []).filter((p: any) => ficha.get(p.local_id)?.place_id !== p.place_id).map((p: any) => p.local_id);
+  if (sobran.length) await db.from("local_posicion").delete().eq("company_id", companyId).eq("origen", "google").in("local_id", sobran);
+  const corte = Date.now() - POS_DIAS * 864e5;
+  const cola = [...ficha.values()].filter((f) => { if (localId && f.local_id !== localId) return false; const p: any = ya.get(f.local_id); return !p || p.place_id !== f.place_id || Date.parse(p.leida_at) < corte; }).slice(0, limite);
+  const out = { leidas: 0, errores: [] as string[] };
+  for (let i = 0; i < cola.length; i += 8) {
+    await Promise.all(cola.slice(i, i + 8).map(async (f) => {
+      try {
+        const p = await places(`places/${encodeURIComponent(f.place_id)}`, "location");
+        if (!p.location) throw new Error("Google no da la ubicación de la ficha");
+        const { error } = await db.from("local_posicion").upsert({ company_id: companyId, local_id: f.local_id, origen: "google", lat: p.location.latitude, lng: p.location.longitude, place_id: f.place_id, leida_at: iso() }, { onConflict: "local_id,origen" });
+        if (error) throw new Error(error.message);
+        out.leidas++;
+      } catch (e) { out.errores.push(`${f.local_id}: ${String((e as Error).message || e).slice(0, 200)}`); }
+    }));
+  }
+  return out;
+}
+async function pasadaPlaces(companyId: string | null, soloPosiciones = false) {
   if (!PLACES_KEY) return { omitido: "sin GOOGLE_PLACES_KEY" };
   let cos: string[] = [];
   if (companyId) cos = [companyId];
@@ -286,6 +321,9 @@ async function pasadaPlaces(companyId: string | null) {
   }
   const out: any[] = [];
   for (const co of cos) {
+    if (soloPosiciones) { try { out.push({ co, posiciones: await posiciones(co, 400) }); } catch (e) { out.push({ co, error: String((e as Error).message || e) }); } continue; }
+    // la posición va aparte: un fallo aquí no para la lectura de notas
+    await posiciones(co).catch((e) => console.error("posiciones", e));
     try { out.push({ co, buscar: await buscarPlaces(co), leer: await leerPlaces(co), competencia: await competencia(co) }); }
     catch (e) { out.push({ co, error: String((e as Error).message || e) }); }
   }
@@ -305,7 +343,7 @@ Deno.serve(async (req) => {
     const op = String(b.op || "");
     if (op === "tick") {
       if (!(await cronValido(req.headers.get("x-cron-secret") || ""))) return json({ error: "No autorizado" }, 401);
-      return json(await pasadaPlaces(null));
+      return json(await pasadaPlaces(null, b.solo === "posiciones"));
     }
     const u = await usuarioDePeticion(req);
     if (!u || u === "no_miembro") return json({ error: "Inicia sesión de nuevo" }, 401);
@@ -345,6 +383,7 @@ Deno.serve(async (req) => {
       await audit(co, "google_places_enlazar", { por: u.email, local: localId, place_id: p.id, antes: pl?.place_id || null });
       let leida: any = null;
       try { leida = await leerUna(co, { id: fid, local_id: localId, place_id: p.id, titulo: datos.titulo }); } catch (e) { leida = { error: String((e as Error).message || e) }; }
+      await posiciones(co, 1, localId).catch(() => null);
       return json({ ok: true, leida });
     }
     /* Informe de la ficha para el franquiciado (22/12/2026): lo prepara un administrador o el área manager del salón.
@@ -429,6 +468,7 @@ Deno.serve(async (req) => {
       // se lee en el momento, sin esperar a la pasada de la noche
       let leida: any = null;
       if (pid) { try { leida = await leerUna(co, { id: f.id, local_id: f.local_id, place_id: pid, titulo: c?.nombre }); } catch (e) { leida = { error: String((e as Error).message || e) }; } }
+      await posiciones(co, 1, f.local_id).catch(() => null);
       return json({ ok: true, leida });
     }
     if (op === "places_manual") {
