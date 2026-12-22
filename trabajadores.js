@@ -490,11 +490,12 @@ function bindIncidencias(el, t, D) {
    incentivos vigentes, descuentos y abonos anotados para ese mes de venta, y las incidencias del mes P
    (bajas, vacaciones, permisos…). Es una propuesta: no se manda a nadie desde aquí. */
 // Conceptos de nómina de comisión (código A3 de cada sociedad): servicios, producto y Total 2.
-const CONC_SERV = new Set(['060', '035', '102', '103', '181', '318', '245']);
-const CONC_PROD = new Set(['066', '043']);
+// 103 (THP) y 313 (JLD «ventas») son producto; 042 es la comisión de mánager y va aparte.
+const CONC_SERV = new Set(['060', '035', '102', '181', '318', '245']);
+const CONC_PROD = new Set(['066', '043', '103', '313']);
 const CONC_TXT = { '060': 'comisión servicios', '035': 'comisiones', '066': 'comisión producto', '043': 'comisión producto', '245': 'Total 2', '067': 'fijo de responsable',
   '012': 'plus festivos', '061': 'prima', '062': 'prima recepción', '063': 'prima gestión', '064': 'comisión recepción', '065': 'comisión limpieza', '167': 'diferencia comisiones',
-  '190': 'atrasos', '229': 'gratificación', '225': 'plus variable', '615': 'dietas', '616': 'kilometraje', '617': 'locomoción', '791': 'anticipo', '244': 'plus digital', '246': 'calzado' };
+  '190': 'atrasos', '042': 'comisión de mánager', '023': 'domingos', '037': 'festivos', '126': 'diferencia', '044': 'disponibilidad', '074': 'prima', '057': 'plus transporte', '105': 'recepción', '114': 'prima recepción', '115': 'prima recepción', '116': 'prima gestión', '117': 'complemento temporal', '218': 'cuidado', '219': 'suplencia', '220': 'prima', '604': 'dietas', '611': 'kilometraje', '618': 'locomoción', '229': 'gratificación', '225': 'plus variable', '615': 'dietas', '616': 'kilometraje', '617': 'locomoción', '791': 'anticipo', '244': 'plus digital', '246': 'calzado' };
 const conceptoTxt = (k) => CONC_TXT[k] || '';
 // Sociedades (CIF de la nómina).
 const SOCIEDADES = { B56676919: 'Provalliance Canarias', A08698151: 'ISUC (Llongueras y OMC)', B83167437: 'THP (LL y FP Madrid-Barcelona)', B63261135: 'JLD Salons',
@@ -529,7 +530,8 @@ function filasPrenomina(D, X, nomMes) {
     const rrP = vr.filter((v) => CONC_PROD.has(v.concepto)).reduce((x, v) => x + +v.importe, 0);
     const otros = vr.filter((v) => !CONC_SERV.has(v.concepto) && !CONC_PROD.has(v.concepto)).map((v) => `${v.concepto} ${conceptoTxt(v.concepto)} ${eur(+v.importe)}`);
     const rr = vr.some((v) => CONC_SERV.has(v.concepto) || CONC_PROD.has(v.concepto)) ? rrS + rrP : (vr.length ? 0 : null);
-    const empresa = t.empresa_cif || vr[0]?.empresa_cif || null;
+    // Manda la sociedad del archivo de RRHH de ese mes (la ficha puede tener la de una nómina antigua).
+    const empresa = vr[0]?.empresa_cif || t.empresa_cif || null;
     const hayArchivo = (D.VAR || []).some((v) => v.mes === nomMes && v.empresa_cif === empresa);
     const com = r ? cs + cp : null;
     const man = (D.VER || []).find((v) => v.trabajador_id === t.id && v.mes === nomMes);

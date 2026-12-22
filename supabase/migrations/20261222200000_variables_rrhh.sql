@@ -92,3 +92,6 @@ begin
 end $$;
 revoke all on function public.trabajador_comision_verificar(bigint, date, text, text) from public;
 grant execute on function public.trabajador_comision_verificar(bigint, date, text, text) to authenticated;
+
+-- 22/12: texto de «Selección» de la cabecera A3 (salón o «Todos los trabajadores»).
+alter table public.a3_plantillas add column if not exists seleccion text;
