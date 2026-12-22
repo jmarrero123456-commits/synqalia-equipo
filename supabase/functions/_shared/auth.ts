@@ -2,6 +2,7 @@
 // al migrar (p. ej. a Cognito) solo cambia este archivo.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { env } from './env.ts';
+import { sesionCompleta } from './sesion.ts';
 
 export interface Usuario {
   id: string;
@@ -25,7 +26,7 @@ export async function usuarioDePeticion(req: Request): Promise<Usuario | null | 
   const admin = clienteServicio();
   const { data: u } = await admin.auth.getUser(token);
   const email = u?.user?.email?.toLowerCase();
-  if (!email || !u?.user) return null;
+  if (!email || !u?.user || !sesionCompleta(u.user, token)) return null;
   const { data: m } = await admin.from('members').select('email,name,role,company_id').ilike('email', email).maybeSingle();
   if (!m) return 'no_miembro';
   return {
