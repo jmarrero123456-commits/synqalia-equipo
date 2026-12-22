@@ -260,6 +260,8 @@ export async function renderFicha(el, id, ctx) {
   if (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL)) tabs.push(['google', 'Google']);
   tabs.push(['historial', `Historial (${eventos.length + etapas.length})`], ['expedientes', `Expedientes (${items.length + xima.length})`]);
   if (!l.propio && (puede.has('deuda') || isAdmin())) tabs.push(['deuda', 'Deuda']);
+  const llevaLocal = [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL);
+  if (!l.propio && (isAdmin() || llevaLocal || puede.has('deuda'))) tabs.push(['acuerdos', 'Acuerdos']);
   if (ct.contratos.length || ct.nivel === 'documento') tabs.push(['contratos', 'Contratos']);
   tabs.push(['compras', 'Compras'], ['fotos', 'Fotos'], ['codigos', `Códigos (${codigos.length})`]);
   if (C.S.lcTab === 'seguimiento') C.S.lcTab = 'historial'; // Seguimiento va ahora dentro de Historial
@@ -362,6 +364,21 @@ export async function renderFicha(el, id, ctx) {
     body = await CP.fichaCompras(id, C);
   } else if (tab === 'deuda') {
     body = await DD.fichaDeuda(id, C);
+  } else if (tab === 'acuerdos') {
+    // Bonificaciones y planes de pago del salón: el área manager los pide desde aquí y los aprueba su responsable (acuerdos.html)
+    const { data: acs } = await sb.from('acuerdos').select('id,tipo,numero,estado,importe,desde,hasta,datos,propuesto_por,propuesto_at,created_at')
+      .eq('company_id', EMPRESA()).eq('local_id', id).order('created_at', { ascending: false });
+    const EST = { borrador: 'Borrador', pendiente: 'Pendiente de aprobar', devuelto: 'Devuelto para cambios', rechazado: 'Rechazado', aprobado: 'Aprobado', en_firma: 'En firma', firmado: 'Firmado', anulado: 'Anulado', caducado: 'Caducado' };
+    const que = (a) => a.tipo === 'plan_pago'
+      ? `Plan de pago · ${Math.round(+a.importe || 0).toLocaleString('es-ES', { useGrouping: 'always' })} € en ${(a.datos?.calendario || []).length} cuotas`
+      : `Bonificación de royalty · ${a.datos?.porcentaje ? a.datos.porcentaje + ' %' : a.datos?.importe_mes ? Math.round(+a.datos.importe_mes).toLocaleString('es-ES', { useGrouping: 'always' }) + ' €/mes' : ''} · ${fd(a.desde)} – ${fd(a.hasta)}`;
+    const dni = encodeURIComponent(l.dni || '');
+    body = `<div class="card"><h3>Acuerdos con el franquiciado</h3>
+      <p class="sub">Pide aquí una bonificación de royalty o un plan de pago. Lo aprueba tu responsable; si necesita documento, después se firma con Synqalia.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px"><a class="btn primary" href="acuerdos.html?nuevo=bonificacion&local=${dni}">Pedir bonificación</a><a class="btn" href="acuerdos.html?nuevo=plan_pago&local=${dni}">Pedir plan de pago</a></div>
+      ${(acs || []).length ? `<table class="lc-t"><thead><tr><th>Número</th><th>Qué</th><th>Estado</th><th>Pedido</th></tr></thead><tbody>
+      ${acs.map((a) => `<tr><td class="lc-dni"><a href="acuerdos.html?id=${a.id}">${esc(a.numero || 'Ver')}</a></td><td>${esc(que(a))}${a.datos?.sin_firma ? ' <span class="muted">· sin firma</span>' : ''}</td><td>${esc(EST[a.estado] || a.estado)}</td><td>${esc(fd(a.propuesto_at || a.created_at))}</td></tr>`).join('')}
+      </tbody></table>` : '<div class="empty">Aún no hay acuerdos de este salón en Synqalia.</div>'}</div>`;
   } else if (tab === 'contratos') {
     body = await CT.fichaContratos(id, ct, C);
   } else if (tab === 'codigos') {
