@@ -4,9 +4,166 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Synqalia · Acuerdos de franquicia</title>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=block" rel="stylesheet">
 <meta name="theme-color" content="#14202E">
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192-r.png">
+<!--franja-cabeza--><link id="sq-logo-font" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=block">
+<script>/* Tablets (pantalla táctil con lado corto ≥ 700 px): todo más grande (hasta un 40 %) para leer cómodo, como la app de Claude, en cualquier tablet y en la aplicación instalada. El PC con ratón no cambia.
+   Si el navegador no respeta el viewport (p. ej. «versión de escritorio» de Samsung Internet), se aplica zoom a la página.
+   El zoom que hizo falta se recuerda y se aplica antes de pintar: al cambiar de zona la página (y la franja de arriba) no encoge ni crece. */
+(function () {
+  var html = document.documentElement;
+  try { if (localStorage.getItem('sq-xima') === '1') html.classList.add('sq-xima-on'); } catch (e) {}
+  var m = document.querySelector('meta[name="viewport"]'); if (!m || !window.matchMedia) return;
+  if (html.classList.contains('sq-marco')) { try { if (parent.document.documentElement.classList.contains('sq-tablet')) html.classList.add('sq-tablet'); } catch (e) {} return; } // dentro de la página base (zonas.js): la escala ya la pone ella
+  var ESCALA = 1.4, MIN_ANCHO = 680, KEY = 'sq-zoom';
+  function guarda(z) { try { if (z) localStorage.setItem(KEY, z); else localStorage.removeItem(KEY); } catch (e) {} }
+  function fit() {
+    var s = window.screen, corto = Math.min(s.width, s.height), largo = Math.max(s.width, s.height);
+    var ua = navigator.userAgent, tablet = matchMedia('(pointer: coarse)').matches || /Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    if (!tablet || corto < 700) { m.content = 'width=device-width, initial-scale=1'; html.style.zoom = ''; guarda(''); return; }
+    var w = matchMedia('(orientation: landscape)').matches ? largo : corto;
+    var k = Math.max(1, Math.min(ESCALA, w / MIN_ANCHO)), objetivo = Math.round(w / k);
+    if (m.content !== 'width=' + objetivo) m.content = 'width=' + objetivo;
+    html.classList.add('sq-tablet');
+    var z0 = ''; try { z0 = localStorage.getItem(KEY) || ''; } catch (e) {}
+    if (html.style.zoom !== z0) html.style.zoom = z0; // el de la última vez, ya antes del primer pintado
+    function comprueba() { // plan B: viewport ignorado → zoom (solo se toca si de verdad cambia)
+      var z = window.innerWidth > objetivo * 1.08 ? String(Math.min(ESCALA, Math.round(window.innerWidth / objetivo * 1000) / 1000)) : '';
+      if (html.style.zoom !== z) html.style.zoom = z;
+      guarda(z);
+    }
+    requestAnimationFrame(comprueba); setTimeout(comprueba, 300);
+  }
+  fit(); addEventListener('orientationchange', function () { setTimeout(fit, 150); }); addEventListener('resize', function () { clearTimeout(fit._t); fit._t = setTimeout(fit, 200); });
+  if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', function () { setTimeout(fit, 150); });
+})();</script>
+<script>/* Permisos por módulo y «Ver como»: se aplican antes de pintar (ver sq-vercomo.js) */
+(function () { try {
+  var h = document.documentElement, vc = JSON.parse(localStorage.getItem('sq-vercomo') || 'null'), m = vc ? vc.mods : JSON.parse(localStorage.getItem('sq-mods') || 'null');
+  if (vc) h.classList.add('sq-vercomo');
+
+  // «Ver como» (solo lectura): todas las llamadas a la base de datos van con la identidad de esa persona
+  // (cabecera x-sq-ver-como; el servidor comprueba que eres administrador) y no se puede escribir nada.
+  if (vc && vc.email) {
+    var f0 = window.fetch.bind(window);
+    var soloLectura = function (input, init) {
+      var u = String(input && input.url || input), met = String(init && init.method || input && input.method || 'GET').toUpperCase();
+      if (/\/functions\/v1\//.test(u) || (/\/storage\/v1\//.test(u) && met !== 'GET') || (/\/rest\/v1\//.test(u) && met !== 'GET' && met !== 'HEAD' && !/\/rest\/v1\/rpc\//.test(u)))
+        return Promise.resolve(new Response(JSON.stringify({ message: 'Ver como: solo lectura', code: '42501' }), { status: 403, headers: { 'Content-Type': 'application/json' } }));
+      return f0(input, init);
+    };
+    window.__sqVc = vc;
+    window.__sqVcUser = function (u) { return Object.assign({}, u, { id: vc.uid || '00000000-0000-0000-0000-000000000000', email: vc.email, user_metadata: { full_name: vc.name, name: vc.name }, identities: [] }); };
+    window.__sqSbOpts = { global: { headers: { 'x-sq-ver-como': vc.email }, fetch: soloLectura } };
+  }
+  var own = JSON.parse(localStorage.getItem('sq-mods') || 'null'); if (own && own.admin) h.classList.add('sq-admin');
+  if (!m || m.admin) return;
+  var mi = m.mi || [];
+  ['correo', 'mensajes', 'reuniones', 'tareas', 'catchups', 'grabaciones', 'notas', 'lista', 'asistente'].forEach(function (k) { if (mi.indexOf(k) < 0) h.classList.add('sq-no-' + k); });
+  if (mi.indexOf('asistente') < 0) h.classList.add('sq-no-ia');
+  if (!m.xima) { h.classList.add('sq-no-xima'); h.classList.remove('sq-xima-on'); } else h.classList.add('sq-xima-on');
+} catch (e) {} })();</script>
+<style id="sq-bar-css">
+/* (Se copia dentro de cada página con tools/barra.py; no se enlaza.)
+   Synqalia · franja superior común a Mi trabajo (mi.html), Equipo (index.html) y Xima (xima.html).
+   Es la misma pieza, con las mismas medidas, en las tres zonas. Al cambiar de zona la franja
+   no se repinta: el navegador la mantiene fija y solo cambia lo de debajo. */
+
+/* Cambio de zona sin parpadeo (Chrome, Edge, Samsung Internet) */
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .16s; }
+::view-transition-group(sq-bar), ::view-transition-old(sq-bar), ::view-transition-new(sq-bar) { animation: none; }
+::view-transition-old(sq-bar) { display: none; }
+
+/* ---------- Selector de zona ---------- */
+.sq-switch { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; border-radius: 10px;
+  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); }
+.sq-switch a { text-align: center; text-decoration: none; padding: 7px 8px; border-radius: 8px; font: 700 12.5px/1.1 "Manrope", system-ui, sans-serif;
+  color: rgba(255,255,255,.62); white-space: nowrap; transition: background .15s, color .15s; }
+.sq-switch a:hover { color: #fff; background: rgba(255,255,255,.06); }
+.sq-switch a[aria-current="page"] { color: #062b27; background: #5fe0cf; }
+/* «Xima» solo para quien tiene acceso; se decide antes de pintar (clase en <html>), así el selector no salta */
+.sq-switch a.sq-x { display: none; }
+html.sq-xima-on .sq-switch a.sq-x { display: block; }
+
+/* ---------- Franja ---------- */
+:root { --sq-bar: 54px; }
+.sq-bar { view-transition-name: sq-bar; position: fixed; top: 0; left: 0; right: 0; z-index: 60; box-sizing: border-box;
+  height: calc(var(--sq-bar) + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) 18px 0; margin: 0; display: flex; align-items: center; gap: 16px;
+  background: #0b0e13; border-bottom: 1px solid rgba(255,255,255,.08); color: #fff; letter-spacing: -.003em; -webkit-font-smoothing: antialiased; }
+.sq-logo { display: flex; align-items: center; gap: 6px; text-decoration: none; color: #fff; flex: none; }
+.sq-logo svg.mark { width: 32px; height: 32px; color: #fff; }
+.sq-logo svg.mark .mark-dot { fill: #5fe0cf; }
+.sq-logo span { font: 800 22px/1 "Manrope", system-ui, sans-serif; letter-spacing: -.02em; color: #fff; }
+.sq-logo span b { font-weight: 800; color: #5fe0cf; }
+.sq-switch-bar { margin-left: auto; width: 250px; box-sizing: border-box; }
+body.sq-has-bar { padding-top: calc(var(--sq-bar) + env(safe-area-inset-top, 0px)); }
+body.sq-has-bar:has(.login) { padding-top: 0; }
+body:has(.login) .sq-bar { display: none; }
+/* móvil y Fold abierto (hasta 699 px): franja compacta, la misma en las tres zonas */
+@media (max-width: 699px) {
+  :root { --sq-bar: 52px; }
+  .sq-bar { padding-left: 14px; padding-right: 10px; gap: 10px; }
+  .sq-logo { gap: 5px; } .sq-logo svg.mark { width: 30px; height: 30px; }
+  .sq-logo span { display: none; } /* en el móvil, solo la «q» (igual en las tres zonas) */
+  .sq-switch-bar { flex: 0 0 auto; width: auto; }
+  .sq-switch-bar a { padding: 6px 10px; font-size: 12.5px; }
+}
+@media (max-width: 420px) {
+  .sq-bar { gap: 8px; padding-left: 12px; padding-right: 8px; }
+  .sq-switch-bar { grid-auto-columns: auto; } /* cada zona, su ancho: deja sitio al nombre de la sección */
+  .sq-switch-bar a { padding: 6px 7px; font-size: 12px; }
+}
+@media print { .sq-bar { display: none; } body.sq-has-bar { padding-top: 0; } }
+
+/* ---------- Permisos por módulo: lo que la persona no tiene, no se ve (el servidor lo vuelve a comprobar) ---------- */
+html.sq-no-correo [data-view="correo"], html.sq-no-correo [data-go="correo"],
+html.sq-no-mensajes [data-view="mensajes"], html.sq-no-mensajes [data-go="mensajes"],
+html.sq-no-reuniones [data-view="reuniones"], html.sq-no-reuniones [data-go="reuniones"],
+html.sq-no-tareas [data-view="tareas"], html.sq-no-tareas [data-go="tareas"],
+html.sq-no-catchups [data-view="catchups"], html.sq-no-catchups [data-go="catchups"],
+html.sq-no-grabaciones [data-view="grabaciones"], html.sq-no-grabaciones [data-go="grabaciones"],
+html.sq-no-notas [data-view="notas"], html.sq-no-notas [data-go="notas"],
+html.sq-no-lista [data-view="lista"], html.sq-no-lista [data-go="lista"],
+html.sq-no-asistente [data-view="asistente"], html.sq-no-asistente [data-go="asistente"],
+html.sq-no-ia [data-view="ia"], html.sq-no-ia [data-go="ia"],
+html.sq-no-reuniones #in-next, html.sq-no-reuniones .in-card[aria-label="Tu agenda de hoy"],
+html.sq-no-correo #in-teams-slot, html.sq-no-correo .ms-trigger, html.sq-no-correo #in-lines,
+html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
+
+/* ---------- «Ver como» (solo administradores) ---------- */
+.sq-vc { position: relative; margin-left: auto; flex: none; }
+.sq-vc + .sq-switch-bar { margin-left: 0; }
+.sq-vc-b { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px; border-radius: 9px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); color: rgba(255,255,255,.78);
+  font: 700 12.5px/1 "Manrope", system-ui, sans-serif; white-space: nowrap; }
+.sq-vc-b:hover { color: #fff; background: rgba(255,255,255,.09); }
+.sq-vc-b svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.sq-vc-b i { font-style: normal; opacity: .7; font-size: 11px; }
+.sq-vc.on .sq-vc-b { background: #f5b84a; border-color: #f5b84a; color: #2a1a00; }
+.sq-vc.on .sq-vc-b i { opacity: 1; font-size: 13px; padding: 2px 4px; margin-right: -4px; border-radius: 5px; }
+.sq-vc.on .sq-vc-b i:hover { background: rgba(0,0,0,.12); }
+.sq-vc-m { position: absolute; right: 0; top: calc(100% + 8px); z-index: 70; width: 300px; max-height: 70vh; overflow: auto;
+  background: #fff; color: #161b26; border-radius: 12px; box-shadow: 0 14px 40px rgba(10,14,24,.28); padding: 6px; letter-spacing: 0; }
+.sq-vc-h { font: 700 11px/1 "Manrope", system-ui, sans-serif; text-transform: uppercase; letter-spacing: .06em; color: #7a8294; padding: 10px 10px 6px; }
+.sq-vc-m button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: 8px; cursor: pointer; font: 600 14px/1.25 "Manrope", system-ui, sans-serif; color: inherit; }
+.sq-vc-m button:hover { background: #f1f4f8; }
+.sq-vc-m button[aria-current="true"] { background: #e3f8f5; }
+.sq-vc-m button b { display: block; font-weight: 700; }
+.sq-vc-m button small { display: block; font-size: 12px; color: #6b7385; font-weight: 500; margin-top: 2px; }
+.sq-vc-n { margin: 6px 4px 4px; padding: 8px 8px 4px; border-top: 1px solid #eef0f4; font: 500 12px/1.4 "Manrope", system-ui, sans-serif; color: #6b7385; }
+@media (max-width: 699px) { .sq-vc-b span { display: none; } .sq-vc-b { padding: 0 9px; } .sq-vc.on .sq-vc-b span { display: inline; max-width: 90px; overflow: hidden; text-overflow: ellipsis; } }
+@media print { .sq-vc { display: none; } }
+/* Móvil estrecho (Z Fold cerrado): mejoras, sobre, campana y «Ver como» caben junto a las tres zonas */
+@media (max-width: 420px) {
+  .sq-bar:has(.sq-vc) { gap: 5px; padding-left: 9px; padding-right: 6px; }
+  .sq-bar:has(.sq-vc) > .sq-mej .sq-mej-b, .sq-bar:has(.sq-vc) > .sq-bell .sq-bell-b { width: 28px; }
+  .sq-bar .sq-vc:not(.on) .sq-vc-b { padding: 0 5px; } .sq-bar .sq-vc:not(.on) .sq-vc-b i { display: none; }
+  .sq-bar .sq-vc.on .sq-vc-b span { display: none; } .sq-bar .sq-vc.on .sq-vc-b { padding: 0 6px; gap: 3px; }
+  .sq-bar:has(.sq-vc) .sq-switch-bar { padding: 2px; gap: 0; } .sq-bar:has(.sq-vc) .sq-switch-bar a { padding: 6px 4px; font-size: 11px; letter-spacing: -.02em; }
+}
+</style><!--/franja-cabeza-->
 <style>
 /* Acuerdos de franquicia (18/12/2026): planes de pago de deuda y bonificaciones de royalty.
    El área manager propone, su responsable aprueba, se genera el PDF y se envía a firmar (firmar.html).
@@ -14,25 +171,28 @@
 :root{--ink:#14202E;--muted:#5B6675;--line:#E2E6EB;--bg:#F6F7F9;--ok:#0F766E;--okd:#0F5F58;--warn:#B45309;--bad:#B4233A}
 *{box-sizing:border-box}
 body{margin:0;font-family:Manrope,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
-header{background:var(--ink);color:#fff;padding:12px 20px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
-nav{display:flex;gap:4px;flex-wrap:wrap}
-nav button{background:none;border:0;color:#C9D3DE;font:inherit;font-weight:700;font-size:14px;padding:8px 12px;border-radius:8px;cursor:pointer;min-height:40px}
-nav button.on{background:rgba(255,255,255,.12);color:#fff}
+.pag{background:#fff;border-bottom:1px solid var(--line);padding:8px 18px;display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}.pag b{font-size:15px}
+.pag .vuelve{font:inherit;font-weight:700;font-size:14px;border:1px solid #C9D0D8;background:#fff;color:var(--ink);border-radius:8px;padding:6px 12px;min-height:38px;cursor:pointer}
+#nav{display:flex;gap:4px;flex-wrap:wrap}
+#nav button{background:none;border:0;color:var(--muted);font:inherit;font-weight:700;font-size:14px;padding:8px 12px;border-radius:8px;cursor:pointer;min-height:40px}
+#nav button.on{background:var(--bg);color:var(--ink)}
 main{max-width:1080px;margin:0 auto;padding:20px 16px 60px;display:flex;flex-direction:column;gap:16px}
 .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px 22px}
 h1{font-size:24px;margin:0 0 4px;letter-spacing:-.3px}h2{font-size:16px;margin:0 0 12px}
 .sub{color:var(--muted);font-size:14px;margin:0}
 .msg{color:var(--muted);font-size:14px;line-height:1.5}
-table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:9px 8px;border-bottom:1px solid #EEF1F5;text-align:left;vertical-align:top}
-th{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+main table{width:100%;border-collapse:collapse;font-size:14px}main :is(td,th){padding:9px 8px;border-bottom:1px solid #EEF1F5;text-align:left;vertical-align:top}
+main th{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
 tr.click{cursor:pointer}tr.click:hover td{background:#FAFBFC}
 .n{text-align:right;white-space:nowrap}
 .pill{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 label.f{display:flex;flex-direction:column;gap:5px;font-size:12.5px;font-weight:700;color:var(--muted)}
-input,select,textarea{font:inherit;font-size:14px;border:1px solid #C9D0D8;border-radius:8px;padding:9px 10px;color:var(--ink);background:#fff;width:100%}
-textarea{resize:vertical}
+main :is(input,select,textarea){font:inherit;font-size:14px;border:1px solid #C9D0D8;border-radius:8px;padding:9px 10px;color:var(--ink);background:#fff;width:100%}
+main textarea{resize:vertical}
 button.b{font:inherit;font-size:14px;font-weight:700;border-radius:9px;padding:10px 16px;min-height:44px;cursor:pointer;border:1px solid #C9D0D8;background:#fff;color:var(--ink)}
+a.enl{font-size:14px;font-weight:700;border:1px solid #C9D0D8;border-radius:9px;padding:10px 16px;min-height:44px;background:#fff;color:var(--ink);text-decoration:none;display:inline-flex;align-items:center}a.enl.s{padding:6px 12px;min-height:38px;font-weight:600}a.enl:hover{background:var(--bg)}
+main a:not(.enl){color:var(--okd)}.kp span{display:block;margin-top:2px}
 button.ok{background:var(--ok);border-color:var(--ok);color:#fff}button.bad{color:var(--bad);border-color:var(--bad)}
 button:disabled{opacity:.5;cursor:default}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
@@ -50,25 +210,19 @@ button:disabled{opacity:.5;cursor:default}
 .aviso{background:#FFF7E8;border:1px solid #F3D9A9;border-radius:10px;padding:12px 14px;font-size:14px}
 @media (max-width:640px){.ev{flex-direction:column;gap:2px}}
 </style>
-<style id="sq-logo-css">
-.sq-logo.sq-logo { display: flex; align-items: center; gap: 6px; text-decoration: none; color: #fff; flex: none; }
-.sq-logo.sq-logo svg.mark { width: 32px; height: 32px; color: #fff; }
-.sq-logo.sq-logo svg.mark .mark-dot { fill: #5fe0cf; }
-.sq-logo.sq-logo span { font: 800 22px/1 "Manrope", system-ui, sans-serif; letter-spacing: -.02em; color: #fff; }
-.sq-logo.sq-logo span b { font-weight: 800; color: #5fe0cf; }
-.sq-logo.sq-logo span b { font-size: inherit; }
-</style>
 </head>
-<body>
-<header><button id="volver" type="button" style="background:none;border:1px solid rgba(255,255,255,.35);color:inherit;border-radius:8px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer;margin-right:10px">← Volver</button><!--logo--><a class="sq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></a><!--/logo-->
-  <nav id="nav"><button data-v="lista">Acuerdos</button><button data-v="nuevo">Nuevo acuerdo</button><button data-v="ajustes" id="navAj" hidden>Ajustes y plantillas</button></nav></header>
+<body class="sq-has-bar">
+<!--franja--><header class="sq-bar"><a class="sq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></a><nav class="sq-switch sq-switch-bar" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav></header><!--/franja-->
+<div class="pag"><button id="volver" type="button" class="vuelve">← Volver</button><b>Acuerdos y firmas</b><nav id="nav" aria-label="Acuerdos"><button data-v="lista">Acuerdos</button><button data-v="nuevo">Nuevo acuerdo</button><button data-v="ajustes" id="navAj" hidden>Ajustes y plantillas</button></nav></div>
 <main id="main"><div class="card"><p class="msg">Cargando…</p></div></main>
 <script src="sesion.js"></script>
 <script src="acceso.js?v=3"></script>
 <script type="module">
 import { instalar as ordenarTablas } from './ordenar.js?v=3'; ordenarTablas();
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-const sb = createClient('https://bijxbyoahhbvvegvwrlu.supabase.co', 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6');
+const sb = createClient('https://bijxbyoahhbvvegvwrlu.supabase.co', 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6', window.__sqSbOpts || {});
+// «Ver como»: la página se ve con la identidad de esa persona, solo en lectura (igual que en Equipo)
+if (window.__sqVc && window.__sqVcUser) { const g0 = sb.auth.getSession.bind(sb.auth); sb.auth.getSession = async () => { const r = await g0(); if (r?.data?.session) r.data.session = { ...r.data.session, user: window.__sqVcUser(r.data.session.user) }; return r; }; }
 window.__sb = sb; window.__sqReady = Promise.resolve();
 const Ses = window.__sqSesion;
 const $ = (s, r = document) => r.querySelector(s);
@@ -98,6 +252,7 @@ const socDe = (cod) => SOCS.find((x) => x.codigo === cod);
 const cargarSocs = async () => { SOCS = (await sb.from('grupo_sociedades').select('*').eq('activa', true).order('nombre')).data || []; };
 
 async function fn(op, extra = {}, crudo = false) {
+  if (window.__sqVc) throw new Error('Con «Ver como» solo puedes mirar.'); // esta función va con la cuenta real: nunca en nombre de otro
   const r = await fetch(Ses.urlFuncion('acuerdos'), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: Ses.clave(), Authorization: 'Bearer ' + await Ses.token() }, body: JSON.stringify({ op, ...extra }) });
   if (crudo) { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Error ' + r.status); return r; }
   const j = await r.json().catch(() => ({}));
@@ -142,17 +297,20 @@ const nombreDe = (e) => CONTACTOS.find((c) => c.email === String(e || '').toLowe
 /* ---------- lista ---------- */
 async function lista() {
   main.innerHTML = '<div class="card"><p class="msg">Cargando…</p></div>';
-  const { data, error } = await sb.from('acuerdos').select('id,tipo,numero,estado,importe,franquiciado,local_nombre,propuesto_por,created_at,desde,hasta').order('created_at', { ascending: false }).limit(300);
+  const { data, error } = await sb.from('acuerdos').select('id,tipo,numero,estado,importe,franquiciado,local_id,local_nombre,propuesto_por,aprobador,created_at,desde,hasta').order('created_at', { ascending: false }).limit(300);
   if (error) { main.innerHTML = `<div class="card err">${esc(error.message)}</div>`; return; }
+  const yo = YO.email.toLowerCase(), porDecidir = data.filter((a) => a.estado === 'pendiente' && String(a.aprobador || '').toLowerCase() === yo);
+  const salon = (a) => a.local_id ? `<a href="${fichaUrl(a.local_id)}" title="Abrir la ficha del salón">${esc(a.local_nombre || 'Ficha del salón')}</a>` : esc(a.local_nombre || '');
   main.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><div><h1>Acuerdos de franquicia</h1>
     <p class="sub">Planes de pago, bonificaciones de royalty y gestión de fichas de Google: propuesta, aprobación, firma y envío a jurídico y financiero.</p></div>
     <button class="b ok" id="nuevo">Nuevo acuerdo</button></div></div>
-    <div class="card" style="overflow-x:auto">${data.length ? `<table><thead><tr><th>Número</th><th>Tipo</th><th>Franquiciado · salón</th><th class="n">Importe</th><th>Estado</th><th>Propuesto</th></tr></thead><tbody>
-    ${data.map((a) => `<tr class="click" data-id="${a.id}"><td><b>${esc(a.numero || '—')}</b></td><td>${TIPO[a.tipo]}</td><td>${esc(a.franquiciado?.sociedad || '')}<div class="msg">${esc(a.local_nombre || '')}</div></td>
+    ${porDecidir.length ? `<div class="card" style="overflow-x:auto"><h2>Te toca decidir · ${porDecidir.length}</h2><table><thead><tr><th>Tipo</th><th>Franquiciado · salón</th><th>Propuesto</th><th></th></tr></thead><tbody>${porDecidir.map((a) => `<tr class="click" data-id="${a.id}"><td><b>${TIPO[a.tipo]}</b></td><td>${esc(a.franquiciado?.sociedad || '')}<div class="msg">${salon(a)}</div></td><td>${esc(nombreDe(a.propuesto_por))}<div class="msg">${fd(a.created_at)}</div></td><td class="n"><button class="b ok">Estudiar y decidir</button></td></tr>`).join('')}</tbody></table></div>` : ''}
+    <div class="card" style="overflow-x:auto">${porDecidir.length ? '<h2>Todos los acuerdos</h2>' : ''}${data.length ? `<table><thead><tr><th>Número</th><th>Tipo</th><th>Franquiciado · salón</th><th class="n">Importe</th><th>Estado</th><th>Propuesto</th></tr></thead><tbody>
+    ${data.map((a) => `<tr class="click" data-id="${a.id}"><td><b>${esc(a.numero || '—')}</b></td><td>${TIPO[a.tipo]}</td><td>${esc(a.franquiciado?.sociedad || '')}<div class="msg">${salon(a)}</div></td>
       <td class="n">${a.tipo === 'plan_pago' ? eur(a.importe) : a.tipo === 'gestion_google' ? eur(a.importe) + '/mes' : esc(fd(a.desde) + ' – ' + fd(a.hasta))}</td><td>${pill(a.estado)}</td><td>${esc(nombreDe(a.propuesto_por))}<div class="msg">${fd(a.created_at)}</div></td></tr>`).join('')}
     </tbody></table>` : '<p class="msg">Aún no hay acuerdos. Pulsa «Nuevo acuerdo» para proponer un plan de pago o una bonificación.</p>'}</div>`;
   $('#nuevo').onclick = () => { DENTRO = true; ir('nuevo'); };
-  $$('tr[data-id]').forEach((r) => r.onclick = () => { DENTRO = true; ver(+r.dataset.id); });
+  $$('tr[data-id]').forEach((r) => r.onclick = (e) => { if (e.target.closest('a')) return; DENTRO = true; ver(+r.dataset.id); });
 }
 
 /* ---------- nuevo / editar ---------- */
@@ -354,6 +512,46 @@ function formulario(a, pre = {}) {
   $('#borr').onclick = () => guardar(true); $('#pedir').onclick = () => guardar(false);
 }
 
+/* ---------- estudiar el salón antes de decidir ----------
+   Resumen de lo que Synqalia sabe del salón, dentro del propio acuerdo, y botones a cada pestaña de su ficha.
+   Al ir a la ficha se apunta el acuerdo (sessionStorage 'sq-acuerdo'): la ficha enseña arriba «Volver al acuerdo». */
+const fichaUrl = (local, tab) => './?z=equipo#local-' + local + (tab ? '-t-' + tab : '');
+function apuntar(a) {
+  try { sessionStorage.setItem('sq-acuerdo', JSON.stringify({ id: a.id, local: a.local_id, tipo: TIPO[a.tipo], quien: a.franquiciado?.sociedad || a.local_nombre || '', pendiente: a.estado === 'pendiente', t: Date.now() })); } catch { /* sin almacenamiento: se vuelve con el botón atrás */ }
+}
+async function salonResumen(a) {
+  const box = $('#salon'); if (!box) return;
+  const anio = new Date().getFullYear(), d = a.datos || {};
+  const [dl, ry, cm, ot] = await Promise.all([
+    sb.rpc('acuerdo_datos_local', { p_local: a.local_id }),
+    sb.from('local_royalty').select('mes,importe').eq('local_id', a.local_id).order('mes', { ascending: false }).limit(12),
+    sb.from('compras_mes').select('mes,importe').eq('local_id', a.local_id).gte('mes', (anio - 1) + '-01-01').limit(1000),
+    sb.from('acuerdos').select('id,tipo,numero,estado,desde,hasta,created_at').eq('local_id', a.local_id).neq('id', a.id).not('estado', 'in', '(borrador,anulado)').order('created_at', { ascending: false }).limit(5),
+  ]);
+  if (!document.contains(box)) return;
+  const x = dl.data || {}, kp = [], dd = x.deuda;
+  if (dd) kp.push(['Deuda vencida', eur(dd.deuda_vencida), 'al ' + fd(dd.fecha_corte)]);
+  const ro = (ry.data || []).filter((r) => +r.importe), media = ro.length ? ro.reduce((s, r) => s + +r.importe, 0) / ro.length : 0;
+  if (ro.length) kp.push(['Royalty medio al mes', eur(media), `${ro.length} ${ro.length === 1 ? 'mes' : 'meses'}, hasta ${ro[0].mes.slice(5, 7)}/${ro[0].mes.slice(0, 4)}`]);
+  // Lo que costaría la bonificación: porcentaje del royalty medio, o el importe fijo, por los meses del periodo
+  if (a.tipo === 'bonificacion' && a.desde && a.hasta) {
+    const [y1, m1] = a.desde.split('-'), [y2, m2] = a.hasta.split('-'), n = (y2 - y1) * 12 + (m2 - m1) + 1;
+    const mes = +d.porcentaje ? media * d.porcentaje / 100 : +d.importe_mes || 0;
+    if (mes && n > 0) kp.push(['Coste estimado de la bonificación', eur(mes * n), `${n} ${n === 1 ? 'mes' : 'meses'} × ${eur(mes)}`]);
+  }
+  // Compras del año, con el año anterior hasta el mismo mes
+  const co = cm.data || [], este = co.filter((r) => r.mes >= anio + '-01-01');
+  if (este.length) {
+    const ult = este.map((r) => r.mes.slice(5, 7)).sort().pop(), suma = (l) => l.reduce((s, r) => s + +r.importe, 0);
+    const ant = suma(co.filter((r) => r.mes < anio + '-01-01' && r.mes.slice(5, 7) <= ult));
+    kp.push([`Compras ${anio}`, eur(suma(este)), ant ? `${eur(ant)} hasta el mismo mes de ${anio - 1}` : '']);
+  }
+  const fin = x.etapa?.fin_contrato || x.contrato?.vencimiento;
+  if (fin) kp.push(['Fin del contrato', fd(fin), '']);
+  $('#salonK').innerHTML = kp.length ? `<div class="kp">${kp.map(([t, v, s]) => `<div>${esc(t)}<b>${esc(v)}</b>${s ? `<span>${esc(s)}</span>` : ''}</div>`).join('')}</div>` : '<p class="msg" style="margin:0">Synqalia todavía no tiene cifras de este salón.</p>';
+  if (ot.data?.length) $('#salonO').innerHTML = `<p class="msg" style="margin:12px 0 0">Otros acuerdos de este salón: ${ot.data.map((o) => `<a href="acuerdos.html?id=${o.id}">${esc(o.numero || TIPO[o.tipo])}</a> (${esc((EST[o.estado] || [o.estado])[0].toLowerCase())})`).join(', ')}.</p>`;
+}
+
 /* ---------- ficha de un acuerdo ---------- */
 async function ver(id) {
   VISTA = 'ver';
@@ -380,6 +578,9 @@ async function ver(id) {
     ${d.motivo ? `<p class="msg" style="margin:6px 0 0">Motivo: «${esc(d.motivo)}»</p>` : ''}
     <p class="msg" style="margin:12px 0 0">Propuesto por ${esc(nombreDe(a.propuesto_por))}${a.propuesto_at ? ' el ' + fd(a.propuesto_at) : ''} · aprueba ${esc(nombreDe(a.aprobador))}${a.revision_juridica ? ' · <b style="color:var(--warn)">requiere revisión de jurídico</b>' : ''}${a.plantilla_version ? ' · plantilla v' + a.plantilla_version : ''}</p>
     ${a.nota_decision ? `<p class="msg" style="margin:6px 0 0">Comentario de ${esc(nombreDe(a.decidido_por))}: «${esc(a.nota_decision)}»</p>` : ''}</div>`;
+  if (a.local_id) h += `<div class="card" id="salon"><div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="margin:0">${a.estado === 'pendiente' ? 'Estudia el salón' : 'El salón'}</h2><a class="b enl" href="${fichaUrl(a.local_id, 'resumen')}">Abrir la ficha del salón</a></div>
+    <div id="salonK"><p class="msg" style="margin:0">Cargando los datos del salón…</p></div>
+    <div class="row" style="margin-top:12px">${[['deuda', 'Deuda'], ['compras', 'Compras'], ['historial', 'Historial'], ['contratos', 'Contratos'], ['acuerdos', 'Acuerdos'], ['google', 'Google']].map(([k, t]) => `<a class="b enl s" href="${fichaUrl(a.local_id, k)}">${t}</a>`).join('')}</div><div id="salonO"></div></div>`;
   // Acciones según el estado
   if (a.estado === 'pendiente' && soyAprob) {
     h += `<div class="card"><h2>Tu decisión</h2><label class="f">Comentario (le llega a ${esc(nombreDe(a.propuesto_por))})<textarea id="nota" rows="2"></textarea></label>
@@ -407,6 +608,7 @@ async function ver(id) {
   }
   h += `<div class="card"><h2>Registro</h2>${(evs || []).map((e) => `<div class="ev"><time>${fh(e.at)}</time><span>${esc(EVT[e.tipo] || e.tipo)}${e.firmante_id ? ' · ' + esc(nomF.get(e.firmante_id) || '') : e.actor && e.actor !== 'synqalia' ? ' · ' + esc(nombreDe(e.actor)) : ''}${e.detalle?.nota ? ' · «' + esc(e.detalle.nota) + '»' : ''}${e.detalle?.motivo ? ' · «' + esc(e.detalle.motivo) + '»' : ''}</span></div>`).join('') || '<p class="msg">Sin pasos todavía.</p>'}</div>`;
   main.innerHTML = h;
+  if (a.local_id) { apuntar(a); salonResumen(a); }
   // Enlaces
   $('#previa') && ($('#previa').onclick = async () => { const w = window.open('', '_blank'); try { const r = await fn('previa', { acuerdo: a }, true); const u = URL.createObjectURL(await r.blob()); if (w) w.location = u; } catch (e) { w?.close(); alert(errTxt(e)); } });
   $$('[data-d]').forEach((b) => b.onclick = async () => {
@@ -557,5 +759,8 @@ async function ajustes() {
 
 init();
 </script>
+<!--franja-guiones--><script src="sq-vercomo.js?v=20261222a" defer></script>
+<script src="campana.js?v=20261222s" defer></script>
+<script src="mejoras.js?v=20261222a" defer></script><!--/franja-guiones-->
 </body>
 </html>

@@ -48,6 +48,7 @@ export function css() {
   .lc-head { display:flex; gap:2px 12px; flex-wrap:wrap; align-items:center; font-size:13px; } .lc-head .lc-dni { color:inherit; } .band .head p:has(.lc-head) { white-space:normal; }
   .lc-nav { display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between; } .lc-nav .lc-tabs { margin-bottom:0; } .lc-nav .acts { display:flex; gap:8px; flex-wrap:wrap; }
   @media (max-width:860px) { .lc-bt { display:none; } .lc-tabs button { padding:5px 9px; } }
+  .lc-ac { position:sticky; top:0; z-index:20; display:flex; gap:8px 12px; flex-wrap:wrap; align-items:center; background:#e3f8f5; color:#0b3d38; border:1px solid #9fdcd3; border-radius:12px; padding:8px 12px; font-size:14px; } .lc-ac span { flex:1 1 240px; }
   .lc-fila { display:flex; gap:8px 14px; flex-wrap:wrap; align-items:center; } .lc-fila > div { flex:1 1 280px; } .lc-fila h3 { margin:0; }
   .lc-fotos { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:10px; }
   .lc-fotos figure { margin:0; } .lc-fotos img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:8px; background:var(--soft); cursor:zoom-in; display:block; }
@@ -408,12 +409,18 @@ export async function renderFicha(el, id, ctx) {
   const back = C.S.lcBack || 'locales-agenda';
   const backTxt = C.S.lcBack ? C.S.lcBackTxt || 'Locales' : 'Locales';
   const cab = `<span class="lc-head"><span class="lc-dni" style="font-size:13px">${esc(l.dni || '')}</span><span class="lc-st"><i style="background:${et_c}"></i>${esc(et_t)}</span><span>${esc(l.marca || '')}</span><span>${l.propio ? 'Propio' : 'Franquicia'}</span>${l.ciudad ? `<span>${esc(l.ciudad)}</span>` : ''}${l.responsable ? `<span>Lo lleva ${esc(l.responsable)}</span>` : ''}</span>`;
+  // Si se llega estudiando un acuerdo (acuerdos.html lo apunta), barra fija para volver a decidirlo
+  let ac = null; try { ac = JSON.parse(sessionStorage.getItem('sq-acuerdo') || 'null'); } catch { /* sin almacenamiento */ }
+  if (ac && (+ac.local !== id || Date.now() - ac.t > 4 * 3600e3)) ac = null;
+  const acHtml = ac ? `<div class="lc-ac"><span>${ac.pendiente ? 'Estás estudiando un acuerdo pendiente' : 'Vienes de un acuerdo'}: <b>${esc(ac.tipo)}</b> · ${esc(ac.quien)}</span><a class="btn primary" href="acuerdos.html?id=${+ac.id}">← Volver al acuerdo${ac.pendiente ? ' para decidir' : ''}</a><button class="btn ghost sm" id="lc-acx" aria-label="Quitar este aviso" title="Quitar este aviso">✕</button></div>` : '';
   el.innerHTML = `<div class="page">${C.headHtml(l.nombre || 'Local', cab, `<a class="btn" id="lc-back" aria-label="Volver a ${esc(backTxt)}" href="#${esc(back)}">←<span class="lc-bt"> Volver a ${esc(backTxt)}</span></a>`)}
+    ${acHtml}
     ${l.revisar ? `<div class="lc-note"><span><b>Por revisar.</b> ${esc(l.revisar_nota || '')}</span>${puede.has('datos') ? '<button class="btn sm" id="lc-revok">Ya está revisado</button>' : ''}</div>` : ''}
     <div class="lc-nav"><div class="lc-tabs" role="tablist">${tabs.map(([k, t]) => `<button data-tab="${k}" aria-selected="${k === tab}">${esc(t)}</button>`).join('')}</div>${accHtml}</div>${body}</div>`;
   // volver con el historial del navegador (mantiene filtros, orden y posición de la pantalla anterior)
   const bk = el.querySelector('#lc-back'); if (bk) bk.onclick = (e) => { if (C.S.lcBackHist && history.length > 1) { e.preventDefault(); history.back(); } };
   const again = () => renderFicha(el, id, C);
+  const acx = el.querySelector('#lc-acx'); if (acx) acx.onclick = () => { try { sessionStorage.removeItem('sq-acuerdo'); } catch { /* da igual */ } acx.closest('.lc-ac').remove(); };
   el.querySelectorAll('[data-arch]').forEach((b) => b.onclick = async () => { try { window.open(st.ver(b.dataset.arch), '_blank', 'noopener'); } catch (e) { C.err(e); } });
   el.querySelectorAll('img[data-foto]').forEach(async (im) => { try { im.src = await st.url(im.dataset.foto); im.onclick = () => window.open(st.ver(im.dataset.foto), '_blank', 'noopener'); } catch (e) { im.alt = 'sin acceso'; } });
   const subir = async (files, tipo) => {
