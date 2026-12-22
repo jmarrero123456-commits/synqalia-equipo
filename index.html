@@ -1235,7 +1235,7 @@ function renderSide() {
     // las cargas (P&L, Maxneo, stock), lo último del menú
     h += LC.cargasButtons(curG.id, cur);
     // Acuerdos de franquicia (planes de pago y bonificaciones de royalty, con firma): en el grupo de Franquicias
-    if (/franquic/i.test(curG.name || '')) h += `<button data-href="acuerdos.html"><span>Acuerdos y firmas</span></button><button data-href="peticiones.html"><span>Portal del franquiciado</span></button>`;
+    if (/franquic/i.test(curG.name || '')) h += `<button data-href="acuerdos.html"><span>Acuerdos y firmas</span></button><button data-href="peticiones.html"><span>Portal del franquiciado</span></button>${S.me.role === 'admin' ? '<button data-href="peticiones.html?ver"><span>Ver como franquiciado</span></button>' : ''}`;
     h += `<button class="nb" data-newboard="${esc(curG.id)}">+ Nuevo tablero</button>`;
   }
   if (S.me.role === 'admin') h += `<div class="sec">Administración</div><button data-go="team" aria-current="${cur('team')}">Equipo y accesos</button><button data-href="acuerdos.html">Acuerdos de franquicia</button>`;

@@ -39,15 +39,15 @@ async function init() {
   const [c, pub, emp] = await Promise.all([rpc('tk_config'), rpc('pf_publica'), rpc('app_empresa_actual')]);
   if (!c) { main.innerHTML = '<div class="card"><p class="msg">Tu cuenta no tiene acceso.</p></div>'; return; }
   CFG = c; EMPRESA = emp;
-  $('[data-v=publicar]').hidden = !pub; $('[data-v=accesos]').hidden = $('[data-v=ajustes]').hidden = !c.admin;
+  $('[data-v=publicar]').hidden = !pub; $('[data-v=ver]').hidden = $('[data-v=accesos]').hidden = $('[data-v=ajustes]').hidden = !c.admin;
   $$('#nav button').forEach((b) => b.onclick = () => ir(b.dataset.v));
-  $('#volver').onclick = () => { if (VISTA === 'ficha') return ir('bandeja'); if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) history.back(); else location.href = './'; };
-  const id = +new URLSearchParams(location.search).get('id'); ir(id ? 'ficha' : 'bandeja', id);
+  $('#volver').onclick = () => { if (VISTA === 'ficha') return ir('bandeja'); if (VISTA === 'ver') { location.href = './'; return; } if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) history.back(); else location.href = './'; };
+  const q = new URLSearchParams(location.search), id = +q.get('id'); if (q.has('ver') && c.admin) ir('ver', +q.get('ver')); else ir(id ? 'ficha' : 'bandeja', id);
 }
 function ir(v, id) {
   VISTA = v; $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === (v === 'ficha' ? 'bandeja' : v)));
-  history.replaceState(null, '', location.pathname + (v === 'ficha' ? '?id=' + id : '')); cargando();
-  ({ bandeja, publicar, accesos, ajustes, ficha: () => ficha(id) })[v]().catch((e) => { main.innerHTML = `<div class="card"><div class="err" role="alert">${esc(e.message)}</div></div>`; });
+  history.replaceState(null, '', location.pathname + (v === 'ficha' ? '?id=' + id : v === 'ver' ? '?ver=' + (id || '') : '')); main.classList.toggle('ancho', v === 'ver'); cargando();
+  ({ bandeja, publicar, accesos, ajustes, ficha: () => ficha(id), ver: () => ver(id) })[v]().catch((e) => { main.innerHTML = `<div class="card"><div class="err" role="alert">${esc(e.message)}</div></div>`; });
 }
 
 /* ---------- bandeja ---------- */
@@ -141,6 +141,30 @@ function editor(c, marcas) {
   }));
 }
 
+/* ---------- ver como franquiciado ---------- */
+// El portal de verdad dentro de un marco, con los datos de esa persona leídos con la sesión del administrador. No escribe nada.
+async function ver(id) {
+  const l = await rpc('pf_accesos'); if (VISTA !== 'ver') return;
+  main.innerHTML = `<div class="card vc"><label class="f">Ver el portal como<select id="vp"><option value="">Elige un franquiciado</option>${l.map((p) => `<option value="${p.persona_id}" ${p.persona_id === id ? 'selected' : ''}>${esc(p.nombre)} · ${p.salones.length === 1 ? esc(p.salones[0].nombre) : p.salones.length + ' salones'}</option>`).join('')}</select></label>
+    <div class="fil" role="group" aria-label="Tamaño"><button type="button" data-t="" aria-pressed="true">Ordenador</button><button type="button" data-t="movil" aria-pressed="false">Móvil</button></div><a class="enl" href="portal-franquiciado-provalliance.html" target="_blank" rel="noopener">Página de entrada</a>
+    <p class="msg">Solo lectura: no se envía nada y el franquiciado no se entera.</p></div><div id="vm"></div>`;
+  const pon = (p) => {
+    history.replaceState(null, '', location.pathname + '?ver=' + (p || ''));
+    if (!p) { $('#vm').innerHTML = '<div class="card"><p class="msg">Elige un franquiciado para recorrer su portal tal como él lo ve.</p></div>'; return; }
+    window.__pfVer = async (accion, d) => {
+      if (accion === 'inicio') return rpc('pf_ver', { p_persona: p });
+      if (accion === 'peticion' || accion === 'leer') { const x = await rpc('pf_ver', { p_persona: p, p_que: accion, p_id: d.id }); if (!x) throw new Error('No encontrado'); return x; }
+      if (accion === 'archivo') { const r = await rpc('pf_ver', { p_persona: p, p_que: d.contenido ? 'archivo_contenido' : 'archivo_mensaje', p_id: d.contenido || d.mensaje, p_i: d.i ?? null }); if (!r) throw new Error('Archivo no encontrado'); return st.ver(r); }
+      if (accion === 'salir') return null;
+      throw new Error('Estás viendo el portal como franquiciado: es solo lectura y no se envía nada.');
+    };
+    $('#vm').innerHTML = '<iframe title="Portal del franquiciado" src="portal-franquiciado-provalliance.html?ver"></iframe>';
+  };
+  $('#vp').onchange = (e) => pon(+e.target.value);
+  $$('.vc [data-t]').forEach((b) => b.onclick = () => { $$('.vc [data-t]').forEach((x) => x.setAttribute('aria-pressed', x === b)); $('#vm').className = b.dataset.t; });
+  pon(l.some((p) => p.persona_id === id) ? id : 0);
+}
+
 /* ---------- accesos ---------- */
 const ROL = { propietario: 'Propietario · todos sus salones', administrador: 'Administrador de salones · todos' };
 let Q = '';
@@ -148,9 +172,10 @@ async function accesos(aviso) {
   const l = await rpc('pf_accesos'); if (VISTA !== 'accesos') return;
   main.innerHTML = `${aviso ? `<div class="aviso" role="status">${esc(aviso)}</div>` : ''}<div class="card"><h1>Accesos al portal</h1><p class="sub">El propietario ve todos sus salones con un solo usuario. Si lo desea, puede haber además un usuario por salón. Al crear uno le llega un correo para poner su contraseña.</p></div>
     <label class="f">Buscar franquiciado o salón<input id="q" type="search" value="${esc(Q)}"></label><div class="card tw"><table><thead><tr><th>Franquiciado</th><th>Salones</th><th>Usuarios</th><th></th></tr></thead><tbody>${l.map((p) => `<tr data-p="${p.persona_id}"><td><b>${esc(p.nombre)}</b><div class="msg">${esc(p.email || 'Sin correo')}</div></td><td>${p.salones.map((s) => esc(s.nombre)).join('<br>')}</td>
-    <td>${p.usuarios.map((u) => `<div style="margin-bottom:8px"><b>${esc(u.nombre)}</b> ${u.activo ? (u.con_clave ? pill(['Activo', '#0F5F58', '#D5EFEA']) : u.pendiente ? pill(['Invitación por salir', '#8A4B08', '#FFF1DC']) : pill(['Invitado', '#1D4ED8', '#E7EEFE'])) : pill(['Sin acceso', '#B4233A', '#FCE8EC'])}<div class="msg">${esc(u.email)} · ${esc(ROL[u.rol] || 'Solo ' + (p.salones.find((s) => s.id === u.local_id)?.nombre || 'un salón que ya no es suyo'))}${u.ultimo ? ' · entró el ' + fd(u.ultimo) : ''}</div><div class="adj">${u.activo ? `<button data-u="${u.id}" data-a="invitar">Reenviar invitación</button><button data-u="${u.id}" data-a="quitar">Quitar acceso</button>` : `<button data-u="${u.id}" data-a="devolver">Devolver acceso</button>`}</div></div>`).join('') || '<span class="msg">Ninguno</span>'}</td><td><button class="b" data-n>Crear usuario</button></td></tr>`).join('')}</tbody></table></div>`;
+    <td>${p.usuarios.map((u) => `<div style="margin-bottom:8px"><b>${esc(u.nombre)}</b> ${u.activo ? (u.con_clave ? pill(['Activo', '#0F5F58', '#D5EFEA']) : u.pendiente ? pill(['Invitación por salir', '#8A4B08', '#FFF1DC']) : pill(['Invitado', '#1D4ED8', '#E7EEFE'])) : pill(['Sin acceso', '#B4233A', '#FCE8EC'])}<div class="msg">${esc(u.email)} · ${esc(ROL[u.rol] || 'Solo ' + (p.salones.find((s) => s.id === u.local_id)?.nombre || 'un salón que ya no es suyo'))}${u.ultimo ? ' · entró el ' + fd(u.ultimo) : ''}</div><div class="adj">${u.activo ? `<button data-u="${u.id}" data-a="invitar">Reenviar invitación</button><button data-u="${u.id}" data-a="quitar">Quitar acceso</button>` : `<button data-u="${u.id}" data-a="devolver">Devolver acceso</button>`}</div></div>`).join('') || '<span class="msg">Ninguno</span>'}</td><td><button class="b" data-n>Crear usuario</button><button class="b" data-vc style="margin-top:6px">Ver como</button></td></tr>`).join('')}</tbody></table></div>`;
   const fil = () => { Q = $('#q').value; const t = Q.toLowerCase(); $$('tr[data-p]').forEach((r) => { const p = l.find((x) => x.persona_id === +r.dataset.p); r.hidden = t && ![p.nombre, p.email, ...p.salones.map((s) => s.nombre)].join(' ').toLowerCase().includes(t); }); };
   $('#q').oninput = fil; fil();
+  $$('[data-vc]').forEach((b) => b.onclick = () => ir('ver', +b.closest('tr').dataset.p));
   $$('[data-u]').forEach((b) => b.onclick = () => { if (b.dataset.a === 'quitar' && !confirm('Deja de poder entrar al momento. ¿Quitar el acceso?')) return; hacer(b, main, async () => { await rpc('pf_usuario_accion', { p_id: +b.dataset.u, p_accion: b.dataset.a }); const r = b.dataset.a === 'invitar' ? await enviarYa() : null; await accesos(b.dataset.a === 'invitar' ? textoEnvio(r) : 'Hecho.'); }); });
   $$('[data-n]').forEach((b) => b.onclick = () => crear(l.find((x) => x.persona_id === +b.closest('tr').dataset.p)));
 }
@@ -168,8 +193,8 @@ async function ajustes(aviso) {
   CFG = await rpc('tk_config'); const rem = await rpc('pf_remitente'); if (VISTA !== 'ajustes') return;
   const opG = (v) => `<option value="">Nadie</option>${CFG.gente.map((g) => `<option value="${esc(g.email)}" ${g.email === v ? 'selected' : ''}>${esc(g.nombre)}</option>`).join('')}`;
   const horas = (m) => String(Math.round((m || 0) / 6) / 10).replace('.', ',');
-  main.innerHTML = `${aviso ? `<div class="aviso" role="status">${esc(aviso)}</div>` : ''}<div class="card"><h1>Ajustes</h1><p class="sub">Quién atiende cada cosa y en cuánto tiempo. Si un departamento no tiene a nadie, sus peticiones llegan al administrador.</p></div>
-    <div class="card col" id="rem"><h2>Correo de salida</h2><p class="msg" style="margin:0">Mientras no haya un buzón propio del portal, los correos pueden salir del Outlook de una persona. Con «Nadie», esperan en cola.</p><div class="row"><select style="flex:1" aria-label="Quién envía">${opG(rem)}</select><button class="b">Guardar</button></div></div>
+  main.innerHTML = `${aviso ? `<div class="aviso" role="status">${esc(aviso)}</div>` : ''}<div class="card"><h1>Ajustes</h1><p class="sub">No hace falta tocar nada para empezar: lo que no tenga a nadie puesto le llega al administrador. Aquí eliges quién contesta cada cosa y en cuánto tiempo.</p></div>
+    <div class="card col" id="rem"><h2>Correo de salida</h2><p class="msg" style="margin:0">Desde qué correo reciben los franquiciados sus invitaciones y avisos. Solo hace falta al invitar al primero; hasta entonces no sale ninguno.</p><div class="row"><select style="flex:1" aria-label="Quién envía">${opG(rem)}</select><button class="b">Guardar</button></div></div>
     ${CFG.departamentos.map((d) => `<div class="card col" data-d="${esc(d.id)}"><h2 style="margin:0">${esc(d.nombre)}</h2>${d.tipo === 'area_manager' ? '<p class="msg" style="margin:0">La atiende el área manager de cada salón.</p>' : `<div class="chips">${d.personas.map((e) => `<span class="chip">${esc(gente(e))}<button data-x="${esc(e)}" aria-label="Quitar a ${esc(gente(e))}">×</button></span>`).join('') || '<span class="msg">Sin nadie todavía.</span>'}</div><label class="f">Añadir persona<select data-add>${opG('').replace('Nadie', 'Elige…')}</select></label>`}${d.id === 'comunicacion' ? '<p class="msg" style="margin:0">Quien esté aquí puede publicar en el portal.</p>' : `<label class="f">Si se pasa el plazo, avisar también a<select data-resp>${opG(d.responsable)}</select></label>`}</div>`).join('')}
     <div class="card tw" id="te"><h2>Temas y plazos, en horas laborables</h2><table><thead><tr><th>Tema</th><th>Departamento</th><th>Respuesta automática</th><th>Plazo</th><th>Si es urgente</th><th>Activo</th><th></th></tr></thead><tbody>${CFG.temas.map((t) => `<tr data-t="${t.id}"><td><b>${esc(t.nombre)}</b></td><td><select data-dep aria-label="Departamento">${CFG.departamentos.filter((d) => d.id !== 'comunicacion').map((d) => `<option value="${esc(d.id)}" ${d.id === t.departamento ? 'selected' : ''}>${esc(d.nombre)}</option>`).join('')}</select></td><td><textarea data-ra rows="2" aria-label="Respuesta automática" placeholder="Además del aviso de recibido">${esc(t.respuesta_auto || '')}</textarea></td><td><input data-p2 inputmode="decimal" aria-label="Plazo" value="${horas(t.plazos[2])}" style="min-width:64px"></td><td>${t.urgencia ? `<input data-p1 inputmode="decimal" aria-label="Plazo urgente" value="${horas(t.plazos[1])}" style="min-width:64px">` : '—'}</td><td><input type="checkbox" data-ac aria-label="Activo" ${t.activo ? 'checked' : ''} style="width:20px;height:20px"></td><td><button class="b">Guardar</button></td></tr>`).join('')}</tbody></table></div>
     <div class="card col" id="tr"><h2>Terceros</h2>${[...CFG.terceros, { id: '', nombre: '', email: '' }].map((t) => `<div class="row" data-te="${t.id}"><label class="f" style="flex:1">${t.id ? 'Nombre' : 'Añadir otro'}<input data-n value="${esc(t.nombre)}"></label><label class="f" style="flex:1">Correo de soporte<input data-c type="email" value="${esc(t.email || '')}"></label><button class="b" style="align-self:flex-end">Guardar</button></div>`).join('')}</div>`;
