@@ -346,7 +346,21 @@ function ponPeriodo(D, filas, dR = null) {
       unidades_producto: +a.up || 0, tickets_mujer: +a.tw || 0, tickets_hombre: +a.th || 0,
       tmm: a.tw ? a.iw / a.tw : null, tmh: a.th ? a.ih / a.th : null, ocupacion: null, horas: null, ...(horasMes(s, r.p, dR?.[0], dR?.[1]) || {}) });
   }
+  // Familias de servicio y marcas de producto del periodo por días (Jaime, 22/12: siempre, en red, marca, salón y estilista).
+  // La venta diaria no trae familia ni marca: se toma el reparto de los meses del periodo y se escala a la facturación del periodo.
+  if (dR) {
+    const ms = mesesDe(dR[0], dR[1]);
+    for (const s of D.shops) {
+      const m = s.m.R; let t = 0, py = 0; const acc = { fam: new Map(), br: new Map() };
+      for (const k of ms) { const x = s.m[k]; if (!x) continue; t += x.t || 0; py += x.py || 0;
+        for (const key of ['fam', 'br']) for (const e of x[key] || []) { const o = acc[key].get(e[0]) || [e[0], 0, 0, null, null, e[5] || null]; o[1] += +e[1] || 0; o[2] += +e[2] || 0; if (e[3] != null) o[3] = (o[3] || 0) + +e[3]; if (e[4] != null) o[4] = (o[4] || 0) + +e[4]; acc[key].set(e[0], o); } }
+      const f = t > 0 ? m.t / t : 0, g = py > 0 ? m.py / py : 0;
+      for (const key of ['fam', 'br']) m[key] = [...acc[key].values()].map((o) => [o[0], o[1] * f, o[2] * g, o[3] == null ? null : o[3] * f, o[4] == null ? null : o[4] * f, o[5]]);
+    }
+  }
 }
+// Meses (AAAA-MM) que toca un rango de días.
+function mesesDe(d0, d1) { const ms = []; for (let mk = d0.slice(0, 7); mk <= d1.slice(0, 7); ) { ms.push(mk); const [y, mm] = mk.split('-').map(Number); mk = mm === 12 ? `${y + 1}-01` : `${y}-${String(mm + 1).padStart(2, '0')}`; } return ms; }
 const TABS = [['equipo', 'Equipo'], ['producto', 'Productos'], ['servicio', 'Servicios'], ['dia', 'Día a día'], ['resumen', 'Resumen'], ['comparativo', 'Comparativo día a día']];
 export async function renderDashboard(el, sid, ctx) {
   C = ctx || C; css();
@@ -566,7 +580,6 @@ export async function renderDashboard(el, sid, ctx) {
       // Para el director: primero cómo va cada área manager en el total de sus salones; pulsar una entra en su vista.
       const porAm = isAdmin() && !F.am ? `<h3>Por área manager <span class="sub">· pulsa una para ver sus salones</span></h3>` + tabla(ams.map((m) => { const ss = S.filter((s) => s.am === m); const mc = [...new Set(ss.map((s) => s.marca))]; return { l: m || 'Sin área manager', c: `${ss.length} ${ss.length === 1 ? "salón" : "salones"} · ${mc.join(', ')}`, a: shopAgg(ss, MS), go: [], am: m }; }).filter((r) => r.a.tot || r.a.py), 'Área manager') : '';
       body = porAm + `<h3>Por marca</h3>` + tabla(marcas.map((m) => { const ss = S.filter((s) => s.marca === m); return { l: m, c: ss.length + ' salones', a: shopAgg(ss, MS), go: [m] }; }), 'Marca')
-        + `<h3>O directamente al salón</h3>` + tabla(S.map((s) => ({ l: s.n, c: `${s.marca} · ${s.am}`, a: shopAgg([s], MS), go: [s.marca, s.id] })), 'Salón')
         + equipoSalon(S)
         + `<div class="eq-ch">${barras(sumBy(S, 'fam'), 'Servicios por familia', 'fam', tkDe(S))}${barras(sumBy(S, 'br'), 'Producto por marca', 'br')}</div>`
         + evo(MES.map((_, k) => [S.reduce((u, x) => u + (x.m[mkOf(k)]?.t || 0), 0), S.reduce((u, x) => u + refDe(x.m[mkOf(k)]), 0)]));
@@ -595,7 +608,12 @@ export async function renderDashboard(el, sid, ctx) {
         const salones = [...new Set(porMes.flat().map((r) => r.salon))];
         const det = F.det[id];
         if (!det) detalleProf(F.anio, id).then((d) => { F.det[id] = d; if (F.path[2] === id) draw(); }).catch(() => { F.det[id] = { des: [], ex: [] }; });
-        const dd = (det?.des || []).filter((r) => MS.includes(r.mes.slice(0, 7))); const exOf = (mk2) => (det?.ex || []).filter((r) => r.mes.slice(0, 7) === mk2).map((r) => r.extra).filter(Boolean);
+        // Con periodo por días el detalle del estilista es mensual: se toman los meses del periodo y se escalan a lo que facturó en él.
+        let dd;
+        if (porDias) {
+          const ms = mesesDe(dR[0], dR[1]); const tM = ms.reduce((u, k) => u + agg(porMes[+k.slice(5, 7) - 1] && k.slice(0, 4) === String(F.anio) ? porMes[+k.slice(5, 7) - 1] : []).tot, 0); const f = tM > 0 ? a.tot / tM : 0;
+          dd = (det?.des || []).filter((r) => ms.includes(r.mes.slice(0, 7))).map((r) => ({ ...r, importe: (+r.importe || 0) * f, importe_py: null, unidades: r.unidades == null ? null : +r.unidades * f }));
+        } else dd = (det?.des || []).filter((r) => MS.includes(r.mes.slice(0, 7))); const exOf = (mk2) => (det?.ex || []).filter((r) => r.mes.slice(0, 7) === mk2).map((r) => r.extra).filter(Boolean);
         const suma = (tipo) => { const m = new Map(); for (const r of dd.filter((x) => x.tipo === tipo)) { const k = r.etiqueta; if (!m.has(k)) m.set(k, { l: k, v: 0, py: 0, u: 0, ex: r.extra || {}, ts: 0, mg: 0 }); const o = m.get(k); o.v += +r.importe || 0; o.py += +r.importe_py || 0; o.u += +r.unidades || 0; o.ts += (+r.extra?.pct_tickets || 0) * (+r.unidades || 0); o.mg += (+r.extra?.margen || 0) * (+r.importe || 0); } return [...m.values()].sort((x, y) => y.v - x.v); };
         const uFam = new Map(); for (const o of suma('servicio')) { const k2 = o.ex.familia || ''; uFam.set(k2, (uFam.get(k2) || 0) + o.u); }
         const fam = suma('familia_servicio').map((o) => [o.l, o.v, 0, null, uFam.has(o.l) ? uFam.get(o.l) : null]);
