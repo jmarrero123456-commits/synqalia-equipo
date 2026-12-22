@@ -111,7 +111,8 @@ export function valores(a: Acuerdo, c: Compania): Record<string, string> {
     v.dia_pago = String(d.dia_pago || 15);
     v['ficha.nombre'] = d.ficha_nombre || a.local_nombre || '[NOMBRE DE LA FICHA]';
     v['ficha.enlace'] = d.ficha_enlace || 'enlace pendiente';
-    v.cuenta_gestion = d.cuenta_gestion || '[CUENTA DE GESTIÓN]';
+    v.email_alta = d.email_alta || 'la dirección que te indique tu área manager';
+    v.cuenta_gestion = d.cuenta_gestion || d.email_alta || '[CUENTA DE GESTIÓN]';
     v.respuestas_auto = d.respuestas_auto === false
       ? 'La Compañía responderá las reseñas de forma manual.'
       : 'El Franquiciado autoriza a la Compañía a responder de forma automática, en nombre del Salón, las reseñas de cuatro y cinco estrellas, con textos acordes a la imagen de la marca.';
@@ -203,14 +204,15 @@ function bloqueFirmas(m: Maqueta, a: Acuerdo, c: Compania, v: Record<string, str
   m.y = y0 - 16 - ALTO_CAJA - 50;
 }
 
-export async function documento(a: Acuerdo, pl: Plantilla, c: Compania, sobre?: Sobre): Promise<Uint8Array> {
+// anexo: plantilla que va en página aparte después de las firmas (p. ej. la guía de alta en Google)
+export async function documento(a: Acuerdo, pl: Plantilla, c: Compania, sobre?: Sobre, anexo?: Plantilla | null): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(ansi(`${a.numero || 'Borrador'} · ${pl.titulo}`)); pdf.setCreator('Synqalia'); pdf.setProducer('Synqalia');
   const m = new Maqueta(pdf, `${a.numero || 'BORRADOR'} · ${pl.titulo} · plantilla v${pl.version}`);
   await m.init();
   const v = valores(a, c);
   const cal: any[] = a.datos?.calendario || [];
-  for (const bloque of pl.cuerpo.replace(/\r/g, '').split(/\n{2,}/)) {
+  const pintar = (cuerpo: string) => { for (const bloque of cuerpo.replace(/\r/g, '').split(/\n{2,}/)) {
     const b = bloque.trim(); if (!b) continue;
     if (b === '{{tabla_cuotas}}') {
       const tot = cal.reduce((t, x) => t + (+x.importe || 0), 0);
@@ -232,8 +234,10 @@ export async function documento(a: Acuerdo, pl: Plantilla, c: Compania, sobre?: 
     if (t.startsWith('# ')) m.texto(t.slice(2), { negrita: true, tam: 13, centro: true, antes: 4, interlinea: 19 });
     else if (t.startsWith('## ')) m.texto(t.slice(3), { negrita: true, tam: 10.5, antes: 8 });
     else m.texto(t, { antes: 5 });
-  }
+  } };
+  pintar(pl.cuerpo);
   bloqueFirmas(m, a, c, v, sobre);
+  if (anexo?.cuerpo?.trim()) { m.nueva(); pintar(anexo.cuerpo); }
   if (sobre?.id) for (const p of pdf.getPages()) p.drawText(ansi(`Synqalia · ID del documento: ${sobre.id}`), { x: M, y: A4[1] - 34, size: 7.5, font: m.reg, color: gris });
   if (!a.numero) {
     for (const p of pdf.getPages()) p.drawText('BORRADOR', { x: 150, y: 400, size: 90, font: m.neg, color: rgb(0.85, 0.85, 0.85), opacity: 0.35, rotate: { type: 'degrees', angle: 35 } as any });
