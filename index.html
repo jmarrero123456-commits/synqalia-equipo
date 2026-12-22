@@ -1154,12 +1154,13 @@ function route() {
   if (h.startsWith('board-')) { const id = +h.slice(6); if (board(id)) S.view = { kind: 'board', id }; }
   else if (h.startsWith('space-')) S.view = { kind: 'space', id: h.slice(6) };
   else if (/^(presupuesto|pagos|peticiones|locales|local|redpermisos|deuda|compras|seguimiento|retro|pyg|pygcarga|equipo|equipocarga|stock|stockcarga|trabajadores|nominascarga|resenas|adquisiciones|maestro|edu)-/.test(h)) { const i = h.indexOf('-'); S.view = { kind: h.slice(0, i), id: h.slice(i + 1) }; }
-  // aviso de una conversación: «local-1056-c5» (o «-n9», nota suelta) abre el Historial de la ficha en esa conversación
-  const conv = /^local-(\d+)-([cn]\d+)$/.exec(h); S.sgIr = conv ? conv[2] : null;
-  if (conv) { S.view.id = conv[1]; S.lcTab = 'historial'; S.sgFil = ''; }
   else if (h.startsWith('com-')) S.view = CM.parseHash(h);
   else if (h === 'team' && S.me.role === 'admin') S.view = { kind: 'team' };
   else S.view = { kind: 'home' };
+  // Va después de la cadena de arriba, nunca en medio: la partiría y todas las pestañas acabarían en la portada.
+  // aviso de una conversación: «local-1056-c5» (o «-n9», nota suelta) abre el Historial de la ficha en esa conversación
+  const conv = /^local-(\d+)-([cn]\d+)$/.exec(h); S.sgIr = conv ? conv[2] : null;
+  if (conv) { S.view.id = conv[1]; S.lcTab = 'historial'; S.sgFil = ''; }
   if (S.view.kind === 'home' && esAM()) { S.view = { kind: 'space', id: grupoAM() }; S.curHash = 'space-' + S.view.id; history.replaceState(null, '', location.pathname + location.search + '#' + S.curHash); }
   PR.navega();
   renderShell();
