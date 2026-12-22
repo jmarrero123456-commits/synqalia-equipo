@@ -112,6 +112,15 @@ export function venceTag(fin, nota) {
   return `<span class="lc-vence" style="background:${col}" title="Fin del contrato de franquicia">${esc([t, nota].filter(Boolean).join(' · '))}</span>`;
 }
 
+// Celda «Fin de contrato» de la lista: rojo si ya venció, naranja si vence en un año o menos.
+function venceCel(c) {
+  if (!c?.fin_contrato) return '<td title="Sin fecha de contrato registrada"><span class="muted">—</span></td>';
+  const f = new Date(c.fin_contrato + 'T12:00:00'), d = Math.round((f - Date.now()) / 864e5);
+  const col = d < 0 ? '#e2445c' : d <= 365 ? '#fdab3d' : '';
+  const nota = c.contrato_nota ? `<span class="rl-sub">${esc(c.contrato_nota)}</span>` : '';
+  return `<td data-v="${+f}" style="white-space:nowrap">${col ? `<span class="lc-vence" style="background:${col};margin-left:0" title="${d < 0 ? 'Contrato vencido' : 'Vence en un año o menos'}">${esc(fd(c.fin_contrato))}</span>` : esc(fd(c.fin_contrato))}${nota}</td>`;
+}
+
 /* ---------- datos ---------- */
 async function loadLocales() {
   const { data, error } = await C.sb.from('locales')
@@ -149,6 +158,9 @@ export async function renderLista(el, sid, ctx) {
     const modelo = fijo || F.modelo || 'todos';
     const est = F.estado || 'vivos';
     const q = (F.q || '').trim().toLowerCase();
+    // Las columnas siguen al filtro: «Modelo» solo si se mezclan los dos y el contrato solo si hay franquicias.
+    const verModelo = dosModelos && modelo === 'todos';
+    const verContrato = modelo !== 'propio' && all.some((l) => !l.propio);
     const esAm = (l) => !F.am || (amDe(l) || '-') === F.am;
     const list = all.filter((l) => (modelo === 'todos' || (modelo === 'propio') === !!l.propio)
       && (est === 'todos' || (est === 'vivos' ? ['explotacion', 'apertura'].includes(l.estado) : est === 'revisar' ? l.revisar : l.estado === est))
@@ -168,8 +180,8 @@ export async function renderLista(el, sid, ctx) {
         ${todosMios ? '' : `<label style="font-size:13px;display:flex;gap:6px;align-items:center;padding-bottom:8px"><input type="checkbox" id="lc-mios" ${F.mios ? 'checked' : ''}> Solo los que llevo yo</label>`}
         ${exporta ? `<span style="margin-left:auto;display:flex;gap:8px"><button class="btn" id="lc-print-b" ${list.length ? '' : 'disabled'}>Imprimir</button><button class="btn" id="lc-xls" ${list.length ? '' : 'disabled'}>Exportar a Excel</button></span>` : ''}
       </div>
-      <div class="lc-wrap"><table class="lc-t"><thead><tr><th>ID de salón</th><th>Local</th><th>Marca</th>${dosModelos ? '<th>Modelo</th>' : ''}<th>Titular</th><th>Situación</th><th>Ciudad</th>${todosMios ? '' : '<th>Lo lleva</th>'}<th>Última interacción</th></tr></thead><tbody>
-      ${list.map((l) => { const [t, c] = ESTADO[l.estado] || [l.estado, '#ccc']; return `<tr data-l="${l.id}"><td class="lc-dni">${esc(l.dni || '')}</td><td><b>${esc(l.nombre || '')}</b>${l.revisar ? ' <span class="lc-rev" title="' + esc(l.revisar_nota || '') + '">· revisar</span>' : ''}${!l.propio && contrato.has(l.id) && (new Date(contrato.get(l.id).fin_contrato) - Date.now() < 365 * 864e5 || contrato.get(l.id).contrato_nota) ? venceTag(contrato.get(l.id).fin_contrato, contrato.get(l.id).contrato_nota) : ''}</td><td>${esc(l.marca || '')}</td>${dosModelos ? `<td>${l.propio ? 'Propio' : 'Franquicia'}</td>` : ''}<td>${esc((l.propio ? l.sociedad : l.franquiciado) || '')}</td><td><span class="lc-st"><i style="background:${c}"></i>${esc(t)}</span></td><td>${esc(l.ciudad || l.provincia || '')}</td>${todosMios ? '' : `<td>${esc(l.responsable || '')}</td>`}<td>${hace(ultima.get(l.id))}</td></tr>`; }).join('') || '<tr><td colspan="9"><div class="empty">No hay locales con estos filtros.</div></td></tr>'}
+      <div class="lc-wrap"><table class="lc-t"><thead><tr><th>ID de salón</th><th>Local</th><th>Marca</th>${verModelo ? '<th>Modelo</th>' : ''}<th>Titular</th>${verContrato ? '<th>Fin de contrato</th>' : ''}<th>Situación</th><th>Ciudad</th>${todosMios ? '' : '<th>Lo lleva</th>'}<th>Última interacción</th></tr></thead><tbody>
+      ${list.map((l) => { const [t, c] = ESTADO[l.estado] || [l.estado, '#ccc']; return `<tr data-l="${l.id}"><td class="lc-dni">${esc(l.dni || '')}</td><td><b>${esc(l.nombre || '')}</b>${l.revisar ? ' <span class="lc-rev" title="' + esc(l.revisar_nota || '') + '">· revisar</span>' : ''}</td><td>${esc(l.marca || '')}</td>${verModelo ? `<td>${l.propio ? 'Propio' : 'Franquicia'}</td>` : ''}<td>${esc((l.propio ? l.sociedad : l.franquiciado) || '')}</td>${verContrato ? venceCel(l.propio ? null : contrato.get(l.id)) : ''}<td><span class="lc-st"><i style="background:${c}"></i>${esc(t)}</span></td><td>${esc(l.ciudad || l.provincia || '')}</td>${todosMios ? '' : `<td>${esc(l.responsable || '')}</td>`}<td>${hace(ultima.get(l.id))}</td></tr>`; }).join('') || '<tr><td colspan="${7 + verModelo + verContrato + !todosMios}"><div class="empty">No hay locales con estos filtros.</div></td></tr>'}
       </tbody></table></div></div>`;
     const qi = el.querySelector('#lc-q');
     qi.oninput = () => { F.q = qi.value; clearTimeout(F.t); F.t = setTimeout(() => { draw(); const n = el.querySelector('#lc-q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 200); };
@@ -184,6 +196,7 @@ export async function renderLista(el, sid, ctx) {
       const cols = [
         { t: 'ID de salón', w: 12, v: (l) => l.dni }, { t: 'Local', w: 38, v: (l) => l.nombre }, { t: 'Marca', w: 20, v: (l) => l.marca },
         { t: 'Tipo', w: 11, v: (l) => (l.propio ? 'Propio' : 'Franquicia') }, { t: 'Titular', w: 34, v: (l) => (l.propio ? l.sociedad : l.franquiciado) },
+        ...(verContrato ? [{ t: 'Fin de contrato', w: 15, v: (l) => (l.propio ? '' : fd(contrato.get(l.id)?.fin_contrato)) }] : []),
         { t: 'Situación', w: 15, v: (l) => ESTADO[l.estado]?.[0] || l.estado }, { t: 'Ciudad', w: 20, v: (l) => l.ciudad }, { t: 'Provincia', w: 16, v: (l) => l.provincia },
         { t: 'Área manager', w: 22, v: (l) => l.responsable || l.responsable_email }, { t: 'Última interacción', w: 17, v: (l) => fd(ultima.get(l.id)) },
       ];

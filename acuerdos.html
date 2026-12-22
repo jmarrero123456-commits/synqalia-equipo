@@ -58,7 +58,7 @@ button:disabled{opacity:.5;cursor:default}
 <main id="main"><div class="card"><p class="msg">Cargando…</p></div></main>
 <script src="sesion.js"></script>
 <script type="module">
-import { instalar as ordenarTablas } from './ordenar.js?v=2'; ordenarTablas();
+import { instalar as ordenarTablas } from './ordenar.js?v=3'; ordenarTablas();
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const sb = createClient('https://bijxbyoahhbvvegvwrlu.supabase.co', 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6');
 window.__sb = sb; window.__sqReady = Promise.resolve();
