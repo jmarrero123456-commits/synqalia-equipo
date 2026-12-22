@@ -595,7 +595,7 @@ export async function renderDashboard(el, sid, ctx) {
       if (P.length === 2) {
         a = shopAgg([s], MS);
         body = tabla(profsDe(s).map(([id, x]) => ({ l: x.nombre, c: x.categoria || '', a: agg(x.rs), go: [s.marca, s.id, id] })), 'Profesional')
-          + equipoSalon([s]) + prodEsp(profsDe(s))
+          + equipoSalon([s])
           + `<div class="eq-ch">${barras(sumBy([s], 'fam'), 'Servicios por familia', 'fam', tkDe([s]), benchDe(s, 'fam'))}${barras(sumBy([s], 'br'), 'Producto por marca', 'br', 0, benchDe(s, 'br'))}</div>`
           + evo(MES.map((_, k) => [s.m[mkOf(k)]?.t || 0, refDe(s.m[mkOf(k)])]));
       } else {
