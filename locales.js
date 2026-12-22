@@ -1,11 +1,11 @@
 import * as DD from './deuda.js?v=5';
 import * as CP from './compras.js?v=7';
 import * as SG from './seguimiento.js?v=20261222t';
-import * as RT from './retro.js?v=2';
+import * as RT from './retro.js?v=3';
 import * as PG from './pyg.js?v=9';
 import { redStorage, isRedRef } from './storage.js?v=20261222t';
 import * as MS from './maestro.js?v=2';
-import * as GR from './resenas.js?v=20261222x';
+import * as GR from './resenas.js?v=20261222y';
 import * as RL from './red-lista.js?v=1';
 import * as LX from './locales-exportar.js?v=1';
 import * as CT from './contratos.js?v=1';
@@ -76,7 +76,7 @@ function css() {
 /* ---------- navegación ---------- */
 export function sideButtons(sid, cur, ctx) {
   C = ctx || C; // la barra lateral se pinta antes que cualquier pantalla de este módulo
-  if (!isRed(sid)) return RT.esRetro(sid) ? `<button data-lcv="retro" aria-current="${cur('retro', sid)}">Retroplanning</button>` : '';
+  if (!isRed(sid)) return '';
   const lbl = sid === 'agenda' ? 'Locales' : 'Mis salones';
   let h = `<button data-lcv="locales" aria-current="${cur('locales', sid)}">${lbl}</button>`;
   if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="pyg" aria-current="${cur('pyg', sid)}">Resultados de salones</button>`;
@@ -86,7 +86,6 @@ export function sideButtons(sid, cur, ctx) {
   if ((sid === 'propios' || sid === 'agenda') && isAdmin()) h += `<button data-lcv="trabajadores" aria-current="${cur('trabajadores', sid)}">Trabajadores</button>`;
   if (sid === 'franquicias' || (sid === 'agenda' && (isAdmin() || (C.S.spaces || []).some((x) => x.id === 'franquicias')))) h += `<button data-lcv="deuda" aria-current="${cur('deuda', sid)}">Deuda</button>`;
   h += `<button data-lcv="seguimiento" aria-current="${cur('seguimiento', sid)}">Seguimiento mensual</button>`;
-  h += `<button data-lcv="retro" aria-current="${cur('retro', sid)}">Retroplanning</button>`;
   if (sid !== 'agenda' || isAdmin()) h += `<button data-lcv="compras" aria-current="${cur('compras', sid)}">Compras y objetivos</button>`;
   if (sid === 'agenda' && isAdmin()) h += `<button data-lcv="redpermisos" aria-current="${cur('redpermisos', sid)}">Permisos de la ficha</button>`;
   return h;
@@ -260,8 +259,11 @@ export async function renderFicha(el, id, ctx) {
   if (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL)) tabs.push(['google', 'Google']);
   tabs.push(['historial', `Historial (${eventos.length + etapas.length})`], ['expedientes', `Expedientes (${items.length + xima.length})`]);
   if (!l.propio && (puede.has('deuda') || isAdmin())) tabs.push(['deuda', 'Deuda']);
+  const llevaLocal = [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL);
+  if (!l.propio && (isAdmin() || llevaLocal || puede.has('deuda'))) tabs.push(['acuerdos', 'Acuerdos']);
   if (ct.contratos.length || ct.nivel === 'documento') tabs.push(['contratos', 'Contratos']);
   tabs.push(['compras', 'Compras'], ['fotos', 'Fotos'], ['codigos', `Códigos (${codigos.length})`]);
+  if (C.S.lcTab === 'retro') C.S.lcTab = 'expedientes'; // el retroplanning cuelga de cada proyecto
   if (C.S.lcTab === 'seguimiento') C.S.lcTab = 'historial'; // Seguimiento va ahora dentro de Historial
   const tab = tabs.some(([k]) => k === (C.S.lcTab || 'resumen')) ? (C.S.lcTab || 'resumen') : 'resumen';
   const st = redStorage(sb);
@@ -342,7 +344,7 @@ export async function renderFicha(el, id, ctx) {
   } else if (tab === 'expedientes') {
     const xl = xima.map((x) => `<div class="r" data-xima="${esc(x.id)}"><span class="t">${esc(x.nombre || x.id)}</span><span class="tag muted">Xima · ${x.modo === 'inversion' ? 'Sólo obra' : 'Estudio'}</span><span class="d">${esc(x.estado || '')}</span></div>`).join('');
     body = `<div class="card"><h3>Fichas enlazadas</h3><p class="sub">Obras de Works, fichas de Expansión y estudios de Xima de este local.</p><div class="rows">${items.map((it) => { const b = C.board(it.board_id); return `<div class="r" data-open="${it.id}"><span class="t">${esc(it.name)}</span><span class="tag muted">${esc((C.space(b?.space_id)?.name || '') + ' · ' + (b?.name || ''))}</span><span class="d">${esc(C.groupOf(b, it.group_id)?.title || '')}</span></div>`; }).join('')}${xl}${items.length + xima.length ? '' : '<div class="empty">No hay fichas enlazadas que puedas ver.</div>'}</div>
-      ${puede.has('expedientes') ? `<div class="lc-form" style="margin-top:12px"><label class="field"><span>Enlazar un estudio de Xima</span><select class="input" id="lc-xsel"><option value="">Cargando estudios…</option></select></label><div><button class="btn" id="lc-xgo">Enlazar</button></div></div>` : ''}</div>`;
+      ${puede.has('expedientes') ? `<div class="lc-form" style="margin-top:12px"><label class="field"><span>Enlazar un estudio de Xima</span><select class="input" id="lc-xsel"><option value="">Cargando estudios…</option></select></label><div><button class="btn" id="lc-xgo">Enlazar</button></div></div>` : ''}</div><div id="lc-retro" style="display:grid;gap:14px;margin-top:14px"></div>`;
   } else if (tab === 'fotos') {
     const [fa, fv] = await Promise.all([
       sb.from('local_archivos').select('*').eq('company_id', EMPRESA()).eq('local_id', id).eq('tipo', 'foto').order('created_at', { ascending: false }),
@@ -362,6 +364,21 @@ export async function renderFicha(el, id, ctx) {
     body = await CP.fichaCompras(id, C);
   } else if (tab === 'deuda') {
     body = await DD.fichaDeuda(id, C);
+  } else if (tab === 'acuerdos') {
+    // Bonificaciones y planes de pago del salón: el área manager los pide desde aquí y los aprueba su responsable (acuerdos.html)
+    const { data: acs } = await sb.from('acuerdos').select('id,tipo,numero,estado,importe,desde,hasta,datos,propuesto_por,propuesto_at,created_at')
+      .eq('company_id', EMPRESA()).eq('local_id', id).order('created_at', { ascending: false });
+    const EST = { borrador: 'Borrador', pendiente: 'Pendiente de aprobar', devuelto: 'Devuelto para cambios', rechazado: 'Rechazado', aprobado: 'Aprobado', en_firma: 'En firma', firmado: 'Firmado', anulado: 'Anulado', caducado: 'Caducado' };
+    const que = (a) => a.tipo === 'plan_pago'
+      ? `Plan de pago · ${Math.round(+a.importe || 0).toLocaleString('es-ES', { useGrouping: 'always' })} € en ${(a.datos?.calendario || []).length} cuotas`
+      : `Bonificación de royalty · ${a.datos?.porcentaje ? a.datos.porcentaje + ' %' : a.datos?.importe_mes ? Math.round(+a.datos.importe_mes).toLocaleString('es-ES', { useGrouping: 'always' }) + ' €/mes' : ''} · ${fd(a.desde)} – ${fd(a.hasta)}`;
+    const dni = encodeURIComponent(l.dni || '');
+    body = `<div class="card"><h3>Acuerdos con el franquiciado</h3>
+      <p class="sub">Pide aquí una bonificación de royalty o un plan de pago. Lo aprueba tu responsable; si necesita documento, después se firma con Synqalia.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px"><a class="btn primary" href="acuerdos.html?nuevo=bonificacion&local=${dni}">Pedir bonificación</a><a class="btn" href="acuerdos.html?nuevo=plan_pago&local=${dni}">Pedir plan de pago</a></div>
+      ${(acs || []).length ? `<table class="lc-t"><thead><tr><th>Número</th><th>Qué</th><th>Estado</th><th>Pedido</th></tr></thead><tbody>
+      ${acs.map((a) => `<tr><td class="lc-dni"><a href="acuerdos.html?id=${a.id}">${esc(a.numero || 'Ver')}</a></td><td>${esc(que(a))}${a.datos?.sin_firma ? ' <span class="muted">· sin firma</span>' : ''}</td><td>${esc(EST[a.estado] || a.estado)}</td><td>${esc(fd(a.propuesto_at || a.created_at))}</td></tr>`).join('')}
+      </tbody></table>` : '<div class="empty">Aún no hay acuerdos de este salón en Synqalia.</div>'}</div>`;
   } else if (tab === 'contratos') {
     body = await CT.fichaContratos(id, ct, C);
   } else if (tab === 'codigos') {
@@ -404,6 +421,7 @@ export async function renderFicha(el, id, ctx) {
   if (tab === 'google') GR.bindFichaGoogle(el, id, C, again);
   if (tab === 'contratos') CT.bindFicha(el, ct, C, again);
   const sgEl = el.querySelector('#lc-seg'); if (sgEl) SG.fichaSeguimiento(sgEl, id, puede, C, again).catch((e) => C.err(e));
+  const rtEl = el.querySelector('#lc-retro'); if (rtEl) RT.fichaRetro(rtEl, id, puede, C, again).catch((e) => C.err(e));
   C.bindMenu?.(el);
   el.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { C.S.lcTab = b.dataset.tab; again(); });
   el.querySelectorAll('[data-open]').forEach((r) => r.onclick = () => C.openItem(+r.dataset.open));

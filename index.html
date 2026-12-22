@@ -727,18 +727,18 @@ import * as CM from './comunicaciones.js?v=20261222t';
 import * as OB from './obras.js?v=20261222t';
 import * as UP from './actualizaciones.js?v=1';
 import * as ORD from './ordenar.js?v=3';
-import * as LC from './locales.js?v=20261222x';
+import * as LC from './locales.js?v=20261222y';
 import * as MS from './maestro.js?v=2';
 import * as PG from './pyg.js?v=9';
 import * as SK from './stock.js?v=10';
 import * as DD from './deuda.js?v=5';
 import * as EQ from './equipo.js?v=20261222t';
-import * as TR from './trabajadores.js?v=20261222w';
-import * as GR from './resenas.js?v=20261222x';
+import * as TR from './trabajadores.js?v=20261222zb';
+import * as GR from './resenas.js?v=20261222y';
 import * as CP from './compras.js?v=7';
 import * as SG from './seguimiento.js?v=20261222t';
-import * as RT from './retro.js?v=2';
-import * as RR from './red-resumen.js?v=1';
+import * as RT from './retro.js?v=3';
+import * as RR from './red-resumen.js?v=2';
 import * as AQ from './adquisiciones.js?v=20261222t';
 import * as MO from './menu-orden.js?v=1';
 import * as MI from './menu-iconos.js?v=2';
@@ -886,6 +886,8 @@ function posRestaura(email) {
   if (!p || p.email !== email) return;
   Object.assign(S, { filters: p.filters || {}, collapsed: p.collapsed || {}, subOpen: p.subOpen || {}, hscroll: p.hscroll || {}, tscroll: p.tscroll || {}, scrolls: p.scrolls || {}, fOpen: !!p.fOpen });
   const qs = new URLSearchParams(location.search);
+  // Un área manager empieza siempre en el Resumen de sus salones; si vuelve de Mi trabajo en la misma pestaña, sigue donde estaba
+  if (esAM()) { const k = 'sq-am-' + email; let ya = false; try { ya = !!sessionStorage.getItem(k); sessionStorage.setItem(k, '1'); } catch {} if (!ya) return; }
   if (!location.hash.slice(1) && !qs.get('item') && !qs.get('next') && p.view && p.view !== 'home') history.replaceState(null, '', location.pathname + location.search + '#' + p.view);
   if (p.open && !qs.get('item')) S.reopen = p.open;
 }
@@ -1130,10 +1132,20 @@ function overdueOf(b, it, cols) {
 }
 
 /* ---------------- routing ---------------- */
+/* Área manager: lleva salones (Franquicias o Salones propios) y no es administrador ni de Obras o Expansión.
+   No tiene portada de grupos ni ve «Red» en el selector (repite sus mismos salones): va directo al Resumen de su grupo.
+   A Red se puede seguir llegando por un enlace o un aviso. Los datos los limita el servidor, no esto. */
+const AM_GRUPOS = ['propios', 'franquicias'];
+const esAM = () => S.me?.role !== 'admin' && S.spaces.some((x) => AM_GRUPOS.includes(x.id)) && !S.spaces.some((x) => ['works', 'expansion'].includes(x.id));
+function grupoAM() {
+  let last = null; try { last = localStorage.getItem('sq-cur-grp'); } catch {}
+  const mios = AM_GRUPOS.filter((id) => space(id));
+  return mios.includes(last) ? last : mios[0];
+}
 function go(v) { S.view = v; S.sideOpen = false; location.hash = v.kind === 'board' ? `board-${v.id}` : v.kind; route(); }
 /* Pantalla desde la que se abre la ficha de un local: la ficha muestra «← Volver a …» y vuelve con los mismos
    filtros, orden y posición (también con el botón atrás del navegador). */
-const VUELTA = { deuda: 'Deuda', compras: 'Compras y objetivos', seguimiento: 'Seguimiento mensual', maestro: 'Maestro de salones', locales: 'Locales', pyg: 'Dashboard de salones', equipo: 'Equipo de salones', stock: 'Stock', retro: 'Retroplanning', adquisiciones: 'Adquisiciones', resenas: 'Synqalia Local', edu: 'Educación', space: 'Resumen', board: 'el tablero', com: 'Comunicaciones', presupuesto: 'Presupuesto', pagos: 'Pagos', peticiones: 'Peticiones' };
+const VUELTA = { deuda: 'Deuda', compras: 'Compras y objetivos', seguimiento: 'Seguimiento mensual', maestro: 'Maestro de salones', locales: 'Locales', pyg: 'Dashboard de salones', equipo: 'Equipo de salones', stock: 'Stock', retro: 'Plantillas de retroplanning', adquisiciones: 'Adquisiciones', resenas: 'Synqalia Local', edu: 'Educación', space: 'Resumen', board: 'el tablero', com: 'Comunicaciones', presupuesto: 'Presupuesto', pagos: 'Pagos', peticiones: 'Peticiones' };
 function route() {
   const h = location.hash.slice(1);
   const prev = S.curHash; S.curHash = h;
@@ -1145,6 +1157,7 @@ function route() {
   else if (h.startsWith('com-')) S.view = CM.parseHash(h);
   else if (h === 'team' && S.me.role === 'admin') S.view = { kind: 'team' };
   else S.view = { kind: 'home' };
+  if (S.view.kind === 'home' && esAM()) { S.view = { kind: 'space', id: grupoAM() }; S.curHash = 'space-' + S.view.id; history.replaceState(null, '', location.pathname + location.search + '#' + S.curHash); }
   PR.navega();
   renderShell();
 }
@@ -1163,14 +1176,14 @@ function renderSide() {
   const cur = (k, id) => v.kind === k && (id == null || v.id === id);
   let h = `<div class="brand">${logo(36)}<div class="wordmark"><h1>Synq<span class="alia">alia</span></h1><div class="tagline">Una sola inteligencia</div></div><button class="side-x" id="sidex" title="${S.sideCollapsed ? 'Ensanchar el menú' : 'Recoger el menú (solo iconos)'}" aria-label="${S.sideCollapsed ? 'Ensanchar el menú' : 'Recoger el menú'}">${S.sideCollapsed ? '»' : '«'}</button></div><nav class="nav">
     <div class="sq-switch" role="navigation" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></div>
-    <button data-go="home" aria-current="${cur('home')}">Grupos de trabajo</button>`;
+    ${esAM() ? '' : `<button data-go="home" aria-current="${cur('home')}">Grupos de trabajo</button>`}`;
   // selector de grupo de trabajo: el que estás viendo, o el último elegido
-  const here = ['space', 'presupuesto', 'pagos', 'peticiones', 'locales', 'redpermisos', 'deuda', 'compras', 'seguimiento', 'retro', 'pyg', 'pygcarga', 'equipo', 'equipocarga', 'stock', 'stockcarga', 'trabajadores', 'nominascarga', 'resenas', 'adquisiciones', 'maestro', 'com'].includes(v.kind) ? v.id : v.kind === 'edu' ? ED.ES : v.kind === 'local' ? 'agenda' : v.kind === 'board' ? board(v.id)?.space_id : null;
+  const here = ['space', 'presupuesto', 'pagos', 'peticiones', 'locales', 'redpermisos', 'deuda', 'compras', 'seguimiento', 'retro', 'pyg', 'pygcarga', 'equipo', 'equipocarga', 'stock', 'stockcarga', 'trabajadores', 'nominascarga', 'resenas', 'adquisiciones', 'maestro', 'com'].includes(v.kind) ? v.id : v.kind === 'edu' ? ED.ES : v.kind === 'local' ? (esAM() ? grupoAM() : 'agenda') : v.kind === 'board' ? board(v.id)?.space_id : null;
   let last = null; try { last = localStorage.getItem('sq-cur-grp'); } catch {}
-  const curG = S.spaces.find((x) => x.id === here) || S.spaces.find((x) => x.id === last) || S.spaces[0];
+  const curG = S.spaces.find((x) => x.id === here) || (esAM() ? space(grupoAM()) : S.spaces.find((x) => x.id === last)) || S.spaces[0];
   if (here) { try { localStorage.setItem('sq-cur-grp', here); } catch {} }
   if (S.spaces.length || S.me.role === 'admin') {
-    h += `<div class="gsel">${S.spaces.length ? `<select id="gsel" aria-label="Grupo de trabajo">${S.spaces.map((x) => `<option value="${esc(x.id)}" ${x.id === curG?.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : '<span class="gsel-e">Sin grupos de trabajo</span>'}${S.me.role === 'admin' ? '<button id="newspace" title="Nuevo grupo de trabajo" aria-label="Nuevo grupo de trabajo">+</button>' : ''}</div>`;
+    h += `<div class="gsel">${S.spaces.length ? `<select id="gsel" aria-label="Grupo de trabajo">${S.spaces.filter((x) => !esAM() || x.id !== 'agenda' || x.id === curG?.id).map((x) => `<option value="${esc(x.id)}" ${x.id === curG?.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : '<span class="gsel-e">Sin grupos de trabajo</span>'}${S.me.role === 'admin' ? '<button id="newspace" title="Nuevo grupo de trabajo" aria-label="Nuevo grupo de trabajo">+</button>' : ''}</div>`;
   }
   if (curG) {
     const bs = S.boards.filter((b) => b.space_id === curG.id);
@@ -1251,7 +1264,7 @@ function renderMain() {
   S.lastVK = vk;
   if (v.kind === 'board') renderBoard(el, board(v.id));
   else if (v.kind === 'team') renderTeam(el);
-  else if (v.kind === 'retro') { if (!space(v.id) || !(LC.isRed(v.id) || RT.esRetro(v.id))) { go({ kind: 'home' }); return; } RT.renderRetro(el, v.id, CTX()); }
+  else if (v.kind === 'retro') { if (!space(v.id) || S.me.role !== 'admin') { go({ kind: 'home' }); return; } RT.renderRetro(el, v.id, CTX()); }
   else if (v.kind === 'adquisiciones') { if (!space(v.id)) { go({ kind: 'home' }); return; } AQ.renderLista(el, v.id, CTX()); }
   else if (v.kind === 'seguimiento') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } SG.renderSeguimiento(el, v.id, CTX()); }
   else if (v.kind === 'compras') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } CP.renderCompras(el, v.id, CTX()); }
@@ -1270,7 +1283,7 @@ function renderMain() {
   else if (v.kind === 'maestro') MS.renderMaestro(el, space(v.id) ? v.id : (S.spaces[0]?.id || 'agenda'), CTX());
   else if (v.kind === 'edu') ED.render(el, v, CTX());
   else if (v.kind === 'space' && ED.esEdu(v.id)) ED.render(el, { kind: 'edu', id: 'resumen' }, CTX());
-  else if (v.kind === 'space' && LC.isRed(v.id)) { S.lcBack = 'locales-' + v.id; RR.renderResumenRed(el, v.id, CTX()); }
+  else if (v.kind === 'space' && LC.isRed(v.id)) { if (!space(v.id)) { go({ kind: 'home' }); return; } S.lcBack = 'locales-' + v.id; RR.renderResumenRed(el, v.id, CTX()); }
   else if (v.kind === 'space') { if (!space(v.id)) { go({ kind: 'home' }); return; } if (OB.hasObras(v.id)) OB.renderResumen(el, v.id, CTX()); else RS.renderResumen(el, v.id, CTX()); }
   else if (v.kind === 'com') { if (!space(v.id)) { go({ kind: 'home' }); return; } CM.render(el, v, CTX()); }
   else if (v.kind === 'peticiones') { if (!space(v.id)) { go({ kind: 'home' }); return; } OB.renderPeticiones(el, v.id, CTX()); }
@@ -2362,6 +2375,7 @@ function renderDrawer() {
         <button data-tab="com" aria-selected="${tab === 'com'}">Actualizaciones (${UP.count(it)})</button>
         <button data-tab="hist" aria-selected="${tab === 'hist'}">Historial</button>
         ${OB.isWorksBoard(b) && !it.parent_id && space(b.space_id) ? `<button data-tab="pres" aria-selected="${tab === 'pres'}">Presupuesto</button>` : ''}
+        ${RT.conRetro(b, it) && space(b.space_id) ? `<button data-tab="retro" aria-selected="${tab === 'retro'}">Retroplanning</button>` : ''}
         ${AQ.esAdq(it) && space(b.space_id) ? `<button data-tab="adq" aria-selected="${tab === 'adq'}">Adquisición</button>` : ''}
       </div>
     </div>
@@ -2375,6 +2389,7 @@ function renderDrawer() {
       ${tab === 'com' ? UP.tabHtml(it, b, true) : ''}
       ${tab === 'hist' ? `<div class="rows feed" id="hist"><div class="empty">Cargando…</div></div>` : ''}
       ${tab === 'pres' ? OB.presupuestoTabHtml() : ''}
+      ${tab === 'retro' && RT.conRetro(b, it) && space(b.space_id) ? '<div id="dr-retro" style="display:grid;gap:14px"><div class="empty">Cargando…</div></div>' : ''}
       ${tab === 'adq' && AQ.esAdq(it) && space(b.space_id) ? AQ.tabHtml() : ''}
     </div></aside>`;
   root.querySelector('#scrim').onclick = closeDrawer;
@@ -2398,6 +2413,7 @@ function renderDrawer() {
   root.querySelectorAll('.tabs [data-tab]').forEach((t) => t.onclick = () => { S.drawerTab = t.dataset.tab; renderDrawer(); });
   if (tab === 'com') UP.bindTab(root, it, b);
   if (tab === 'pres') OB.bindPresupuestoTab(root, b, it, () => { renderMain(); renderDrawer(); });
+  { const rr = root.querySelector('#dr-retro'); if (rr) RT.fichaProyecto(rr, it, CTX()).catch(err); }
   if (tab === 'adq' && AQ.esAdq(it) && space(b.space_id)) AQ.bindTab(root, b, it, CTX(), false);
   root.querySelectorAll('[data-lkpick]').forEach((bt) => bt.onclick = () => { const c = b.columns.find((x) => x.key === bt.dataset.lkk); if (c) linkPicker(c, +bt.dataset.lkpick); });
   root.querySelectorAll('[data-lkgo]').forEach((bt) => bt.onclick = () => openItem(+bt.dataset.lkgo));
@@ -2815,7 +2831,7 @@ async function newSpace() {
 boot();
 </script>
 <script src="xima-nav.js?v=20261130b" defer></script>
-<script src="sq-vercomo.js?v=20261221a" defer></script>
+<script src="sq-vercomo.js?v=20261222a" defer></script>
 <script src="campana.js?v=20261216a" defer></script>
 <script src="mejoras.js?v=20261222a" defer></script>
 </body>

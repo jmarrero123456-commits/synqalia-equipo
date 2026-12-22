@@ -35,6 +35,12 @@
     return (propio = mod.createClient(URL_SB, KEY, { auth: { storageKey: 'sb-bijxbyoahhbvvegvwrlu-auth-token', autoRefreshToken: false, persistSession: true, detectSessionInUrl: false } }));
   }
 
+  // Equipo se abre como lo abriría esa persona, no en la pantalla que tenía delante el administrador
+  function entra() {
+    if (!/\/(mi|xima)\.html$/.test(location.pathname)) history.replaceState(null, '', location.pathname + (/[?&]z=equipo/.test(location.search) ? '?z=equipo' : ''));
+    location.reload();
+  }
+
   function pintaSelector(sb, gente, grupos, hasta) {
     var bar = document.querySelector('header.sq-bar'); if (!bar) return;
     var prev = bar.querySelector('.sq-vc'); if (prev) { if (!prev.dataset.prov) return; prev.remove(); }
@@ -70,8 +76,8 @@
             spaces: grupos.filter(function (x) { return x.email.toLowerCase() === em.toLowerCase(); }).map(function (x) { return x.space_id; }) };
           Promise.all([sb.rpc('ver_como_info', { p_email: p.email }), sb.rpc('audit_ver_como', { p_email: p.email })]).then(function (r) {
             vc.uid = r[0] && r[0].data && r[0].data.uid || null;
-            guarda('sq-vercomo', vc); location.reload();
-          }, function () { guarda('sq-vercomo', vc); location.reload(); });
+            guarda('sq-vercomo', vc); entra();
+          }, function () { guarda('sq-vercomo', vc); entra(); });
           return;
         }
         location.reload();
