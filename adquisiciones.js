@@ -30,7 +30,7 @@ function css() {
   if (document.getElementById('adq-css')) return;
   const s = document.createElement('style'); s.id = 'adq-css';
   s.textContent = `
-  .adq { display:grid; gap:14px; }
+  .adq { display:grid; gap:10px; }
   .adq h3 { margin:0; font-size:15px; }
   .adq .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; display:grid; gap:10px; }
   .adq-kv { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; }

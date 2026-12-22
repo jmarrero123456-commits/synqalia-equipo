@@ -32,21 +32,21 @@ function css() {
   if (document.getElementById('cm-css')) return;
   const s = document.createElement('style'); s.id = 'cm-css';
   s.textContent = `
-.cm-tabs { display:flex; gap:18px; border-bottom:1px solid var(--line); margin:4px 0 16px; overflow-x:auto; scrollbar-width:none; }
+.cm-tabs { display:flex; gap:12px; border-bottom:1px solid var(--line); margin:4px 0 16px; overflow-x:auto; scrollbar-width:none; }
 .cm-tabs button { border:0; background:none; padding:9px 0; font:inherit; font-size:14px; color:var(--muted); cursor:pointer; border-bottom:3px solid transparent; white-space:nowrap; }
 .cm-tabs button[aria-selected="true"] { color:var(--ink); font-weight:800; border-bottom-color:#12a594; }
 .cm-tabs .n { margin-left:5px; font-size:12px; color:#0b6e64; font-weight:800; }
-.cm-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:16px; }
-.cm-kpi { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 16px; cursor:pointer; text-align:left; font:inherit; color:inherit; }
+.cm-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; margin-bottom:10px; }
+.cm-kpi { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:9px 12px; cursor:pointer; text-align:left; font:inherit; color:inherit; }
 .cm-kpi small { display:block; font-size:12px; color:var(--muted); }
 .cm-kpi b { display:block; font-size:26px; font-weight:800; margin-top:2px; }
 .cm-kpi span { font-size:12px; color:var(--muted); }
 .cm-kpi span.w { color:#a2470b; font-weight:700; }
-.cm-grid { display:flex; gap:16px; flex-wrap:wrap; align-items:flex-start; }
+.cm-grid { display:flex; gap:12px; flex-wrap:wrap; align-items:flex-start; }
 .cm-col { flex:999 1 480px; min-width:0; display:grid; gap:10px; }
 .cm-aside { flex:1 1 300px; min-width:270px; }
 .cm-h { margin:4px 0 2px; font-size:15px; font-weight:800; }
-.cm-it { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 16px; display:flex; gap:12px; align-items:flex-start; cursor:pointer; }
+.cm-it { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:9px 12px; display:flex; gap:10px; align-items:flex-start; cursor:pointer; }
 .cm-it:hover { border-color:#9fd9d1; }
 .cm-it.nl { border-left:4px solid #12a594; }
 .cm-ic { width:36px; height:36px; border-radius:10px; display:grid; place-items:center; flex:none; font-weight:800; font-size:15px; }
@@ -59,7 +59,7 @@ function css() {
 .cm-chip { font-size:12px; font-weight:700; border-radius:20px; padding:3px 10px; background:var(--soft); color:var(--ink); }
 .cm-chip.ok { background:#e6f7f4; color:#0b5c53; } .cm-chip.wa { background:#fff1e6; color:#8a3b08; } .cm-chip.ko { background:#fde8ea; color:#9b1c2a; } .cm-chip.in { background:#eef0fb; color:#2f3a8f; }
 .cm-empty { color:var(--muted); font-size:14px; padding:18px; background:var(--panel); border:1px dashed var(--line); border-radius:14px; }
-.cm-ai { background:#121821; color:#e9eef4; border-radius:14px; padding:14px 16px; font-size:14px; line-height:1.55; white-space:pre-line; }
+.cm-ai { background:#121821; color:#e9eef4; border-radius:14px; padding:9px 12px; font-size:14px; line-height:1.55; white-space:pre-line; }
 .cm-ai b.k { color:#5fe0cf; font-size:12px; display:block; margin-bottom:6px; }
 .cm-chat { background:var(--panel); border:1px solid var(--line); border-radius:14px; display:flex; flex-direction:column; max-height:min(72vh,680px); }
 .cm-chat .hd { padding:12px 14px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; gap:8px; }
@@ -71,11 +71,11 @@ function css() {
 .cm-chat form { display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--line); }
 .cm-chat textarea { flex:1; resize:none; min-height:42px; max-height:140px; border:1px solid var(--line); border-radius:10px; padding:10px 12px; font:inherit; font-size:14px; background:var(--panel); color:var(--ink); }
 .cm-det { position:fixed; inset:0; z-index:58; background:rgba(10,14,30,.4); display:flex; justify-content:flex-end; }
-.cm-det .pn { width:min(760px,100%); height:100%; background:var(--bg); overflow:auto; padding:20px 22px 40px; box-sizing:border-box; display:grid; gap:14px; align-content:start; }
+.cm-det .pn { width:min(760px,100%); height:100%; background:var(--bg); overflow:auto; padding:20px 22px 40px; box-sizing:border-box; display:grid; gap:10px; align-content:start; }
 .cm-det .top { display:flex; gap:10px; align-items:flex-start; }
 .cm-det h2 { margin:0; font-size:21px; font-weight:800; flex:1; overflow-wrap:anywhere; }
 .cm-body { white-space:pre-wrap; font-size:15px; line-height:1.55; overflow-wrap:anywhere; }
-.cm-box { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 16px; display:grid; gap:10px; }
+.cm-box { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:9px 12px; display:grid; gap:10px; }
 .cm-row { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); font-size:13.5px; }
 .cm-row:last-child { border-bottom:0; }
 .cm-row .nm { flex:1; min-width:0; font-weight:600; }
@@ -88,9 +88,9 @@ function css() {
 .cm-big { font-size:16px !important; padding:12px 18px !important; font-weight:800 !important; background:#12a594 !important; border-color:#12a594 !important; color:#05231f !important; }
 .cm-files { display:flex; gap:8px; flex-wrap:wrap; }
 .cm-file { border:1px solid var(--line); border-radius:9px; padding:7px 11px; font-size:13px; background:var(--panel); cursor:pointer; font:inherit; font-size:13px; color:var(--ink); }
-.cm-form { display:grid; gap:12px; }
+.cm-form { display:grid; gap:10px; }
 .cm-form textarea { min-height:110px; resize:vertical; }
-.cm-ppl { display:flex; gap:6px 14px; flex-wrap:wrap; max-height:160px; overflow:auto; font-size:13.5px; border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
+.cm-ppl { display:flex; gap:6px 10px; flex-wrap:wrap; max-height:160px; overflow:auto; font-size:13.5px; border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
 .cm-chk { display:flex; gap:8px; align-items:flex-start; font-size:13.5px; }
 .cm-chk input { width:18px; height:18px; margin-top:1px; accent-color:#12a594; }
 .modal .box.cm-wide { width:min(640px,100%); max-height:90vh; overflow:auto; }
@@ -302,7 +302,7 @@ function pLista(b, tipo) {
   const fij = L.filter((p) => p.fijado_hasta && p.fijado_hasta > ahora && p.estado === 'enviada');
   const resto = L.filter((p) => !fij.includes(p));
   const nombre = { comunicado: 'comunicado', encuesta: 'encuesta', validacion: 'documento para validar' }[tipo];
-  b.innerHTML = `${g ? `<div class="cm-act" style="margin-bottom:12px"><button class="btn primary" data-nuevo="${tipo}">+ ${tipo === 'encuesta' ? 'Nueva encuesta' : tipo === 'validacion' ? 'Pedir validación' : 'Nuevo comunicado'}</button></div>` : ''}
+  b.innerHTML = `${g ? `<div class="cm-act" style="margin-bottom:8px"><button class="btn primary" data-nuevo="${tipo}">+ ${tipo === 'encuesta' ? 'Nueva encuesta' : tipo === 'validacion' ? 'Pedir validación' : 'Nuevo comunicado'}</button></div>` : ''}
     <div class="cm-col" style="max-width:900px">${fij.length ? '<div class="cm-meta">Fijado arriba</div>' + fij.map((p) => tarjeta(p, g)).join('') + '<div class="cm-meta" style="margin-top:6px">Todos</div>' : ''}
     ${resto.map((p) => tarjeta(p, g)).join('') || `<div class="cm-empty">Aún no hay ningún ${nombre}.</div>`}</div>`;
   bindOpen(b, sid);
@@ -629,7 +629,7 @@ function pPeticiones(b, sid) {
   const cs = d.pets.circuitos.filter((c) => c.activo);
   const filtro = v.petF || 'abiertas';
   const L = d.pets.peticiones.filter((x) => filtro === 'todas' || (filtro === 'abiertas' ? ['pedida', 'aprobada', 'devuelta'].includes(x.estado) : x.estado === filtro));
-  b.innerHTML = `<div class="cm-act" style="margin-bottom:12px">${cs.length ? `<button class="btn primary" id="cm-np">+ Nueva petición</button>` : ''}${g ? `<button class="btn" id="cm-circ">Tipos de petición (${d.pets.circuitos.length})</button>` : ''}
+  b.innerHTML = `<div class="cm-act" style="margin-bottom:8px">${cs.length ? `<button class="btn primary" id="cm-np">+ Nueva petición</button>` : ''}${g ? `<button class="btn" id="cm-circ">Tipos de petición (${d.pets.circuitos.length})</button>` : ''}
       <select class="input" id="cm-pf" style="width:auto">${[['abiertas', 'Abiertas'], ['pedida', 'Pendientes de aprobar'], ['aprobada', 'Aprobadas por hacer'], ['hecha', 'Hechas'], ['todas', 'Todas']].map(([k, l]) => `<option value="${k}" ${filtro === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     ${!cs.length ? `<div class="cm-empty">${g ? 'Aún no hay tipos de petición. Crea uno (por ejemplo «Descuento o promoción»): quién lo pide, quién lo aprueba y quién lo hace después.' : 'Aún no hay tipos de petición en este grupo.'}</div>` : ''}
     <div class="cm-col" style="max-width:900px">${L.map((x) => tarjetaPet(x)).join('') || (cs.length ? '<div class="cm-empty">No hay peticiones en esta vista.</div>' : '')}</div>`;
@@ -783,7 +783,7 @@ async function pRegistro(b, sid) {
   D(sid).reg = reg;
   const q = (C.S.view.regQ || '').toLowerCase();
   const L = reg.filter((e) => !q || `${e.nombre} ${e.titulo || ''} ${ACC[e.accion] || e.accion}`.toLowerCase().includes(q));
-  b.innerHTML = `<div class="cm-act" style="margin-bottom:12px"><input class="input" id="cm-rq" placeholder="Buscar persona, título o acción" value="${esc(C.S.view.regQ || '')}" style="max-width:340px"><button class="btn" id="cm-rx">Exportar (CSV)</button></div>
+  b.innerHTML = `<div class="cm-act" style="margin-bottom:8px"><input class="input" id="cm-rq" placeholder="Buscar persona, título o acción" value="${esc(C.S.view.regQ || '')}" style="max-width:340px"><button class="btn" id="cm-rx">Exportar (CSV)</button></div>
     <div style="overflow-x:auto"><table class="cm-tbl"><thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th><th>Sobre</th></tr></thead><tbody>
     ${L.map((e) => `<tr><td style="white-space:nowrap">${fdt(e.at)}</td><td>${esc(e.nombre)}</td><td>${esc(ACC[e.accion] || e.accion)}${e.detalle?.decision ? ' · ' + esc(e.detalle.decision) : ''}${e.detalle?.comentario ? ' · «' + esc(e.detalle.comentario) + '»' : ''}</td><td>${e.objeto_id && e.objeto !== 'grupo' && e.objeto !== 'circuito' ? `<a href="#" data-${e.objeto === 'peticion' ? 'pet' : 'open'}="${e.objeto_id}">${esc(e.titulo || '#' + e.objeto_id)}</a>` : esc(e.detalle?.persona || e.detalle?.nombre || '')}</td></tr>`).join('') || '<tr><td colspan="4">Sin movimientos</td></tr>'}
     </tbody></table></div>`;

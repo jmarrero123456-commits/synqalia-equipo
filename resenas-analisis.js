@@ -43,7 +43,7 @@ export async function vTemas(h, P) {
     .map((r) => `<div style="font-size:13px;margin-top:3px">${H.estrellas(r.estrellas)} ${esc(r.resumen)} <span class="muted">· ${H.fecha(r.creada)}${uno ? '' : ' · ' + esc(H.locs.get(r.local_id) || '')}</span></div>`).join('')}</div>`).join('');
   return `${aviso}<div class="gr-k">${k('Reseñas analizadas (12 meses)', H.nf(tot))}${k('Tono negativo', H.nf(pct(neg, tot)) + ' %', H.nf(neg) + ' reseñas')}
       ${k('Lo mejor valorado', fuerte ? esc(TEMA[fuerte.t] || fuerte.t) : '—', fuerte ? H.nf(pct(fuerte.pos, fuerte.n)) + ' % positivas' : '')}${k('Lo que más se critica', debil ? esc(TEMA[debil.t] || debil.t) : '—', debil ? H.nf(debil.neg) + ' negativas' : '')}</div>
-    ${tabla}${quejas ? `<div class="card" style="margin-top:12px"><h3 style="margin-top:0">Qué dicen las negativas</h3>${quejas}</div>` : ''}`;
+    ${tabla}${quejas ? `<div class="card" style="margin-top:8px"><h3 style="margin-top:0">Qué dicen las negativas</h3>${quejas}</div>` : ''}`;
 }
 
 /* ===================== Competencia ===================== */
@@ -72,7 +72,7 @@ export async function vComp(h, P) {
         ${comp.map((c) => `<tr><td class="l">${esc(c.nombre)}</td><td data-v="${c.distancia_m}">${H.nf(c.distancia_m)} m</td><td class="${c.nota > m.nota ? 'pg-bad' : ''}">${H.nf(c.nota, 1)}</td><td>${H.nf(c.total)}</td>
           <td class="l">${c.maps_uri ? `<a href="${esc(c.maps_uri)}" target="_blank" rel="noopener">Ver en Maps ↗</a>` : ''}</td></tr>`).join('') || '<tr><td colspan="5"><div class="empty">No hay otras peluquerías con reseñas a menos de 1,5 km.</div></td></tr>'}
         </tbody></table></div>${nota}</div>
-      ${hist.length > 1 ? `<div class="card" style="margin-top:12px"><h3 style="margin-top:0">Evolución</h3><div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Mes</th><th>Puesto</th><th>Nuestra nota</th><th>Media cercanos</th><th>Nuestras reseñas</th></tr></thead><tbody>
+      ${hist.length > 1 ? `<div class="card" style="margin-top:8px"><h3 style="margin-top:0">Evolución</h3><div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Mes</th><th>Puesto</th><th>Nuestra nota</th><th>Media cercanos</th><th>Nuestras reseñas</th></tr></thead><tbody>
         ${hist.slice().reverse().map((x) => `<tr><td class="l" data-v="${x.mes}">${mesTxt(x.mes)}</td><td>${x.puesto ?? '—'}</td><td>${H.nf(x.nota, 1)}</td><td>${H.nf(x.nota_zona, 1)}</td><td>${H.nf(x.total)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
   }
   const filas = [...ult.values()].map((m) => ({ ...m, dif: m.nota != null && m.nota_zona != null ? (Math.round((m.nota - m.nota_zona) * 10) / 10 || 0) : null,

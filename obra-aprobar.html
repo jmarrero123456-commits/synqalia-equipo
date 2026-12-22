@@ -14,7 +14,7 @@
 *{box-sizing:border-box}
 body{margin:0;font-family:Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
 header{background:#121821;color:#fff;padding:12px 20px;display:flex;align-items:center;gap:12px}
-header a{color:#fff;text-decoration:none;font-weight:800;font-size:18px}header a b{color:#5fe0cf}
+
 main{max-width:760px;margin:0 auto;padding:24px 16px 60px;display:flex;flex-direction:column;gap:16px}
 .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px 22px}
 h1{font-size:22px;margin:0 0 6px}.sub{color:var(--muted);font-size:14px;margin:0}
@@ -33,9 +33,17 @@ label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;font-weight:60
 .msg{color:var(--muted);font-size:14px}
 a{color:var(--accent)}
 </style>
+<style id="sq-logo-css">
+.sq-logo.sq-logo { display: flex; align-items: center; gap: 6px; text-decoration: none; color: #fff; flex: none; }
+.sq-logo.sq-logo svg.mark { width: 32px; height: 32px; color: #fff; }
+.sq-logo.sq-logo svg.mark .mark-dot { fill: #5fe0cf; }
+.sq-logo.sq-logo span { font: 800 22px/1 "Manrope", system-ui, sans-serif; letter-spacing: -.02em; color: #fff; }
+.sq-logo.sq-logo span b { font-weight: 800; color: #5fe0cf; }
+.sq-logo.sq-logo span b { font-size: inherit; }
+</style>
 </head>
 <body>
-<header><a href="mi.html">Synq<b>alia</b></a><span style="opacity:.7;font-size:13px">Aprobación de obra</span></header>
+<header><!--logo--><a class="sq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></a><!--/logo--><span style="opacity:.7;font-size:13px">Aprobación de obra</span></header>
 <main id="main"><div class="card"><p class="msg">Cargando…</p></div></main>
 <script src="acceso.js?v=3"></script>
 <script type="module">

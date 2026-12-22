@@ -438,7 +438,7 @@ addEventListener('DOMContentLoaded', () => { const c = document.querySelector('#
   body { font-size: 14.5px; letter-spacing: -.003em; -webkit-font-smoothing: antialiased; }
 
   /* Franja superior */
-  .app { position: relative; max-width: 960px; padding-top: 22px; gap: 20px; }
+  .app { position: relative; max-width: 960px; padding-top: 22px; gap: 12px; }
   .app::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 0; width: 100vw; height: var(--band); transform: translateX(-50%);
     background: radial-gradient(1200px 300px at 70% -40%, rgba(226,194,125,.16), transparent 60%), linear-gradient(180deg, var(--navy-2), var(--navy)); }
   .top { color: #fff; gap: 16px; }
@@ -475,14 +475,14 @@ addEventListener('DOMContentLoaded', () => { const c = document.querySelector('#
   }
 
   /* Tarjetas */
-  .card { border-color: var(--line); border-radius: 14px; padding: 20px 22px; box-shadow: var(--shadow); gap: 14px; }
+  .card { border-color: var(--line); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); gap: 10px; }
   .card h2 { font-size: 15px; font-weight: 800; letter-spacing: -.01em; }
   .card .note { font-size: 12.5px; }
   .row-between > .btn.ghost { color: var(--accent); font-weight: 700; }
 
   /* Indicadores */
   .stats { gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
-  .stat { border-radius: 14px; padding: 16px 18px 15px; box-shadow: var(--shadow); gap: 6px; position: relative; overflow: hidden; transition: transform .12s, box-shadow .12s, border-color .12s; }
+  .stat { border-radius: 12px; padding: 11px 14px; box-shadow: var(--shadow); gap: 4px; position: relative; overflow: hidden; transition: transform .12s, box-shadow .12s, border-color .12s; }
   .stat:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); transform: translateY(-1px); }
   .stat b { font-family: var(--font-display); font-weight: 800; font-size: 32px; letter-spacing: -.03em; order: 2; }
   .stat span { order: 1; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; line-height: 1.3; }
@@ -494,7 +494,7 @@ addEventListener('DOMContentLoaded', () => { const c = document.querySelector('#
   .stat:nth-child(4)::after { background: #6f7f99; }
 
   /* Listas */
-  .item { padding: 14px 0; gap: 10px 14px; }
+  .item { padding: 10px 0; gap: 8px 12px; }
   .item .title { font-weight: 700; letter-spacing: -.005em; }
   .item .detail { font-size: 13px; }
   .stripe { width: 3px; }
@@ -656,7 +656,7 @@ addEventListener('DOMContentLoaded', () => { const c = document.querySelector('#
     .app { padding-left: 12px; padding-right: 12px; }
     .top .date { font-size: 12px; }
     .top .date #today-label { max-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .card { padding: 16px 14px; }
+    .card { padding: 13px 14px; }
     .stats { grid-template-columns: 1fr 1fr; gap: 10px; }
     .item { grid-template-columns: auto minmax(0, 1fr); }
     .item > .actions { grid-column: 2 / -1; justify-content: flex-start; }
@@ -777,9 +777,9 @@ addEventListener('DOMContentLoaded', () => { const c = document.querySelector('#
   .item.asignada { box-shadow: inset 3px 0 0 #7c5cf0; }
   #nt-saved { color: var(--ok); font-weight: 600; }
   /* Catch-ups · diseño fino */
-  .cu-layout:not([hidden]) { display: grid; gap: 18px; align-items: start; }
+  .cu-layout:not([hidden]) { display: grid; gap: 12px; align-items: start; }
   @media (min-width: 900px) { .cu-layout:not([hidden]) { grid-template-columns: 290px minmax(0, 1fr); } .cu-roster { position: sticky; top: 14px; } }
-  .cu-detail { display: grid; gap: 18px; min-width: 0; }
+  .cu-detail { display: grid; gap: 12px; min-width: 0; }
   .cu-roster { padding: 16px 10px 12px; gap: 6px; }
   .cu-roster-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 8px 4px; gap: 8px; }
   .cu-roster-head .note { font-size: 11.5px; }
@@ -865,7 +865,7 @@ addEventListener('DOMContentLoaded', () => { const c = document.querySelector('#
   .app::before { background: radial-gradient(900px 260px at 78% -30%, rgba(56,208,189,.16), transparent 60%), radial-gradient(700px 240px at 10% -50%, rgba(43,79,216,.22), transparent 60%), linear-gradient(180deg, var(--navy-2), var(--navy)); }
   .top svg.mark { width: 40px; height: 40px; color: #fff; filter: none; }
   .top svg.mark .mark-dots { fill: var(--gold-2); }
-  .wordmark h1 { font-weight: 700; font-size: 27px; letter-spacing: -.02em;  }
+  .wordmark h1 { font-weight: 800; font-size: 27px; letter-spacing: -.02em;  }
   .wordmark .tagline { letter-spacing: .02em; text-transform: none; font-size: 12px; font-weight: 500; color: rgba(255,255,255,.6); margin-top: 3px; }
   .tabs button[aria-selected="true"]::after { background: linear-gradient(90deg, var(--gold-2), #6f8cff); }
   .cu-av { color: var(--gold-2); }
@@ -1548,7 +1548,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 @media (max-width: 699px) { .sq-vc-b span { display: none; } .sq-vc-b { padding: 0 9px; } .sq-vc.on .sq-vc-b span { display: inline; max-width: 90px; overflow: hidden; text-overflow: ellipsis; } }
 @media print { .sq-vc { display: none; } }
 </style>
-<link rel="stylesheet" href="synqalia.css?v=20261206a">
+<link rel="stylesheet" href="synqalia.css?v=20261222esp">
 <link rel="stylesheet" href="compartir.css?v=20261128a">
 <link rel="stylesheet" href="mensajes.css?v=20261204b">
 <link rel="stylesheet" href="llamada.css?v=20261130a">
@@ -1670,7 +1670,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   </main>
 
   <!-- REUNIONES -->
-  <main id="view-reuniones" class="view" hidden style="display:grid; gap:18px;">
+  <main id="view-reuniones" class="view" hidden style="display:grid; gap:12px;">
     <section class="rec-banner" id="rec-banner" hidden><span class="rb-dot" aria-hidden="true"></span><span class="rb-txt" id="rb-txt">Grabando</span><button type="button" class="btn" id="rb-open">Ver notas</button><button type="button" class="btn rb-stop" id="rb-stop">Parar</button></section>
     <section class="card" id="agenda-card">
       <div class="row-between"><h2>Próximas reuniones</h2><span class="note" id="agenda-cap"></span></div>
@@ -1692,7 +1692,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   </main>
 
   <!-- TAREAS -->
-  <main id="view-tareas" class="view" hidden style="display:grid; gap:18px;">
+  <main id="view-tareas" class="view" hidden style="display:grid; gap:12px;">
 
     <h2 class="sr-only">Mis tareas</h2>
     <div class="nt-top">
@@ -1737,7 +1737,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   </main>
 
   <!-- CORREO -->
-  <main id="view-correo" class="view" hidden style="display:grid; gap:18px;">
+  <main id="view-correo" class="view" hidden style="display:grid; gap:12px;">
     <section class="card">
       <div class="row-between"><h2>Correo</h2><span class="note" id="mail-updated"></span></div>
       <p class="hint" id="ready-hint" hidden></p>

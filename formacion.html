@@ -16,7 +16,7 @@
 *{box-sizing:border-box}
 body{margin:0;font-family:Manrope,system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:15px}
 header{background:var(--ink);color:#fff;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:10px}
-header b{font-size:17px}header .p{color:var(--mint);font-weight:700;font-size:13.5px}
+header .m{display:flex;align-items:center;gap:12px}header .p{color:var(--mint);font-weight:700;font-size:13.5px}
 main{max-width:760px;margin:0 auto;padding:16px}
 h1{font-size:22px;margin:4px 0 6px}h2{font-size:17px;margin:0 0 6px}
 .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
@@ -42,9 +42,17 @@ input:focus,select:focus{outline:2px solid var(--blue);outline-offset:0}
 .empty{text-align:center;color:var(--muted);padding:28px 10px}
 .back{display:inline-block;margin-bottom:6px;color:var(--blue);text-decoration:none;font-size:14px;cursor:pointer;background:none;border:0;font:inherit;padding:0}
 </style>
+<style id="sq-logo-css">
+.sq-logo.sq-logo { display: flex; align-items: center; gap: 6px; text-decoration: none; color: #fff; flex: none; }
+.sq-logo.sq-logo svg.mark { width: 32px; height: 32px; color: #fff; }
+.sq-logo.sq-logo svg.mark .mark-dot { fill: #5fe0cf; }
+.sq-logo.sq-logo span { font: 800 22px/1 "Manrope", system-ui, sans-serif; letter-spacing: -.02em; color: #fff; }
+.sq-logo.sq-logo span b { font-weight: 800; color: #5fe0cf; }
+.sq-logo.sq-logo span b { font-size: inherit; }
+</style>
 </head>
 <body>
-<header><div><b>Synqalia</b> <span class="p">· Formación</span></div></header>
+<header><div class="m"><!--logo--><span class="sq-logo" role="img" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></span><!--/logo--><span class="p">Formación</span></div></header>
 <main id="app"><p class="empty">Cargando formaciones…</p></main>
 <script>
 (() => {

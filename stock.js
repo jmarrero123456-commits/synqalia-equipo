@@ -23,17 +23,17 @@ function css() {
   if (document.getElementById('sk-css')) return;
   const s = document.createElement('style'); s.id = 'sk-css';
   s.textContent = `
-  .sk-k { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; margin-bottom:14px; }
-  .sk-k > div { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; }
+  .sk-k { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; margin-bottom:10px; }
+  .sk-k > div { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:9px 12px; }
   .sk-k .t { font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); font-weight:700; }
   .sk-k .v { font-size:21px; font-weight:800; margin-top:4px; } .sk-k .s { font-size:12px; color:var(--muted); margin-top:3px; }
   .sk-k .w .v { color:#b45309; }
-  .sk-tabs { display:flex; gap:4px; background:var(--soft); border:1px solid var(--line); border-radius:10px; padding:3px; width:max-content; max-width:100%; flex-wrap:wrap; margin-bottom:14px; }
+  .sk-tabs { display:flex; gap:4px; background:var(--soft); border:1px solid var(--line); border-radius:10px; padding:3px; width:max-content; max-width:100%; flex-wrap:wrap; margin-bottom:10px; }
   .sk-tabs button { border:0; background:none; padding:6px 12px; border-radius:8px; font:inherit; font-size:13.5px; cursor:pointer; color:var(--muted); min-height:36px; }
   .sk-tabs button[aria-selected="true"] { background:var(--panel); color:var(--ink); font-weight:700; box-shadow:0 1px 2px rgba(0,0,0,.08); }
-  .sk-bar { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px; }
+  .sk-bar { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:8px; }
   .sk-bar label { display:grid; gap:3px; font-size:11px; color:var(--muted); font-weight:700; text-transform:uppercase; }
-  .sk-2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr)); gap:14px; }
+  .sk-2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr)); gap:10px; }
   .sk-row { display:grid; grid-template-columns:minmax(0,12em) minmax(0,1fr) 7.5em; gap:8px; align-items:center; font-size:13px; padding:4px 0; border-bottom:1px solid var(--line); }
   .sk-row button { border:0; background:none; padding:0; font:inherit; color:inherit; text-align:left; cursor:pointer; text-decoration:underline; text-decoration-color:var(--line); }
   .sk-row i { display:block; height:11px; border-radius:3px; background:#0f766e; } .sk-row.c i { background:#b45309; }
@@ -138,7 +138,7 @@ async function tabRed(body, B, irSalon) {
   const salArr = [...porSal.values()].sort((a, b) => b.valor - a.valor);
   const puedeRed = isAdmin() || ams0.length > 1;
   body.innerHTML = `
-    ${puedeRed ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px">${am ? '<button class="btn" data-sk-red>‹ Volver</button>' : ''}
+    ${puedeRed ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">${am ? '<button class="btn" data-sk-red>‹ Volver</button>' : ''}
       <span class="sub">${am ? `<button class="sk-in" data-sk-red>Toda la red propia</button> › <b>${esc(am)}</b>` : '<b>Toda la red propia</b>'}</span></div>` : ''}
     <div class="sk-k">
       <div><div class="t">Valor en stock</div><div class="v">${eur(tot)}</div><div class="s">${nf(filas.length)} almacenes con stock</div></div>
@@ -147,9 +147,9 @@ async function tabRed(body, B, irSalon) {
       <div class="${merma + Math.max(ajuste, 0) > 0 ? 'w' : ''}"><div class="t">Mermas y ajustes (mes)</div><div class="v">${eur(merma + ajuste)}</div><div class="s">Robo, rotura, caducado y ajustes netos</div></div>
       ${enCerrados > 0 ? `<div class="w"><div class="t">En salones cerrados</div><div class="v">${eur(enCerrados)}</div><div class="s">Producto a recoger</div></div>` : ''}
     </div>
-    ${!am && puedeRed ? `<div class="card" style="margin-bottom:14px"><h3>Por área manager</h3><p class="sub">Pulsa una para entrar en sus salones.</p><div class="sk-wrap"><table class="sk-t"><thead><tr><th>Área manager</th><th class="n">Salones</th>${cab}</tr></thead><tbody>
+    ${!am && puedeRed ? `<div class="card" style="margin-bottom:10px"><h3>Por área manager</h3><p class="sub">Pulsa una para entrar en sus salones.</p><div class="sk-wrap"><table class="sk-t"><thead><tr><th>Área manager</th><th class="n">Salones</th>${cab}</tr></thead><tbody>
       ${amsArr.map((o) => `<tr><td><button class="sk-in" data-sk-am="${esc(o.nombre)}">${esc(o.nombre)}</button></td><td class="n">${nf(o.salones.size)}</td>${celdas(o, totRed)}</tr>`).join('')}</tbody></table></div></div>` : ''}
-    <div class="card" style="margin-bottom:14px"><h3>${am ? 'Sus salones' : 'Directamente al salón'}</h3><p class="sub">Pulsa un salón para ver su stock por familias hasta cada producto.</p><div class="sk-wrap" style="max-height:620px;overflow:auto"><table class="sk-t"><thead><tr><th>Salón</th><th>Marca</th>${am ? '' : '<th>Área manager</th>'}${cab}</tr></thead><tbody>
+    <div class="card" style="margin-bottom:10px"><h3>${am ? 'Sus salones' : 'Directamente al salón'}</h3><p class="sub">Pulsa un salón para ver su stock por familias hasta cada producto.</p><div class="sk-wrap" style="max-height:620px;overflow:auto"><table class="sk-t"><thead><tr><th>Salón</th><th>Marca</th>${am ? '' : '<th>Área manager</th>'}${cab}</tr></thead><tbody>
       ${salArr.map((o) => `<tr><td>${o.id ? `<button class="sk-in" data-sk-local="${o.id}">${esc(o.nombre)}</button>` : esc(o.nombre)}${o.id && B.cerrado(o.id) ? ' <span class="sk-chip r">cerrado: recoger</span>' : ''}</td><td>${esc(B.L.get(o.id)?.marca || '')}</td>${am ? '' : `<td>${esc(B.amDe(o.id))}</td>`}${celdas(o, tot)}</tr>`).join('')}</tbody></table></div></div>
     <div class="card"><h3>Movimientos del mes a coste</h3><p class="sub">Sin los salones cerrados. Salidas en positivo.</p>
       ${bars(Object.entries(g).filter(([k]) => k !== 'reserva').map(([k, v]) => [GRUPOS[k] || k, -v, k === 'merma' || k === 'ajuste']).sort((a, b) => b[1] - a[1]), Math.max(...Object.values(g).map((v) => Math.abs(v)), 1))}
@@ -444,10 +444,10 @@ async function tabSalon(body, B) {
       <div><div class="t">Consumo interno (mes)</div><div class="v">${eur(-(g.consumo || 0))}</div></div>
       <div class="${(g.merma || 0) < 0 ? 'w' : ''}"><div class="t">Mermas (mes)</div><div class="v">${eur(-(g.merma || 0))}</div></div>
       <div class="${vMuerto > 0 ? 'w' : ''}"><div class="t">Sin vender en 6 meses</div><div class="v">${eur(vMuerto)}</div><div class="s">${nf(muerto.length)} de ${nf(items.length)} referencias</div></div></div>
-    <div class="card" id="sk-drill" style="margin-bottom:14px"></div>
+    <div class="card" id="sk-drill" style="margin-bottom:10px"></div>
     <div class="sk-2"><div class="card"><h3>Evolución del valor en stock</h3>${ev.length > 1 ? '<svg class="sk-ev" id="sk-ev" role="img" aria-label="Evolución del valor en stock"></svg>' : '<p class="sub">La evolución aparece a partir del segundo día de carga.</p>'}</div>
       <div class="card"><h3>Movimientos del mes por tipo</h3>${m.length ? `<div class="sk-wrap"><table class="sk-t"><thead><tr><th>Tipo</th><th class="n">Movs.</th><th class="n">Uds</th><th class="n">Coste</th></tr></thead><tbody>${m.sort((a, b) => Math.abs(b.coste) - Math.abs(a.coste)).map((x) => `<tr><td>${esc(x.tipo)}</td><td class="n">${nf(x.movimientos)}</td><td class="n">${nf(x.unidades)}</td><td class="n">${eur(x.coste)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="sub">Sin movimientos este mes.</p>'}</div></div>
-    <div class="card" style="margin-top:14px"><h3>Mermas y ajustes de los últimos 60 días</h3>${(raros.data || []).length ? `<div class="sk-wrap"><table class="sk-t"><thead><tr><th>Fecha</th><th>Producto</th><th>Movimiento</th><th class="n">Uds</th><th class="n">Coste</th><th>Quién</th></tr></thead><tbody>${raros.data.map((r) => `<tr><td>${C.fmtD(r.fecha.slice(0, 10))}</td><td>${esc(r.producto || '')}</td><td><span class="sk-chip ${r.grupo === 'merma' || Math.abs(r.coste_total || 0) >= AJUSTE_GRANDE ? 'r' : ''}">${esc(r.tipo)}</span></td><td class="n">${nf(r.cantidad)}</td><td class="n">${eur(r.coste_total)}</td><td>${esc(r.usuario || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="sub">Ninguna.</p>'}</div>`;
+    <div class="card" style="margin-top:10px"><h3>Mermas y ajustes de los últimos 60 días</h3>${(raros.data || []).length ? `<div class="sk-wrap"><table class="sk-t"><thead><tr><th>Fecha</th><th>Producto</th><th>Movimiento</th><th class="n">Uds</th><th class="n">Coste</th><th>Quién</th></tr></thead><tbody>${raros.data.map((r) => `<tr><td>${C.fmtD(r.fecha.slice(0, 10))}</td><td>${esc(r.producto || '')}</td><td><span class="sk-chip ${r.grupo === 'merma' || Math.abs(r.coste_total || 0) >= AJUSTE_GRANDE ? 'r' : ''}">${esc(r.tipo)}</span></td><td class="n">${nf(r.cantidad)}</td><td class="n">${eur(r.coste_total)}</td><td>${esc(r.usuario || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="sub">Ninguna.</p>'}</div>`;
   const aRed = (a) => { C.S.skAm = a; C.S.skTab = 'red'; C.S.skDr = null; document.querySelector('[data-sk-tab="red"]')?.click(); };
   body.querySelector('[data-sk-volver]').onclick = () => aRed(C.S.skAm || '');
   body.querySelectorAll('[data-sk-ir]').forEach((b) => b.onclick = () => aRed(b.dataset.skIr));
@@ -563,8 +563,8 @@ async function tabAlertas(body, B, irSalon) {
   const ajustes = ms.filter((r) => r.grupo === 'ajuste' && Math.abs(Number(r.coste_total || 0)) >= AJUSTE_GRANDE);
   const sobre = (sob.data || []).filter((r) => !B.cerrado(r.local_id) && Number(r.cantidad) > 2 * Number(r.maximo));
   const tabla = (rs) => `<div class="sk-wrap"><table class="sk-t"><thead><tr><th>Fecha</th><th>Salón</th><th>Producto</th><th>Movimiento</th><th class="n">Uds</th><th class="n">Coste</th><th>Quién</th></tr></thead><tbody>${rs.slice(0, 80).map((r) => `<tr><td>${C.fmtD(r.fecha.slice(0, 10))}</td><td>${esc(B.nombreDe(r))}</td><td>${esc(r.producto || '')}</td><td>${esc(r.tipo)}</td><td class="n">${nf(r.cantidad)}</td><td class="n">${eur(r.coste_total)}</td><td>${esc(r.usuario || '')}</td></tr>`).join('')}</tbody></table></div>`;
-  const card = (t, n, html, rojo) => `<div class="card" style="margin-bottom:12px"><h3>${rojo && n ? '<span class="sk-chip r">Atención</span> ' : ''}${esc(t)} (${nf(n)})</h3>${n ? html : '<p class="sub">Nada que señalar.</p>'}</div>`;
-  body.innerHTML = `<p class="sub" style="margin-bottom:12px">Revisado con la foto del ${C.fmtD(hasta)} y los movimientos de los últimos 7 días. Los salones cerrados no cuentan en mermas ni ajustes.</p>
+  const card = (t, n, html, rojo) => `<div class="card" style="margin-bottom:8px"><h3>${rojo && n ? '<span class="sk-chip r">Atención</span> ' : ''}${esc(t)} (${nf(n)})</h3>${n ? html : '<p class="sub">Nada que señalar.</p>'}</div>`;
+  body.innerHTML = `<p class="sub" style="margin-bottom:8px">Revisado con la foto del ${C.fmtD(hasta)} y los movimientos de los últimos 7 días. Los salones cerrados no cuentan en mermas ni ajustes.</p>
     ${card('Stock en salones cerrados', cerr.length, `<p class="sub">Producto a recoger y llevar al almacén central o a otro salón.</p>${bars(cerr.map((r) => [B.nombreDe(r), Number(r.valor), true, r.local_id]), Math.max(...cerr.map((r) => Number(r.valor)), 1), true)}`, true)}
     ${card('Robos, roturas, caducados y extraviados', mermas.length, tabla(mermas), true)}
     ${card(`Ajustes y correcciones de ${AJUSTE_GRANDE} € o más`, ajustes.length, tabla(ajustes), true)}
@@ -591,9 +591,9 @@ export async function renderCarga(el, sid, ctx) {
   el.innerHTML = `<div class="page">${C.headHtml('Carga del stock', 'Cada noche llega solo en el correo de Maxneo (informe «Stock y movimientos día anterior»). Si un día falla, sube aquí ese Excel.', '<button class="btn" id="sk-godash">Ver el stock</button>')}
     <label class="sk-drop"><input type="file" id="sk-file" accept=".xlsx,.xls" hidden><b>Elegir el Excel de stock de Maxneo</b><br><span class="sub">Informe Jaime · Stock y movimientos día anterior</span></label>
     <div style="margin-top:10px"><button class="btn" id="sk-leer">Leer ahora el correo de Maxneo</button></div>
-    <div id="sk-msg" style="margin-top:14px"></div>
-    <div class="card" style="margin-top:14px"><h3>Correos de Maxneo recibidos</h3>${adjs.length ? adjs.map((a) => `<div class="sub">${esc(a.fecha || '')} · ${esc(a.nombre)} · ${esc(a.tipo)} · <b>${esc(a.estado)}</b>${a.error ? ' · ' + esc(a.error) : ''}${a.resultado?.items != null ? ` · ${nf(a.resultado.items)} artículos, ${nf(a.resultado.movs)} movimientos` : ''}</div>`).join('') : '<p class="sub">Todavía no ha llegado ninguno.</p>'}</div>
-    ${cargas.length ? `<div class="card" style="margin-top:14px"><h3>Cargas</h3>${cargas.map((c) => `<div class="sub">${C.fmtD(c.fecha)} · ${esc(c.fuente)} · ${esc(c.archivo || '')} · ${nf(c.n_items || 0)} artículos · ${nf(c.n_movs || 0)} movimientos · ${c.sin_local ?? '—'} almacenes sin local${c.completa ? '' : ' · incompleta'}</div>`).join('')}</div>` : ''}
+    <div id="sk-msg" style="margin-top:10px"></div>
+    <div class="card" style="margin-top:10px"><h3>Correos de Maxneo recibidos</h3>${adjs.length ? adjs.map((a) => `<div class="sub">${esc(a.fecha || '')} · ${esc(a.nombre)} · ${esc(a.tipo)} · <b>${esc(a.estado)}</b>${a.error ? ' · ' + esc(a.error) : ''}${a.resultado?.items != null ? ` · ${nf(a.resultado.items)} artículos, ${nf(a.resultado.movs)} movimientos` : ''}</div>`).join('') : '<p class="sub">Todavía no ha llegado ninguno.</p>'}</div>
+    ${cargas.length ? `<div class="card" style="margin-top:10px"><h3>Cargas</h3>${cargas.map((c) => `<div class="sub">${C.fmtD(c.fecha)} · ${esc(c.fuente)} · ${esc(c.archivo || '')} · ${nf(c.n_items || 0)} artículos · ${nf(c.n_movs || 0)} movimientos · ${c.sin_local ?? '—'} almacenes sin local${c.completa ? '' : ' · incompleta'}</div>`).join('')}</div>` : ''}
   </div>`;
   C.bindMenu?.(el);
   el.querySelector('#sk-godash').onclick = () => { location.hash = 'stock-agenda'; };

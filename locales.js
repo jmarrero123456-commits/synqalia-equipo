@@ -1,14 +1,14 @@
-import * as DD from './deuda.js?v=5';
-import * as CP from './compras.js?v=7';
-import * as SG from './seguimiento.js?v=20261222aviso';
+import * as DD from './deuda.js?v=20261222esp';
+import * as CP from './compras.js?v=20261222esp';
+import * as SG from './seguimiento.js?v=20261222esp';
 import * as RT from './retro.js?v=3';
-import * as PG from './pyg.js?v=9';
+import * as PG from './pyg.js?v=20261222esp';
 import { redStorage, isRedRef } from './storage.js?v=20261222t';
-import * as MS from './maestro.js?v=2';
-import * as GR from './resenas.js?v=20261222bus';
-import * as RL from './red-lista.js?v=1';
+import * as MS from './maestro.js?v=20261222esp';
+import * as GR from './resenas.js?v=20261222esp';
+import * as RL from './red-lista.js?v=20261222esp';
 import * as LX from './locales-exportar.js?v=1';
-import * as CT from './contratos.js?v=1';
+import * as CT from './contratos.js?v=20261222esp';
 /* Synqalia · Red · Ficha única del local
    Cada local físico tiene un ID de salón fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
    titular y quién lo lleva), códigos en otros sistemas, interacciones y fichas enlazadas (obras, Expansión).
@@ -27,16 +27,16 @@ const SISTEMA = { cco_pyg: 'P&L de salones · CCO', comisiones: 'Comisiones · t
 const SECCIONES = ['datos', 'etapas', 'codigos', 'historial', 'obras', 'expedientes', 'deuda', 'compras', 'mantenimiento', 'retroplanning'];
 const SEC_TXT = { datos: 'Datos del local', etapas: 'Etapas (marca, modelo, titular, quién lo lleva)', codigos: 'Códigos de otros sistemas', historial: 'Historial (visitas, llamadas, acuerdos)', obras: 'Obras', expedientes: 'Expedientes de Expansión', deuda: 'Deuda', compras: 'Compras y objetivos', mantenimiento: 'Presupuestos de mantenimiento', retroplanning: 'Retroplanning (apertura, adquisición, traspaso)' };
 
-function css() {
+export function css() {
   if (document.getElementById('lc-css')) return;
   const s = document.createElement('style'); s.id = 'lc-css';
   s.textContent = `
-  .lc-bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  .lc-bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
   .lc-bar .input { max-width:280px; }
   .lc-chips { display:flex; gap:4px; flex-wrap:wrap; }
   .lc-chips button { border:1px solid var(--line); background:var(--panel); border-radius:999px; padding:4px 11px; font:inherit; font-size:12.5px; cursor:pointer; color:var(--muted); }
   .lc-chips button[aria-pressed="true"] { background:var(--ink); color:var(--panel); border-color:var(--ink); }
-  .lc-wrap { overflow:auto; max-height:calc(100vh - 250px); border:1px solid var(--line); border-radius:14px; background:var(--panel); }
+  .lc-wrap { overflow:auto; max-height:calc(100vh - 215px); border:1px solid var(--line); border-radius:14px; background:var(--panel); }
   table.lc-t { width:100%; border-collapse:collapse; font-size:13px; }
   table.lc-t th { text-align:left; font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); font-weight:700; padding:8px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--panel); z-index:1; }
   table.lc-t td { padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:middle; }
@@ -45,15 +45,18 @@ function css() {
   .lc-st { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; white-space:nowrap; } .lc-st i { width:8px; height:8px; border-radius:50%; display:inline-block; }
   .lc-rev { color:var(--warn); font-weight:700; font-size:12px; }
   .lc-vence { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:999px; color:#fff; font-size:11px; font-weight:600; white-space:nowrap; }
-  .lc-head { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:-4px 0 14px; color:var(--muted); font-size:13.5px; }
-  .lc-fotos { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:12px; }
+  .lc-head { display:flex; gap:2px 12px; flex-wrap:wrap; align-items:center; font-size:13px; } .lc-head .lc-dni { color:inherit; } .band .head p:has(.lc-head) { white-space:normal; }
+  .lc-nav { display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between; } .lc-nav .lc-tabs { margin-bottom:0; } .lc-nav .acts { display:flex; gap:8px; flex-wrap:wrap; }
+  @media (max-width:860px) { .lc-bt { display:none; } .lc-tabs button { padding:5px 9px; } }
+  .lc-fila { display:flex; gap:8px 14px; flex-wrap:wrap; align-items:center; } .lc-fila > div { flex:1 1 280px; } .lc-fila h3 { margin:0; }
+  .lc-fotos { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:10px; }
   .lc-fotos figure { margin:0; } .lc-fotos img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:8px; background:var(--soft); cursor:zoom-in; display:block; }
   .lc-fotos figcaption { font-size:12px; color:var(--muted); margin-top:4px; display:flex; gap:6px; align-items:center; }
-  .lc-tabs { display:flex; gap:4px; background:var(--soft); border:1px solid var(--line); border-radius:10px; padding:3px; width:max-content; max-width:100%; flex-wrap:wrap; margin-bottom:14px; }
+  .lc-tabs { display:flex; gap:4px; background:var(--soft); border:1px solid var(--line); border-radius:10px; padding:3px; width:max-content; max-width:100%; flex-wrap:wrap; margin-bottom:10px; }
   .lc-tabs button { border:0; background:none; padding:6px 12px; border-radius:8px; font:inherit; font-size:13.5px; cursor:pointer; color:var(--muted); }
   .lc-tabs button[aria-selected="true"] { background:var(--panel); color:var(--ink); font-weight:700; box-shadow:0 1px 2px rgba(0,0,0,.08); }
-  .lc-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:10px 14px; }
-  .lc-grid label { display:grid; gap:3px; font-size:12px; color:var(--muted); }
+  .lc-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:10px 10px; }
+  .lc-grid label { display:grid; align-content:start; gap:3px; font-size:12px; color:var(--muted); }
   .lc-grid .v { font-size:14px; color:var(--ink); min-height:20px; }
   .lc-tl { display:grid; gap:0; border-left:2px solid var(--line); margin-left:6px; }
   .lc-tl .e { position:relative; padding:4px 0 14px 16px; }
@@ -61,12 +64,12 @@ function css() {
   .lc-tl .e.on:before { background:var(--accent); }
   .lc-tl .e b { display:block; } .lc-tl .e span { color:var(--muted); font-size:12.5px; }
   .lc-ev { display:grid; gap:8px; }
-  .lc-ev .r { border:1px solid var(--line); border-radius:12px; padding:10px 12px; background:var(--panel); display:grid; gap:4px; }
+  .lc-ev .r { border:1px solid var(--line); border-radius:12px; padding:9px 12px; background:var(--panel); display:grid; gap:4px; }
   .lc-ev .r .m { color:var(--muted); font-size:12px; display:flex; gap:8px; flex-wrap:wrap; }
   .lc-ev .r .x { white-space:pre-wrap; }
   .lc-form { display:grid; gap:8px; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); align-items:end; }
   .lc-form textarea { grid-column:1 / -1; min-height:70px; }
-  .lc-note { background:#fff6e5; border:1px solid #f5d08a; color:#7a4b00; border-radius:12px; padding:10px 12px; font-size:13px; display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-bottom:12px; }
+  .lc-note { background:#fff6e5; border:1px solid #f5d08a; color:#7a4b00; border-radius:12px; padding:9px 12px; font-size:13px; display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-bottom:8px; }
   .lc-perm td, .lc-perm th { text-align:center; } .lc-perm td:first-child, .lc-perm th:first-child { text-align:left; }
   `;
   document.head.appendChild(s);
@@ -267,13 +270,13 @@ export async function renderFicha(el, id, ctx) {
   const tab = tabs.some(([k]) => k === (C.S.lcTab || 'resumen')) ? (C.S.lcTab || 'resumen') : 'resumen';
   const st = redStorage(sb);
   const editaArch = isAdmin() || puede.has('datos') || puede.has('historial');
-  let body = '';
+  let body = '', petHtml = '', accHtml = '';
   if (tab === 'resumen') {
     const { data: pets } = await sb.from('local_peticiones').select('*').eq('company_id', EMPRESA()).eq('local_id', id).eq('estado', 'pendiente');
     const pidePuede = isAdmin() || puede.has('datos') || puede.has('historial');
     const pendTipos = new Set((pets || []).map((p) => p.tipo));
-    var petHtml = ((pets || []).length ? `<div class="lc-note" style="display:block">${MS.peticionesHtml(pets, new Map([[id, l]]), C)}</div>` : '')
-      + (pidePuede ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px">${['estudio', 'apertura'].includes(l.estado) && !pendTipos.has('apertura') ? `<button class="btn" data-pedir="apertura">${isAdmin() ? 'Abrir el salón' : 'Pedir apertura'}</button>` : ''}${['explotacion', 'apertura'].includes(l.estado) && !pendTipos.has('cierre') ? `<button class="btn" data-pedir="cierre">${isAdmin() ? 'Cerrar el salón' : 'Pedir cierre'}</button>` : ''}</div>` : '');
+    petHtml = ((pets || []).length ? `<div class="lc-note" style="display:block">${MS.peticionesHtml(pets, new Map([[id, l]]), C)}</div>` : '');
+    accHtml = (pidePuede ? `<div class="acts">${['estudio', 'apertura'].includes(l.estado) && !pendTipos.has('apertura') ? `<button class="btn" data-pedir="apertura">${isAdmin() ? 'Abrir el salón' : 'Pedir apertura'}</button>` : ''}${['explotacion', 'apertura'].includes(l.estado) && !pendTipos.has('cierre') ? `<button class="btn" data-pedir="cierre">${isAdmin() ? 'Cerrar el salón' : 'Pedir cierre'}</button>` : ''}</div>` : '');
     const { data: planos } = await sb.from('local_archivos').select('*').eq('company_id', EMPRESA()).eq('local_id', id).eq('tipo', 'plano').order('created_at', { ascending: false });
     const plano = (planos || [])[0];
     const esCC = l.ubicacion === 'centro_comercial';
@@ -321,11 +324,10 @@ export async function renderFicha(el, id, ctx) {
       ${l.datos?.direccion_fuente ? `<p class="sub" style="grid-column:1/-1;margin:0">Dirección tomada de ${esc(l.datos.direccion_fuente)}. Corrígela si no es la del salón.</p>` : ''}
       <label>Carpeta de SharePoint${puede.has('datos') ? `<input class="input" data-k="carpeta" value="${esc(l.carpeta ?? '')}" placeholder="Pega aquí el enlace de la carpeta">` : ''}${carpetaOk ? `<a href="${esc(l.carpeta)}" target="_blank" rel="noopener" style="font-size:13px">Abrir la carpeta</a>` : puede.has('datos') ? '' : '<span class="v"></span>'}</label>
     </div></div>
-    <div class="card"><h3>Plano base del local</h3><p class="sub">El PDF acotado de la planta, el que siempre se pide. Se guarda el último que se sube.</p>
-      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px">
+    <div class="card lc-fila"><div><h3>Plano base del local</h3><p class="sub">El PDF acotado de la planta, el que siempre se pide. Se guarda el último que se sube.</p></div>
       ${plano ? `<button class="btn" data-arch="${esc(plano.ref)}">Abrir ${esc(plano.nombre || 'plano')}</button><span class="sub">Subido el ${esc(fd(plano.created_at))}${plano.subido_por ? ' por ' + esc(C.member(plano.subido_por)?.name || plano.subido_por) : ''}</span>` : '<span class="sub">Todavía no hay plano.</span>'}
       ${editaArch ? `<button class="btn ${plano ? 'ghost' : 'primary'}" id="lc-plano-up">${plano ? 'Sustituir plano' : 'Subir plano (PDF)'}</button><input type="file" id="lc-plano-f" accept="application/pdf,.pdf" hidden>` : ''}
-      </div></div>
+      </div>
     <div class="card"><h3>Hoy</h3><div class="lc-grid">
       <label>Marca<span class="v">${esc(l.marca || '')}</span></label>
       <label>Modelo<span class="v">${l.propio ? 'Propio' : 'Franquicia'}</span></label>
@@ -351,13 +353,13 @@ export async function renderFicha(el, id, ctx) {
       <label class="field"><span>Renta €/mes</span><input class="input" name="renta" inputmode="decimal" value="${esc(actual?.renta ?? '')}"></label>
       <textarea class="input" name="notas" placeholder="Notas de esta etapa (motivo del cambio, condiciones…)"></textarea>
       <div><button class="btn primary">Abrir etapa</button></div></form></details>` : '';
-    body = `<div class="ob-lay" style="display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start">
-      <div style="display:grid;gap:14px"><div id="lc-seg" style="display:grid;gap:14px"><div class="card"><div class="empty">Cargando seguimiento…</div></div></div></div>
-      <div style="display:grid;gap:14px"><div class="card"><h3>Etapas del local</h3><div class="lc-tl">${etapas.map((e) => `<div class="e ${e.hasta ? '' : 'on'}"><b>${esc([e.marca, e.modelo === 'propio' ? 'Propio' : e.modelo === 'franquicia' ? 'Franquicia' : ''].filter(Boolean).join(' · '))}</b><span>${e.desde ? 'Desde ' + esc(fd(e.desde)) : 'Desde (sin fecha)'}${e.hasta ? ' hasta ' + esc(fd(e.hasta)) : ' · actual'}</span>${e.titular ? `<span style="display:block">${esc(e.titular)}</span>` : ''}${e.responsable ? `<span style="display:block">Lo lleva ${esc(e.responsable)}</span>` : ''}${e.notas ? `<span style="display:block">${esc(e.notas)}</span>` : ''}</div>`).join('') || '<div class="empty" style="padding-left:16px">Sin etapas.</div>'}</div></div>${etForm}</div></div>`;
+    body = `<div class="ob-lay" style="display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:10px;align-items:start">
+      <div style="display:grid;gap:10px"><div id="lc-seg" style="display:grid;gap:10px"><div class="card"><div class="empty">Cargando seguimiento…</div></div></div></div>
+      <div style="display:grid;gap:10px"><div class="card"><h3>Etapas del local</h3><div class="lc-tl">${etapas.map((e) => `<div class="e ${e.hasta ? '' : 'on'}"><b>${esc([e.marca, e.modelo === 'propio' ? 'Propio' : e.modelo === 'franquicia' ? 'Franquicia' : ''].filter(Boolean).join(' · '))}</b><span>${e.desde ? 'Desde ' + esc(fd(e.desde)) : 'Desde (sin fecha)'}${e.hasta ? ' hasta ' + esc(fd(e.hasta)) : ' · actual'}</span>${e.titular ? `<span style="display:block">${esc(e.titular)}</span>` : ''}${e.responsable ? `<span style="display:block">Lo lleva ${esc(e.responsable)}</span>` : ''}${e.notas ? `<span style="display:block">${esc(e.notas)}</span>` : ''}</div>`).join('') || '<div class="empty" style="padding-left:16px">Sin etapas.</div>'}</div></div>${etForm}</div></div>`;
   } else if (tab === 'expedientes') {
     const xl = xima.map((x) => `<div class="r" data-xima="${esc(x.id)}"><span class="t">${esc(x.nombre || x.id)}</span><span class="tag muted">Xima · ${x.modo === 'inversion' ? 'Sólo obra' : 'Estudio'}</span><span class="d">${esc(x.estado || '')}</span></div>`).join('');
     body = `<div class="card"><h3>Fichas enlazadas</h3><p class="sub">Obras de Works, fichas de Expansión y estudios de Xima de este local.</p><div class="rows">${items.map((it) => { const b = C.board(it.board_id); return `<div class="r" data-open="${it.id}"><span class="t">${esc(it.name)}</span><span class="tag muted">${esc((C.space(b?.space_id)?.name || '') + ' · ' + (b?.name || ''))}</span><span class="d">${esc(C.groupOf(b, it.group_id)?.title || '')}</span></div>`; }).join('')}${xl}${items.length + xima.length ? '' : '<div class="empty">No hay fichas enlazadas que puedas ver.</div>'}</div>
-      ${puede.has('expedientes') ? `<div class="lc-form" style="margin-top:12px"><label class="field"><span>Enlazar un estudio de Xima</span><select class="input" id="lc-xsel"><option value="">Cargando estudios…</option></select></label><div><button class="btn" id="lc-xgo">Enlazar</button></div></div>` : ''}</div><div id="lc-retro" style="display:grid;gap:14px;margin-top:14px"></div>`;
+      ${puede.has('expedientes') ? `<div class="lc-form" style="margin-top:8px"><label class="field"><span>Enlazar un estudio de Xima</span><select class="input" id="lc-xsel"><option value="">Cargando estudios…</option></select></label><div><button class="btn" id="lc-xgo">Enlazar</button></div></div>` : ''}</div><div id="lc-retro" style="display:grid;gap:10px;margin-top:10px"></div>`;
   } else if (tab === 'fotos') {
     const [fa, fv] = await Promise.all([
       sb.from('local_archivos').select('*').eq('company_id', EMPRESA()).eq('local_id', id).eq('tipo', 'foto').order('created_at', { ascending: false }),
@@ -401,14 +403,14 @@ export async function renderFicha(el, id, ctx) {
       <table class="lc-t"><thead><tr><th>Sistema</th><th>Código</th><th>Nombre en ese sistema</th><th>Estado</th>${puede.has('codigos') ? '<th></th>' : ''}</tr></thead><tbody>
       ${codigos.map((c) => `<tr><td>${esc(SISTEMA[c.sistema] || c.sistema)}</td><td class="lc-dni">${esc(c.codigo)}</td><td>${esc(c.nombre || '')}</td><td>${c.verificado ? 'Confirmado' : '<span class="lc-rev">Sugerido</span>'}</td>${puede.has('codigos') ? `<td style="white-space:nowrap">${c.verificado ? '' : `<button class="btn sm" data-cok="${c.id}">Confirmar</button> `}<button class="btn sm ghost" data-cdel="${c.id}">Quitar</button></td>` : ''}</tr>`).join('') || '<tr><td colspan="5"><div class="empty">Sin códigos.</div></td></tr>'}
       </tbody></table>
-      ${puede.has('codigos') ? `<form class="lc-form" id="lc-cof" style="margin-top:12px"><label class="field"><span>Sistema</span><select class="input" name="sistema">${Object.entries(SISTEMA).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select></label><label class="field"><span>Código</span><input class="input" name="codigo" required></label><label class="field"><span>Nombre en ese sistema</span><input class="input" name="nombre"></label><div><button class="btn primary">Añadir código</button></div></form>` : ''}</div>`;
+      ${puede.has('codigos') ? `<form class="lc-form" id="lc-cof" style="margin-top:8px"><label class="field"><span>Sistema</span><select class="input" name="sistema">${Object.entries(SISTEMA).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select></label><label class="field"><span>Código</span><input class="input" name="codigo" required></label><label class="field"><span>Nombre en ese sistema</span><input class="input" name="nombre"></label><div><button class="btn primary">Añadir código</button></div></form>` : ''}</div>`;
   }
   const back = C.S.lcBack || 'locales-agenda';
   const backTxt = C.S.lcBack ? C.S.lcBackTxt || 'Locales' : 'Locales';
-  el.innerHTML = `<div class="page">${C.headHtml(l.nombre || 'Local', '', `<a class="btn" id="lc-back" href="#${esc(back)}">← Volver a ${esc(backTxt)}</a>`)}
-    <div class="lc-head"><span class="lc-dni" style="font-size:13px">${esc(l.dni || '')}</span><span class="lc-st"><i style="background:${et_c}"></i>${esc(et_t)}</span><span>${esc(l.marca || '')}</span><span>${l.propio ? 'Propio' : 'Franquicia'}</span>${l.ciudad ? `<span>${esc(l.ciudad)}</span>` : ''}${l.responsable ? `<span>Lo lleva ${esc(l.responsable)}</span>` : ''}</div>
+  const cab = `<span class="lc-head"><span class="lc-dni" style="font-size:13px">${esc(l.dni || '')}</span><span class="lc-st"><i style="background:${et_c}"></i>${esc(et_t)}</span><span>${esc(l.marca || '')}</span><span>${l.propio ? 'Propio' : 'Franquicia'}</span>${l.ciudad ? `<span>${esc(l.ciudad)}</span>` : ''}${l.responsable ? `<span>Lo lleva ${esc(l.responsable)}</span>` : ''}</span>`;
+  el.innerHTML = `<div class="page">${C.headHtml(l.nombre || 'Local', cab, `<a class="btn" id="lc-back" aria-label="Volver a ${esc(backTxt)}" href="#${esc(back)}">←<span class="lc-bt"> Volver a ${esc(backTxt)}</span></a>`)}
     ${l.revisar ? `<div class="lc-note"><span><b>Por revisar.</b> ${esc(l.revisar_nota || '')}</span>${puede.has('datos') ? '<button class="btn sm" id="lc-revok">Ya está revisado</button>' : ''}</div>` : ''}
-    <div class="lc-tabs" role="tablist">${tabs.map(([k, t]) => `<button data-tab="${k}" aria-selected="${k === tab}">${esc(t)}</button>`).join('')}</div>${body}</div>`;
+    <div class="lc-nav"><div class="lc-tabs" role="tablist">${tabs.map(([k, t]) => `<button data-tab="${k}" aria-selected="${k === tab}">${esc(t)}</button>`).join('')}</div>${accHtml}</div>${body}</div>`;
   // volver con el historial del navegador (mantiene filtros, orden y posición de la pantalla anterior)
   const bk = el.querySelector('#lc-back'); if (bk) bk.onclick = (e) => { if (C.S.lcBackHist && history.length > 1) { e.preventDefault(); history.back(); } };
   const again = () => renderFicha(el, id, C);
@@ -502,7 +504,7 @@ export async function renderPermisos(el, sid, ctx) {
   el.innerHTML = `<div class="page">${C.headHtml('Permisos de la ficha del local', 'Qué sección puede cambiar cada perfil. Ver, lo ven todos los que tienen acceso al local.')}
     <div class="card"><table class="lc-t lc-perm"><thead><tr><th>Sección</th>${PERF.map(([, t]) => `<th>${esc(t)}</th>`).join('')}</tr></thead><tbody>
     ${SECCIONES.map((s) => `<tr><td>${esc(SEC_TXT[s])}</td>${PERF.map(([p]) => `<td><input type="checkbox" data-p="${p}" data-s="${s}" ${has(p, s) ? 'checked' : ''}></td>`).join('')}</tr>`).join('')}
-    </tbody></table><p class="sub" style="margin-top:10px">Quién ve cada local: tú todos; cada área manager los que lleva hoy; Works todos los propios y los franquiciados con obra; Expansión los que estudia o abre y, después de la firma, los que tienen su ficha enlazada (en lectura).</p></div><div id="ct-perm" style="display:grid;gap:14px;margin-top:14px"></div></div>`;
+    </tbody></table><p class="sub" style="margin-top:10px">Quién ve cada local: tú todos; cada área manager los que lleva hoy; Works todos los propios y los franquiciados con obra; Expansión los que estudia o abre y, después de la firma, los que tienen su ficha enlazada (en lectura).</p></div><div id="ct-perm" style="display:grid;gap:10px;margin-top:10px"></div></div>`;
   CT.permisosContratos(el.querySelector('#ct-perm'), C).catch((e) => C.err(e));
   C.bindMenu?.(el);
   el.querySelectorAll('[data-p]').forEach((x) => x.onchange = async () => {

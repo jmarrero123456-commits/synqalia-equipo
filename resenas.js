@@ -9,7 +9,7 @@
    Quién ve qué: el administrador toda la red; cada área manager sus salones (RLS con pyg_locales()).
    Fase 2 (resenas-gestion.js, función google-gestion): Casos (1-3★: marketing → AM → publicar), Bandeja con respuesta en bloque,
    Ficha (datos, horario, festivos, cambios de Google), Fotos, Publicaciones, Estadísticas, QR y Ajustes. Marketing = google_gestores. */
-import * as GG from './resenas-gestion.js?v=20261222am';
+import * as GG from './resenas-gestion.js?v=20261222esp';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -28,11 +28,11 @@ function css() {
   const s = document.createElement('style'); s.id = 'gr-css';
   s.textContent = `
   .gr-st { color:#f5a400; letter-spacing:1px; white-space:nowrap; } .gr-st .off { color:var(--line); }
-  .gr-k { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; margin-bottom:14px; }
-  .gr-k > div { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; }
+  .gr-k { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; margin-bottom:10px; }
+  .gr-k > div { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:9px 12px; }
   .gr-k .t { font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); font-weight:700; }
   .gr-k .v { font-size:24px; font-weight:800; margin-top:4px; } .gr-k .s { font-size:12px; color:var(--muted); margin-top:3px; }
-  .gr-tabs { display:flex; gap:4px; background:var(--soft); border:1px solid var(--line); border-radius:10px; padding:3px; width:max-content; max-width:100%; flex-wrap:wrap; margin-bottom:14px; }
+  .gr-tabs { display:flex; gap:4px; background:var(--soft); border:1px solid var(--line); border-radius:10px; padding:3px; width:max-content; max-width:100%; flex-wrap:wrap; margin-bottom:10px; }
   .gr-tabs button { border:0; background:none; padding:6px 12px; border-radius:8px; font:inherit; font-size:13.5px; cursor:pointer; color:var(--muted); }
   .gr-tabs button[aria-selected="true"] { background:var(--panel); color:var(--ink); font-weight:700; box-shadow:0 1px 2px rgba(0,0,0,.08); }
   .gr-wrap { overflow-x:auto; background:var(--panel); border:1px solid var(--line); border-radius:12px; }
@@ -52,16 +52,16 @@ function css() {
   .gr-bar { height:8px; background:var(--soft); border-radius:4px; flex:1; min-width:60px; } .gr-bar i { display:block; height:100%; border-radius:4px; background:#15803d; }
   .gr-kc { cursor:pointer; } .gr-kc:hover { outline:2px solid var(--line); }
   .gr-row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-  .gr-f { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px; }
+  .gr-f { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:8px; }
   .gr-f label { display:grid; gap:3px; font-size:11px; color:var(--muted); font-weight:700; text-transform:uppercase; }
-  .gr-note { background:#fff7ed; border:1px solid #fed7aa; border-radius:12px; padding:10px 12px; font-size:13px; margin-bottom:14px; }
+  .gr-note { background:#fff7ed; border:1px solid #fed7aa; border-radius:12px; padding:9px 12px; font-size:13px; margin-bottom:10px; }
   .gr-spark { display:block; width:100%; height:60px; }
   .gr-avisos { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px; margin-bottom:10px; }
   .gr-aviso { display:grid; gap:2px; text-align:left; cursor:pointer; font:inherit; color:inherit; padding:12px 14px; margin:0; }
   .gr-aviso:hover:not(:disabled) { outline:2px solid var(--line); } .gr-aviso:disabled { cursor:default; opacity:.6; }
   .gr-aviso .t, .gr-cab .t { font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); font-weight:700; }
   .gr-aviso .v { font-size:26px; font-weight:800; } .gr-aviso .s { font-size:12px; color:var(--muted); }
-  .gr-cab { display:flex; gap:24px; align-items:center; flex-wrap:wrap; margin:10px 0 12px; } .gr-cab .v { font-size:22px; font-weight:800; }
+  .gr-cab { display:flex; gap:18px; align-items:center; flex-wrap:wrap; margin:10px 0 12px; } .gr-cab .v { font-size:22px; font-weight:800; }
   `;
   document.head.appendChild(s);
 }
@@ -158,8 +158,8 @@ export async function fichaGoogle(localId, ctx) {
       <div><div class="t">Hace 90 días</div><div class="v">${n90 ? nf(n90.nota, 1) : '—'}</div><div class="s">${n90 && f.nota != null ? (f.nota - n90.nota >= 0 ? '+' : '') + nf(f.nota - n90.nota, 2) : 'aún sin histórico'}</div></div>
       <div><div class="t">Últimos 30 días</div><div class="v">${ult30.length}</div><div class="s">${ult30.filter((r) => r.estrellas <= 2).length} negativas · ${ult30.filter((r) => !r.respuesta).length} sin responder</div></div>
     </div>
-    ${(A.data || []).map((a) => `<div class="card gr-alarm" style="margin-bottom:12px"><b>Alarma abierta</b> · ${esc(a.motivo || '')}<div style="margin-top:8px"><button class="btn sm" data-alc="${a.id}" data-e="hablada">Hablado con la trabajadora</button> <button class="btn sm ghost" data-alc="${a.id}" data-e="descartada">Descartar</button></div></div>`).join('')}
-    ${serie.length > 1 ? `<div class="card" style="margin-bottom:12px"><h3>Evolución de la nota</h3>${spark(serie)}</div>` : ''}
+    ${(A.data || []).map((a) => `<div class="card gr-alarm" style="margin-bottom:8px"><b>Alarma abierta</b> · ${esc(a.motivo || '')}<div style="margin-top:8px"><button class="btn sm" data-alc="${a.id}" data-e="hablada">Hablado con la trabajadora</button> <button class="btn sm ghost" data-alc="${a.id}" data-e="descartada">Descartar</button></div></div>`).join('')}
+    ${serie.length > 1 ? `<div class="card" style="margin-bottom:8px"><h3>Evolución de la nota</h3>${spark(serie)}</div>` : ''}
     <div class="card"><h3>Últimas reseñas</h3>${f.maps_uri ? `<p class="sub"><a href="${esc(f.maps_uri)}" target="_blank" rel="noopener">Ver la ficha en Google Maps</a></p>` : ''}
     ${revs.map((r) => revHtml(r, men, new Map(), false)).join('') || '<div class="empty">Sin reseñas.</div>'}</div>`;
 }
@@ -280,7 +280,7 @@ function cabZona(P, gestor) {
   const red = ['retos', 'ajustes', 'conexion'].includes(P.v);
   const f = [P.sTipo === 'propio' ? 'Propios' : P.sTipo === 'franq' ? 'Franquicias' : '', P.sMarca, P.sAm, P.sQ ? '«' + P.sQ + '»' : ''].filter(Boolean);
   const sub = P.v === 'ajustes' || P.v === 'conexion' ? (isAdmin() ? `<div class="gr-tabs" role="tablist" style="margin:8px 0 0"><button data-grv="ajustes" aria-selected="${P.v === 'ajustes'}">Ajustes</button><button data-grv="conexion" aria-selected="${P.v === 'conexion'}">Conexión con Google</button></div>` : '') : '';
-  return `<div style="margin-bottom:12px"><a href="#" data-gr-volver style="font-weight:700;text-decoration:none">← Volver a salones</a>
+  return `<div style="margin-bottom:8px"><a href="#" data-gr-volver style="font-weight:700;text-decoration:none">← Volver a salones</a>
     <h3 style="margin:8px 0 0">${esc(ZONA[P.v] || '')}</h3>${red ? '' : `<div class="muted" style="font-size:12.5px">${f.length ? 'Solo los salones del filtro: ' + esc(f.join(' · ')) : 'Todos tus salones abiertos'}</div>`}${sub}</div>`;
 }
 
@@ -364,7 +364,7 @@ async function vSalones(locInfo, enAmbito, P, gestor) {
 async function vSalon(P, locInfo, enAmbito, gestor) {
   const id = +P.loc, l = locInfo.get(id);
   C.S.grSalonBind = [];
-  if (!l || !enAmbito(id)) { return `<a href="#" data-gr-volver style="font-weight:700;text-decoration:none">← Volver a salones</a><div class="card" style="margin-top:12px"><div class="empty">Este salón no está en tu lista o está cerrado.</div></div>`; }
+  if (!l || !enAmbito(id)) { return `<a href="#" data-gr-volver style="font-weight:700;text-decoration:none">← Volver a salones</a><div class="card" style="margin-top:8px"><div class="empty">Este salón no está en tu lista o está cerrado.</div></div>`; }
   const { data: F, error } = await C.sb.from('google_fichas').select('id,origen,place_id,nota,total,leida_at,maps_uri,last_error,busqueda,gstat:datos->openInfo->>status').eq('company_id', EMPRESA()).eq('local_id', id);
   if (error) throw error;
   const f = (F || []).reduce((a, x) => (!a || pesoF(x) > pesoF(a) ? x : a), null);
@@ -417,7 +417,7 @@ async function gestionFranq(l, est) {
   else if (est !== 'con') { paso = 2; txt = `Firmado ${a.firmado_at ? 'el ' + fecha(a.firmado_at) : ''} (${esc(a.numero || '')}${cuota}). Falta que el franquiciado añada nuestra cuenta como Administrador en su Perfil de Empresa › Personas y acceso.`; }
   else { paso = 3; txt = `Gestionada por nosotros · ${esc(a.numero || '')}${cuota}.`; }
   const pasos = ['Acordar', 'Firma', 'Conectar la ficha', 'Gestionada'].map((t, i) => `<span class="gr-tag ${i < paso ? 'ok' : i === paso ? 'warn' : ''}">${i + 1}. ${t}</span>`).join(' ');
-  return `<div class="card" style="margin:0 0 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:260px"><b>Gestión de la ficha de Google</b> <span style="margin-left:6px">${pasos}</span>
+  return `<div class="card" style="margin:0 0 8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:260px"><b>Gestión de la ficha de Google</b> <span style="margin-left:6px">${pasos}</span>
     <div class="muted" style="font-size:13px;margin-top:4px">${txt}</div></div>${btn}</div>`;
 }
 
@@ -446,7 +446,7 @@ async function vRetos(locs, P, L) {
     if (e2) throw e2;
     const rows = G || [];
     const tot = rows.reduce((s, r) => s + Number(r.importe || 0), 0);
-    prog = `<div class="card" style="margin-top:12px"><div class="gr-row" style="justify-content:space-between"><h3 style="margin:0">${esc(sel.nombre)}</h3>
+    prog = `<div class="card" style="margin-top:8px"><div class="gr-row" style="justify-content:space-between"><h3 style="margin:0">${esc(sel.nombre)}</h3>
       ${isAdmin() ? `<span class="gr-row"><button class="btn sm" data-reto-ed="${sel.id}">Editar</button>${sel.hasta < dia(new Date()) ? `<button class="btn sm primary" data-reto-pagar="${sel.id}">Pasar premios a incentivos</button>` : ''}</span>` : ''}</div>
       <p class="sub">${sel.cuantas} reseñas de ${sel.estrellas_min} o más estrellas que nombren a la persona = ${eur(sel.importe)}${sel.tope ? ` · tope ${eur(sel.tope)} por persona` : ''} · del ${fecha(sel.desde)} al ${fecha(sel.hasta)} · ${sel.ambito === 'propios' ? 'salones propios' : sel.ambito === 'todos' ? 'todos los salones' : (sel.locales || []).length + ' salones'} · cuentan las que siguen publicadas a los ${sel.dias_espera} días. Total ganado: <b>${eur(tot)}</b>.</p>
       <div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Profesional</th><th class="l">Salón</th><th>Reseñas que cuentan</th><th>En espera</th><th class="l">Progreso</th><th>Premio</th><th class="l">Incentivo</th></tr></thead><tbody>
@@ -458,13 +458,13 @@ async function vRetos(locs, P, L) {
   return `<div class="gr-note">Google prohíbe premiar al cliente por dejar una reseña o pedir reseñas solo a quien va a hablar bien. El premio es para la trabajadora, nunca para el cliente, y solo cuentan las reseñas que siguen publicadas pasados los días de espera.</div>
     <div class="gr-row">${(R || []).length ? `<label class="field" style="margin:0"><span>Reto</span><select class="input" data-grd="reto">${(R || []).map((r) => `<option value="${r.id}" ${sel && r.id === sel.id ? 'selected' : ''}>${esc(r.nombre)}${r.activo ? '' : ' (inactivo)'}</option>`).join('')}</select></label>` : ''}
     ${isAdmin() ? '<button class="btn primary" data-reto-nuevo>Nuevo reto</button>' : ''}</div>
-    ${prog || '<div class="card" style="margin-top:12px"><div class="empty">Todavía no hay retos.</div></div>'}`;
+    ${prog || '<div class="card" style="margin-top:8px"><div class="empty">Todavía no hay retos.</div></div>'}`;
 }
 function retoForm(r, L) {
   const hoyD = new Date(); const ini = dia(new Date(hoyD.getFullYear(), hoyD.getMonth(), 1, 12)); const fin = dia(new Date(hoyD.getFullYear(), hoyD.getMonth() + 1, 0, 12));
   const v = r || { nombre: '', desde: ini, hasta: fin, estrellas_min: 4, cuantas: 10, importe: 50, tope: '', dias_espera: 15, ambito: 'propios', locales: [], activo: true };
   const props = L.filter((l) => l.propio).sort((a, b) => a.nombre.localeCompare(b.nombre));
-  return `<form class="card" id="gr-reto" style="display:grid;gap:12px;max-width:760px"><h3 style="margin:0">${r ? 'Editar reto' : 'Nuevo reto'}</h3>
+  return `<form class="card" id="gr-reto" style="display:grid;gap:10px;max-width:760px"><h3 style="margin:0">${r ? 'Editar reto' : 'Nuevo reto'}</h3>
     <div class="gr-f" style="margin:0">
       <label style="flex:1 1 260px">Nombre<input class="input" name="nombre" required value="${esc(v.nombre)}" placeholder="Reseñas que te nombran · diciembre"></label>
       <label>Desde<input class="input" type="date" name="desde" required value="${esc(v.desde)}"></label><label>Hasta<input class="input" type="date" name="hasta" required value="${esc(v.hasta)}"></label></div>
@@ -520,7 +520,7 @@ async function vConexion(L) {
   const fichas = e.fichas || [];
   const sinCasar = fichas.filter((f) => !f.local_id).length;
   return `${e.configurado ? '' : '<div class="gr-note">Falta configurar las claves de Google (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET y TOKEN_KEY) en el servidor.</div>'}
-    <div class="card" style="margin-bottom:12px"><h3>Cuenta de Google</h3>
+    <div class="card" style="margin-bottom:8px"><h3>Cuenta de Google</h3>
     <p class="sub">Conecta la cuenta de Google que administra las fichas de los salones (la de Google Business Profile). Synqalia solo lee las fichas y publica las respuestas que escribáis aquí.
       En la consola de Google Cloud, la dirección de vuelta autorizada debe ser <code>${esc(e.redirect || '')}</code>.</p>
     ${(e.conexiones || []).map((c) => `<div class="gr-row" style="margin:6px 0"><b>${esc(c.email)}</b><span class="muted" style="font-size:12px">conectada por ${esc(c.conectado_por || '')} el ${fecha(c.connected_at)}</span>
@@ -548,7 +548,7 @@ function placesHtml(e, L) {
       ${(f.candidatos || []).filter((c) => !conf || c.place_id !== undefined).length && !conf ? `<select class="input" data-gpl="${f.id}" style="min-width:300px"><option value="">— Elige la ficha de Google —</option>${(f.candidatos || []).map((c) => `<option value="${esc(c.place_id)}">${esc(c.nombre)} · ${esc(c.direccion)}</option>`).join('')}</select>` : conf ? '' : '<span class="muted">Google no ha encontrado nada</span>'}</td>
     <td class="l">${conf ? `<button class="btn sm" data-gplok="${f.id}" data-p="${esc(f.place_id || '')}">Es correcta</button> ` : ''}<button class="btn sm ghost" data-gpl0="${f.id}" title="El salón no tiene ficha en Google: no se vuelve a buscar ni se lee.">No tiene ficha</button>
       <div class="gr-row" style="margin-top:6px"><input class="input" data-gplq="${f.id}" placeholder="Buscar a mano: nombre y ciudad, o pega el enlace de Google Maps" style="min-width:320px;flex:1"><button class="btn sm" data-gplm="${f.id}">Buscar</button></div></td></tr>`;
-  return `<div class="card" style="margin-bottom:12px"><h3>Resto de salones (búsqueda en Google)</h3>
+  return `<div class="card" style="margin-bottom:8px"><h3>Resto de salones (búsqueda en Google)</h3>
     <p class="sub">Para los salones sin ficha conectada, Synqalia busca su ficha en Google y lee cada semana (de madrugada) la nota, el número de reseñas y 5 reseñas destacadas (lo que ve cualquiera en Google Maps). Google no deja guardar esos datos más de 30 días.</p>
     ${e.places_error ? `<div class="gr-note">${esc(e.places_error)}</div>` : e.places_configurado ? '' : '<div class="gr-note">Falta guardar la clave de la Places API (GOOGLE_PLACES_KEY) en el servidor.</div>'}
     <div class="gr-row" style="margin:8px 0"><span class="gr-tag ok">${n('casada')} encontradas</span><span class="gr-tag warn">${n('dudosa')} por elegir</span><span class="gr-tag">${n('sin_resultado')} sin resultado</span><span class="gr-tag">${n('descartada')} sin ficha</span>

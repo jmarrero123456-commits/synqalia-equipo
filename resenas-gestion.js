@@ -6,7 +6,7 @@
    si se le permite, publica). */
 import { googleStorage } from './storage.js?v=20261222t';
 import qrcode from './vendor/qrcode.js';
-import * as AN from './resenas-analisis.js?v=1';
+import * as AN from './resenas-analisis.js?v=20261222esp';
 
 let C, H;
 const esc = (s) => C.esc(s);
@@ -23,26 +23,26 @@ export function css() {
   if (document.getElementById('grg-css')) return;
   const s = document.createElement('style'); s.id = 'grg-css';
   s.textContent = `
-  .grg-case { border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; background:var(--panel); display:grid; gap:10px; }
+  .grg-case { border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:8px; background:var(--panel); display:grid; gap:10px; }
   .grg-case.bad { border-left:4px solid #b91c1c; } .grg-case.ok { border-left:4px solid #15803d; }
   .grg-case textarea, .grg-b textarea { width:100%; min-height:84px; box-sizing:border-box; }
   .grg-hist { font-size:12px; color:var(--muted); display:grid; gap:2px; }
   .grg-b { border-top:1px solid var(--line); padding:12px 0; display:grid; grid-template-columns:28px 1fr; gap:10px; } .grg-b:first-child { border-top:0; }
   .grg-b input[type=checkbox] { width:18px; height:18px; margin-top:3px; }
-  .grg-cols { display:flex; flex-wrap:wrap; gap:16px; } .grg-cols > .card { flex:999 1 520px; min-width:0; } .grg-cols > .card.side { flex:1 1 320px; }
+  .grg-cols { display:flex; flex-wrap:wrap; gap:12px; } .grg-cols > .card { flex:999 1 520px; min-width:0; } .grg-cols > .card.side { flex:1 1 320px; }
   .grg-form { display:grid; gap:10px; } .grg-form .two { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
   .grg-form label { display:grid; gap:4px; font-size:12px; color:var(--muted); }
   .grg-hr { display:grid; grid-template-columns:110px 1fr 1fr; gap:6px; align-items:center; font-size:13px; }
   .grg-fotos { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:8px; }
   .grg-fotos figure { margin:0; position:relative; } .grg-fotos img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:8px; display:block; background:var(--soft); }
   .grg-fotos figcaption { font-size:11px; color:var(--muted); display:flex; justify-content:space-between; gap:4px; margin-top:2px; }
-  .grg-qr { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; }
+  .grg-qr { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:10px; }
   .grg-qr .p { border:1px solid var(--line); border-radius:14px; padding:14px; text-align:center; display:grid; gap:6px; justify-items:center; background:#fff; color:#1f2430; }
   .grg-qr svg { width:160px; height:160px; }
   .grg-qrprev { display:flex; align-items:center; justify-content:center; background:var(--soft,#eef0f3); border-radius:12px; min-height:420px; padding:12px; }
-  .grg-chk { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:4px 12px; max-height:220px; overflow:auto; border:1px solid var(--line); border-radius:10px; padding:8px; font-size:13px; }
+  .grg-chk { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:4px 10px; max-height:220px; overflow:auto; border:1px solid var(--line); border-radius:10px; padding:8px; font-size:13px; }
   .grg-chk label { display:flex; gap:6px; align-items:center; }
-  .grg-pub { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:24px; align-items:start; } @media (max-width:900px) { .grg-pub { grid-template-columns:1fr; } }
+  .grg-pub { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:18px; align-items:start; } @media (max-width:900px) { .grg-pub { grid-template-columns:1fr; } }
   .grg-lbl { font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin-bottom:8px; }
   .grg-prev { border:1px solid #dadce0; border-radius:12px; overflow:hidden; font-family:Arial,sans-serif; background:#fff; color:#202124; }
   .grg-prev .h { padding:10px 12px; display:flex; gap:10px; align-items:center; font-size:14px; } .grg-prev .av { width:32px; height:32px; border-radius:50%; background:#e8eaed; flex:none; }
@@ -221,7 +221,7 @@ function especiales(f, FE) {
       <div class="two"><label>Horario<select class="input" name="cerrado"><option value="0">Abierto con otro horario</option><option value="1">Cerrado</option></select></label><label>Motivo<input class="input" name="nombre" placeholder="Nochebuena, obras…" maxlength="80"></label></div>
       <div class="two" data-esph><label>Abre<input class="input" type="time" name="abre"></label><label>Cierra<input class="input" type="time" name="cierra"></label></div>
       <button class="btn primary">Añadir y enviar a Google</button></form>
-    <div class="gr-wrap" style="margin-top:12px"><table class="gr-t"><thead><tr><th class="l">Fecha</th><th class="l">Motivo</th><th class="l">Horario</th><th class="l"></th></tr></thead><tbody>
+    <div class="gr-wrap" style="margin-top:8px"><table class="gr-t"><thead><tr><th class="l">Fecha</th><th class="l">Motivo</th><th class="l">Horario</th><th class="l"></th></tr></thead><tbody>
       ${per.map((p) => `<tr><td class="l" data-v="${p.dia}">${H.fecha(p.dia)}</td><td class="l">${esc(motivo(p.dia))}</td><td class="l">${p.cerrado ? 'Cerrado' : `${p.abre} a ${p.cierra}`}</td><td class="l"><button class="btn sm ghost" data-espq="${p.dia}">Quitar</button></td></tr>`).join('')
         || `<tr><td colspan="4"><div class="empty">Sin fechas especiales${f.datos_at ? '' : ' (pulsa «Leer ahora de Google»)'}.</div></td></tr>`}</tbody></table></div></div>`;
 }
@@ -244,7 +244,7 @@ export async function vFicha(P) {
   if (parte === 'cambios' && !cambios.length) return '<div class="card"><div class="empty">Google no ha cambiado nada en tus fichas. Si cambia el horario, el teléfono o la web, aparecerá aquí para aceptarlo o devolverlo al nuestro.</div></div>';
   return `${verDatos ? `<div class="gr-f">${parte === 'salon' ? '' : sel('fiLoc', 'Salón', f.local_id, F.map((x) => [x.local_id, H.locs.get(x.local_id) || x.titulo]))}
       <button class="btn sm ghost" data-fleer="${f.local_id}">Leer ahora de Google</button><span class="muted" style="font-size:12px">Leída ${f.datos_at ? H.fecha(f.datos_at) : 'nunca'}</span></div>` : ''}
-    ${verCam && cambios.length ? `<div class="card" style="margin-bottom:16px"><h3 style="margin-top:0">Cambios en las fichas que no hemos hecho nosotros (${cambios.length})</h3>
+    ${verCam && cambios.length ? `<div class="card" style="margin-bottom:10px"><h3 style="margin-top:0">Cambios en las fichas que no hemos hecho nosotros (${cambios.length})</h3>
       <div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Fecha</th><th class="l">Salón</th><th class="l">Qué</th><th class="l">Nuestro</th><th class="l">${'Ahora en Google'}</th><th class="l"></th></tr></thead><tbody>
       ${cambios.map((c) => `<tr><td class="l">${H.fecha(c.created_at)}</td><td class="l">${esc(H.locs.get(c.local_id) || '')}</td><td class="l">${esc(c.campo)}${c.origen === 'pendiente' ? ' <span class="gr-tag warn">propuesto</span>' : ''}</td><td class="l">${esc(val(c.antes))}</td><td class="l pg-bad">${esc(val(c.ahora))}</td>
         <td class="l"><div class="gr-row"><button class="btn sm ghost" data-fcam="${c.id}" data-a="aceptar">Aceptar</button><button class="btn sm" data-fcam="${c.id}" data-a="revertir">Devolver al nuestro</button></div></td></tr>`).join('')}</tbody></table></div></div>` : ''}
@@ -265,7 +265,7 @@ export async function vFicha(P) {
         <label>Marcar<select class="input" id="grg-fmarca"><option value="">Elegir…</option><option value="*">Todos</option>${marcas.map((m) => `<option>${esc(m)}</option>`).join('')}</select></label>
         <div class="grg-chk">${F.map((x) => `<label><input type="checkbox" name="s" value="${x.local_id}" data-marca="${esc(H.locInfo.get(x.local_id)?.marca || '')}">${esc(H.locs.get(x.local_id) || x.titulo)}</label>`).join('')}</div>
         <button class="btn primary">Aplicar en Google</button></form>
-      ${(FE || []).length ? `<div style="margin-top:12px;display:grid;gap:4px;font-size:13px"><b>Festivos cargados</b>${FE.filter((x) => !x.quitar).map((x) => `<span>${H.fecha(x.dia)}${x.fin ? ' a ' + H.fecha(x.fin) : ''} ${esc(x.nombre || '')} · ${x.cerrado ? 'cerrado' : `${x.abre}-${x.cierra}`} · ${x.salones.length} salones · <span class="${x.estado === 'aplicado' ? 'pg-ok' : x.estado === 'con_errores' ? 'pg-bad' : ''}">${x.estado.replace('_', ' ')}</span></span>`).join('')}</div>` : ''}
+      ${(FE || []).length ? `<div style="margin-top:8px;display:grid;gap:4px;font-size:13px"><b>Festivos cargados</b>${FE.filter((x) => !x.quitar).map((x) => `<span>${H.fecha(x.dia)}${x.fin ? ' a ' + H.fecha(x.fin) : ''} ${esc(x.nombre || '')} · ${x.cerrado ? 'cerrado' : `${x.abre}-${x.cierra}`} · ${x.salones.length} salones · <span class="${x.estado === 'aplicado' ? 'pg-ok' : x.estado === 'con_errores' ? 'pg-bad' : ''}">${x.estado.replace('_', ' ')}</span></span>`).join('')}</div>` : ''}
     </div>` : ''}</div>`;
 }
 function bindFicha(el, again, P) {
@@ -327,15 +327,15 @@ export async function vFotos(P) {
   if (enSalon) { const r = filas.find((x) => x.f.local_id === loc); if (!r) return '<div class="card"><div class="empty">Sin ficha conectada.</div></div>';
     return `<div class="card"><div class="gr-row" style="justify-content:space-between"><div class="gr-row"><b>${r.n} fotos nuestras · ${r.c} de clientes</b>${r.avisos.length ? r.avisos.map((a) => `<span class="gr-tag warn">${a}</span>`).join(' ') : '<span class="gr-tag ok">Bien</span>'}</div>
       ${H.puede(loc) ? `<form class="gr-row" id="grg-up"><select class="input" name="cat">${Object.entries(CAT).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><input type="file" name="f" accept="image/jpeg,image/png" multiple required><button class="btn sm primary">Subir a Google</button></form>` : ''}</div>
-      <div class="grg-fotos" style="margin-top:12px">${det.map((m) => `<figure><img src="${esc(m.miniatura || m.url || '')}" alt="${esc(CAT[m.categoria] || 'Foto')}" loading="lazy" referrerpolicy="no-referrer"><figcaption><span>${m.origen === 'cliente' ? 'Cliente' : esc(CAT[m.categoria] || 'Nuestra')} · ${H.fecha(m.creada)}</span>${H.puede(loc) && m.origen === 'propia' ? `<button class="btn sm ghost" data-fodel="${m.id}" aria-label="Borrar foto">✕</button>` : ''}</figcaption></figure>`).join('') || '<div class="empty">Sin fotos.</div>'}</div>
+      <div class="grg-fotos" style="margin-top:8px">${det.map((m) => `<figure><img src="${esc(m.miniatura || m.url || '')}" alt="${esc(CAT[m.categoria] || 'Foto')}" loading="lazy" referrerpolicy="no-referrer"><figcaption><span>${m.origen === 'cliente' ? 'Cliente' : esc(CAT[m.categoria] || 'Nuestra')} · ${H.fecha(m.creada)}</span>${H.puede(loc) && m.origen === 'propia' ? `<button class="btn sm ghost" data-fodel="${m.id}" aria-label="Borrar foto">✕</button>` : ''}</figcaption></figure>`).join('') || '<div class="empty">Sin fotos.</div>'}</div>
       <p class="muted" style="font-size:12.5px;margin-bottom:0">Regla: al menos 10 fotos nuestras, con portada y logo, y una nueva cada 3 meses. Las de clientes no se borran desde aquí; si alguna no cumple las normas, se denuncia en Google.</p></div>`; }
-  return `<div class="card" style="margin-bottom:16px"><div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Salón</th><th>Fotos nuestras</th><th>Fotos de clientes</th><th>Última nuestra</th><th class="l">Avisos</th></tr></thead><tbody>
+  return `<div class="card" style="margin-bottom:10px"><div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Salón</th><th>Fotos nuestras</th><th>Fotos de clientes</th><th>Última nuestra</th><th class="l">Avisos</th></tr></thead><tbody>
     ${filas.map((r) => `<tr data-folo="${r.f.local_id}" style="cursor:pointer"><td class="l"><b>${esc(H.locs.get(r.f.local_id) || '')}</b></td><td>${r.n}</td><td>${r.c}</td><td data-v="${r.ult || ''}">${r.ult ? H.fecha(r.ult) : '—'}</td>
       <td class="l">${r.avisos.length ? r.avisos.map((a) => `<span class="gr-tag warn">${a}</span>`).join(' ') : '<span class="gr-tag ok">Bien</span>'}</td></tr>`).join('')}</tbody></table></div>
     <p class="muted" style="font-size:12.5px;margin-bottom:0">Regla: al menos 10 fotos nuestras, con portada y logo, y una nueva cada 3 meses. Las fotos de los clientes no se pueden borrar desde aquí; si alguna no cumple las normas, se denuncia en Google.</p></div>
     ${false ? `<div class="card"><div class="gr-row" style="justify-content:space-between"><h3 style="margin:0">${esc(H.locs.get(loc) || '')}</h3>
       ${H.gestor ? `<form class="gr-row" id="grg-up"><select class="input" name="cat">${Object.entries(CAT).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><input type="file" name="f" accept="image/jpeg,image/png" multiple required><button class="btn sm primary">Subir a Google</button></form>` : ''}</div>
-      <div class="grg-fotos" style="margin-top:12px">${det.map((m) => `<figure><img src="${esc(m.miniatura || m.url || '')}" alt="${esc(CAT[m.categoria] || 'Foto')}" loading="lazy" referrerpolicy="no-referrer"><figcaption><span>${m.origen === 'cliente' ? 'Cliente' : esc(CAT[m.categoria] || 'Nuestra')} · ${H.fecha(m.creada)}</span>${H.gestor && m.origen === 'propia' ? `<button class="btn sm ghost" data-fodel="${m.id}" aria-label="Borrar foto">✕</button>` : ''}</figcaption></figure>`).join('') || '<div class="empty">Sin fotos.</div>'}</div></div>`
+      <div class="grg-fotos" style="margin-top:8px">${det.map((m) => `<figure><img src="${esc(m.miniatura || m.url || '')}" alt="${esc(CAT[m.categoria] || 'Foto')}" loading="lazy" referrerpolicy="no-referrer"><figcaption><span>${m.origen === 'cliente' ? 'Cliente' : esc(CAT[m.categoria] || 'Nuestra')} · ${H.fecha(m.creada)}</span>${H.gestor && m.origen === 'propia' ? `<button class="btn sm ghost" data-fodel="${m.id}" aria-label="Borrar foto">✕</button>` : ''}</figcaption></figure>`).join('') || '<div class="empty">Sin fotos.</div>'}</div></div>`
       : '<p class="sub">Pulsa un salón para ver sus fotos y subir nuevas.</p>'}`;
 }
 function bindFotos(el, again, P) {
@@ -363,7 +363,7 @@ export async function vPosts() {
   const yo = String(C.S.me?.email || '').toLowerCase(), mia = (p) => String(p.created_by || '').toLowerCase() === yo;
   const pend = (PO || []).filter((p) => p.estado === 'pendiente').length;
   const sinPublicar = F.filter((f) => !(PO || []).some((p) => p.estado === 'publicada' && Date.parse(p.publicada_at) > hace30 && (p.salones || []).includes(f.local_id)));
-  return `<div class="card" style="margin-bottom:16px"><div class="grg-pub">
+  return `<div class="card" style="margin-bottom:10px"><div class="grg-pub">
     <form class="grg-form" id="grg-post"><h3 style="margin:0">Nueva publicación</h3>
       <label>Plantilla<select class="input" name="pl"><option value="">En blanco</option>${plantillas.map((t) => `<option value="${t.id}">${esc((t.marca ? t.marca + ' · ' : '') + t.nombre)}</option>`).join('')}</select></label>
       <div class="two"><label>Tipo<select class="input" name="tipo"><option value="STANDARD">Novedad</option><option value="OFFER">Oferta</option><option value="EVENT">Evento</option></select></label>
@@ -516,7 +516,7 @@ export async function vQr() {
   if (!QD.marca || !QD._auto) { QD.marca = marcas.length === 1 ? marcas[0].toUpperCase() : QD.marca; QD._auto = true; }
   const uno = F.length === 1;
   const inp = (k, lbl, v, extra = '') => `<label>${lbl}<input class="input" data-qd="${k}" value="${esc(v)}" ${extra}></label>`;
-  return `<div class="card" style="margin-bottom:16px"><div class="grg-pub" style="grid-template-columns:minmax(0,1fr) 420px">
+  return `<div class="card" style="margin-bottom:10px"><div class="grg-pub" style="grid-template-columns:minmax(0,1fr) 420px">
     <div class="grg-form"><h3 style="margin:0">Diseñador de cartel</h3>
       <label>Tamaño<select class="input" data-qd="tam">${Object.entries(TAM).map(([k, t]) => `<option value="${k}" ${k === QD.tam ? 'selected' : ''}>${t[0]}</option>`).join('')}</select></label>
       <div class="two" style="grid-template-columns:repeat(3,minmax(0,1fr))">${inp('w', 'Ancho (cm)', QD.w, 'type="number" step="0.1" min="4" max="100"')}${inp('h', 'Alto (cm)', QD.h, 'type="number" step="0.1" min="4" max="150"')}${inp('q', 'QR (cm)', QD.q, 'type="number" step="0.1" min="2" max="40"')}</div>

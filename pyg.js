@@ -25,16 +25,16 @@ function css() {
   if (document.getElementById('pg-css')) return;
   const s = document.createElement('style'); s.id = 'pg-css';
   s.textContent = `
-  .pg-k { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:10px; margin-bottom:14px; }
-  .pg-k > div { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; }
+  .pg-k { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:10px; margin-bottom:10px; }
+  .pg-k > div { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:9px 12px; }
   .pg-k .t { font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); font-weight:700; }
   .pg-k .v { font-size:21px; font-weight:800; margin-top:4px; }
   .pg-k .s { font-size:12px; color:var(--muted); margin-top:3px; }
   .pg-ok { color:#15803d !important; } .pg-bad { color:#b91c1c !important; } .pg-warn { color:#b45309 !important; }
-  .pg-tabs { display:flex; gap:4px; background:var(--soft); border:1px solid var(--line); border-radius:10px; padding:3px; width:max-content; max-width:100%; flex-wrap:wrap; margin-bottom:14px; }
+  .pg-tabs { display:flex; gap:4px; background:var(--soft); border:1px solid var(--line); border-radius:10px; padding:3px; width:max-content; max-width:100%; flex-wrap:wrap; margin-bottom:10px; }
   .pg-tabs button { border:0; background:none; padding:6px 12px; border-radius:8px; font:inherit; font-size:13.5px; cursor:pointer; color:var(--muted); }
   .pg-tabs button[aria-selected="true"] { background:var(--panel); color:var(--ink); font-weight:700; box-shadow:0 1px 2px rgba(0,0,0,.08); }
-  .pg-bar { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px; }
+  .pg-bar { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:8px; }
   .pg-bar label { display:grid; gap:3px; font-size:11px; color:var(--muted); font-weight:700; text-transform:uppercase; }
   .pg-wrap { overflow-x:auto; background:var(--panel); border:1px solid var(--line); border-radius:12px; }
   table.pg-t { width:100%; border-collapse:collapse; font-size:13px; }
@@ -45,12 +45,12 @@ function css() {
   table.pg-t tr[data-l] { cursor:pointer; } table.pg-t tr[data-l]:hover td { background:var(--soft); }
   table.pg-t tr.g td { background:var(--soft); font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); text-align:left; }
   table.pg-t tr.tot td { font-weight:800; }
-  .pg-att { background:#fff7ed; border:1px solid #fed7aa; border-radius:12px; padding:10px 12px; font-size:13px; display:grid; gap:5px; margin-bottom:14px; }
+  .pg-att { background:#fff7ed; border:1px solid #fed7aa; border-radius:12px; padding:9px 12px; font-size:13px; display:grid; gap:5px; margin-bottom:10px; }
   .pg-att a { cursor:pointer; }
-  .pg-ch { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:14px; margin-bottom:14px; }
+  .pg-ch { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:10px; margin-bottom:10px; }
   .pg-lg { font-size:12px; color:var(--muted); margin:2px 0 6px; } .pg-lg b { font-weight:700; }
   .pg-drop { border:2px dashed var(--line); border-radius:12px; padding:22px; text-align:center; background:var(--panel); cursor:pointer; }
-  .pg-basic { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:10px 16px; }
+  .pg-basic { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:10px 12px; }
   .pg-basic label { display:grid; gap:3px; font-size:12px; color:var(--muted); }
   .pg-basic .v { font-size:16px; font-weight:700; color:var(--ink); }
   `;
@@ -492,7 +492,7 @@ export async function fichaCuenta(id, l, puedeDatos, ctx) {
     </tbody></table></div><p class="sub">Fuente: P&amp;L de salones (${esc(reales.at(-1).salon || '')}, ${LFL_TXT[lfl] || lfl || ''}). Importes en euros.${cq.hay ? ' Maxneo = facturación sin IVA; si no cuadra, manda Maxneo.' : ''}</p></div>`;
   FICHA = { id, rows, Y, M, lfl };
   const sel = (C.S.pgFicha ||= { per: 'ytd', mes: 0 });
-  return `<div style="display:grid;gap:14px">${basicos}<div id="pgf-cm">${cuadroMando(FICHA, sel)}</div>${charts}${tabla}${prevision(FICHA)}</div>`;
+  return `<div style="display:grid;gap:10px">${basicos}<div id="pgf-cm">${cuadroMando(FICHA, sel)}</div>${charts}${tabla}${prevision(FICHA)}</div>`;
 }
 /* Guarda los datos a mano del bloque básico (locales.datos). */
 export function bindFicha(el, id, l, ctx) {
@@ -536,7 +536,7 @@ export async function bloqueResumen(el, sid, ctx) {
   const d = rel(A.ventas, Cc.ventas);
   const box = document.createElement('div'); box.className = 'pg-bloque';
   box.innerHTML = `<div style="font-weight:800;font-size:15px;margin:0 0 8px">${isAdmin() ? 'Salones propios' : 'Mis salones'} · ${mm}${nuevo ? ' <span class="pg-ok" style="font-size:12px">· P&amp;L nuevo cargado</span>' : ''}</div>
-    <div class="card" style="margin-bottom:14px"><div class="pg-k">
+    <div class="card" style="margin-bottom:10px"><div class="pg-k">
       ${k('Ventas de ' + mm, keur(A.ventas), `${var_(d)} vs budget`, cl(d))}
       ${k('EBITDA del año', keur(Ay.ebitda), `${pc(Ay.margen)} de margen`)}
       ${k('Alquiler / ventas', pc(Ay.alq_pct), 'acumulado del año', Ay.alq_pct > 0.18 ? 'pg-warn' : '')}
@@ -561,21 +561,21 @@ export async function renderCarga(el, sid, ctx) {
   const DD = cargas.length ? await cargarDatos(true) : null;
   const cqA = DD ? DD.cuadre.filas.filter((o) => o.alarma).sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif)) : [];
   const nomL = (id) => DD?.locs.get(id)?.nombre || ('local ' + id);
-  const cuadreHtml = !DD ? '' : !DD.cuadre.hay ? `<div class="card" style="margin-top:14px"><h3>Cuadre con Maxneo</h3><p class="sub">Aún no hay datos de Maxneo cargados. Cuando los cargues (Red › Carga de Maxneo) aquí verás si las ventas del P&amp;L cuadran con Maxneo, salón a salón y mes a mes.</p></div>`
-    : `<div class="card" style="margin-top:14px"><h3>Cuadre con Maxneo ${cqA.length ? `<span class="pg-bad">· ${cqA.length} meses no cuadran</span>` : '<span class="pg-ok">· todo cuadra</span>'}</h3><p class="sub">Ventas del P&amp;L (sin IVA) contra facturación sin IVA de Maxneo. Salta la alarma si la diferencia pasa de ${nf(CUADRE_EUR)} € y del ${nf(CUADRE_PCT * 100)} %. Manda Maxneo. Los salones que no están en Maxneo (Nuevo Look y OMC de Canarias) no se comprueban.</p>
+  const cuadreHtml = !DD ? '' : !DD.cuadre.hay ? `<div class="card" style="margin-top:10px"><h3>Cuadre con Maxneo</h3><p class="sub">Aún no hay datos de Maxneo cargados. Cuando los cargues (Red › Carga de Maxneo) aquí verás si las ventas del P&amp;L cuadran con Maxneo, salón a salón y mes a mes.</p></div>`
+    : `<div class="card" style="margin-top:10px"><h3>Cuadre con Maxneo ${cqA.length ? `<span class="pg-bad">· ${cqA.length} meses no cuadran</span>` : '<span class="pg-ok">· todo cuadra</span>'}</h3><p class="sub">Ventas del P&amp;L (sin IVA) contra facturación sin IVA de Maxneo. Salta la alarma si la diferencia pasa de ${nf(CUADRE_EUR)} € y del ${nf(CUADRE_PCT * 100)} %. Manda Maxneo. Los salones que no están en Maxneo (Nuevo Look y OMC de Canarias) no se comprueban.</p>
       ${cqA.length ? `<div class="pg-wrap" style="border:0"><table class="pg-t"><thead><tr><th class="l">Salón</th><th class="l">Mes</th><th>P&amp;L</th><th>Maxneo</th><th>Diferencia</th><th>%</th></tr></thead><tbody>${cqA.map((o) => `<tr data-l="${o.local_id}"><td class="l">${esc(nomL(o.local_id))}</td><td class="l">${MESES[+o.mes.slice(5, 7) - 1]} ${o.mes.slice(0, 4)}</td><td>${o.pyg == null ? 'no está' : eur(o.pyg)}</td><td>${o.mx == null ? 'no está' : eur(o.mx)}</td><td class="pg-bad">${o.dif > 0 ? '+' : ''}${eur(o.dif)}</td><td>${o.pct == null ? '—' : var_(o.pct)}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
   const sin = [...new Map((sl.data || []).map((r) => [r.cco, r])).values()];
   const ult = cargas[0];
   el.innerHTML = `<div class="page">${C.headHtml('Carga mensual del P&L de salones', 'Sube cada mes el pack de dashboards (HTML) o su JSON: se guardan real, budget y año anterior de cada salón.', '<button class="btn" id="pg-godash">Ver resultados</button>')}
     <label class="pg-drop" style="display:block"><input type="file" id="pg-file" accept=".html,.htm,.json" hidden><b>Elegir el archivo del pack</b><br><span class="sub">Por ejemplo Provalliance_Dashboard_General_Noviembre_2026.html (todos los HTML del pack llevan los mismos datos)</span></label>
-    <div id="pg-prev" style="margin-top:14px">${st.msg || ''}</div>
+    <div id="pg-prev" style="margin-top:10px">${st.msg || ''}</div>
     ${cuadreHtml}
-    ${sin.length ? `<div class="card" style="margin-top:14px"><h3>Salones del P&amp;L sin local (${sin.length})</h3><p class="sub">Elige su local una vez y se recordará en las próximas cargas (código «CCO P&amp;L» en la ficha).</p><div class="pg-wrap" style="border:0"><table class="pg-t"><thead><tr><th class="l">Salón en el P&amp;L</th><th class="l">CCO</th><th class="l">Gerencia</th><th class="l">Local</th></tr></thead><tbody>
+    ${sin.length ? `<div class="card" style="margin-top:10px"><h3>Salones del P&amp;L sin local (${sin.length})</h3><p class="sub">Elige su local una vez y se recordará en las próximas cargas (código «CCO P&amp;L» en la ficha).</p><div class="pg-wrap" style="border:0"><table class="pg-t"><thead><tr><th class="l">Salón en el P&amp;L</th><th class="l">CCO</th><th class="l">Gerencia</th><th class="l">Local</th></tr></thead><tbody>
       ${sin.map((r) => `<tr><td class="l">${esc(r.salon || '')}</td><td class="l">${esc(r.cco)}</td><td class="l">${esc(r.gerencia || '')} · ${esc(r.lfl || '')}</td><td class="l"><input class="input" list="pg-ll" data-cco="${esc(r.cco)}" placeholder="Buscar local…" style="min-width:240px"></td></tr>`).join('')}
       </tbody></table></div><datalist id="pg-ll"></datalist></div>` : ''}
-    ${ult ? `<div class="card" style="margin-top:14px"><h3>Última carga</h3><p>${esc(ult.archivo || '')} · ${esc(ult.periodo || '')} · ${ult.n_salones || 0} salones · ${ult.sin_local || 0} sin local · ${C.fmtD(ult.created_at.slice(0, 10))}${ult.publicado_at ? ' · avisado a las área managers' : ''}</p>
+    ${ult ? `<div class="card" style="margin-top:10px"><h3>Última carga</h3><p>${esc(ult.archivo || '')} · ${esc(ult.periodo || '')} · ${ult.n_salones || 0} salones · ${ult.sin_local || 0} sin local · ${C.fmtD(ult.created_at.slice(0, 10))}${ult.publicado_at ? ' · avisado a las área managers' : ''}</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap">${ult.publicado_at ? '' : '<button class="btn primary" id="pg-pub">Publicar y avisar a las área managers</button>'}<button class="btn" id="pg-renta">Actualizar la renta de las etapas</button></div></div>` : ''}
-    ${cargas.length > 1 ? `<div class="card" style="margin-top:14px"><h3>Cargas anteriores</h3>${cargas.slice(1).map((c) => `<div class="sub">${C.fmtD(c.created_at.slice(0, 10))} · ${esc(c.archivo || '')} · ${esc(c.periodo || '')}</div>`).join('')}</div>` : ''}
+    ${cargas.length > 1 ? `<div class="card" style="margin-top:10px"><h3>Cargas anteriores</h3>${cargas.slice(1).map((c) => `<div class="sub">${C.fmtD(c.created_at.slice(0, 10))} · ${esc(c.archivo || '')} · ${esc(c.periodo || '')}</div>`).join('')}</div>` : ''}
   </div>`;
   C.bindMenu?.(el);
   el.querySelectorAll('tr[data-l]').forEach((t) => t.onclick = () => { C.S.lcTab = 'cuenta'; location.hash = 'local-' + t.dataset.l; });

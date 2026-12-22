@@ -12,7 +12,7 @@
 /* Visor de archivos: se ve en pantalla; descargar pasa por el permiso del administrador (archivos.js). */
 *{box-sizing:border-box}body{margin:0;font:15px/1.5 Inter,system-ui,sans-serif;color:#1c2330;background:#e6e9ee}
 header{position:sticky;top:0;z-index:5;background:#121821;color:#fff;padding:10px 16px;display:flex;align-items:center;gap:12px}
-header a{color:#fff;text-decoration:none;font-weight:800;font-size:18px}header a b{color:#5fe0cf}
+
 #n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85}
 button{font:600 14px Inter,system-ui,sans-serif;min-height:42px;padding:8px 14px;border-radius:9px;border:1px solid rgba(255,255,255,.3);background:transparent;color:#fff;cursor:pointer;white-space:nowrap}
 main{padding:16px;display:grid;gap:14px;justify-items:center}
@@ -22,9 +22,17 @@ main{padding:16px;display:grid;gap:14px;justify-items:center}
 .msg{background:#fff;border-radius:14px;padding:24px;max-width:520px;margin-top:40px}.msg p{margin:0 0 8px}
 @media print{body{display:none}}
 </style>
+<style id="sq-logo-css">
+.sq-logo.sq-logo { display: flex; align-items: center; gap: 6px; text-decoration: none; color: #fff; flex: none; }
+.sq-logo.sq-logo svg.mark { width: 32px; height: 32px; color: #fff; }
+.sq-logo.sq-logo svg.mark .mark-dot { fill: #5fe0cf; }
+.sq-logo.sq-logo span { font: 800 22px/1 "Manrope", system-ui, sans-serif; letter-spacing: -.02em; color: #fff; }
+.sq-logo.sq-logo span b { font-weight: 800; color: #5fe0cf; }
+.sq-logo.sq-logo span b { font-size: inherit; }
+</style>
 </head>
 <body>
-<header><a href="mi.html">Synq<b>alia</b></a><span id="n"></span><button id="d" hidden>Descargar</button></header>
+<header><!--logo--><a class="sq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></a><!--/logo--><span id="n"></span><button id="d" hidden>Descargar</button></header>
 <main id="m" aria-live="polite"><div class="msg">Abriendo el documento…</div></main>
 <script src="acceso.js?v=3"></script>
 <script type="module">

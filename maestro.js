@@ -17,19 +17,19 @@ function css() {
   if (document.getElementById('ms-css')) return;
   const s = document.createElement('style'); s.id = 'ms-css';
   s.textContent = `
-  .ms-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-bottom:14px; }
-  .ms-kpi { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .ms-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; margin-bottom:10px; }
+  .ms-kpi { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:9px 12px; }
   .ms-kpi .l { font-size:12px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.02em; }
   .ms-kpi .n { font-size:28px; font-weight:700; margin-top:4px; }
   .ms-kpi .s { font-size:12px; color:var(--muted); margin-top:2px; }
-  .ms-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px; margin-bottom:14px; }
+  .ms-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:10px; margin-bottom:10px; }
   .ms-bar { display:grid; grid-template-columns:130px 1fr 74px; gap:10px; align-items:center; font-size:13px; margin-bottom:9px; }
   .ms-bar .b { display:flex; height:14px; border-radius:4px; overflow:hidden; background:var(--soft); }
   .ms-bar .p { background:#2457c5; } .ms-bar .f { background:#f0a35e; }
   .ms-bar .v { text-align:right; color:var(--muted); }
-  .ms-leg { display:flex; gap:14px; font-size:12px; color:var(--muted); margin-top:6px; } .ms-leg i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
+  .ms-leg { display:flex; gap:10px; font-size:12px; color:var(--muted); margin-top:6px; } .ms-leg i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
   .ms-row { display:flex; justify-content:space-between; gap:10px; font-size:13px; padding:5px 0; border-bottom:1px solid var(--line); } .ms-row:last-child { border-bottom:0; }
-  .ms-pet { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); font-size:13px; } .ms-pet:last-child { border-bottom:0; }
+  .ms-pet { display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); font-size:13px; } .ms-pet:last-child { border-bottom:0; }
   .ms-pet .t { font-weight:700; } .ms-pet .x { color:var(--muted); flex:1 1 260px; }
   .ms-det td { background:var(--soft); font-size:13px; }
   .ms-form { display:grid; gap:10px; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); }
@@ -61,7 +61,7 @@ export function pedirModal(ctx, tipo, local, marcas = [], onDone) {
     <label class="field"><span>${alta ? 'Fecha prevista de apertura' : tipo === 'apertura' ? 'Fecha de apertura' : 'Fecha de cierre'}</span><input class="input" type="date" name="fecha" value="${hoy()}" required></label>
     <textarea class="input" name="motivo" placeholder="${tipo === 'cierre' ? 'Motivo del cierre (fin de contrato, rentabilidad, traspaso…)' : 'Comentario para el director de salones'}" ${tipo === 'cierre' && !directo ? 'required' : ''}></textarea>
     </div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button type="button" class="btn" id="cx">Cancelar</button><button class="btn primary">${directo ? 'Guardar' : 'Enviar petición'}</button></div></form></div>`;
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button type="button" class="btn" id="cx">Cancelar</button><button class="btn primary">${directo ? 'Guardar' : 'Enviar petición'}</button></div></form></div>`;
   const f = r.querySelector('form');
   const close = () => { r.innerHTML = ''; };
   r.querySelector('#cx').onclick = close;
@@ -182,7 +182,7 @@ export async function renderMaestro(el, sid, ctx) {
     const sel = (k, opts, t) => `<label style="font-size:13px;display:flex;gap:6px;align-items:center;color:var(--muted)">${t}<select class="input" data-ms="${k}" style="width:auto"><option value="">Todas</option>${opts.map((o) => `<option ${F[k] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
 
     el.innerHTML = `<div class="page">${C.headHtml('Maestro de salones', 'La foto de toda la red, para consulta. Cada ficha la edita quien lleva el salón.', puedePedirAlta ? `<button class="btn primary" id="ms-alta">${isAdmin() ? '+ Dar de alta un salón' : '+ Pedir alta de salón'}</button>` : '')}
-      <div class="lc-bar" style="margin-bottom:14px">${sel('marca', marcasTodas, 'Marca')}${sel('zona', zonas, 'Zona')}
+      <div class="lc-bar" style="margin-bottom:10px">${sel('marca', marcasTodas, 'Marca')}${sel('zona', zonas, 'Zona')}
         <div class="lc-chips">${chip('modelo', '', 'Todos')}${chip('modelo', 'propio', 'Propios')}${chip('modelo', 'franquicia', 'Franquiciados')}</div></div>
       <div class="ms-kpis">
         <div class="ms-kpi"><div class="l">Salones abiertos</div><div class="n">${ab.length}</div><div class="s">${mv.aperturas} aperturas · ${mv.cierres} cierres en ${anio}</div></div>
@@ -191,7 +191,7 @@ export async function renderMaestro(el, sid, ctx) {
         <div class="ms-kpi"><div class="l">En apertura</div><div class="n">${enApertura}</div><div class="s">salones en obras o por abrir</div></div>
         <div class="ms-kpi"><div class="l">${isAdmin() ? 'Pendientes de tu OK' : 'Tus peticiones'}</div><div class="n" style="color:${misPend.length ? '#b3261e' : 'inherit'}">${misPend.length}</div><div class="s">${misPend.length ? [...new Set(misPend.map((p) => TIPO[p.tipo].toLowerCase()))].join(' · ') : 'nada pendiente'}</div></div>
       </div>
-      ${pend.length ? `<div class="card" style="margin-bottom:14px"><h3>Peticiones pendientes</h3>${peticionesHtml(pend, locById)}</div>` : ''}
+      ${pend.length ? `<div class="card" style="margin-bottom:10px"><h3>Peticiones pendientes</h3>${peticionesHtml(pend, locById)}</div>` : ''}
       <div class="ms-grid">
         <div class="card"><h3>Por marca (abiertos)</h3>${pmL.map(([k, v]) => `<div class="ms-bar"><span>${esc(k)}</span><div class="b"><div class="p" style="width:${(v.p / max) * 100}%"></div><div class="f" style="width:${(v.f / max) * 100}%"></div></div><span class="v">${v.p} · ${v.f}</span></div>`).join('') || '<div class="empty">Sin datos.</div>'}
           <div class="ms-leg"><span><i style="background:#2457c5"></i>Propios</span><span><i style="background:#f0a35e"></i>Franquiciados</span></div></div>
@@ -201,7 +201,7 @@ export async function renderMaestro(el, sid, ctx) {
           <div class="ms-row"><span>Aperturas</span><b>${mv.aperturas}</b></div><div class="ms-row"><span>Cierres</span><b>${mv.cierres}</b></div>
           <div class="ms-row"><span>Traspasos propio ↔ franquicia</span><b>${mv.traspasos}</b></div><div class="ms-row"><span>Cambios de marca</span><b>${mv.marcas}</b></div>
           <div class="ms-row"><span>Cambios de franquiciado o sociedad</span><b>${mv.titulares}</b></div>
-          <h3 style="margin-top:14px">Ubicación (abiertos)</h3>
+          <h3 style="margin-top:10px">Ubicación (abiertos)</h3>
           <div class="ms-row"><span>Centro comercial</span><b>${cc}</b></div><div class="ms-row"><span>Calle</span><b>${calle}</b></div><div class="ms-row"><span>Sin indicar</span><b>${ab.length - cc - calle}</b></div></div>
       </div>
       <div class="card"><div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:10px"><h3 style="margin:0">Salones (${lista.length})</h3>

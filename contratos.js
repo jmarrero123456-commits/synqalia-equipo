@@ -30,7 +30,7 @@ const edita = (nivel) => nivel === 'documento' && C.S.me?.role === 'admin';
 
 function planHtml(p) {
   if (!p) return '';
-  return `<div class="lc-note" style="display:block;margin-top:12px"><b>Plan de pagos${p.firmado === false ? ' (sin firma en el documento)' : ''}.</b> ${[
+  return `<div class="lc-note" style="display:block;margin-top:8px"><b>Plan de pagos${p.firmado === false ? ' (sin firma en el documento)' : ''}.</b> ${[
     p.importe ? `Deuda reconocida: ${esc(typeof p.importe === 'number' ? eur(p.importe) : p.importe)}` : '', p.cuotas ? esc(p.cuotas) : '', p.fin ? `última cuota el ${esc(fd(p.fin))}` : ''].filter(Boolean).join(' · ')}${p.nota ? `<div class="sub" style="margin-top:4px">${esc(p.nota)}</div>` : ''}</div>`;
 }
 function contratoHtml(c, docs, nivel) {
@@ -40,7 +40,7 @@ function contratoHtml(c, docs, nivel) {
   const otros = (Array.isArray(c.condiciones) ? c.condiciones : []).map((x) => F(x.t, esc(x.v))).join('');
   return `<div class="card" data-ct="${c.id}"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h3 style="margin:0;flex:1 1 240px">${esc(CLASE[c.clase] || c.clase)} · ${esc(c.titulo)}</h3><span class="lc-st"><i style="background:${ec}"></i>${esc(et)}</span>${edita(nivel) ? `<button class="btn sm" data-cted="${c.id}">Editar resumen</button>` : ''}</div>
     ${c.revisado ? '' : '<p class="sub" style="margin:6px 0 0">Datos sacados de la ficha de DiliTrust. Falta comprobarlos en el documento.</p>'}
-    <div class="lc-grid" style="margin-top:12px">
+    <div class="lc-grid" style="margin-top:8px">
       <label>Vencimiento<span class="v">${fecha(c.vencimiento) || 'Sin fecha'}</span></label>
       ${F('Próxima fecha clave', fecha(c.prox_vencimiento), c.prox_nota ? `<span class="sub" style="display:block">${esc(c.prox_nota)}</span>` : '')}
       <label>Preaviso para resolver<span class="v">${esc(c.preaviso || 'No consta')}</span></label>
@@ -48,12 +48,12 @@ function contratoHtml(c, docs, nivel) {
       ${F('Renovación', esc(c.renovacion || ''))}${F('Con quién', esc(c.contraparte || ''))}${F('Sociedad nuestra', esc(c.sociedad || ''))}
       ${F('Firma', esc(fd(c.fecha_firma)))}${F('Entrada en vigor', esc(fd(c.inicio)))}${F('Renta o canon', esc(c.renta || ''))}${F('Fianza', esc(c.fianza || ''))}${otros}
     </div>
-    ${c.atencion ? `<div style="margin-top:12px"><b>A tener en cuenta</b><div style="white-space:pre-wrap;margin-top:4px">${esc(c.atencion)}</div></div>` : ''}
+    ${c.atencion ? `<div style="margin-top:8px"><b>A tener en cuenta</b><div style="white-space:pre-wrap;margin-top:4px">${esc(c.atencion)}</div></div>` : ''}
     ${planHtml(c.plan_pagos)}${docsHtml(docs, nivel)}</div>`;
 }
 function docsHtml(docs, nivel) {
   if (nivel !== 'documento' || !docs.length) return '';
-  return `<div style="overflow-x:auto;margin-top:12px"><table class="lc-t"><thead><tr><th>Documento</th><th>Tipo</th><th>Fecha</th><th>Referencia</th><th></th></tr></thead><tbody>${docs.map((d) => `<tr><td>${esc(d.nombre)}</td><td>${esc(d.tipo || '')}</td><td data-v="${esc(d.fecha || '')}">${esc(fd(d.fecha))}</td><td class="lc-dni">${esc(d.ref_origen)}</td><td style="white-space:nowrap">${/^[0-9a-f-]{36}$/.test(d.origen_id || '') ? `<a class="btn sm" href="${DILITRUST}${d.origen_id}" target="_blank" rel="noopener">Abrir en DiliTrust</a>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<div style="overflow-x:auto;margin-top:8px"><table class="lc-t"><thead><tr><th>Documento</th><th>Tipo</th><th>Fecha</th><th>Referencia</th><th></th></tr></thead><tbody>${docs.map((d) => `<tr><td>${esc(d.nombre)}</td><td>${esc(d.tipo || '')}</td><td data-v="${esc(d.fecha || '')}">${esc(fd(d.fecha))}</td><td class="lc-dni">${esc(d.ref_origen)}</td><td style="white-space:nowrap">${/^[0-9a-f-]{36}$/.test(d.origen_id || '') ? `<a class="btn sm" href="${DILITRUST}${d.origen_id}" target="_blank" rel="noopener">Abrir en DiliTrust</a>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 export async function fichaContratos(id, datos, ctx) {
@@ -66,7 +66,7 @@ export async function fichaContratos(id, datos, ctx) {
     docs = data || [];
   }
   const sueltos = docs.filter((d) => !contratos.some((c) => c.id === d.contrato_id));
-  return `<div style="display:grid;gap:14px">${contratos.map((c) => contratoHtml(c, docs.filter((d) => d.contrato_id === c.id), nivel)).join('')
+  return `<div style="display:grid;gap:10px">${contratos.map((c) => contratoHtml(c, docs.filter((d) => d.contrato_id === c.id), nivel)).join('')
     || '<div class="card"><div class="empty">Este salón no tiene ningún contrato cargado.</div></div>'}
     ${sueltos.length ? `<div class="card"><h3>Otros documentos</h3>${docsHtml(sueltos, nivel)}</div>` : ''}</div>`;
 }

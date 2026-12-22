@@ -41,7 +41,7 @@ function css() {
   table.tr-t tbody tr[data-t] { cursor:pointer; } table.tr-t tbody tr[data-t]:hover { background:var(--soft); }
   table.tr-t tr.old td { color:var(--muted); font-size:12px; }
   .tr-mas { color:#1f7a3d; } .tr-menos { color:#b42318; }
-  .tr-card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+  .tr-card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:8px; }
   .tr-card h3 { margin:0 0 8px; } .tr-card-h { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
   .tr-chips { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
   .tr-chip { border:1px solid var(--line); background:var(--panel); border-radius:10px; padding:6px 10px; font:inherit; font-size:12.5px; cursor:pointer; text-align:left; }
@@ -69,11 +69,11 @@ function css() {
   .tr-est { font-size:11.5px; padding:2px 8px; border-radius:20px; background:var(--soft); }
   .tr-est.verificado { background:#e7f6ec; color:#1f7a3d; } .tr-est.parcial { background:#fff6e0; color:#8a5a00; } .tr-est.pendiente { background:#fdecec; color:#b42318; }
   .tr-sis-pick { margin-top:10px; }
-  .tr-k { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; margin-bottom:14px; }
-  .tr-k > div { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; }
+  .tr-k { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; margin-bottom:10px; }
+  .tr-k > div { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:9px 12px; }
   .tr-k .t { font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); font-weight:700; }
   .tr-k .v { font-size:20px; font-weight:800; margin-top:4px; }
-  .tr-bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  .tr-bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
   .tr-drop { display:block; border:2px dashed var(--line); border-radius:12px; padding:22px; text-align:center; cursor:pointer; background:var(--panel); }
   .tr-prog { height:8px; background:var(--soft); border-radius:6px; overflow:hidden; margin:10px 0; } .tr-prog > i { display:block; height:100%; background:#2563eb; width:0; }
   .tr-t tr.sel td { background:var(--soft); }
@@ -765,11 +765,11 @@ function renderSistema(el, sid, D, s) {
     </div>
     <div class="tr-wrap" style="margin-top:10px"><table class="tr-t" data-nosort><thead><tr><th>Desde (€)</th><th>%</th><th>Bono fijo (€)</th><th></th></tr></thead><tbody>${tr}</tbody></table></div>
     <button class="btn" id="ts-addtr" style="margin-top:8px">Añadir tramo</button>${aj ? `<p class="sub">Subidas de umbral: ${aj}.</p>` : ''}
-    <h3 style="margin-top:16px">Producto</h3><div class="tr-form">
+    <h3 style="margin-top:10px">Producto</h3><div class="tr-form">
       <label>% de la venta de producto${inp('producto.pct', P.producto.pct ?? '', 'type="number" step="0.01"')}</label>
       <label>% si no llega al mínimo (vacío = igual)${inp('producto.pct_bajo', P.producto.pct_bajo ?? '', 'type="number" step="0.01"')}</label>
       <label>Mínimo de servicios (€ o «umbral» = primer tramo)${inp('producto.minimo', P.producto.minimo ?? '')}</label></div>
-    <h3 style="margin-top:16px">Total 2 (bono por facturación total)</h3>
+    <h3 style="margin-top:10px">Total 2 (bono por facturación total)</h3>
     ${P.total2.length ? `<div class="tr-wrap"><table class="tr-t" data-nosort><thead><tr><th>Desde (€)</th><th>Importe (€)</th><th></th></tr></thead><tbody>${t2}</tbody></table></div>` : '<p class="sub">Sin Total 2.</p>'}
     <button class="btn" id="ts-addt2" style="margin-top:8px">Añadir tramo de Total 2</button></div>
     <div class="tr-card"><div class="tr-card-h"><h3>Meses con vacaciones</h3>${P.vacaciones ? '<button class="btn" id="ts-vacdel">Quitar hoja de vacaciones</button>' : '<button class="btn" id="ts-vacadd">Añadir hoja de vacaciones</button>'}</div>
@@ -866,8 +866,8 @@ export async function renderCarga(el, sid, ctx) {
   if (!isAdmin()) { el.innerHTML = `<div class="page">${C.headHtml('Carga de nóminas', '')}<div class="card"><div class="empty">Solo el administrador carga nóminas.</div></div></div>`; return; }
   el.innerHTML = `<div class="page">${C.headHtml('Carga de nóminas', 'Elige la carpeta «por-trabajador» (Descargas › nominas-2026 o nominas-canarias-2026): una carpeta por trabajador, un PDF por mes y el índice.', '<button class="btn" id="tr-ver">Ver trabajadores</button>')}
     <label class="tr-drop"><input type="file" id="tr-dir" webkitdirectory directory multiple hidden><b>Elegir la carpeta «por-trabajador»</b><br><span class="sub">Se suben los PDF a un almacén privado (solo tú) y se guarda cada nómina en la ficha de su trabajador. Si vuelves a cargar, se actualiza sin duplicar.</span></label>
-    <div id="tr-prev" style="margin-top:14px"></div>
-    <label class="tr-drop" style="margin-top:14px"><input type="file" id="tr-com" accept=".json" hidden><b>Cargar la comprobación de comisiones</b><br><span class="sub">Archivo comisiones-canarias-2026.json (ventas de Dunasoft por estilista y mes, variante de cálculo y lo pagado).</span></label>
+    <div id="tr-prev" style="margin-top:10px"></div>
+    <label class="tr-drop" style="margin-top:10px"><input type="file" id="tr-com" accept=".json" hidden><b>Cargar la comprobación de comisiones</b><br><span class="sub">Archivo comisiones-canarias-2026.json (ventas de Dunasoft por estilista y mes, variante de cálculo y lo pagado).</span></label>
     <div id="tr-com-msg" style="margin-top:10px"></div>
   </div>`;
   C.bindMenu?.(el);
