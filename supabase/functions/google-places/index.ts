@@ -13,6 +13,7 @@
 //   places_elegir (admin) elige la ficha correcta de un salón dudoso (o «no tiene ficha»)
 //   places_manual (admin) busca a mano (texto o enlace de Google Maps) y deja los resultados para elegir
 //   places_rebuscar (admin) vuelve a buscar un salón
+//   competencia   (admin) lee ahora las peluquerías más cercanas de un lote de salones (o de uno: local_id)
 //
 // Portable: solo fetch y PostgreSQL. Secretos en variables de entorno: GOOGLE_PLACES_KEY (clave limitada a la Places API),
 // GOOGLE_CRON_SECRET (opcional; si no, google_ajustes.cron_secret, el mismo que usa google-resenas).
@@ -216,6 +217,60 @@ async function leerPlaces(companyId: string, limite = LOTE_PLACES, todas = false
   }
   return out;
 }
+
+/* ---------- competencia cercana (22/12/2026): las peluquerías más cercanas a cada salón, una vez al mes ----------
+   Normas de Google Maps Platform: el place_id se guarda sin límite; nombre, nota y reseñas de la competencia, como
+   mucho 30 días (se borran solas). Lo que se guarda por mes es solo nuestro cálculo: puesto y medias de la zona. */
+const COMP_RADIO = 1500;      // metros
+const COMP_N = 5;             // competidores que se guardan por salón
+const LOTE_COMP = 20;         // salones por pasada
+const rad = (x: number) => x * Math.PI / 180;
+function metros(a: any, b: any) {
+  const R = 6371000, dLa = rad(b.latitude - a.latitude), dLo = rad(b.longitude - a.longitude);
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLo / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(h)));
+}
+async function competencia(companyId: string, limite = LOTE_COMP, localId?: number) {
+  if (!PLACES_KEY) throw new Error("Falta configurar GOOGLE_PLACES_KEY (clave de la Places API) en el servidor");
+  const mes = hoy().slice(0, 8) + "01";
+  await db.from("google_competencia").delete().eq("company_id", companyId).lt("leida_at", new Date(Date.now() - PLACES_CACHE_DIAS * 864e5).toISOString());
+  const { data: fic } = await db.from("google_fichas").select("local_id,place_id,origen,nota,total").eq("company_id", companyId).not("place_id", "is", null).not("local_id", "is", null).limit(5000);
+  const nuestros = new Set((fic || []).map((f: any) => f.place_id));
+  const porLocal = new Map<number, any>();
+  for (const f of fic || []) if (!porLocal.has(f.local_id) || f.origen === "gbp") porLocal.set(f.local_id, f);
+  const { data: abiertos } = await db.from("locales").select("id").eq("company_id", companyId).eq("estado", "explotacion").limit(5000);
+  const { data: hechos } = await db.from("google_competencia_mes").select("local_id").eq("company_id", companyId).eq("mes", mes).limit(5000);
+  const ya = new Set((hechos || []).map((h: any) => h.local_id));
+  const cola = (abiertos || []).map((l: any) => l.id).filter((id: number) => porLocal.has(id) && (localId ? id === localId : !ya.has(id))).slice(0, limite);
+  const out = { leidos: 0, errores: [] as string[] };
+  for (const lid of cola) {
+    const f = porLocal.get(lid);
+    try {
+      const yo = await places(`places/${f.place_id}`, "location,rating,userRatingCount");
+      if (!yo.location) throw new Error("Google no da la ubicación de la ficha");
+      const r = await places("places:searchNearby", "places.id,places.displayName,places.rating,places.userRatingCount,places.location,places.googleMapsUri,places.businessStatus", {
+        includedTypes: ["hair_salon", "barber_shop"], maxResultCount: 20, rankPreference: "DISTANCE", languageCode: "es",
+        locationRestriction: { circle: { center: yo.location, radius: COMP_RADIO } },
+      });
+      const comp = (r.places || []).filter((p: any) => !nuestros.has(p.id) && p.businessStatus !== "CLOSED_PERMANENTLY" && p.userRatingCount > 0)
+        .map((p: any) => ({ company_id: companyId, local_id: lid, place_id: p.id, nombre: String(p.displayName?.text || "").slice(0, 120), nota: p.rating ?? null, total: p.userRatingCount ?? 0,
+          distancia_m: metros(yo.location, p.location), maps_uri: p.googleMapsUri || null, leida_at: iso() }))
+        .sort((a: any, b: any) => a.distancia_m - b.distancia_m).slice(0, COMP_N);
+      await db.from("google_competencia").delete().eq("company_id", companyId).eq("local_id", lid);
+      if (comp.length) { const { error } = await db.from("google_competencia").insert(comp); if (error) throw error; }
+      const nota = yo.rating ?? f.nota ?? null, total = yo.userRatingCount ?? f.total ?? null;
+      const med = (k: string) => comp.length ? comp.reduce((s: number, c: any) => s + (c[k] || 0), 0) / comp.length : null;
+      const puesto = nota == null ? null : 1 + comp.filter((c: any) => (c.nota || 0) > nota).length;
+      await db.from("google_competencia_mes").upsert({ company_id: companyId, local_id: lid, mes, nota, total, n: comp.length,
+        nota_zona: med("nota") == null ? null : Math.round(med("nota")! * 100) / 100, total_zona: med("total") == null ? null : Math.round(med("total")!), puesto, leida_at: iso() });
+      out.leidos++;
+    } catch (e) {
+      const m = String((e as Error).message || e); out.errores.push(`${lid}: ${m}`);
+      if (/GOOGLE_PLACES_KEY|Places 40[03]/.test(m)) break;
+    }
+  }
+  return out;
+}
 async function pasadaPlaces(companyId: string | null) {
   if (!PLACES_KEY) return { omitido: "sin GOOGLE_PLACES_KEY" };
   let cos: string[] = [];
@@ -226,7 +281,7 @@ async function pasadaPlaces(companyId: string | null) {
   }
   const out: any[] = [];
   for (const co of cos) {
-    try { out.push({ co, buscar: await buscarPlaces(co), leer: await leerPlaces(co) }); }
+    try { out.push({ co, buscar: await buscarPlaces(co), leer: await leerPlaces(co), competencia: await competencia(co) }); }
     catch (e) { out.push({ co, error: String((e as Error).message || e) }); }
   }
   return out;
@@ -259,6 +314,11 @@ Deno.serve(async (req) => {
     if (op === "places_buscar") {
       const r = await buscarPlaces(co, Math.min(60, Number(b.lote) || LOTE_BUSCAR));
       await audit(co, "google_places_buscar", { por: u.email, r });
+      return json(r);
+    }
+    if (op === "competencia") {
+      const r = await competencia(co, Math.min(40, Number(b.lote) || LOTE_COMP), b.local_id ? Number(b.local_id) : undefined);
+      await audit(co, "google_competencia_leer", { por: u.email, r });
       return json(r);
     }
     if (op === "places_leer") return json(await leerPlaces(co, Math.min(80, Number(b.lote) || LOTE_PLACES), !!b.todas));

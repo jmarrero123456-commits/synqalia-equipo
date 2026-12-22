@@ -53,7 +53,7 @@ button:disabled{opacity:.5;cursor:default}
 </style>
 </head>
 <body>
-<header><a class="home" href="mi.html">Synqalia</a>
+<header><button id="volver" type="button" style="background:none;border:1px solid rgba(255,255,255,.35);color:inherit;border-radius:8px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer;margin-right:10px">← Volver</button><a class="home" href="mi.html">Synqalia</a>
   <nav id="nav"><button data-v="lista">Acuerdos</button><button data-v="nuevo">Nuevo acuerdo</button><button data-v="ajustes" id="navAj" hidden>Ajustes y plantillas</button></nav></header>
 <main id="main"><div class="card"><p class="msg">Cargando…</p></div></main>
 <script src="sesion.js"></script>
@@ -108,13 +108,21 @@ async function init() {
   ]);
   ADMIN = m.data?.role === 'admin'; CONTACTOS = c.data || []; AJ = aj.data; CFG = cfg;
   $('#navAj').hidden = !ADMIN;
-  $$('#nav button').forEach((b) => b.onclick = () => ir(b.dataset.v));
+  $$('#nav button').forEach((b) => b.onclick = () => { DENTRO = true; ir(b.dataset.v); });
+  // Volver: dentro de Acuerdos, a la lista; si se llegó desde otra pantalla (ficha del salón, aviso…), a esa pantalla
+  $('#volver').onclick = () => {
+    if (DENTRO && VISTA !== 'lista') { DENTRO = false; return ir('lista'); }
+    if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) history.back();
+    else location.href = './';
+  };
   const qs = new URLSearchParams(location.search), id = +qs.get('id');
   // Desde la ficha del salón: acuerdos.html?nuevo=bonificacion&local=LC-01190
   if (!id && qs.get('nuevo')) { $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === 'nuevo')); return formulario(null, { tipo: qs.get('nuevo') === 'plan_pago' ? 'plan_pago' : 'bonificacion', dni: qs.get('local') || '' }); }
   id ? ver(id) : ir('lista');
 }
+let DENTRO = false, VISTA = '';
 function ir(v, arg) {
+  VISTA = v;
   $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
   history.replaceState(null, '', location.pathname + (v === 'ver' ? '?id=' + arg : ''));
   ({ lista, nuevo: () => formulario(null), ajustes })[v]?.();
@@ -134,8 +142,8 @@ async function lista() {
     ${data.map((a) => `<tr class="click" data-id="${a.id}"><td><b>${esc(a.numero || '—')}</b></td><td>${TIPO[a.tipo]}</td><td>${esc(a.franquiciado?.sociedad || '')}<div class="msg">${esc(a.local_nombre || '')}</div></td>
       <td class="n">${a.tipo === 'plan_pago' ? eur(a.importe) : esc(fd(a.desde) + ' – ' + fd(a.hasta))}</td><td>${pill(a.estado)}</td><td>${esc(nombreDe(a.propuesto_por))}<div class="msg">${fd(a.created_at)}</div></td></tr>`).join('')}
     </tbody></table>` : '<p class="msg">Aún no hay acuerdos. Pulsa «Nuevo acuerdo» para proponer un plan de pago o una bonificación.</p>'}</div>`;
-  $('#nuevo').onclick = () => ir('nuevo');
-  $$('tr[data-id]').forEach((r) => r.onclick = () => ver(+r.dataset.id));
+  $('#nuevo').onclick = () => { DENTRO = true; ir('nuevo'); };
+  $$('tr[data-id]').forEach((r) => r.onclick = () => { DENTRO = true; ver(+r.dataset.id); });
 }
 
 /* ---------- nuevo / editar ---------- */
@@ -150,6 +158,7 @@ function calendario(total, entrada, n, primera) {
   });
 }
 function formulario(a, pre = {}) {
+  VISTA = 'nuevo';
   const d = a?.datos || {}, f = a?.franquiciado || {};
   let cal = d.calendario || [];
   const tipo0 = a?.tipo || pre.tipo || 'plan_pago';
@@ -172,9 +181,11 @@ function formulario(a, pre = {}) {
       <label class="f">Fecha del contrato de franquicia<input id="cfecha" type="date" value="${esc(d.contrato_fecha || '')}"></label>
       <label class="f">Contrato resuelto el (vacío si sigue vigente)<input id="cfin" type="date" value="${esc(d.contrato_fin || '')}"></label>
       <label class="f" style="grid-column:1/-1">Empresa del grupo con la que tiene el contrato (firma el acuerdo)<select id="franq"><option value="">— Elige la sociedad —</option>${SOCS.map((x) => `<option value="${esc(x.codigo)}" ${x.codigo === d.franquiciador ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></label></div></div>
+      <p class="msg" id="faltan" style="margin:8px 0 0;color:var(--warn)"></p>
     <div class="card" id="pp"><h2>Deuda y calendario</h2><div class="grid">
       <label class="f">Deuda reconocida (€)<input id="importe" type="number" step="0.01" min="0" value="${esc(a?.importe ?? '')}"></label>
-      <label class="f">Entrada (€)<input id="entrada" type="number" step="0.01" min="0" value="${esc(d.entrada ?? 0)}"></label>
+      <label class="f">Pago inicial (€)<input id="entrada" type="number" step="0.01" min="0" value="${esc(d.entrada ?? 0)}"></label>
+      <label class="f">o pago inicial en % de la deuda<input id="entpct" type="number" step="1" min="0" max="100" placeholder="%"></label>
       <label class="f">Número de cuotas mensuales<input id="ncuotas" type="number" min="1" max="60" value="${esc(cal.length || 12)}"></label>
       <label class="f">Primera cuota<input id="primera" type="date" value="${esc(cal[0]?.vence || '')}"></label>
       <div style="grid-column:1/-1"><b style="font-size:12.5px;color:var(--muted)">Facturas pendientes (salen en el documento)</b><div style="overflow-x:auto;margin-top:6px" id="fac"></div></div>
@@ -182,7 +193,8 @@ function formulario(a, pre = {}) {
       <label class="f">Cuenta del franquiciado para domiciliar (IBAN)<input id="iban" value="${esc(d.iban)}" placeholder="ES00 0000 0000 0000 0000 0000"></label>
       <label class="f">Forma de pago<input id="forma" value="${esc(d.forma_pago || 'domiciliación bancaria')}"></label>
       <label class="f">Tribunales de (fuero)<input id="juris" value="${esc(d.jurisdiccion || AJ?.compania?.ciudad || '')}" placeholder="Ciudad"></label>
-      <label class="f">Quita (€, si se perdona algo)<input id="quita" type="number" step="0.01" min="0" value="${esc(d.quita ?? 0)}"></label></div>
+      <label class="f">Descuento si lo paga (quita, €)<input id="quita" type="number" step="0.01" min="0" value="${esc(d.quita ?? 0)}"></label></div>
+      <p class="msg" id="deudaorigen" style="margin:8px 0 0"></p>
       <div style="margin-top:12px;overflow-x:auto" id="cal"></div></div>
     <div class="card" id="br" hidden><h2>Bonificación</h2><div class="grid">
       <label class="f">Porcentaje del royalty (%)<input id="pct" type="number" step="0.5" min="0" max="100" value="${esc(d.porcentaje ?? '')}"></label>
@@ -208,6 +220,7 @@ function formulario(a, pre = {}) {
       if (!$('#cif').value) $('#cif').value = elegido.cif || '';
       if (!$('#x3').value) $('#x3').value = elegido.tercero_x3 || '';
       if (elegido.franquiciador) $('#franq').value = elegido.franquiciador;
+      rellenar(elegido.id);
       return;
     }
     tBus = setTimeout(async () => {
@@ -220,6 +233,29 @@ function formulario(a, pre = {}) {
     const l = (data || []).find((x) => x.dni === pre.dni); if (!l) return;
     LOCS = data; $('#local').value = etiqueta(l); $('#local').oninput();
   })();
+  // Todo lo que Synqalia ya sabe del salón: ficha, etapa abierta, contrato (DiliTrust), deuda del último corte
+  // y los datos del franquiciado de su último acuerdo. Solo rellena lo que está vacío.
+  async function rellenar(id) {
+    const { data: x, error } = await sb.rpc('acuerdo_datos_local', { p_local: id });
+    if (error || !x) return;
+    const pon = (sel, v) => { const el = $(sel); if (el && !el.value && v != null && v !== '') el.value = v; };
+    const pr = x.previo || {}, et = x.etapa || {}, ct = x.contrato || {};
+    if (pr.tipo) $('#ftipo').value = pr.tipo;
+    pon('#sociedad', pr.sociedad || et.titular || ct.contraparte); pon('#cif', pr.cif || et.cif); pon('#domicilio', pr.domicilio);
+    pon('#representante', pr.representante); pon('#dni', pr.dni); pon('#email', pr.email); pon('#movil', pr.movil);
+    pon('#x3', et.tercero_x3); pon('#sdir', x.local?.direccion);
+    pon('#cfecha', ct.fecha_firma || ct.inicio || et.inicio_contrato);
+    if (et.franquiciador && !$('#franq').value) $('#franq').value = et.franquiciador;
+    const dd = x.deuda;
+    if (dd && +dd.deuda_vencida > 0) {
+      if (!fac.length) fac = (dd.facturas || []).map((f) => ({ vence: f.vto, fecha: '', ejercicio: String(f.vto || '').slice(0, 4), serie: f.clase || '', numero: f.doc || '', importe: +f.vencida }));
+      pintaFac();
+      if (!$('#importe').value) { $('#importe').value = (+dd.deuda_vencida).toFixed(2); regen(); }
+      $('#deudaorigen').textContent = `Deuda vencida al ${fd(dd.fecha_corte)} según el reporte de deuda: ${eur(dd.deuda_vencida)} (royalty ${eur(dd.royalty)}, producto ${eur(dd.producto)}).`;
+    }
+    const falta = ['#domicilio', '#representante', '#dni', '#email'].filter((s) => !$(s).value).length;
+    $('#faltan').textContent = falta ? 'Synqalia aún no tiene el domicilio social ni el representante de este franquiciado: rellénalos una vez y se recordarán para los siguientes acuerdos.' : '';
+  }
   const tipo = () => $('input[name=tipo]:checked').value;
   const cambiaTipo = () => { $('#pp').hidden = tipo() !== 'plan_pago'; $('#br').hidden = tipo() !== 'bonificacion'; };
   $$('input[name=tipo]').forEach((r) => r.onchange = cambiaTipo); cambiaTipo();
@@ -246,7 +282,8 @@ function formulario(a, pre = {}) {
   };
   pintaFac();
   const regen = () => { cal = calendario($('#importe').value, $('#entrada').value, +$('#ncuotas').value, $('#primera').value); pintaCal(); };
-  ['#importe', '#entrada', '#ncuotas', '#primera'].forEach((s) => $(s).onchange = regen);
+  ['#importe', '#entrada', '#ncuotas', '#primera'].forEach((s) => $(s).onchange = () => { if (s === '#entrada' || s === '#importe') $('#entpct').value = ''; regen(); });
+  $('#entpct').onchange = () => { const pc = +$('#entpct').value; if (pc >= 0 && +$('#importe').value) { $('#entrada').value = (Math.round(+$('#importe').value * pc) / 100).toFixed(2); regen(); } };
   pintaCal();
   const recoger = (borrador) => {
     const t = tipo(), v = (s) => $(s).value.trim();
@@ -285,6 +322,7 @@ function formulario(a, pre = {}) {
 
 /* ---------- ficha de un acuerdo ---------- */
 async function ver(id) {
+  VISTA = 'ver';
   $$('#nav button').forEach((b) => b.classList.remove('on'));
   history.replaceState(null, '', location.pathname + '?id=' + id);
   const [{ data: a, error }, { data: fs }, { data: evs }, { data: cuotas }] = await Promise.all([
