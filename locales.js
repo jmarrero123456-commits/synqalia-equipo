@@ -4,7 +4,7 @@ import * as SG from './seguimiento.js?v=20261222frq';
 import * as RT from './retro.js?v=3';
 import * as PG from './pyg.js?v=20261222esp';
 import { redStorage, isRedRef } from './storage.js?v=20261222t';
-import * as MS from './maestro.js?v=20261222esp';
+import * as MS from './maestro.js?v=20261222rep';
 import { abrirSeguimiento } from './seguimiento-form.js?v=20261222frq';
 import * as GR from './resenas.js?v=20261222am';
 import * as RL from './red-lista.js?v=20261222esp';
@@ -234,6 +234,8 @@ async function nuevoLocal(modelo) {
   if (modelo && !isAdmin()) return MS.pedirModal(C, 'alta', null, [...new Set((C.S.locales || []).map((l) => l.marca).filter(Boolean))].sort(), () => {});
   const nombre = await C.ask('Nuevo local', 'Nombre del local (p. ej. «LL CC Plaza Norte» o la dirección)');
   if (!nombre) return;
+  const iguales = await MS.parecidos(C, { nombre });
+  if (iguales.length && !(await C.confirmBox('Puede que este local ya exista', `Se parece a: ${iguales.map(MS.parecidoTxt).join(' · ')}. Si es otro, confírmalo y se crea.`))) return;
   const row = { company_id: EMPRESA(), nombre, propio: modelo !== 'franquicia', estado: modelo ? 'explotacion' : 'estudio', origen: 'synqalia', updated_by: C.S.me.email };
   const { data, error } = await C.sb.from('locales').insert(row).select('id').single();
   if (error) return C.err(error);
