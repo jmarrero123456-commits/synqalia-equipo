@@ -26,7 +26,7 @@ main{padding:16px;display:grid;gap:14px;justify-items:center}
 <body>
 <header><a href="mi.html">Synq<b>alia</b></a><span id="n"></span><button id="d" hidden>Descargar</button></header>
 <main id="m" aria-live="polite"><div class="msg">Abriendo el documento…</div></main>
-<script src="acceso.js?v=1"></script>
+<script src="acceso.js?v=2"></script>
 <script type="module">
 import { cliente, traer, bajar, nombreDe } from './archivos.js?v=1';
 const q = new URLSearchParams(location.search), ref = q.get('ref') || '', nombre = q.get('n') || nombreDe(ref);
