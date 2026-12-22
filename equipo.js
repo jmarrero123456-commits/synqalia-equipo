@@ -8,8 +8,8 @@ import * as RK from './equipo-ranking.js?v=16';
 import * as DIA from './equipo-dia.js?v=2';
 import * as RS from './equipo-resumen.js?v=11';
 import * as CP from './equipo-comparativo.js?v=4';
-import { calcularSistema } from './comisiones.js?v=5';
-import { prevision, cobraServicios, hastaDeCarga } from './comisiones-mes.js?v=2';
+import { calcularSistema } from './comisiones.js?v=6';
+import { prevision, cobraServicios, hastaDeCarga } from './comisiones-mes.js?v=3';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -385,7 +385,7 @@ export async function renderDashboard(el, sid, ctx) {
     const [T, SI, CM, INCI] = await Promise.all([
       todo2(() => C.sb.from('trabajadores').select('id,nombre,local_id,sistema_id,codigos_tpv').eq('company_id', co).order('id')),
       todo2(() => C.sb.from('comision_sistemas').select('id,params').eq('company_id', co).order('id')),
-      todo2(() => C.sb.from('trabajador_comision_mes').select('trabajador_id,mes,servicios,productos,variante').eq('company_id', co).gte('mes', `${y}-01-01`).lte('mes', `${y}-12-31`).order('id')),
+      todo2(() => C.sb.from('trabajador_comision_mes').select('trabajador_id,mes,servicios,productos,variante,marcas').eq('company_id', co).gte('mes', `${y}-01-01`).lte('mes', `${y}-12-31`).order('id')),
       todo2(() => C.sb.from('trabajador_incidencias').select('trabajador_id,mes,tipo,desde,hasta,dias').eq('company_id', co).eq('tipo', 'vacaciones').order('id')),
     ]);
     const sis = new Map(SI.map((x) => [x.id, x.params || {}]));
@@ -687,7 +687,7 @@ export async function renderDashboard(el, sid, ctx) {
             filas.push({ s, t: o.t, serv: o.s, ya: cobraServicios(r.generado), prev: cobraServicios(r.prevision), gen: r.generado, pr: r.prevision, sig: r.siguiente });
           } else {
             const c = K.cm.get(`${o.t.id}|${mk}`); const sv = c ? +c.servicios : o.s, pv = c ? +c.productos : o.p;
-            const r = calcularSistema(p, sv, pv, { mes: mk, variante: c?.variante || null });
+            const r = calcularSistema(p, sv, pv, { mes: mk, variante: c?.variante || null, marcas: c?.marcas || null });
             filas.push({ s, t: o.t, serv: sv, ya: cobraServicios(r), prev: cobraServicios(r), gen: r });
           }
         }

@@ -8,8 +8,8 @@
    deja constancia en el registro de auditoría, y se abre con un enlace firmado que caduca en 2 minutos.
    Más adelante cada trabajador verá solo las suyas desde su app. */
 import { nominasStorage } from './storage.js?v=5';
-import { calcular, calcularSistema, VARIANTES, MODOS, VAC_DEF } from './comisiones.js?v=5';
-import { prevision, hastaDeCarga } from './comisiones-mes.js?v=2';
+import { calcular, calcularSistema, VARIANTES, MODOS, VAC_DEF } from './comisiones.js?v=6';
+import { prevision, hastaDeCarga } from './comisiones-mes.js?v=3';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -84,7 +84,7 @@ export async function renderLista(el, sid, ctx) {
       todas(() => C.sb.from('trabajadores').select('id,dni,nombre,centro,local_id,sistema,sistema_param,sistema_id,codigos_tpv').eq('company_id', EMPRESA()).order('nombre')),
       todas(() => C.sb.from('trabajador_nominas').select('id,trabajador_id,mes,correo,estado,liquido,comision,conceptos,lineas,centro,origen').eq('company_id', EMPRESA()).order('mes')),
       C.sb.from('locales').select('id,nombre').eq('company_id', EMPRESA()).eq('propio', true).limit(5000),
-      todas(() => C.sb.from('trabajador_comision_mes').select('trabajador_id,mes,servicios,productos,variante,calculado,pagado').eq('company_id', EMPRESA()).order('mes')),
+      todas(() => C.sb.from('trabajador_comision_mes').select('trabajador_id,mes,servicios,productos,variante,calculado,pagado,marcas').eq('company_id', EMPRESA()).order('mes')),
       todas(() => C.sb.from('comision_sistemas').select('id,codigo,nombre,ambito,descripcion,estado,params,activo,basado_en,updated_at,updated_by').eq('company_id', EMPRESA()).order('codigo')),
       todas(() => C.sb.from('trabajador_incentivos').select('id,trabajador_id,concepto,importe,desde,hasta,motivo').eq('company_id', EMPRESA()).order('desde')),
       todas(() => C.sb.from('trabajador_incidencias').select('id,trabajador_id,mes,tipo,desde,hasta,dias,importe,descripcion,nomina_estado,nomina_nota,revisado_por,revisado_at,created_by,created_at').eq('company_id', EMPRESA()).order('mes')),
@@ -234,7 +234,7 @@ function comisionesHtml(t, fin, cm, D) {
   const difTd = (v) => v == null ? '<td data-v="">—</td>' : `<td data-v="${v}" class="${Math.abs(v) <= 5 ? '' : v > 0 ? 'tr-mas' : 'tr-menos'}">${Math.abs(v) <= 5 ? '—' : (v > 0 ? '+' : '') + eur(v)}</td>`;
   const filas = cm.slice().sort((a, b) => b.mes.localeCompare(a.mes)).map((c) => {
     const mes = c.mes.slice(0, 7);
-    const r = sis ? calcularSistema(sis.params, +c.servicios, +c.productos, { mes, variante: c.variante }) : calcular(c.variante, +c.servicios, +c.productos, mes);
+    const r = sis ? calcularSistema(sis.params, +c.servicios, +c.productos, { mes, variante: c.variante, marcas: c.marcas }) : calcular(c.variante, +c.servicios, +c.productos, mes);
     const inc = incDelMes(D.INC, t.id, mes).reduce((x, i) => x + +i.importe, 0);
     const ajI = ajusteIncidencias(D.INCI, t.id, mes);
     const nom = porMes.get(mesSig(c.mes)); const d = nom ? desglose(nom) : null;
@@ -386,7 +386,7 @@ function comprobarIncidencia(i, porMes, difCom) {
 function difComision(t, cm, D, porMes, mesVenta) {
   const c = cm.find((x) => x.mes.slice(0, 7) === mesVenta); if (!c) return null;
   const sis = D.sisPorId.get(t.sistema_id);
-  const r = sis ? calcularSistema(sis.params, +c.servicios, +c.productos, { mes: mesVenta, variante: c.variante }) : calcular(c.variante, +c.servicios, +c.productos, mesVenta);
+  const r = sis ? calcularSistema(sis.params, +c.servicios, +c.productos, { mes: mesVenta, variante: c.variante, marcas: c.marcas }) : calcular(c.variante, +c.servicios, +c.productos, mesVenta);
   const calc = r.total + incDelMes(D.INC, t.id, mesVenta).reduce((x, i) => x + +i.importe, 0) + ajusteIncidencias(D.INCI, t.id, mesVenta);
   const nom = porMes.get(mesSig(c.mes)); if (!nom) return null;
   const d = desglose(nom);
@@ -494,7 +494,7 @@ function filasPrenomina(D, X, nomMes) {
     const incs = incDelMes(D.INC, t.id, venta);
     if (!c && !incis.length && !incs.length) continue;
     const sis = D.sisPorId.get(t.sistema_id);
-    const r = c && sis ? calcularSistema(sis.params, +c.servicios, +c.productos, { mes: venta, variante: c.variante }) : null;
+    const r = c && sis ? calcularSistema(sis.params, +c.servicios, +c.productos, { mes: venta, variante: c.variante, marcas: c.marcas }) : null;
     const inc = incs.reduce((x, i) => x + +i.importe, 0);
     const ajI = ajusteIncidencias(D.INCI, t.id, venta);
     const avisos = [];
