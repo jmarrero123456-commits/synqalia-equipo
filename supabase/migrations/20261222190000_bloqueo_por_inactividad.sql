@@ -28,6 +28,7 @@ end $$;
 
 create or replace function public.bloqueo_estado() returns jsonb language sql stable security definer set search_path to 'public' as $$
   select jsonb_build_object('abierto', bloqueo_abierto(app_sesion()), 'minutos', bloqueo_minutos(auth.uid()),
+    'activo', not sesion_abierta(''), -- falso hasta 20261222191000: la web nueva todavía no bloquea
     'registrada', exists (select 1 from seguridad_llaves where user_id = auth.uid())) $$;
 -- La web la llama mientras la persona usa Synqalia. No reabre una sesión ya bloqueada.
 create or replace function public.bloqueo_sigue() returns boolean language plpgsql security definer set search_path to 'public' as $$
@@ -85,10 +86,6 @@ begin
   end if;
   perform bloqueo_abrir(p_user, p_sesion);
 end $$;
-
--- La doble verificación pasa a ser para todos: es la forma de desbloquear donde no hay huella.
-create or replace function public.doble_verificacion_requerida() returns boolean language sql stable security definer set search_path to 'public' as $$
-  select exists (select 1 from members where lower(email) = lower(coalesce(auth.jwt() ->> 'email', ''))) $$;
 
 -- Límites: también los minutos sin uso
 drop function if exists public.seguridad_ajustar(int, int, int);

@@ -125,7 +125,7 @@ export async function vigilar(cliente, { proveedor, red }) {
   sb = window.__sqCliente = cliente; prov = proveedor;
   document.head.append(el('style', { textContent: CSS }));
   let e = null;
-  if (red) { e = await rpc('bloqueo_estado'); minutos = e.minutos; ls.pon('sq-bloqueo-min', minutos); } else minutos = num('sq-bloqueo-min') || 5;
+  if (red) { e = await rpc('bloqueo_estado'); if (!e.activo) { ls.pon('sq-bloqueo-min', 0); return; } minutos = e.minutos; ls.pon('sq-bloqueo-min', minutos); } else { minutos = num('sq-bloqueo-min'); if (!minutos) return; }
   if (e ? !e.abierto || (num('sq-activo') && quieto() >= limite()) : quieto() >= limite()) {
     // recién entrada con el código: no se pide otra vez
     if (e && await rpc('bloqueo_codigo')) { abierta(); if (await conviene()) await cierra(true); }

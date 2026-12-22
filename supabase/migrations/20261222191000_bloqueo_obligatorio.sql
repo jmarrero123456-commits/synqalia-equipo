@@ -50,3 +50,7 @@ revoke all on function public.mi_sesion_abierta() from public, anon;
 grant execute on function public.mi_sesion_abierta() to authenticated, service_role;
 drop policy if exists bloqueo_por_inactividad on storage.objects;
 create policy bloqueo_por_inactividad on storage.objects as restrictive for all to authenticated using ((select public.mi_sesion_abierta())) with check ((select public.mi_sesion_abierta()));
+
+-- La doble verificación pasa a ser para todos: es la forma de desbloquear donde no hay huella.
+create or replace function public.doble_verificacion_requerida() returns boolean language sql stable security definer set search_path to 'public' as $$
+  select exists (select 1 from members where lower(email) = lower(coalesce(auth.jwt() ->> 'email', ''))) $$;
