@@ -1,6 +1,7 @@
 // lib/correo vía Microsoft Graph (acuerdos): códigos de firma y documentos firmados, con HTML y adjuntos,
 // desde la cuenta Microsoft conectada del remitente (tabla graph_accounts, OAuth delegado con Mail.Send).
 // El correo de sistema sin cuenta (SMTP/Scaleway) está en correo.ts; para pasar los acuerdos a él solo cambia este archivo.
+import { cifrar, descifrar } from './cifrado.ts';
 import { clienteServicio } from './auth.ts';
 import { env } from './env.ts';
 
@@ -29,13 +30,13 @@ export async function tokenDe(remitente: string): Promise<string> {
     body: new URLSearchParams({
       client_id: env('AZURE_CLIENT_ID') || '7b6bfd26-646f-4330-abbc-c83be49decb5',
       client_secret: env('AZURE_CLIENT_SECRET') || '',
-      grant_type: 'refresh_token', refresh_token: acc.refresh_token,
+      grant_type: 'refresh_token', refresh_token: await descifrar(acc.refresh_token),
       scope: 'offline_access https://graph.microsoft.com/.default',
     }),
   });
   const j = await r.json();
   if (!r.ok) throw new Error('correo: ' + (j.error_description?.split('\r\n')[0] || j.error || 'token'));
-  if (j.refresh_token) await db.from('graph_accounts').update({ refresh_token: j.refresh_token }).eq('owner', acc.owner);
+  if (j.refresh_token) await db.from('graph_accounts').update({ refresh_token: await cifrar(j.refresh_token) }).eq('owner', acc.owner);
   return j.access_token;
 }
 

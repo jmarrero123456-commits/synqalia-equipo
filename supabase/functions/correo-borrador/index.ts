@@ -8,6 +8,8 @@
 // servicio). Hasta 3 MB van directos; los mayores, por sesión de subida (máx. 25 MB por archivo).
 // Portable: solo fetch y variables de entorno; Deno.serve se cambia por un servidor HTTP de Node si hace falta.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { cifrar, descifrar } from "../_shared/cifrado.ts";
+import { sesionCompleta } from "../_shared/sesion.ts";
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SB_SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -28,10 +30,10 @@ const cors = {
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
 
 async function tokenDe(acc: any): Promise<string> {
-  const r = await fetch(`${AUTH}/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: CLIENT_SECRET, grant_type: "refresh_token", refresh_token: acc.refresh_token, scope: REFRESH_SCOPE }) });
+  const r = await fetch(`${AUTH}/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: CLIENT_SECRET, grant_type: "refresh_token", refresh_token: await descifrar(acc.refresh_token), scope: REFRESH_SCOPE }) });
   const j = await r.json();
   if (!r.ok) throw new Error("Microsoft 365: " + (j.error_description?.split("\r\n")[0] || j.error || "token"));
-  if (j.refresh_token) await db.from("graph_accounts").update({ refresh_token: j.refresh_token }).eq("owner", acc.owner);
+  if (j.refresh_token) await db.from("graph_accounts").update({ refresh_token: await cifrar(j.refresh_token) }).eq("owner", acc.owner);
   return j.access_token;
 }
 async function g(token: string, path: string, init: RequestInit = {}) {
@@ -100,7 +102,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Método no permitido" }, 405);
   const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   const { data: u } = jwt ? await db.auth.getUser(jwt) : { data: { user: null } };
-  if (!u?.user) return json({ error: "Inicia sesión de nuevo" }, 401);
+  if (!u?.user || !sesionCompleta(u.user, jwt)) return json({ error: "Inicia sesión de nuevo" }, 401);
   const body = await req.json().catch(() => ({}));
   const { data: acc } = await db.from("graph_accounts").select("owner,refresh_token,state").eq("owner", u.user.id).maybeSingle();
   if (!acc) return json({ error: "Microsoft 365 no está conectado. Conéctalo en Mi trabajo o usa «Abrir en mi correo»." }, 400);

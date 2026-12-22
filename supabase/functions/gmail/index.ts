@@ -15,6 +15,7 @@
 // Portable: solo fetch, Web Crypto y Postgres (supabase-js como cliente SQL). Secretos en variables de entorno:
 // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, TOKEN_KEY (32 bytes en base64), GMAIL_REDIRECT_URI (opcional), APP_URL (opcional).
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { sesionCompleta } from "../_shared/sesion.ts";
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SB_SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -533,7 +534,7 @@ async function userFrom(req: Request) {
   const tok = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   if (!tok) return null;
   const { data } = await db.auth.getUser(tok);
-  return data.user || null;
+  return data.user && sesionCompleta(data.user, tok) ? data.user : null;
 }
 async function accion(ctx: Ctx, b: any) {
   switch (b.op) {

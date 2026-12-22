@@ -21,6 +21,8 @@
 // IA por persona (07/12/2026): a quien no tiene la IA activada (código «sin_ia») sus correos le entran sin clasificar.
 // Teams como en la app (24/11/2026): se guardan todos los chats (leídos, de grupo y de reuniones, campo «tipo») y el hilo trae hasta 200 mensajes.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { cifrar, descifrar } from "../_shared/cifrado.ts";
+import { sesionCompleta } from "../_shared/sesion.ts";
 import { preguntar, textoDe } from "../_shared/ia/motor.ts";
 import { baseDatosSupabase } from "../_shared/db.ts";
 
@@ -614,8 +616,8 @@ async function teamsRapido(acc: any, avisados: { chat: string; msg: string }[] =
 /* ---------- enviar desde synqalia (correo y Teams) ---------- */
 // Contexto con token para una acción puntual del usuario.
 async function ctxFor(acc: any, ms = 50000): Promise<Ctx> {
-  const tok = await tokenRequest({ grant_type: "refresh_token", refresh_token: acc.refresh_token, scope: REFRESH_SCOPE });
-  if (tok.refresh_token) await db.from("graph_accounts").update({ refresh_token: tok.refresh_token }).eq("owner", acc.owner);
+  const tok = await tokenRequest({ grant_type: "refresh_token", refresh_token: await descifrar(acc.refresh_token), scope: REFRESH_SCOPE });
+  if (tok.refresh_token) await db.from("graph_accounts").update({ refresh_token: await cifrar(tok.refresh_token) }).eq("owner", acc.owner);
   const ctx: Ctx = { owner: acc.owner, token: tok.access_token, me: null, deadline: Date.now() + ms, log: [], perfil: await perfilDe(acc.owner, acc.upn || "") };
   ctx.me = await g(ctx, "/me?$select=id,displayName,userPrincipalName,mail");
   return ctx;
@@ -915,9 +917,9 @@ async function syncAccount(acc0: any, budgetMs = 120000, steps: string[] = ALL_S
   const full = ALL_STEPS.every((k) => steps.includes(k));
   try {
     ctx.perfil = await perfilDe(acc.owner, acc.upn || "");
-    const tok = await tokenRequest({ grant_type: "refresh_token", refresh_token: acc.refresh_token, scope: REFRESH_SCOPE });
+    const tok = await tokenRequest({ grant_type: "refresh_token", refresh_token: await descifrar(acc.refresh_token), scope: REFRESH_SCOPE });
     ctx.token = tok.access_token;
-    if (tok.refresh_token) await db.from("graph_accounts").update({ refresh_token: tok.refresh_token }).eq("owner", acc.owner);
+    if (tok.refresh_token) await db.from("graph_accounts").update({ refresh_token: await cifrar(tok.refresh_token) }).eq("owner", acc.owner);
     ctx.me = await g(ctx, "/me?$select=id,displayName,userPrincipalName,mail");
     for (const k of ALL_STEPS) {
       if (!steps.includes(k)) continue;
@@ -955,7 +957,7 @@ async function dropSubs(acc: any) {
   const { data: rows } = await db.from("graph_subs").select("sub_id").eq("owner", acc.owner);
   try {
     if ((rows || []).some((r: any) => r.sub_id)) {
-      const tok = await tokenRequest({ grant_type: "refresh_token", refresh_token: acc.refresh_token, scope: REFRESH_SCOPE });
+      const tok = await tokenRequest({ grant_type: "refresh_token", refresh_token: await descifrar(acc.refresh_token), scope: REFRESH_SCOPE });
       const ctx: Ctx = { owner: acc.owner, token: tok.access_token, me: null, deadline: Date.now() + 20000, log: [], perfil: { nombre: "", corto: "", cargo: "" } };
       for (const r of rows || []) if (r.sub_id) await g(ctx, `/subscriptions/${r.sub_id}`, { method: "DELETE" }).catch(() => null);
     }
@@ -968,7 +970,7 @@ async function userFrom(req: Request) {
   const tok = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   if (!tok) return null;
   const { data } = await db.auth.getUser(tok);
-  return data.user || null;
+  return data.user && sesionCompleta(data.user, tok) ? data.user : null;
 }
 function background(p: Promise<unknown>) {
   // deno-lint-ignore no-explicit-any
@@ -1011,7 +1013,7 @@ Deno.serve(async (req) => {
       const email = (u.user?.email || "").toLowerCase();
       const ms = [me.mail, me.userPrincipalName].filter(Boolean).map((x: string) => x.toLowerCase());
       if (!ms.includes(email)) return back("error:" + encodeURIComponent(`La cuenta de Microsoft (${ms[0] || "?"}) no coincide con tu usuario de synqalia (${email}).`));
-      await db.from("graph_accounts").upsert({ owner: st.owner, upn: ms[0], refresh_token: tok.refresh_token, scopes: tok.scope, connected_at: iso(), last_error: null, state: {} });
+      await db.from("graph_accounts").upsert({ owner: st.owner, upn: ms[0], refresh_token: await cifrar(tok.refresh_token), scopes: tok.scope, connected_at: iso(), last_error: null, state: {} });
       return back("ok");
     } catch (e) { return back("error:" + encodeURIComponent((e as Error).message)); }
   }
@@ -1058,7 +1060,7 @@ Deno.serve(async (req) => {
       const email = (user.email || "").toLowerCase();
       const ms = [me.mail, me.userPrincipalName].filter(Boolean).map((x: string) => x.toLowerCase());
       if (!ms.includes(email)) return json({ conectado: false, motivo: "otra cuenta" });
-      await db.from("graph_accounts").upsert({ owner: user.id, upn: ms[0], refresh_token: tok.refresh_token || rt, scopes, connected_at: iso(), last_error: null, state: {} });
+      await db.from("graph_accounts").upsert({ owner: user.id, upn: ms[0], refresh_token: await cifrar(tok.refresh_token || rt), scopes, connected_at: iso(), last_error: null, state: {} });
       const { data: a } = await db.from("graph_accounts").select("*").eq("owner", user.id).maybeSingle();
       if (a) background(syncAccount(a, 110000));
       return json({ conectado: true });
