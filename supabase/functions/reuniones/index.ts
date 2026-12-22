@@ -289,7 +289,7 @@ Deno.serve(async (req) => {
   if (!jwt) return json({ error: "Inicia sesión" }, 401);
   const { data: ud } = await db.auth.getUser(jwt);
   const user = ud.user;
-  if (!user || !sesionCompleta(user, jwt)) return json({ error: "Inicia sesión" }, 401);
+  if (!user || !(await sesionCompleta(user, jwt))) return json({ error: "Inicia sesión" }, 401);
   const { data: member } = await db.from("members").select("email").eq("email", (user.email || "").toLowerCase()).maybeSingle();
   if (!member) return json({ error: "No eres miembro de synqalia" }, 403);
   const body = await req.json().catch(() => ({}));

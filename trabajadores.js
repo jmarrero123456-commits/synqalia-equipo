@@ -768,7 +768,7 @@ export async function renderCarga(el, sid, ctx) {
           const r = cola.shift();
           try { r.archivo_ref = await st.upload(EMPRESA(), r.dni, `${r.mes.slice(0, 7)}-correo-${r.correo}.pdf`, r.file); }
           catch (err) { errores.push(r.nombre + ' ' + r.mes + ': ' + (err.message || err)); }
-          hechos++; bar.style.width = (hechos / out.length * 90) + '%'; msg.textContent = `Subidos ${hechos} de ${out.length}…`;
+          window.__sqActivo?.(); hechos++; bar.style.width = (hechos / out.length * 90) + '%'; msg.textContent = `Subidos ${hechos} de ${out.length}…`;
         }
       };
       await Promise.all(Array.from({ length: 6 }, trabajador));

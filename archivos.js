@@ -7,7 +7,7 @@
 const URL_SB = 'https://bijxbyoahhbvvegvwrlu.supabase.co', KEY = 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6';
 let propio = null;
 export async function cliente() {
-  if (window.__sb) return window.__sb;
+  if (window.__sb || window.__sqCliente) return window.__sb || window.__sqCliente;
   if (!propio) propio = import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm').then((m) => m.createClient(URL_SB, KEY, { ...(window.__sqSbOpts || {}), auth: { autoRefreshToken: false, persistSession: true, detectSessionInUrl: false } }));
   return propio;
 }

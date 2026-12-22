@@ -104,7 +104,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Método no permitido" }, 405);
   const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   const { data: u } = jwt ? await db.auth.getUser(jwt) : { data: { user: null } };
-  if (!u?.user || !sesionCompleta(u.user, jwt)) return json({ error: "Inicia sesión de nuevo" }, 401);
+  if (!u?.user || !(await sesionCompleta(u.user, jwt))) return json({ error: "Inicia sesión de nuevo" }, 401);
   const body = await req.json().catch(() => ({}));
   const { data: acc } = await db.from("graph_accounts").select("owner,refresh_token,state").eq("owner", u.user.id).maybeSingle();
   if (!acc) return json({ error: "Microsoft 365 no está conectado. Conéctalo en Mi trabajo o usa «Abrir en mi correo»." }, 400);

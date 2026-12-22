@@ -6,25 +6,35 @@ import { cliente, llamar, monta, cuadro, el } from './archivos.js?v=2';
 
 const de64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 const a64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const hay = () => !!(window.PublicKeyCredential && navigator.credentials);
+export const hay = () => !!(window.PublicKeyCredential && navigator.credentials);
 const servidor = async (cuerpo) => (await llamar('llave', cuerpo)).json();
-const texto = (e) => e.name === 'NotAllowedError' ? 'Se ha cancelado o ha pasado el tiempo. Inténtalo otra vez.' : e.name === 'InvalidStateError' ? 'Este dispositivo ya está registrado.'
+// Identificador (público) de la llave de este navegador
+const recuerda = (id) => { try { localStorage.setItem('sq-llave', id); } catch (e) { /* sin almacén */ } };
+export const conocida = () => { try { return localStorage.getItem('sq-llave'); } catch (e) { return null; } };
+export const texto = (e) => e.name === 'NotAllowedError' ? 'Se ha cancelado o ha pasado el tiempo. Inténtalo otra vez.' : e.name === 'InvalidStateError' ? 'Este dispositivo ya está registrado.'
   : e.name === 'NotSupportedError' ? 'Este dispositivo no permite usar huella ni llave.' : e.message || String(e);
 const equipo = () => { const u = navigator.userAgent; return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'PC con Windows' : /Mac/.test(u) ? 'Mac' : 'Dispositivo'; };
 
-async function firmar() {
-  const o = await servidor({ op: 'uso' });
+// para: «uso» (nóminas y contratos) o «app» (desbloquear Synqalia)
+export async function firmar(para = 'uso') {
+  const o = await servidor({ op: para });
   const c = await navigator.credentials.get({ publicKey: { ...o, challenge: de64(o.challenge), allowCredentials: (o.allowCredentials || []).map((x) => ({ ...x, id: de64(x.id) })) } });
   const r = c.response;
-  await servidor({ op: 'uso_fin', respuesta: { id: c.id, rawId: a64(c.rawId), type: c.type, clientExtensionResults: c.getClientExtensionResults(), response: {
+  await servidor({ op: para + '_fin', respuesta: { id: c.id, rawId: a64(c.rawId), type: c.type, clientExtensionResults: c.getClientExtensionResults(), response: {
     clientDataJSON: a64(r.clientDataJSON), authenticatorData: a64(r.authenticatorData), signature: a64(r.signature), userHandle: r.userHandle ? a64(r.userHandle) : undefined } } });
+  recuerda(c.id);
 }
-async function crear(nombre) {
+export async function crear(nombre = equipo()) {
   const o = await servidor({ op: 'alta' });
   const c = await navigator.credentials.create({ publicKey: { ...o, challenge: de64(o.challenge), user: { ...o.user, id: de64(o.user.id) }, excludeCredentials: (o.excludeCredentials || []).map((x) => ({ ...x, id: de64(x.id) })) } });
   const r = c.response;
   await servidor({ op: 'alta_fin', nombre, respuesta: { id: c.id, rawId: a64(c.rawId), type: c.type, clientExtensionResults: c.getClientExtensionResults(), response: {
     clientDataJSON: a64(r.clientDataJSON), attestationObject: a64(r.attestationObject), transports: r.getTransports ? r.getTransports() : [] } } });
+  recuerda(c.id);
+}
+// Sin conexión el servidor no puede comprobar nada ni entregar datos: la firma solo sirve para volver a ver lo que ya estaba en pantalla.
+export async function firmarSinRed() {
+  await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: 'public-key', id: de64(conocida()) }], userVerification: 'required' } });
 }
 
 async function dialogo({ titulo, ayuda, boton, campo, accion }) {
@@ -43,9 +53,10 @@ async function dialogo({ titulo, ayuda, boton, campo, accion }) {
   si.focus();
   await m.fin; return ok;
 }
-const usar = () => dialogo({ titulo: 'Confirma que eres tú', ayuda: 'Las nóminas y los contratos se abren con tu huella, tu cara o tu llave de seguridad. Te servirá para los próximos 10 minutos.', boton: 'Confirmar', accion: firmar });
+const usar = () => dialogo({ titulo: 'Confirma que eres tú', ayuda: 'Las nóminas y los contratos se abren con tu huella, tu cara o tu llave de seguridad. Te servirá para los próximos 10 minutos.', boton: 'Confirmar', accion: () => firmar() });
 const alta = () => dialogo({ titulo: 'Registra tu huella o llave', ayuda: 'Las nóminas y los contratos se abren con la huella, la cara o el PIN de tu dispositivo, o con una llave de seguridad. Synqalia no recibe tu huella.', boton: 'Registrar', campo: true, accion: crear });
 
+// con llaves en otros dispositivos pero no en este, se puede usar la de otro (el navegador enseña un QR) o registrar este tras escribir el código
 export const confirmar = (registrada) => registrada ? usar() : alta();
 export async function lista() { const { data, error } = await (await cliente()).rpc('mis_llaves'); if (error) throw error; return data; }
 export async function registrar() { const l = await lista(); if (l.llaves.length && !l.vigente && !(await usar())) return false; return alta(); }
