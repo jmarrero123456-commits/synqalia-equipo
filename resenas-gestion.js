@@ -157,7 +157,7 @@ export async function vBandeja(P) {
   const opts = [...H.locs.entries()].filter(([id]) => H.enAmbito(id)).sort((a, b) => a[1].localeCompare(b[1]));
   const filtros = `<div class="gr-f">${sel('bdDias', 'Periodo', dias, [7, 30, 90, 365].map((d) => [d, `Últimos ${d} días`]))}
     ${sel('bdEst', 'Cuáles', est, [['sin', 'Sin responder'], ['todas', 'Todas'], ['neg', '1 a 3 estrellas'], ['pos', '4 y 5 estrellas'], ['con', 'Ya respondidas']])}
-    ${sel('bdLoc', 'Salón', loc, [['', 'Todos'], ...opts])}</div>`;
+    ${H.P?.v === 'salon' ? '' : sel('bdLoc', 'Salón', loc, [['', 'Todos'], ...opts])}</div>`;
   if (est !== 'sin' || !pub) return `${filtros}${!pub && est === 'sin' ? '<p class="sub">Las de 1 a 3 estrellas se responden desde Casos. Las demás las publica marketing.</p>' : ''}<div class="card">${R.map((r) => H.revHtml(r, men, H.locs, true)).join('') || '<div class="empty">No hay reseñas con estos filtros.</div>'}</div>`;
   const row = (r) => {
     const neg = r.estrellas <= 3;
@@ -208,13 +208,17 @@ export async function vFicha(P) {
   const cambios = (CA || []).filter((c) => H.enAmbito(c.local_id));
   const val = (v) => (v == null ? '—' : typeof v === 'string' ? v : v.primaryPhone || v.description || (v.periods ? v.periods.map((p) => `${p.openDay.slice(0, 2)} ${hm(p.openTime)}-${hm(p.closeTime)}`).join(', ') : JSON.stringify(v).slice(0, 160)));
   const marcas = [...new Set(F.map((x) => H.locInfo.get(x.local_id)?.marca).filter(Boolean))].sort();
-  return `<div class="gr-f">${sel('fiLoc', 'Salón', f.local_id, F.map((x) => [x.local_id, H.locs.get(x.local_id) || x.titulo]))}
-      <button class="btn sm ghost" data-fleer="${f.local_id}">Leer ahora de Google</button><span class="muted" style="font-size:12px">Leída ${f.datos_at ? H.fecha(f.datos_at) : 'nunca'}</span></div>
-    ${cambios.length ? `<div class="card" style="margin-bottom:16px"><h3 style="margin-top:0">Cambios en las fichas que no hemos hecho nosotros (${cambios.length})</h3>
+  // partes: en un salón, cambios + datos; en la zona, solo cambios o solo festivos
+  const parte = P.v === 'salon' ? 'salon' : P.v === 'cambios' ? 'cambios' : P.v === 'festivos' ? 'festivos' : 'todo';
+  const verCam = parte !== 'festivos', verDatos = parte === 'salon' || parte === 'todo', verFest = parte === 'festivos' || parte === 'todo';
+  if (parte === 'cambios' && !cambios.length) return '<div class="card"><div class="empty">Google no ha cambiado nada en tus fichas. Si cambia el horario, el teléfono o la web, aparecerá aquí para aceptarlo o devolverlo al nuestro.</div></div>';
+  return `${verDatos ? `<div class="gr-f">${parte === 'salon' ? '' : sel('fiLoc', 'Salón', f.local_id, F.map((x) => [x.local_id, H.locs.get(x.local_id) || x.titulo]))}
+      <button class="btn sm ghost" data-fleer="${f.local_id}">Leer ahora de Google</button><span class="muted" style="font-size:12px">Leída ${f.datos_at ? H.fecha(f.datos_at) : 'nunca'}</span></div>` : ''}
+    ${verCam && cambios.length ? `<div class="card" style="margin-bottom:16px"><h3 style="margin-top:0">Cambios en las fichas que no hemos hecho nosotros (${cambios.length})</h3>
       <div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Fecha</th><th class="l">Salón</th><th class="l">Qué</th><th class="l">Nuestro</th><th class="l">${'Ahora en Google'}</th><th class="l"></th></tr></thead><tbody>
       ${cambios.map((c) => `<tr><td class="l">${H.fecha(c.created_at)}</td><td class="l">${esc(H.locs.get(c.local_id) || '')}</td><td class="l">${esc(c.campo)}${c.origen === 'pendiente' ? ' <span class="gr-tag warn">propuesto</span>' : ''}</td><td class="l">${esc(val(c.antes))}</td><td class="l pg-bad">${esc(val(c.ahora))}</td>
         <td class="l"><div class="gr-row"><button class="btn sm ghost" data-fcam="${c.id}" data-a="aceptar">Aceptar</button><button class="btn sm" data-fcam="${c.id}" data-a="revertir">Devolver al nuestro</button></div></td></tr>`).join('')}</tbody></table></div></div>` : ''}
-    <div class="grg-cols"><div class="card"><h3 style="margin-top:0">Datos de la ficha</h3>
+    <div class="grg-cols">${verDatos ? `<div class="card"><h3 style="margin-top:0">Datos de la ficha</h3>
       ${f.datos ? `<form class="grg-form" id="grg-datos"><div class="two"><label>Nombre en Google<input class="input" name="title" value="${esc(d.title || '')}"></label>
         <label>Teléfono<input class="input" name="telefono" value="${esc(d.phoneNumbers?.primaryPhone || '')}"></label>
         <label>Web<input class="input" name="web" value="${esc(d.websiteUri || '')}"></label><label>Estado en Google<input class="input" value="${esc(d.openInfo?.status === 'CLOSED_PERMANENTLY' ? 'Cerrado permanentemente' : d.openInfo?.status === 'CLOSED_TEMPORARILY' ? 'Cerrado temporalmente' : 'Abierto')}" disabled></label></div>
@@ -222,8 +226,8 @@ export async function vFicha(P) {
         <b style="font-size:13px">Horario habitual (vacío = cerrado)</b>
         ${hr.map((h) => `<div class="grg-hr"><span>${DIAS[h.i]}</span><input class="input" type="time" name="a${h.i}" value="${h.abre}" aria-label="${DIAS[h.i]} abre"><input class="input" type="time" name="c${h.i}" value="${h.cierra}" aria-label="${DIAS[h.i]} cierra"></div>`).join('')}
         <div class="gr-row" style="justify-content:flex-end"><button class="btn primary">Guardar y enviar a Google</button></div></form>` : '<div class="empty">Aún no se han leído los datos de esta ficha. Pulsa «Leer ahora de Google».</div>'}
-    </div>
-    <div class="card side"><h3 style="margin-top:0">Festivos en bloque</h3><p class="sub" style="margin-top:0">Un horario especial para muchos salones a la vez.</p>
+    </div>` : ''}
+    ${verFest ? `<div class="card ${parte === 'festivos' ? '' : 'side'}" style="${parte === 'festivos' ? 'max-width:760px' : ''}"><h3 style="margin-top:0">Festivos en bloque</h3><p class="sub" style="margin-top:0">Un horario especial para muchos salones a la vez.</p>
       <form class="grg-form" id="grg-fest"><div class="two"><label>Día<input class="input" type="date" name="dia" required></label><label>Nombre<input class="input" name="nombre" placeholder="Reyes"></label></div>
         <label>Horario<select class="input" name="cerrado"><option value="1">Cerrado</option><option value="0">Abierto con horario</option></select></label>
         <div class="two"><label>Abre<input class="input" type="time" name="abre"></label><label>Cierra<input class="input" type="time" name="cierra"></label></div>
@@ -231,7 +235,7 @@ export async function vFicha(P) {
         <div class="grg-chk">${F.map((x) => `<label><input type="checkbox" name="s" value="${x.local_id}" data-marca="${esc(H.locInfo.get(x.local_id)?.marca || '')}">${esc(H.locs.get(x.local_id) || x.titulo)}</label>`).join('')}</div>
         <button class="btn primary">Aplicar en Google</button></form>
       ${(FE || []).length ? `<div style="margin-top:12px;display:grid;gap:4px;font-size:13px"><b>Festivos cargados</b>${FE.map((x) => `<span>${H.fecha(x.dia)} ${esc(x.nombre || '')} · ${x.cerrado ? 'cerrado' : `${x.abre}-${x.cierra}`} · ${x.salones.length} salones · <span class="${x.estado === 'aplicado' ? 'pg-ok' : x.estado === 'con_errores' ? 'pg-bad' : ''}">${x.estado.replace('_', ' ')}</span></span>`).join('')}</div>` : ''}
-    </div></div>`;
+    </div>` : ''}</div>`;
 }
 function bindFicha(el, again, P) {
   el.querySelector('[data-fleer]')?.addEventListener('click', async (e) => { e.currentTarget.disabled = true; try { await fn('datos_leer', { local_id: +e.currentTarget.dataset.fleer }); again(); } catch (er) { C.err(er); e.currentTarget.disabled = false; } });
@@ -266,18 +270,24 @@ export async function vFotos(P) {
     const ult = pr.map((m) => m.creada).sort().pop(); const meses = ult ? (Date.now() - Date.parse(ult)) / (30 * 864e5) : 99;
     const avisos = [pr.length < 10 && 'pocas fotos', !pr.some((m) => m.categoria === 'COVER') && 'sin portada', !pr.some((m) => m.categoria === 'LOGO') && 'sin logo', meses > 3 && 'ninguna nueva en 3 meses'].filter(Boolean);
     return { f, n: pr.length, c: x.length - pr.length, ult, avisos }; });
+  const enSalon = H.P?.v === 'salon';
   const det = loc ? fotos.filter((m) => m.local_id === loc).sort((a, b) => String(b.creada).localeCompare(String(a.creada))) : [];
+  if (enSalon) { const r = filas.find((x) => x.f.local_id === loc); if (!r) return '<div class="card"><div class="empty">Sin ficha conectada.</div></div>';
+    return `<div class="card"><div class="gr-row" style="justify-content:space-between"><div class="gr-row"><b>${r.n} fotos nuestras · ${r.c} de clientes</b>${r.avisos.length ? r.avisos.map((a) => `<span class="gr-tag warn">${a}</span>`).join(' ') : '<span class="gr-tag ok">Bien</span>'}</div>
+      ${H.gestor ? `<form class="gr-row" id="grg-up"><select class="input" name="cat">${Object.entries(CAT).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><input type="file" name="f" accept="image/jpeg,image/png" multiple required><button class="btn sm primary">Subir a Google</button></form>` : ''}</div>
+      <div class="grg-fotos" style="margin-top:12px">${det.map((m) => `<figure><img src="${esc(m.miniatura || m.url || '')}" alt="${esc(CAT[m.categoria] || 'Foto')}" loading="lazy" referrerpolicy="no-referrer"><figcaption><span>${m.origen === 'cliente' ? 'Cliente' : esc(CAT[m.categoria] || 'Nuestra')} · ${H.fecha(m.creada)}</span>${H.gestor && m.origen === 'propia' ? `<button class="btn sm ghost" data-fodel="${m.id}" aria-label="Borrar foto">✕</button>` : ''}</figcaption></figure>`).join('') || '<div class="empty">Sin fotos.</div>'}</div>
+      <p class="muted" style="font-size:12.5px;margin-bottom:0">Regla: al menos 10 fotos nuestras, con portada y logo, y una nueva cada 3 meses. Las de clientes no se borran desde aquí; si alguna no cumple las normas, se denuncia en Google.</p></div>`; }
   return `<div class="card" style="margin-bottom:16px"><div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Salón</th><th>Fotos nuestras</th><th>Fotos de clientes</th><th>Última nuestra</th><th class="l">Avisos</th></tr></thead><tbody>
     ${filas.map((r) => `<tr data-folo="${r.f.local_id}" style="cursor:pointer"><td class="l"><b>${esc(H.locs.get(r.f.local_id) || '')}</b></td><td>${r.n}</td><td>${r.c}</td><td data-v="${r.ult || ''}">${r.ult ? H.fecha(r.ult) : '—'}</td>
       <td class="l">${r.avisos.length ? r.avisos.map((a) => `<span class="gr-tag warn">${a}</span>`).join(' ') : '<span class="gr-tag ok">Bien</span>'}</td></tr>`).join('')}</tbody></table></div>
     <p class="muted" style="font-size:12.5px;margin-bottom:0">Regla: al menos 10 fotos nuestras, con portada y logo, y una nueva cada 3 meses. Las fotos de los clientes no se pueden borrar desde aquí; si alguna no cumple las normas, se denuncia en Google.</p></div>
-    ${loc ? `<div class="card"><div class="gr-row" style="justify-content:space-between"><h3 style="margin:0">${esc(H.locs.get(loc) || '')}</h3>
+    ${false ? `<div class="card"><div class="gr-row" style="justify-content:space-between"><h3 style="margin:0">${esc(H.locs.get(loc) || '')}</h3>
       ${H.gestor ? `<form class="gr-row" id="grg-up"><select class="input" name="cat">${Object.entries(CAT).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><input type="file" name="f" accept="image/jpeg,image/png" multiple required><button class="btn sm primary">Subir a Google</button></form>` : ''}</div>
       <div class="grg-fotos" style="margin-top:12px">${det.map((m) => `<figure><img src="${esc(m.miniatura || m.url || '')}" alt="${esc(CAT[m.categoria] || 'Foto')}" loading="lazy" referrerpolicy="no-referrer"><figcaption><span>${m.origen === 'cliente' ? 'Cliente' : esc(CAT[m.categoria] || 'Nuestra')} · ${H.fecha(m.creada)}</span>${H.gestor && m.origen === 'propia' ? `<button class="btn sm ghost" data-fodel="${m.id}" aria-label="Borrar foto">✕</button>` : ''}</figcaption></figure>`).join('') || '<div class="empty">Sin fotos.</div>'}</div></div>`
       : '<p class="sub">Pulsa un salón para ver sus fotos y subir nuevas.</p>'}`;
 }
 function bindFotos(el, again, P) {
-  el.querySelectorAll('[data-folo]').forEach((r) => r.onclick = () => { P.foLoc = r.dataset.folo; again(); });
+  el.querySelectorAll('[data-folo]').forEach((r) => r.onclick = () => { P.v = 'salon'; P.loc = +r.dataset.folo; P.stab = 'fot'; again(); });
   el.querySelectorAll('[data-fodel]').forEach((b) => b.onclick = async () => { if (!(await C.confirmBox('Borrar foto', 'Se borra de la ficha de Google.'))) return; try { await fn('foto_borrar', { id: +b.dataset.fodel }); again(); } catch (e) { C.err(e); } });
   const f = el.querySelector('#grg-up');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); const b = f.querySelector('button'); b.disabled = true;
@@ -303,7 +313,7 @@ export async function vPosts() {
       <div class="two"><label>Código de cupón (oferta)<input class="input" name="cupon"></label><label>Foto (JPG o PNG)<input type="file" name="foto" accept="image/jpeg,image/png"></label></div>
       <label>Publicar el<input class="input" type="datetime-local" name="cuando"></label>
       <label>Marcar<select class="input" id="grg-pmarca"><option value="">Elegir…</option><option value="*">Todos</option>${marcas.map((m) => `<option>${esc(m)}</option>`).join('')}</select></label>
-      <div class="grg-chk">${F.map((x) => `<label><input type="checkbox" name="s" value="${x.local_id}" data-marca="${esc(H.locInfo.get(x.local_id)?.marca || '')}">${esc(H.locs.get(x.local_id) || x.titulo)}</label>`).join('')}</div>
+      <div class="grg-chk">${F.map((x) => `<label><input type="checkbox" name="s" value="${x.local_id}" data-marca="${esc(H.locInfo.get(x.local_id)?.marca || '')}" ${F.length === 1 ? 'checked' : ''}>${esc(H.locs.get(x.local_id) || x.titulo)}</label>`).join('')}</div>
       <button class="btn primary">Programar</button></form></div>
     <div class="card"><h3 style="margin-top:0">Publicaciones</h3>
       ${sinPublicar.length ? `<div class="gr-note">Sin publicar en el último mes: ${sinPublicar.map((f) => esc(H.locs.get(f.local_id) || '')).join(', ')}</div>` : ''}
