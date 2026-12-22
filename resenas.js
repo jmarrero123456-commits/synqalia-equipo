@@ -9,7 +9,7 @@
    Quién ve qué: el administrador toda la red; cada área manager sus salones (RLS con pyg_locales()).
    Fase 2 (resenas-gestion.js, función google-gestion): Casos (1-3★: marketing → AM → publicar), Bandeja con respuesta en bloque,
    Ficha (datos, horario, festivos, cambios de Google), Fotos, Publicaciones, Estadísticas, QR y Ajustes. Marketing = google_gestores. */
-import * as GG from './resenas-gestion.js?v=20261222u';
+import * as GG from './resenas-gestion.js?v=20261222v';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -56,6 +56,12 @@ function css() {
   .gr-f label { display:grid; gap:3px; font-size:11px; color:var(--muted); font-weight:700; text-transform:uppercase; }
   .gr-note { background:#fff7ed; border:1px solid #fed7aa; border-radius:12px; padding:10px 12px; font-size:13px; margin-bottom:14px; }
   .gr-spark { display:block; width:100%; height:60px; }
+  .gr-avisos { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px; margin-bottom:10px; }
+  .gr-aviso { display:grid; gap:2px; text-align:left; cursor:pointer; font:inherit; color:inherit; padding:12px 14px; margin:0; }
+  .gr-aviso:hover:not(:disabled) { outline:2px solid var(--line); } .gr-aviso:disabled { cursor:default; opacity:.6; }
+  .gr-aviso .t, .gr-cab .t { font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); font-weight:700; }
+  .gr-aviso .v { font-size:26px; font-weight:800; } .gr-aviso .s { font-size:12px; color:var(--muted); }
+  .gr-cab { display:flex; gap:24px; align-items:center; flex-wrap:wrap; margin:10px 0 12px; } .gr-cab .v { font-size:22px; font-weight:800; }
   `;
   document.head.appendChild(s);
 }
@@ -181,16 +187,27 @@ function bindAlarmas(el, again) {
   });
 }
 
-/* ---------- pantalla «Reseñas de Google» ---------- */
+/* ---------- pantalla «Reseñas de Google» ----------
+   Navegación (22/12, Jaime: «salón por salón»):
+   · Entrada = lista de salones con filtros (Tipo, Marca, Lo lleva, Ficha, Nota) y 4 avisos que cuentan solo lo filtrado.
+   · Pulsar un salón = su ficha de Google, con pestañas: Reseñas, Horario y datos, Fotos, Publicaciones, Estadísticas y QR.
+   · Los avisos y «Acciones en bloque» abren la vista de toda la zona filtrada (casos, sin responder, festivos…).
+   · Equipo y Retos son vistas de red; Ajustes y Conexión, tras el engranaje. Los salones cerrados no aparecen nunca. */
+const ZONA = { bandeja: 'Reseñas sin responder', casos: 'Casos abiertos (1 a 3★)', cambios: 'Cambios que ha hecho Google', fotos: 'Fotos de las fichas',
+  festivos: 'Festivos en bloque', posts: 'Publicaciones', stats: 'Estadísticas', qr: 'Carteles QR', equipo: 'Equipo: menciones en reseñas', retos: 'Retos', ajustes: 'Ajustes', conexion: 'Conexión con Google' };
+const PESTANAS = { res: 'Reseñas', hor: 'Horario y datos', fot: 'Fotos', pub: 'Publicaciones', est: 'Estadísticas', qr: 'QR' };
+const pesoF = (x) => (x.origen === 'gbp' ? (gbpMal(x) ? 1.5 : 3) : x.place_id ? 2 : 1);
+const estF = (f) => (!f ? 'nob' : f.origen === 'gbp' ? (gbpMal(f) ? 'sinp' : 'con') : f.place_id ? 'lec' : f.busqueda === 'descartada' ? 'sin' : 'eleg');
+
 export async function render(el, sid, ctx) {
-  C = ctx || C; css();
-  const P = (C.S.grF ||= { tab: 'salones', dias: 30 });
+  C = ctx || C; css(); GG.css();
+  const P = (C.S.grF ||= { v: '' });
+  if (P.v == null) P.v = '';
   const qs = new URLSearchParams(location.search).get('gr');
-  if (qs) { P.tab = 'conexion'; C.toast(qs === 'ok' ? 'Cuenta de Google conectada. Pulsa «Traer fichas de Google».' : qs); history.replaceState(null, '', location.pathname + location.search.replace(/([?&])gr=[^&]*&?/, '$1').replace(/[?&]$/, '') + location.hash); }
+  if (qs) { P.v = 'conexion'; C.toast(qs === 'ok' ? 'Cuenta de Google conectada. Pulsa «Traer fichas de Google».' : qs); history.replaceState(null, '', location.pathname + location.search.replace(/([?&])gr=[^&]*&?/, '$1').replace(/[?&]$/, '') + location.hash); }
   el.innerHTML = `<div class="page">${C.headHtml('Reseñas de Google', 'Cargando…')}</div>`;
   const again = () => render(el, sid, C);
-  if (P.tab === 'alarmas') P.tab = 'casos'; if (P.tab === 'resenas') P.tab = 'bandeja';
-  let body = '', tabs = [['salones', 'Salones']], gestor = isAdmin(), amPublica = isAdmin();
+  let body = '', gestor = isAdmin(), amPublica = isAdmin(), L = [];
   try {
     const [{ data: L0 }, eg, rg, mg] = await Promise.all([
       C.sb.from('locales').select('id,nombre,marca,propio,responsable,responsable_email,estado,ciudad').eq('company_id', EMPRESA()).limit(5000),
@@ -198,135 +215,186 @@ export async function render(el, sid, ctx) {
       C.sb.from('google_reglas').select('am_publica').eq('company_id', EMPRESA()).maybeSingle(),
       C.sb.from('google_gestores').select('rol').eq('company_id', EMPRESA()).eq('email', String(C.S.me?.email || '').toLowerCase()),
     ]);
-    let L = L0;
+    L = L0 || [];
     gestor = isAdmin() || eg.data === true;
-    if (gestor && !isAdmin()) { const { data: GL, error: eL } = await C.sb.rpc('google_locales'); if (eL) throw eL; L = GL; }
+    if (gestor && !isAdmin()) { const { data: GL, error: eL } = await C.sb.rpc('google_locales'); if (eL) throw eL; L = GL || []; }
     amPublica = gestor || !!rg.data?.am_publica || (mg.data || []).some((x) => x.rol === 'am_publica');
-    tabs = [['salones', 'Salones'], ['casos', 'Casos'], ['bandeja', 'Bandeja'], ...(gestor ? [['ficha', 'Ficha'], ['fotos', 'Fotos'], ['posts', 'Publicaciones']] : [['fotos', 'Fotos']]),
-      ['stats', 'Estadísticas'], ['equipo', 'Equipo'], ['retos', 'Retos'], ['qr', 'QR'], ...(gestor ? [['ajustes', 'Ajustes']] : []), ...(isAdmin() ? [['conexion', 'Conexión']] : [])];
-    if (!tabs.some(([k]) => k === P.tab)) P.tab = 'salones';
-    const locs = new Map((L || []).map((l) => [l.id, l.nombre]));
-    const locInfo = new Map((L || []).map((l) => [l.id, l]));
-    // cada área manager solo ve sus salones (propios o franquiciados); el admin y marketing, todos
+    if ((P.v === 'ajustes' && !gestor) || (P.v === 'conexion' && !isAdmin()) || (['festivos', 'posts', 'cambios'].includes(P.v) && !gestor)) P.v = '';
+    const locs = new Map(L.map((l) => [l.id, l.nombre]));
+    const locInfo = new Map(L.map((l) => [l.id, l]));
+    // cada área manager solo ve sus salones (propios o franquiciados); el admin y marketing, todos. Nunca los cerrados.
     let mios = null;
     if (!gestor) { const { data: M, error: eM } = await C.sb.rpc('pyg_locales'); if (eM) throw eM; mios = new Set((M || []).map((x) => +(x?.pyg_locales ?? x))); }
-    const enAmbito = (id) => { const l = locInfo.get(id); if (!l || (mios && !mios.has(id))) return false; return sid === 'propios' ? !!l.propio : sid === 'franquicias' ? !l.propio : true; };
-    C.S.grH = { C, locs, locInfo, enAmbito, gestor, amPublica, isAdmin, empresa: EMPRESA, esc, nf, fecha, estrellas, haceDias, menciones, revHtml, todas, fn };
-    if (P.tab === 'salones') body = await vSalones(locInfo, enAmbito, P);
-    else if (P.tab === 'equipo') body = await vEquipo(locs, enAmbito, P);
-    else if (P.tab === 'retos') body = await vRetos(locs, P, L || []);
-    else if (P.tab === 'conexion') body = await vConexion(L || []);
-    else body = await GG.vista(P.tab, C.S.grH, P);
+    const enAmbito0 = (id) => { const l = locInfo.get(id); if (!l || l.estado !== 'explotacion' || (mios && !mios.has(id))) return false; return sid === 'propios' ? !!l.propio : sid === 'franquicias' ? !l.propio : true; };
+    // filtros de la lista (zona): Tipo, Marca, Lo lleva y Buscar
+    const q = (P.sQ || '').trim().toLowerCase();
+    const enZona = (id) => { if (!enAmbito0(id)) return false; const l = locInfo.get(id);
+      return (!P.sTipo || (P.sTipo === 'propio') === !!l.propio) && (!P.sMarca || l.marca === P.sMarca) && (!P.sAm || l.responsable === P.sAm) && (!q || ((l.nombre || '') + ' ' + (l.ciudad || '')).toLowerCase().includes(q)); };
+    const enAmbito = P.v === 'salon' ? (id) => id === +P.loc && enAmbito0(id) : P.v && !['retos', 'ajustes', 'conexion'].includes(P.v) ? enZona : enAmbito0;
+    C.S.grH = { C, locs, locInfo, enAmbito, gestor, amPublica, isAdmin, empresa: EMPRESA, esc, nf, fecha, estrellas, haceDias, menciones, revHtml, todas, fn, P };
+    if (P.v === '') body = await vSalones(locInfo, enAmbito0, P, gestor);
+    else if (P.v === 'salon') body = await vSalon(P, locInfo, enAmbito0, gestor);
+    else {
+      let z = '';
+      if (P.v === 'equipo') z = await vEquipo(locs, enAmbito, P);
+      else if (P.v === 'retos') z = await vRetos(locs, P, L);
+      else if (P.v === 'conexion') z = await vConexion(L);
+      else z = await GG.vista(P.v === 'cambios' || P.v === 'festivos' ? 'ficha' : P.v, C.S.grH, P);
+      body = cabZona(P, gestor) + z;
+    }
   } catch (e) { body = `<div class="card"><div class="empty">${esc(e.message || e)}</div></div>`; }
-  el.innerHTML = `<div class="page">${C.headHtml('Reseñas de Google', 'Nota, reseñas y menciones del equipo de cada salón, leídas cada mañana de Google.')}
-    <div class="gr-tabs" role="tablist">${tabs.map(([k, t]) => `<button data-grt="${k}" aria-selected="${k === P.tab}">${esc(t)}</button>`).join('')}</div>${body}</div>`;
+  el.innerHTML = `<div class="page">${C.headHtml('Reseñas de Google', 'Tus salones y su ficha de Google, uno por uno. Se leen de Google cada mañana.')}
+    <div class="gr-row" style="justify-content:flex-end;margin:-6px 0 12px">
+      <button class="btn sm ${P.v === 'equipo' ? 'primary' : ''}" data-grv="equipo">Equipo</button><button class="btn sm ${P.v === 'retos' ? 'primary' : ''}" data-grv="retos">Retos</button>
+      ${gestor ? `<button class="btn sm ${P.v === 'ajustes' || P.v === 'conexion' ? 'primary' : ''}" data-grv="ajustes" aria-label="Ajustes y conexión con Google"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="vertical-align:-3px"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg> Ajustes</button>` : ''}
+    </div>${body}</div>`;
   C.bindMenu?.(el);
-  el.querySelectorAll('[data-grt]').forEach((b) => b.onclick = () => { P.tab = b.dataset.grt; again(); });
-  el.querySelectorAll('tr[data-l], span[data-l]').forEach((r) => r.onclick = () => { C.S.lcTab = 'google'; C.S.lcBack = 'resenas-' + sid; C.S.lcBackTxt = 'Reseñas de Google'; location.hash = 'local-' + r.dataset.l; });
+  const abrir = (id, tab) => { P.v = 'salon'; P.loc = +id; P.stab = tab || 'res'; P.bdLoc = ''; P.caEst = 'abiertos'; P.bdEst = 'sin'; again(); };
+  el.querySelectorAll('[data-grv]').forEach((b) => b.onclick = () => { P.v = b.dataset.grv; P.bdLoc = ''; if (P.v === 'bandeja') { P.bdEst = 'sin'; P.bdDias = 30; } if (P.v === 'casos') P.caEst = 'abiertos'; again(); });
+  el.querySelectorAll('[data-gr-volver]').forEach((b) => b.onclick = (e) => { e.preventDefault(); P.v = ''; again(); });
+  el.querySelectorAll('[data-grst]').forEach((b) => b.onclick = () => { P.stab = b.dataset.grst; again(); });
+  el.querySelector('[data-gr-bloque]')?.addEventListener('change', (e) => { const v = e.target.value; if (!v) return; P.v = v; P.bdLoc = ''; if (v === 'bandeja') { P.bdEst = 'sin'; P.bdDias = 30; } again(); });
+  el.querySelectorAll('tr[data-l], span[data-l]').forEach((r) => r.onclick = () => abrir(r.dataset.l));
+  el.querySelectorAll('[data-gr-local]').forEach((a) => a.onclick = (e) => { e.preventDefault(); C.S.lcTab = 'google'; C.S.lcBack = 'resenas-' + sid; C.S.lcBackTxt = 'Reseñas de Google'; location.hash = 'local-' + a.dataset.grLocal; });
   el.querySelectorAll('[data-grd]').forEach((s) => s.onchange = () => { P[s.dataset.grd] = s.value; again(); });
-  el.querySelector('[data-gr-adm]')?.addEventListener('click', () => { P.sEst = P.sEst === 'con' ? '' : 'con'; again(); });
-  el.querySelectorAll('[data-gkt]').forEach((k) => k.onclick = () => { P.sTipo = k.dataset.gkt; P.sEst = 'falta'; again(); });
+  el.querySelector('[data-gr-falta]')?.addEventListener('click', (e) => { e.preventDefault(); P.sEst = 'falta'; again(); });
   el.querySelector('[data-gr-limpia]')?.addEventListener('click', () => { P.sTipo = P.sMarca = P.sAm = P.sEst = P.sNota = P.sQ = ''; again(); });
-  el.querySelectorAll('[data-gr-conx]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); P.tab = 'conexion'; again(); });
+  el.querySelectorAll('[data-gr-conx]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); P.v = 'conexion'; again(); });
   bindRevs(el, C.S.grRevs || [], again);
   bindAlarmas(el, again);
-  if (P.tab === 'retos') bindRetos(el, again);
-  if (P.tab === 'conexion') bindConexion(el, again, L_cache);
-  GG.bind(P.tab, el, again, P);
+  if (P.v === 'retos') bindRetos(el, again);
+  if (P.v === 'conexion') bindConexion(el, again, L_cache);
+  if (P.v === 'salon') {
+    const t = C.S.grSalonBind || [];
+    t.forEach((k) => (k === 'google' ? bindFichaGoogle(el, +P.loc, C, again) : GG.bind(k, el, again, P)));
+  } else if (P.v && !['equipo', 'retos', 'conexion'].includes(P.v)) GG.bind(P.v === 'cambios' || P.v === 'festivos' ? 'ficha' : P.v, el, again, P);
 }
 let L_cache = [];
+
+// cabecera de las vistas de zona: volver, título y a qué salones afecta el filtro
+function cabZona(P, gestor) {
+  const red = ['retos', 'ajustes', 'conexion'].includes(P.v);
+  const f = [P.sTipo === 'propio' ? 'Propios' : P.sTipo === 'franq' ? 'Franquicias' : '', P.sMarca, P.sAm, P.sQ ? '«' + P.sQ + '»' : ''].filter(Boolean);
+  const sub = P.v === 'ajustes' || P.v === 'conexion' ? (isAdmin() ? `<div class="gr-tabs" role="tablist" style="margin:8px 0 0"><button data-grv="ajustes" aria-selected="${P.v === 'ajustes'}">Ajustes</button><button data-grv="conexion" aria-selected="${P.v === 'conexion'}">Conexión con Google</button></div>` : '') : '';
+  return `<div style="margin-bottom:12px"><a href="#" data-gr-volver style="font-weight:700;text-decoration:none">← Volver a salones</a>
+    <h3 style="margin:8px 0 0">${esc(ZONA[P.v] || '')}</h3>${red ? '' : `<div class="muted" style="font-size:12.5px">${f.length ? 'Solo los salones del filtro: ' + esc(f.join(' · ')) : 'Todos tus salones abiertos'}</div>`}${sub}</div>`;
+}
 
 // ficha conectada (Business Profile) a la que Google no da permiso: está en la cuenta pero sin verificar o sin ser administrador
 const gbpMal = (f) => f.origen === 'gbp' && !!f.last_error && /403|permission|permiso/i.test(f.last_error);
 
-// resumen de las fichas que administramos de verdad desde Synqalia (conectadas con permiso de Google)
-function kAdm(base, F, enAmbito, locInfo) {
-  const adm = base.filter((r) => r.est === 'con');
-  const sinp = F.filter((f) => f.origen === 'gbp' && f.local_id && enAmbito(f.local_id) && gbpMal(f));
-  const sinLeer = adm.filter((r) => r.total == null).length;
-  const pp = adm.filter((r) => r.tipo === 'propio').length, pf = adm.length - pp;
-  return `<div class="card" style="margin:0 0 12px;padding:12px 14px"><div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap">
-    <div class="gr-kc" data-gr-adm style="min-width:200px;cursor:pointer" title="Ver solo las administradas"><div class="t">Fichas que administras</div>
-      <div class="v">${nf(adm.length)}</div><div class="s">${nf(pp)} propios · ${nf(pf)} franquicias${sinLeer ? ` · ${nf(sinLeer)} sin leer aún` : ''}</div></div>
-    <div style="flex:1;min-width:260px"><div class="muted" style="font-size:12.5px;margin-bottom:4px">Conectadas con permiso de Google: Synqalia lee todas sus reseñas cada mañana y puede responderlas, cambiar horarios, fotos y publicaciones. El resto solo se lee por encima (nota y 5 reseñas).</div>
-      ${adm.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px">${adm.sort((a, b) => a.nombre.localeCompare(b.nombre)).map((r) => `<span class="gr-tag ok" data-l="${r.id}" style="cursor:pointer">${esc(r.nombre)}${r.nota != null ? ` · ${nf(r.nota, 1)}★ · ${nf(r.total)}` : ''}</span>`).join('')}</div>` : '<div class="muted">Ninguna todavía: conecta la cuenta de Google en Conexión.</div>'}
-      ${sinp.length ? `<div class="muted" style="font-size:12.5px;margin-top:8px"><span class="gr-tag warn">${nf(sinp.length)} conectadas sin permiso</span> ${sinp.map((f) => esc(f.titulo || locInfo.get(f.local_id)?.nombre || '')).join(', ')}: están en tu cuenta de Google pero sin verificar; la buena la administra otra cuenta.</div>` : ''}
-    </div></div></div>`;
-}
-
-async function vSalones(locInfo, enAmbito, P) {
-  const [F, N, R, A] = await Promise.all([
-    todas(() => C.sb.from('google_fichas').select('id,local_id,origen,place_id,nota,total,leida_at,busqueda,last_error,titulo').eq('company_id', EMPRESA()).not('local_id', 'is', null)),
+/* ---------- lista de salones (entrada) ---------- */
+async function vSalones(locInfo, enAmbito, P, gestor) {
+  const [F, N, R, K, CA, FO] = await Promise.all([
+    todas(() => C.sb.from('google_fichas').select('id,local_id,origen,place_id,nota,total,leida_at,busqueda,last_error,titulo,gstat:datos->openInfo->>status').eq('company_id', EMPRESA()).not('local_id', 'is', null)),
     todas(() => C.sb.from('google_nota_dia').select('local_id,dia,nota').eq('company_id', EMPRESA()).gte('dia', haceDias(92)).lte('dia', haceDias(88))),
-    todas(() => C.sb.from('google_resenas').select('local_id,estrellas,respuesta,creada').eq('company_id', EMPRESA()).gte('creada', haceDias(30)).is('borrada_at', null)),
-    todas(() => C.sb.from('google_alarmas').select('local_id').eq('company_id', EMPRESA()).eq('estado', 'abierta')),
+    todas(() => C.sb.from('google_resenas').select('local_id,respuesta').eq('company_id', EMPRESA()).gte('creada', haceDias(30)).is('borrada_at', null).is('respuesta', null)),
+    todas(() => C.sb.from('google_casos').select('local_id').eq('company_id', EMPRESA()).in('estado', ['nuevo', 'pedido', 'propuesta'])),
+    todas(() => C.sb.from('google_cambios').select('local_id').eq('company_id', EMPRESA()).eq('estado', 'pendiente')),
+    todas(() => C.sb.from('google_fotos').select('local_id,categoria,creada').eq('company_id', EMPRESA()).eq('origen', 'propia')),
   ]);
-  // una ficha por salón: la conectada si la hay; si no, la encontrada por búsqueda
   const porLocal = new Map();
-  for (const f of F) {
-    if (!enAmbito(f.local_id)) continue;
-    const y = porLocal.get(f.local_id);
-    // conectada y leída con permiso de Google > encontrada por Places > conectada pero Google no da permiso
-    const peso = (x) => (x.origen === 'gbp' ? (gbpMal(x) ? 1.5 : 3) : x.place_id ? 2 : 1);
-    if (!y || peso(f) > peso(y)) porLocal.set(f.local_id, f);
-  }
-  // todos los salones abiertos (y los que tengan ficha aunque no lo estén)
-  const ids = new Set([...locInfo.values()].filter((l) => l.estado === 'explotacion' && enAmbito(l.id)).map((l) => l.id));
-  porLocal.forEach((_, id) => ids.add(id));
+  for (const f of F) { if (!enAmbito(f.local_id)) continue; const y = porLocal.get(f.local_id); if (!y || pesoF(f) > pesoF(y)) porLocal.set(f.local_id, f); }
+  const cuenta = (arr) => { const m = new Map(); arr.forEach((x) => m.set(x.local_id, (m.get(x.local_id) || 0) + 1)); return m; };
+  const nSin = cuenta(R), nCas = cuenta(K), nCam = cuenta(CA);
+  const fotosMal = (id) => { const x = FO.filter((m) => m.local_id === id); const ult = x.map((m) => m.creada).sort().pop();
+    return x.length < 10 || !x.some((m) => m.categoria === 'COVER') || !ult || Date.now() - Date.parse(ult) > 90 * 864e5; };
   const n90 = new Map(); N.forEach((p) => n90.set(p.local_id, p.nota));
   const ESTADO = { con: 'Administrada', sinp: 'Conectada sin permiso', lec: 'Solo lectura', eleg: 'Por elegir', sin: 'Sin ficha en Google', nob: 'Sin buscar aún' };
-  const all = [...ids].map((id) => {
-    const f = porLocal.get(id), l = locInfo.get(id) || {};
-    const est = !f ? 'nob' : f.origen === 'gbp' ? (gbpMal(f) ? 'sinp' : 'con') : f.place_id ? 'lec' : f.busqueda === 'descartada' ? 'sin' : 'eleg';
-    const rs = f ? R.filter((r) => r.local_id === id) : [];
-    return { id, nombre: l.nombre || '', marca: l.marca || '', am: l.responsable || '', ciudad: l.ciudad || '', tipo: l.propio ? 'propio' : 'franq', est, con: est === 'con',
-      nota: f?.nota ?? null, total: f?.total ?? null, d90: f?.nota != null && n90.has(id) ? f.nota - n90.get(id) : null,
-      r30: rs.length, neg: rs.filter((r) => r.estrellas <= 2).length, sin: rs.filter((r) => !r.respuesta).length, al: A.filter((a) => a.local_id === id).length };
+  const all = [...locInfo.values()].filter((l) => enAmbito(l.id)).map((l) => {
+    const f = porLocal.get(l.id), est = estF(f), con = est === 'con';
+    return { id: l.id, nombre: l.nombre || '', marca: l.marca || '', am: l.responsable || '', ciudad: l.ciudad || '', tipo: l.propio ? 'propio' : 'franq', est, con,
+      g: f?.gstat || '', nota: f?.nota ?? null, total: f?.total ?? null, d90: f?.nota != null && n90.has(l.id) ? f.nota - n90.get(l.id) : null,
+      sin: con ? nSin.get(l.id) || 0 : null, casos: con ? nCas.get(l.id) || 0 : null, cam: con ? nCam.get(l.id) || 0 : 0, fot: con && fotosMal(l.id) };
   });
   if (!all.length) return `<div class="card"><div class="empty">No hay salones abiertos en este ámbito.</div></div>`;
-  // filtros
   const tipo = P.sTipo || '', marca = P.sMarca || '', am = P.sAm || '', est = P.sEst || '', nota = P.sNota || '', q = (P.sQ || '').trim().toLowerCase();
   const pasa = (r, sin) => (sin === 'tipo' || !tipo || r.tipo === tipo) && (sin === 'marca' || !marca || r.marca === marca) && (sin === 'am' || !am || r.am === am)
     && (!q || (r.nombre + ' ' + r.ciudad).toLowerCase().includes(q));
   const base = all.filter((r) => pasa(r));
   const rows = base.filter((r) => (!est || (est === 'falta' ? !['con', 'lec'].includes(r.est) : r.est === est))
     && (!nota || (r.nota != null && (nota === 'b4' ? r.nota < 4 : nota === '4a45' ? r.nota >= 4 && r.nota < 4.5 : r.nota >= 4.5))))
-    .sort((a, b) => (a.nota ?? 9) - (b.nota ?? 9) || a.nombre.localeCompare(b.nombre));
+    .sort((a, b) => (b.con - a.con) || (b.sin || 0) + (b.casos || 0) - (a.sin || 0) - (a.casos || 0) || a.nombre.localeCompare(b.nombre));
   const uniq = (k, sin) => [...new Set(all.filter((r) => pasa(r, sin)).map((r) => r[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const sel = (key, label, val, opts) => `<label>${label}<select class="input" data-grd="${key}">${opts.map(([k, t]) => `<option value="${esc(k)}" ${k === val ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
-  // cobertura por tipo
-  const cob = (t) => { const x = base.filter((r) => r.tipo === t); const ok = x.filter((r) => ['con', 'lec'].includes(r.est)).length; return { n: x.length, ok, falta: x.length - ok }; };
-  const cp = cob('propio'), cf = cob('franq');
+  const adm = base.filter((r) => r.con);
   const conNota = base.filter((r) => r.nota != null);
   const media = conNota.length ? conNota.reduce((s, r) => s + r.nota * (r.total || 1), 0) / conNota.reduce((s, r) => s + (r.total || 1), 0) : null;
-  const kCob = (t, c, k) => `<div class="gr-kc" data-gkt="${k}" title="Ver los que faltan"><div class="t">${t}</div><div class="v">${nf(c.ok)} <span style="font-size:16px;color:var(--muted)">de ${nf(c.n)}</span></div>
-    <div class="gr-bar" style="margin:6px 0 4px"><i style="width:${c.n ? Math.round(c.ok / c.n * 100) : 0}%"></i></div><div class="s">${c.falta ? `<b class="pg-bad">faltan ${nf(c.falta)}</b> · ver cuáles` : 'todos con ficha'}</div></div>`;
-  const porEst = Object.keys(ESTADO).map((k) => [k, base.filter((r) => r.est === k).length]).filter(([, n]) => n);
+  const suma = (k) => adm.reduce((s, r) => s + (+r[k] || 0), 0);
+  const aviso = (v, t, n, s) => `<button class="card gr-aviso" data-grv="${v}" ${adm.length ? '' : 'disabled'}><span class="t">${t}</span><span class="v" style="color:${n ? '#c2410c' : 'inherit'}">${nf(n)}</span><span class="s">${s}</span></button>`;
+  const falta = base.filter((r) => !['con', 'lec'].includes(r.est)).length;
+  const bloque = gestor ? `<select class="input" data-gr-bloque aria-label="Acciones en bloque" style="font-weight:700"><option value="">Acciones en bloque…</option>
+    <option value="bandeja">Responder reseñas en bloque</option><option value="festivos">Festivos y horarios especiales</option><option value="posts">Publicar en varios salones</option>
+    <option value="fotos">Fotos de todas las fichas</option><option value="stats">Estadísticas de la zona</option><option value="qr">Carteles QR</option></select>`
+    : `<select class="input" data-gr-bloque aria-label="Ver de la zona" style="font-weight:700"><option value="">Ver de la zona…</option><option value="bandeja">Reseñas sin responder</option><option value="stats">Estadísticas</option><option value="qr">Carteles QR</option></select>`;
   return `<div class="gr-f">
       ${sel('sTipo', 'Tipo', tipo, [['', 'Todos'], ['propio', 'Propios'], ['franq', 'Franquicias']])}
       ${sel('sMarca', 'Marca', marca, [['', 'Todas'], ...uniq('marca', 'marca').map((m) => [m, m])])}
       ${sel('sAm', 'Lo lleva', am, [['', 'Todos'], ...uniq('am', 'am').map((m) => [m, m])])}
-      ${sel('sEst', 'Ficha de Google', est, [['', 'Todas'], ['falta', 'Les falta la ficha'], ...Object.entries(ESTADO)])}
+      ${sel('sEst', 'Ficha de Google', est, [['', 'Todas'], ['con', 'Administradas'], ['lec', 'Solo lectura'], ['falta', 'Les falta la ficha'], ['sinp', 'Conectadas sin permiso'], ['eleg', 'Por elegir'], ['sin', 'Sin ficha en Google']])}
       ${sel('sNota', 'Nota', nota, [['', 'Todas'], ['b4', 'Menos de 4'], ['4a45', 'De 4 a 4,4'], ['45', '4,5 o más']])}
       <label>Buscar<input class="input" data-grd="sQ" value="${esc(P.sQ || '')}" placeholder="Salón o ciudad" style="width:160px"></label>
       ${tipo || marca || am || est || nota || q ? '<button class="btn sm ghost" data-gr-limpia>Quitar filtros</button>' : ''}
+      <span style="flex:1"></span>${bloque}
     </div>
-    ${kAdm(base, F, enAmbito, locInfo)}
-    <div class="gr-k">
-      <div><div class="t">Nota media (ponderada)</div><div class="v">${nf(media, 2)}</div><div class="s">${nf(conNota.length)} salones con nota · ${nf(conNota.reduce((s, r) => s + (r.total || 0), 0))} reseñas</div></div>
-      ${cp.n ? kCob('Propios con ficha', cp, 'propio') : ''}
-      ${cf.n ? kCob('Franquicias con ficha', cf, 'franq') : ''}
-      <div><div class="t">Por debajo de 4</div><div class="v ${conNota.some((r) => r.nota < 4) ? 'pg-bad' : ''}">${nf(conNota.filter((r) => r.nota < 4).length)}</div><div class="s">${nf(base.reduce((s, r) => s + r.al, 0))} alarmas abiertas · ${nf(base.reduce((s, r) => s + r.sin, 0))} sin responder</div></div>
+    <div class="gr-avisos">
+      ${aviso('bandeja', 'Sin responder', suma('sin'), `últimos 30 días · ${nf(adm.filter((r) => r.sin).length)} salones`)}
+      ${aviso('casos', 'Casos abiertos', suma('casos'), 'reseñas de 1 a 3★')}
+      ${gestor ? aviso('cambios', 'Cambios de Google', suma('cam'), 'hechos por Google, por revisar') : ''}
+      ${aviso('fotos', 'Fichas a mejorar', adm.filter((r) => r.fot).length, 'pocas fotos, sin portada o sin novedades')}
     </div>
-    <div class="muted" style="font-size:12.5px;margin:-4px 0 10px">${porEst.map(([k, n]) => `${ESTADO[k]}: <b>${nf(n)}</b>`).join(' · ')} · <b>${nf(rows.length)}</b> en la lista</div>
-    <div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Salón</th><th class="l">Tipo</th><th class="l">Marca</th><th class="l">Lo lleva</th><th class="l">Ficha</th><th>Nota</th><th>Variación 90 días</th><th>Reseñas totales</th><th>Reseñas 30 días</th><th>Negativas 30 días</th><th>Sin responder</th><th>Alarmas</th></tr></thead><tbody>
-    ${rows.map((r) => `<tr data-l="${r.id}"><td class="l">${esc(r.nombre)}${r.ciudad ? ` <span class="muted" style="font-size:12px">${esc(r.ciudad)}</span>` : ''}</td><td class="l">${r.tipo === 'propio' ? 'Propio' : 'Franquicia'}</td><td class="l">${esc(r.marca)}</td><td class="l">${esc(r.am)}</td>
-      <td class="l">${r.est === 'con' ? '<span class="gr-tag ok" title="Conectada con permiso de Google: Synqalia lee todas las reseñas y puede responder">Administrada</span>' : r.est === 'lec' ? '<span class="gr-tag" title="Solo nota y 5 reseñas destacadas, leídas por Places">Solo lectura</span>'
-        : `<span class="gr-tag ${r.est === 'sin' ? '' : 'warn'}">${ESTADO[r.est]}</span>${isAdmin() && r.est !== 'con' ? ' <button class="btn sm ghost" data-gr-conx title="Elegir o buscar su ficha en Conexión">Elegir</button>' : ''}`}</td>
+    <div class="muted" style="font-size:12.5px;margin:0 0 10px">Los avisos cuentan solo los salones del filtro y las fichas administradas. Nota media ${nf(media, 2)} (${nf(conNota.length)} salones con nota) · <b>${nf(adm.length)}</b> administradas · ${nf(base.filter((r) => r.est === 'lec').length)} solo lectura${falta ? ` · <a href="#" data-gr-falta>${nf(falta)} sin ficha</a>` : ''} · <b>${nf(rows.length)}</b> en la lista</div>
+    <div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Salón</th><th class="l">Tipo</th><th class="l">Marca</th><th class="l">Lo lleva</th><th class="l">Ficha</th><th class="l">En Google</th><th>Nota</th><th>Variación 90 días</th><th>Reseñas</th><th>Sin responder</th><th>Casos abiertos</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr data-l="${r.id}"><td class="l"><b>${esc(r.nombre)}</b>${r.ciudad ? ` <span class="muted" style="font-size:12px">${esc(r.ciudad)}</span>` : ''}</td><td class="l">${r.tipo === 'propio' ? 'Propio' : 'Franquicia'}</td><td class="l">${esc(r.marca)}</td><td class="l">${esc(r.am)}</td>
+      <td class="l">${r.est === 'con' ? '<span class="gr-tag ok" title="Conectada con permiso de Google: se responde y se cambia la ficha desde Synqalia">Administrada</span>' : r.est === 'lec' ? '<span class="gr-tag" title="Solo nota y 5 reseñas destacadas, leídas de Google Maps">Solo lectura</span>'
+        : `<span class="gr-tag ${r.est === 'sin' ? '' : 'warn'}">${ESTADO[r.est]}</span>${isAdmin() ? ' <button class="btn sm ghost" data-gr-conx title="Elegir o buscar su ficha en Conexión">Elegir</button>' : ''}`}</td>
+      <td class="l">${r.g === 'CLOSED_PERMANENTLY' ? '<span class="gr-tag bad">Cerrado en Google</span>' : r.g === 'CLOSED_TEMPORARILY' ? '<span class="gr-tag warn">Cerrado temporalmente</span>' : r.g ? 'Abierto' : '—'}</td>
       <td data-v="${r.nota ?? ''}"><b>${nf(r.nota, 1)}</b></td>
-      <td data-v="${r.d90 ?? ''}" class="${r.d90 > 0 ? 'pg-ok' : r.d90 < 0 ? 'pg-bad' : ''}">${r.d90 == null ? '—' : (r.d90 > 0 ? '+' : '') + nf(r.d90, 2)}</td><td data-v="${r.total ?? ''}">${r.total == null ? '—' : nf(r.total)}</td>${r.con ? `<td>${r.r30}</td>
-      <td>${r.neg ? `<span class="gr-tag bad">${r.neg}</span>` : '0'}</td><td>${r.sin}</td><td>${r.al ? `<span class="gr-tag bad">${r.al}</span>` : '0'}</td>` : '<td>—</td><td>—</td><td>—</td><td>—</td>'}</tr>`).join('') || '<tr><td colspan="12"><div class="empty">Ningún salón con estos filtros.</div></td></tr>'}
-    </tbody></table></div>`;
+      <td data-v="${r.d90 ?? ''}" class="${r.d90 > 0 ? 'pg-ok' : r.d90 < 0 ? 'pg-bad' : ''}">${r.d90 == null ? '—' : (r.d90 > 0 ? '+' : '') + nf(r.d90, 2)}</td><td data-v="${r.total ?? ''}">${r.total == null ? '—' : nf(r.total)}</td>
+      <td data-v="${r.sin ?? ''}">${r.sin == null ? '—' : r.sin ? `<b>${nf(r.sin)}</b>` : '0'}</td><td data-v="${r.casos ?? ''}">${r.casos == null ? '—' : r.casos ? `<span class="gr-tag bad">${nf(r.casos)}</span>` : '0'}</td></tr>`).join('') || '<tr><td colspan="11"><div class="empty">Ningún salón con estos filtros.</div></td></tr>'}
+    </tbody></table></div>
+    <p class="muted" style="font-size:12.5px">Pulsa un salón para trabajar su ficha. «Administrada»: se responde, se cambia el horario, fotos y publicaciones desde aquí. «Solo lectura»: nota y 5 reseñas de Google Maps; para trabajarla hay que conectar la cuenta de Google que la administra.</p>`;
+}
+
+/* ---------- un salón: su ficha de Google ---------- */
+async function vSalon(P, locInfo, enAmbito, gestor) {
+  const id = +P.loc, l = locInfo.get(id);
+  C.S.grSalonBind = [];
+  if (!l || !enAmbito(id)) { return `<a href="#" data-gr-volver style="font-weight:700;text-decoration:none">← Volver a salones</a><div class="card" style="margin-top:12px"><div class="empty">Este salón no está en tu lista o está cerrado.</div></div>`; }
+  const { data: F, error } = await C.sb.from('google_fichas').select('id,origen,place_id,nota,total,leida_at,maps_uri,last_error,busqueda,gstat:datos->openInfo->>status').eq('company_id', EMPRESA()).eq('local_id', id);
+  if (error) throw error;
+  const f = (F || []).reduce((a, x) => (!a || pesoF(x) > pesoF(a) ? x : a), null);
+  const est = estF(f), adm = est === 'con';
+  const tabs = adm ? ['res', ...(gestor ? ['hor'] : []), 'fot', ...(gestor ? ['pub'] : []), 'est', 'qr'] : f?.place_id ? ['res', 'qr'] : ['res'];
+  if (!tabs.includes(P.stab)) P.stab = 'res';
+  let body = '';
+  if (P.stab === 'res') {
+    if (adm) {
+      const { count } = await C.sb.from('google_casos').select('id', { count: 'exact', head: true }).eq('company_id', EMPRESA()).eq('local_id', id).in('estado', ['nuevo', 'pedido', 'propuesta']);
+      P.caEst = 'abiertos'; P.bdLoc = '';
+      const casos = count ? `<h3 style="margin:0 0 8px">Casos abiertos (${nf(count)})</h3>${await GG.vista('casos', C.S.grH, P)}<h3 style="margin:18px 0 8px">Reseñas</h3>` : '';
+      body = casos + await GG.vista('bandeja', C.S.grH, P);
+      C.S.grSalonBind = count ? ['casos', 'bandeja'] : ['bandeja'];
+    } else {
+      body = (est === 'sinp' ? '<div class="gr-note">Esta ficha está en tu cuenta de Google pero sin permiso (sin verificar): la buena la administra otra cuenta. Hasta conectarla se ve como la ve un cliente.</div>' : '') + await fichaGoogle(id, C);
+      C.S.grSalonBind = ['google'];
+    }
+  } else if (P.stab === 'hor') { P.fiLoc = id; body = await GG.vista('ficha', C.S.grH, P); C.S.grSalonBind = ['ficha']; }
+  else if (P.stab === 'fot') { P.foLoc = id; body = await GG.vista('fotos', C.S.grH, P); C.S.grSalonBind = ['fotos']; }
+  else if (P.stab === 'pub') { body = await GG.vista('posts', C.S.grH, P); C.S.grSalonBind = ['posts']; }
+  else if (P.stab === 'est') { body = await GG.vista('stats', C.S.grH, P); }
+  else if (P.stab === 'qr') { body = await GG.vista('qr', C.S.grH, P); C.S.grSalonBind = ['qr']; }
+  const g = f?.gstat === 'CLOSED_PERMANENTLY' ? '<span class="pg-bad">● Cerrado en Google</span>' : f?.gstat === 'CLOSED_TEMPORARILY' ? '<span class="pg-bad">● Cerrado temporalmente</span>' : f?.gstat ? '<span class="pg-ok">● Abierto</span>' : '—';
+  const k = (t, v) => `<div><div class="t">${t}</div><div class="v">${v}</div></div>`;
+  return `<a href="#" data-gr-volver style="font-weight:700;text-decoration:none">← Volver a salones</a>
+    <div class="card gr-cab"><div style="flex:1;min-width:240px"><h2 style="margin:0">${esc(l.nombre)}</h2>
+      <div class="muted" style="font-size:13px">${[l.marca, l.ciudad, l.propio ? 'Propio' : 'Franquicia', l.responsable ? 'lo lleva ' + l.responsable : ''].filter(Boolean).map(esc).join(' · ')}</div>
+      <div style="margin-top:6px">${adm ? '<span class="gr-tag ok">Administrada</span>' : est === 'lec' ? '<span class="gr-tag">Solo lectura</span>' : `<span class="gr-tag warn">${est === 'sinp' ? 'Conectada sin permiso' : 'Sin ficha enlazada'}</span>`}
+        <a href="#" data-gr-local="${id}" style="font-size:13px;margin-left:8px">Ficha del local ›</a></div></div>
+      ${k('Nota', f?.nota != null ? nf(f.nota, 1) + ' ' + estrellas(Math.round(f.nota)) : '—')}${k('Reseñas', nf(f?.total))}${k('En Google', g)}
+      ${f?.maps_uri ? `<a href="${esc(f.maps_uri)}" target="_blank" rel="noopener" style="font-weight:700">Ver en Maps ↗</a>` : ''}</div>
+    <div class="gr-tabs" role="tablist">${tabs.map((t) => `<button data-grst="${t}" aria-selected="${t === P.stab}">${PESTANAS[t]}</button>`).join('')}</div>
+    ${!adm && P.stab === 'res' && isAdmin() && est !== 'lec' ? '<p class="sub"><button class="btn sm" data-gr-conx>Enlazar su ficha en Conexión</button></p>' : ''}${body}`;
 }
 
 async function vEquipo(locs, enAmbito, P) {
