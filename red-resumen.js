@@ -1,6 +1,6 @@
 /* Synqalia · Red · Resumen del grupo (Locales, Franquicias, Salones propios)
    El trabajo de un área manager gira en torno a sus locales: el resumen enseña sus salones y lo que tiene
-   pendiente con ellos (deuda, revisiones del mes, acciones y tareas de retroplanning). Un administrador ve toda
+   pendiente con ellos (deuda, revisiones del mes, acciones y sus tareas de los retroplannings de proyectos). Un administrador ve toda
    la red del grupo. Lo que cada uno ve lo decide el servidor (local_ve y las reglas de cada tabla). */
 
 let C;
@@ -63,7 +63,6 @@ export async function renderResumenRed(el, sid, ctx) {
   const conDeuda = new Set(de.filter((d) => +d.deuda_vencida > 0).map((d) => d.local_id)).size;
   const revisados = new Set(rev.map((r) => r.local_id));
   const vencidas = ac.filter((a) => a.fecha_limite && a.fecha_limite < hoy()).length;
-  const rtTarde = rt.filter((t) => t.fecha_limite && t.fecha_limite < hoy()).length;
   // Deuda por franquiciado (los 6 mayores)
   const porTit = new Map(); de.forEach((d) => { const k = d.razon_social || d.franquiciado || '—'; porTit.set(k, (porTit.get(k) || 0) + (+d.deuda_vencida || 0)); });
   const top = [...porTit.entries()].filter(([, v]) => v > 0).sort((a, z) => z[1] - a[1]).slice(0, 6);
@@ -75,7 +74,6 @@ export async function renderResumenRed(el, sid, ctx) {
       ${verDeuda ? k(totDeuda > 0 ? 'bad' : '', 'Deuda vencida', eur(totDeuda), corte ? `${conDeuda} salones con deuda · corte ${fd(corte.fecha_corte)}` : 'Aún no hay ningún corte cargado', 'deuda') : ''}
       ${k(revisados.size < abiertos.length ? '' : '', `Revisión de ${mesTxt}`, `${revisados.size}/${abiertos.length}`, `${abiertos.length - revisados.size} por hacer`, 'seguimiento')}
       ${k(vencidas ? 'bad' : '', 'Acciones abiertas', ac.length, vencidas ? `${vencidas} vencidas` : 'ninguna vencida', 'seguimiento')}
-      ${k(rtTarde ? 'bad' : '', 'Tareas de retroplanning', rt.length, rtTarde ? `${rtTarde} tarde` : 'tuyas, pendientes', 'retro')}
     </div>
     <div class="rr-two">
       <div class="card"><h3>${isAdmin() ? 'Salones' : 'Mis salones'}</h3>
@@ -84,7 +82,7 @@ export async function renderResumenRed(el, sid, ctx) {
         </tbody></table></div></div>
       <div style="display:grid;gap:14px">
         ${verDeuda ? `<div class="card"><h3>Deuda por franquiciado</h3>${top.length ? `<table class="rr-t"><tbody>${top.map(([t, v]) => `<tr><td>${esc(t)}</td><td class="n bad">${eur(v)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Sin deuda vencida.</div>'}<div style="margin-top:8px"><button class="btn sm" data-go="deuda">Abrir el tablero de deuda</button></div></div>` : ''}
-        <div class="card"><h3>Mis tareas de retroplanning</h3>${rt.length ? `<table class="rr-t"><tbody>${rt.slice(0, 8).map((t) => `<tr data-l="${t.local_id}" data-tab="retro"><td>${esc(t.tarea)}<div class="sub" style="font-size:12px">${esc((ls || []).find((l) => l.id === t.local_id)?.nombre || '')}</div></td><td class="n ${t.fecha_limite && t.fecha_limite < hoy() ? 'bad' : ''}">${esc(fd(t.fecha_limite))}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No tienes tareas pendientes.</div>'}</div>
+        ${rt.length ? `<div class="card"><h3>Mis tareas de proyectos</h3><table class="rr-t"><tbody>${rt.slice(0, 8).map((t) => `<tr data-l="${t.local_id}" data-tab="retro"><td>${esc(t.tarea)}<div class="sub" style="font-size:12px">${esc((ls || []).find((l) => l.id === t.local_id)?.nombre || '')}</div></td><td class="n ${t.fecha_limite && t.fecha_limite < hoy() ? 'bad' : ''}">${esc(fd(t.fecha_limite))}</td></tr>`).join('')}</tbody></table></div>` : ''}
       </div>
     </div></div>`;
   C.bindMenu?.(el);
