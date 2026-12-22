@@ -8,6 +8,8 @@
 
 import * as RL from './red-lista.js?v=20261222esp';
 
+import { renderObjetivos, abrirObjetivos } from './compras-objetivos.js?v=1';
+
 let C;
 const esc = (s) => C.esc(s);
 const EMPRESA = () => C.S.me?.company_id || 'provalliance';
@@ -79,6 +81,7 @@ function mesesTxt(is) {
 
 export async function renderCompras(el, sid, ctx) {
   C = ctx || C; css(); RL.css();
+  if (C.S.cobAbre && isAdmin()) return renderObjetivos(el, sid, C, () => { C.S.cobAbre = false; renderCompras(el, sid, C); });
   el.innerHTML = `<div class="page">${C.headHtml('Compras y objetivos', 'Cargando…')}</div>`;
   const fijo = sid === 'propios' ? 'propio' : sid === 'franquicias' ? 'franquicia' : null;
   const F = RL.filtros(C, 'cpF3', fijo);
@@ -267,7 +270,7 @@ export async function renderCompras(el, sid, ctx) {
         ${String(id).startsWith('G:') ? '' : `<div style="text-align:right;margin-top:4px"><a href="#" data-ficha="${id}" style="font-size:12px">Abrir la ficha del local</a></div>`}`;
     };
     const desplegar = !fijo;
-    el.innerHTML = `<div class="page">${C.headHtml('Compras y objetivos', `${esc(TABS[P])}${mk ? ' · ' + esc(nomP) : ''} · ${perTxt} · ${nLoc} locales`, isAdmin() ? '<button class="btn primary" id="cp-up">Cargar compras</button><input type="file" id="cp-file" accept=".xlsx,.xlsm,.xls,.csv" hidden>' : '')}
+    el.innerHTML = `<div class="page">${C.headHtml('Compras y objetivos', `${esc(TABS[P])}${mk ? ' · ' + esc(nomP) : ''} · ${perTxt} · ${nLoc} locales`, isAdmin() ? (sid === 'franquicias' ? '<button class="btn" id="cp-obj">Objetivos por trimestre</button>' : '') + '<button class="btn primary" id="cp-up">Cargar compras</button><input type="file" id="cp-file" accept=".xlsx,.xlsm,.xls,.csv" hidden>' : '')}
       <div class="rl-tabs" role="tablist">${Object.entries(TABS).map(([k, t]) => `<button role="tab" data-prov="${k}" aria-selected="${P === k}">${t}</button>`).join('')}</div>
       ${MP ? `<div class="lc-chips" style="margin-bottom:8px" role="group" aria-label="Marcas de ${esc(PROV[P])}">${[['cols', 'Desglose por marca'], ['mes', 'Total mes a mes'], ...Object.entries(MP)].map(([k, t]) => `<button data-marca="${k}" aria-pressed="${F.marca === k}">${esc(t)}</button>`).join('')}</div>` : ''}
       ${RL.barra(C, F, ctxL, all, { antes: RL.sel(C, 'cp-per', 'Periodo', F.per, PERIODOS) + (F.per === 'libre' ? RL.sel(C, 'cp-desde', 'Desde', d, optsMes) : '') + (F.per === 'q' ? RL.sel(C, 'cp-trim', 'Trimestre', d, optsQ) : F.per === 'curso' ? '' : RL.sel(C, 'cp-hasta', F.per === 'mes' ? 'Mes' : 'Hasta', h, optsMes)), extra: RL.sel(C, 'cp-ver', 'Ver por', F.ver, VERPOR) })}
@@ -298,6 +301,7 @@ export async function renderCompras(el, sid, ctx) {
     </div>`;
     const S = (s) => el.querySelector(s);
     RL.bindBarra(el, F, draw); RL.bindOrden(el, F, draw);
+    if (S('#cp-obj')) S('#cp-obj').onclick = () => abrirObjetivos(C, sid, null);
     const mp = S('.rl-cov-card'); if (mp) mp.ontoggle = () => { F.verMapa = mp.open; };
     el.querySelectorAll('[data-prov]').forEach((b) => b.onclick = () => { F.prov = b.dataset.prov; F.sort = null; draw(); });
     el.querySelectorAll('[data-marca]').forEach((b) => b.onclick = () => { F.marca = b.dataset.marca; F.sort = null; draw(); });

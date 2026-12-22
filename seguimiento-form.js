@@ -4,7 +4,7 @@
    - Las preguntas están en la base de datos (seg_preguntas). Cada respuesta guarda copia de su pregunta.
    - Conversación: al dictar o escribir se reconoce el local, el tema y el canal por sus palabras, sin IA ni coste. */
 import { redStorage } from './storage.js?v=20261222t';
-import { abiertos, reconocer, TEMAS, CANALES } from './seguimiento-texto.js?v=1';
+import { abiertos, reconocer, TEMAS, CANALES } from './seguimiento-texto.js?v=2';
 
 export const TIPO = { revision: ['Mensual', 'Cifras del mes y cuestionario corto.'], anual: ['Anual', 'Cuestionario completo. Se puede dejar a medias y seguir otro día.'], conversacion: ['Conversación', 'Llamada, reunión o mensaje sobre un tema.'] };
 export const nota1 = (n) => (n == null ? '' : (Math.round(+n * 10) / 10).toFixed(1).replace('.', ','));
@@ -58,7 +58,7 @@ export async function abrirSeguimiento(C, o) {
   if (error) { w.remove(); throw error; }
   const locales = abiertos(o.locales || C.S.salones || []);
   const st = redStorage(sb);
-  const vacio = () => ({ id: null, estado: 'borrador', tipo: o.tipo || 'revision', local: o.local || null, fecha: hoy(), mes: o.mes || mesAnterior(), como: 'Presencial', canal: 'Llamada', tema: 'Otro', r: {}, copia: {}, resumen: '', proximos: '', objetivos: '', fotos: [], acs: [], quitadas: [], hechas: [] });
+  const vacio = () => ({ id: null, estado: 'borrador', tipo: o.tipo || 'revision', local: o.local || null, fecha: hoy(), mes: o.mes || mesAnterior(), como: 'Presencial', canal: 'Llamada', tema: o.tema || 'Otro', r: {}, copia: {}, resumen: '', proximos: '', objetivos: '', fotos: [], acs: [], quitadas: [], hechas: [] });
   let s = vacio(), aviso = '', candidatos = [], cif = '', dirty = false, cerrada = false, tm = null, cola = Promise.resolve(), b = 0, rec = null, buscando = 0;
 
   const conCuest = () => s.tipo === 'anual' || (s.tipo === 'revision' && s.como === 'Presencial');
@@ -83,6 +83,7 @@ export async function abrirSeguimiento(C, o) {
     if (!s.local || s.id) return; const n = ++buscando;
     let q = sb.from('local_visitas').select('*').eq('company_id', co).eq('local_id', s.local.id).eq('tipo', s.tipo);
     q = s.tipo === 'revision' ? q.eq('mes', s.mes) : q.eq('estado', 'borrador').eq('autor_email', yo);
+    if (o.tema && s.tipo === 'conversacion') q = q.eq('tema', o.tema);
     const { data } = await q.order('id', { ascending: false }).limit(1); const v = data?.[0];
     if (n !== buscando || cerrada || s.id) return;
     if (!v) { if (aviso.startsWith('Ya hay')) { aviso = ''; draw(); } return; }

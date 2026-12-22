@@ -3,6 +3,8 @@
    pendiente con ellos (deuda, revisiones del mes, acciones y sus tareas de los retroplannings de proyectos). Un administrador ve toda
    la red del grupo. Lo que cada uno ve lo decide el servidor (local_ve y las reglas de cada tabla). */
 
+import { renderResumenFranquicias } from './franq-resumen.js?v=1';
+
 let C;
 const esc = (s) => C.esc(s);
 const EMPRESA = () => C.S.me?.company_id || 'provalliance';
@@ -35,7 +37,9 @@ function css() {
 }
 
 export async function renderResumenRed(el, sid, ctx) {
-  C = ctx || C; css();
+  C = ctx || C;
+  if (sid === 'franquicias') return renderResumenFranquicias(el, sid, C);
+  css();
   const sp = C.space(sid);
   const titulo = sid === 'agenda' ? 'Red' : sp?.name || 'Resumen';
   el.innerHTML = `<div class="page">${C.headHtml(titulo, 'Cargando…')}</div>`;

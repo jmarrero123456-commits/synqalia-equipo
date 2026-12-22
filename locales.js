@@ -1,10 +1,11 @@
-import * as DD from './deuda.js?v=20261222esp';
-import * as CP from './compras.js?v=20261222esp';
-import * as SG from './seguimiento.js?v=20261222esp';
+import * as DD from './deuda.js?v=20261222frq';
+import * as CP from './compras.js?v=20261222frq';
+import * as SG from './seguimiento.js?v=20261222frq';
 import * as RT from './retro.js?v=3';
 import * as PG from './pyg.js?v=20261222esp';
 import { redStorage, isRedRef } from './storage.js?v=20261222t';
 import * as MS from './maestro.js?v=20261222esp';
+import { abrirSeguimiento } from './seguimiento-form.js?v=20261222frq';
 import * as GR from './resenas.js?v=20261222esp';
 import * as RL from './red-lista.js?v=20261222esp';
 import * as LX from './locales-exportar.js?v=1';
@@ -18,6 +19,16 @@ let C;
 const esc = (s) => C.esc(s);
 const EMPRESA = () => C.S.me?.company_id || 'provalliance';
 const isAdmin = () => C.S.me?.role === 'admin';
+/* Gestión mensual de la ficha de Google con el franquiciado: es una conversación del Historial con este tema.
+   Con una de este mes, el salón sale de la lista del Resumen de Franquicias hasta el mes siguiente (franq_resumen). */
+const TEMA_GOOGLE = 'Reseñas de Google';
+async function gestionGoogle(id) {
+  const { data } = await C.sb.from('local_visitas').select('fecha,como,resumen,autor,autor_email').eq('company_id', EMPRESA()).eq('local_id', id).eq('estado', 'cerrada').eq('tema', TEMA_GOOGLE).order('fecha', { ascending: false }).order('id', { ascending: false }).limit(1);
+  const v = data?.[0]; const hoy = new Date(); const mes = hoy.toLocaleDateString('es-ES', { month: 'long' });
+  const hecha = v && v.fecha >= `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-01`;
+  const que = v ? `${esc(C.fmtD(v.fecha))} · ${esc(v.como || 'Conversación')} · ${esc(v.autor || v.autor_email || '')}${v.resumen ? `: ${esc(v.resumen)}` : ''}` : '';
+  return `<div class="card" style="display:flex;gap:10px 16px;flex-wrap:wrap;align-items:center"><div style="flex:1 1 320px;min-width:0"><h3 style="margin:0">${hecha ? `Reseñas habladas con el franquiciado en ${mes}` : `Hablar de sus reseñas con el franquiciado: ${mes}`}</h3><p class="sub" style="margin:4px 0 0">${hecha ? que : `Anota lo que has hablado sobre sus reseñas y queda gestionada hasta el mes que viene.${que ? ` La última: ${que}` : ''}`}</p></div><button class="btn ${hecha ? '' : 'primary'}" id="lc-gest">${hecha ? 'Añadir otra' : 'Registrar la gestión'}</button></div>`;
+}
 const fd = (d) => (d ? C.fmtD(String(d).slice(0, 10)) : '');
 const hoy = () => new Date().toISOString().slice(0, 10);
 const RED = ['agenda', 'franquicias', 'propios'];
@@ -374,7 +385,7 @@ export async function renderFicha(el, id, ctx) {
   } else if (tab === 'cuenta') {
     body = await PG.fichaCuenta(id, l, puede.has('datos'), C);
   } else if (tab === 'google') {
-    body = await GR.fichaGoogle(id, C);
+    body = (l.propio ? '' : await gestionGoogle(id)) + await GR.fichaGoogle(id, C);
   } else if (tab === 'compras') {
     body = await CP.fichaCompras(id, C);
   } else if (tab === 'deuda') {
@@ -436,6 +447,7 @@ export async function renderFicha(el, id, ctx) {
   el.querySelectorAll('[data-fdel]').forEach((b) => b.onclick = async (ev) => { ev.stopPropagation(); if (!confirm('¿Quitar esta foto de la ficha?')) return; const { error } = await sb.from('local_archivos').delete().eq('company_id', EMPRESA()).eq('id', +b.dataset.fdel); if (error) return C.err(error); again(); });
   if (tab === 'cuenta') PG.bindFicha(el, id, l, C);
   if (tab === 'google') GR.bindFichaGoogle(el, id, C, again);
+  const gg = el.querySelector('#lc-gest'); if (gg) gg.onclick = () => abrirSeguimiento(C, { local: l, locales: [l], tipo: 'conversacion', tema: TEMA_GOOGLE, hecho: again }).catch((e) => C.err(e));
   if (tab === 'contratos') CT.bindFicha(el, ct, C, again);
   const sgEl = el.querySelector('#lc-seg'); if (sgEl) SG.fichaSeguimiento(sgEl, l, eventos, puede, C, again).catch((e) => { sgEl.innerHTML = '<div class="card"><div class="empty">No se ha podido cargar el historial. Vuelve a abrir la pestaña.</div></div>'; C.err(e); });
   const rtEl = el.querySelector('#lc-retro'); if (rtEl) RT.fichaRetro(rtEl, id, puede, C, again).catch((e) => C.err(e));
