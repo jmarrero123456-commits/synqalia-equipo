@@ -29,6 +29,7 @@
       const { data } = await sb.auth.getSession();
       if (!data.session) { location.replace('./?next=xima.html'); return; }
       sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') location.replace('./'); });
+      await window.__sqAcceso(sb);
       const [{ data: puede }, { data: adm }] = await Promise.all([sb.rpc('xima_puede'), sb.rpc('app_es_admin_empresa')]);
       admin = !!adm;
       if (!puede) { aviso('Xima está disponible para los equipos de Expansión y Works. Pide acceso al administrador de Synqalia.'); readyReject(new Error('sin acceso')); return; }

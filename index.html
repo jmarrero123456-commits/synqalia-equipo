@@ -718,6 +718,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <header class="sq-bar"><a class="sq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></a><nav class="sq-switch sq-switch-bar" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav></header>
 <div id="app"><div class="loading">Cargando…</div></div>
 
+<script src="acceso.js?v=1"></script>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import * as RS from './resumen.js?v=5';
@@ -785,6 +786,7 @@ async function boot() {
   if (S.user && window.__sqVc) S.user = { ...S.user, email: window.__sqVc.email }; // «Ver como» (solo lectura)
   if (S.user && /[?&]code=/.test(location.search)) history.replaceState(null, '', location.pathname + (nextUrl() ? '?next=' + nextUrl() : wantEquipo() ? '?z=equipo' : ''));
   if (!S.user) return renderLogin();
+  await window.__sqAcceso(sb);
   if (nextUrl()) return location.replace(nextUrl());
   if (await homeIsMi()) return location.replace('mi.html');
   await loadAll();
@@ -820,8 +822,8 @@ function renderLogin(mode = 'ms', msg = '', cls = '') {
     <label class="field"><span>Email corporativo</span><input name="email" type="email" autocomplete="username" required></label>
     ${mode === 'activate' ? `
       <label class="field"><span>Código de invitación</span><input name="code" required autocomplete="one-time-code" placeholder="Te lo envía Jaime"></label>
-      <label class="field"><span>Elige tu contraseña (mín. 8 caracteres)</span><input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
-      <label class="field"><span>Repite la contraseña</span><input name="password2" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label class="field"><span>Elige tu contraseña (mín. 12 caracteres)</span><input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+      <label class="field"><span>Repite la contraseña</span><input name="password2" type="password" autocomplete="new-password" minlength="12" required></label>
     ` : `
       <label class="field"><span>Contraseña</span><input name="password" type="password" autocomplete="current-password" required></label>
     `}
@@ -850,7 +852,7 @@ function renderLogin(mode = 'ms', msg = '', cls = '') {
       }
       const { data, error } = await sb.auth.signInWithPassword({ email, password: f.password });
       if (error) throw new Error(error.message === 'Invalid login credentials' ? 'Email o contraseña incorrectos' : error.message);
-      S.user = data.user; if (nextUrl()) return location.replace(nextUrl()); if (await homeIsMi()) return location.replace('mi.html'); await loadAll();
+      S.user = data.user; await window.__sqAcceso(sb); if (nextUrl()) return location.replace(nextUrl()); if (await homeIsMi()) return location.replace('mi.html'); await loadAll();
     } catch (ex) { m.className = 'msg err'; m.textContent = ex.message; btn.disabled = false; }
   };
 }
@@ -2449,7 +2451,7 @@ async function renderTeam(el) {
   box.innerHTML = `<div class="tablewrap" style="border:0"><table class="grid"><thead><tr><th>Persona</th><th>Email</th><th>Rol</th>${S.spaces.map((s) => `<th>${esc(s.name)}</th>`).join('')}<th>Acceso</th><th></th></tr></thead><tbody>
   ${data.map((m) => `<tr><td><span style="display:flex;gap:8px;align-items:center">${avatar(m.email)} <b>${esc(m.name)}</b></span></td><td class="txt">${esc(m.email)}</td><td>${m.role === 'admin' ? 'Administrador' : 'Miembro'}</td>
     ${S.spaces.map((s) => `<td>${m.role === 'admin' ? 'Todo' : `<input type="checkbox" data-sp="${esc(s.id)}" data-em="${esc(m.email)}" ${S.spaceMembers.some((x) => x.space_id === s.id && x.email.toLowerCase() === m.email.toLowerCase()) ? 'checked' : ''}>`}</td>`).join('')}
-    <td>${m.activated ? '<span class="tag" style="background:var(--ok);color:#fff">Activa</span>' : `Código: <span class="code">${esc(m.invite_code || '—')}</span>`}</td>
+    <td>${m.activated ? '<span class="tag" style="background:var(--ok);color:#fff">Activa</span>' : `Código: <span class="code">${esc(m.invite_code || '—')}</span>${m.invite_expira ? `<br><small>${new Date(m.invite_expira) < new Date() ? 'Caducado: reinicia el acceso para dar otro' : 'Vale hasta el ' + new Date(m.invite_expira).toLocaleDateString('es-ES')}</small>` : ''}`}</td>
     <td>${m.email.toLowerCase() !== S.me.email.toLowerCase() ? `<button class="btn sm" data-reset="${esc(m.email)}">Reiniciar acceso</button>` : ''}</td></tr>`).join('')}
   </tbody></table></div>`;
   box.querySelectorAll('[data-sp]').forEach((c) => c.onchange = async () => {

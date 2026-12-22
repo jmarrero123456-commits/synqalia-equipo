@@ -1795,6 +1795,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   <main id="view-ia" class="view" hidden></main>
 </div>
 
+<script src="acceso.js?v=1"></script>
 <script>
 /* Synqalia · capa de plataforma para «Mi trabajo».
    Ofrece la misma interfaz que usaba el artifact (claude.use('db' | 'assets' | 'dictation' | 'downloads' | 'sample'))
@@ -1820,6 +1821,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       ({ data, error } = await sb.auth.getSession());
     } catch (e) { goOffline(); return; }
     if (!data.session) { if (netErr(error)) { goOffline(); return; } location.replace('./?next=mi.html'); return; }
+    try { await window.__sqAcceso(sb); } catch (e) { console.error(e); const l = document.getElementById('sync-label'); if (l) l.textContent = 'No se ha podido comprobar el acceso. Recarga la página.'; return; }
     window.__sqOffline = false; document.body.classList.remove('sq-offline');
     uid = data.session.user.id;
     window.__sqUser = data.session.user;
