@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b0e13">
+<title>Portal del franquiciado · Provalliance</title>
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192-r.png">
+<!-- Portal del franquiciado (22/12/2026). Página aparte, sin la app de Synqalia ni su sesión: el franquiciado entra con
+     usuario y contraseña (función «portal-franquiciado») y solo recibe lo de sus salones. Todo lo que viene del servidor
+     se escapa antes de pintarlo. Con varios salones, lo común sale una vez y lo propio se puede ver salón a salón. -->
+<link id="sq-logo-font" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=block">
+<style>
+:root{--ink:#0b0e13;--muted:#5b6473;--line:#e1e5ec;--bg:#f4f6f9;--blue:#2b4fd8;--mint:#5fe0cf;--teal:#0b5f55}
+*{box-sizing:border-box}
+body{margin:0;font:400 15px/1.5 Manrope,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+button,input,select,textarea{font:inherit;color:inherit}
+:is(button,a,input,select,textarea):focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+h1{font-weight:800;font-size:26px;line-height:1.2;letter-spacing:-.02em;margin:0}h2{font-weight:800;font-size:16px;line-height:1.3;margin:0}
+.oscuro{background-color:#0b0e13;background-image:radial-gradient(900px 260px at 78% -30%,rgba(56,208,189,.16),transparent 60%),radial-gradient(700px 240px at 10% -50%,rgba(43,79,216,.22),transparent 60%);color:#fff}
+.sub{font-size:13px;color:var(--muted)}.lead{margin:0;color:#3d4452}
+.b{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid #cfd5df;background:#fff;font-weight:700;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink)}
+.b.pri{background:var(--ink);border-color:var(--ink);color:#fff}.b.mint{background:var(--mint);border-color:var(--mint);color:var(--ink);font-weight:800}
+.b:disabled{opacity:.5;cursor:default}.l{border:0;background:none;color:var(--blue);font-weight:700;font-size:13.5px;min-height:44px;padding:0;cursor:pointer;text-align:left}
+label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700;color:#3d4452}
+label.f :is(input,select,textarea){font-weight:400;font-size:16px;padding:11px 12px;border:1px solid #cfd5df;border-radius:10px;background:#fff;width:100%;color:var(--ink)}label.f textarea{resize:vertical}
+label.chk{display:flex;gap:10px;align-items:center;font-weight:700;min-height:44px;cursor:pointer}label.chk input{width:20px;height:20px;accent-color:var(--teal)}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}.col{display:flex;flex-direction:column;gap:14px}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.sep{justify-content:space-between}
+.g2{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:14px;align-items:start}.g3{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.ok{background:#e3f8f5;border-radius:12px;padding:12px 14px;color:#0b3f39;font-size:14.5px}.mal{background:#fdecea;border-radius:12px;padding:12px 14px;color:#6e1d18;font-size:14.5px}.vacio{color:var(--muted);padding:14px 2px;margin:0}
+/* entrada */
+.login{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:32px 20px}
+.login .caja{width:100%;max-width:420px;background:#fff;color:var(--ink);border-radius:18px;padding:28px 26px;display:flex;flex-direction:column;gap:16px}.login h1{font-size:24px}.login form{display:contents}.login .grande{transform:scale(1.35)}
+input.cod{font-size:24px!important;letter-spacing:.2em;text-align:center}
+/* marco */
+.top{background:#0b0e13;border-bottom:1px solid rgba(255,255,255,.08);min-height:54px;padding:0 18px;display:flex;align-items:center;gap:16px;color:#fff}.top b.p{font-size:13.5px;color:var(--mint)}
+.cuerpo{display:flex;min-height:calc(100vh - 55px)}
+.lado{flex:none;width:232px;padding:14px 8px;display:flex;flex-direction:column;gap:14px}
+.lado nav{display:flex;flex-direction:column;gap:2px}.lado nav button{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:0;border-radius:8px;background:none;color:#b8c4d1;font-weight:600;font-size:14px;text-align:left;cursor:pointer}
+.lado nav button[aria-current=page]{background:rgba(255,255,255,.1);color:#fff}.lado nav button span{flex:1}.lado nav button i{font-style:normal;font-size:12px;font-weight:700;color:var(--mint)}
+.yo{margin-top:auto;border-top:1px solid rgba(255,255,255,.14);padding:12px 8px 0;display:flex;align-items:center;gap:10px;font-size:13px}.yo div{flex:1;min-width:0;overflow-wrap:anywhere}.yo span{color:#b8c4d1;display:block}.yo button{border:0;background:none;color:#b8c4d1;min-height:44px;cursor:pointer;font-weight:600}
+main{flex:1;min-width:0;padding:24px 28px 40px}main>div{max-width:1000px}
+.hola{background-color:#0b0e13;background-image:radial-gradient(600px 200px at 85% -40%,rgba(95,224,207,.18),transparent 60%);color:#fff;border-radius:16px;padding:20px 22px;display:flex;flex-direction:column;gap:12px}.hola h1{font-size:24px}.hola ul{margin:0;padding-left:18px;color:#e6edf3}.hola .b:not(.mint){background:#141a22;border-color:#3a4353;color:#fff}
+.fila{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;width:100%;text-align:left;border:0;border-top:1px solid #edf0f4;background:none;padding:12px 2px;cursor:pointer}.fila>span:first-child{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}.fila b{display:block;font-size:14.5px}.fila:hover b{color:var(--blue)}
+.pill{display:inline-block;font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap;background:#dfe6fb;color:#2340b0}.pill.esp{background:#fff0d6;color:#7a4a00}.pill.fin{background:#d6f5f0;color:var(--teal)}
+.temas{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}.tema{text-align:left;min-height:88px;padding:12px;border-radius:12px;border:2px solid var(--line);background:#fff;cursor:pointer}.tema b{display:block;font-size:14.5px;margin-bottom:4px}.tema span{font-size:13px;line-height:1.35;color:#4a5262;display:block}.tema[aria-pressed=true]{border-color:#12a594;background:#f1fbf9}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{min-height:44px;padding:0 15px;border-radius:22px;border:1px solid #cfd5df;background:#fff;font-weight:700;font-size:13.5px;cursor:pointer}.chips button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.pasos{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.pasos li{border-top:5px solid #e1e5ec;padding-top:8px;font-size:13px;font-weight:700;color:var(--muted)}.pasos li.on{border-color:#12a594;color:var(--ink)}
+.m{max-width:88%;align-self:flex-start;background:#f0f3f7;border-radius:12px;padding:12px 14px;overflow-wrap:anywhere}.m.yo_{align-self:flex-end;background:#e3f8f5}.m.sis{background:none;border:1px dashed #cfd5df;color:#3d4452}.m p{margin:4px 0 0;white-space:pre-wrap;font-size:14.5px}.m .cab{font-size:13px;color:#4a5262}.m .cab b{color:var(--ink)}
+.news{padding:0;overflow:hidden;display:flex;flex-direction:column}.news .t{background:#0b0e13;color:#fff;padding:18px 16px;min-height:112px;font-size:13px;font-weight:700}.news .t b{display:block;font-weight:800;font-size:24px;line-height:1.15;margin-top:6px;text-transform:capitalize}.news .d{padding:14px 16px;display:flex;flex-direction:column;gap:10px;flex:1}.news .d b{flex:1;line-height:1.4}
+.doc{padding:0;overflow:hidden}.doc .t{background:#e3f8f5;color:#0b3f39;padding:26px 24px;font-weight:700;font-size:14px}.doc .t h1{margin-top:6px;max-width:640px;font-size:28px}.doc .x{padding:22px 24px;display:flex;flex-direction:column;gap:14px;max-width:680px}.doc .x :is(p,h2){margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.doc .x p{line-height:1.6;color:#2a303b}
+.cat{font-size:12.5px;font-weight:700;color:var(--teal)}.cat.noticia{color:#a32020}.cat.financiero{color:#2340b0}.cat.laboral{color:#7a4a00}
+.adj{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.adj button{border:1px solid #cfd5df;background:#fff;border-radius:9px;min-height:36px;padding:4px 10px;font-size:13px;font-weight:600;color:var(--blue);cursor:pointer;overflow-wrap:anywhere;text-align:left}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}.fi:focus-within{outline:3px solid var(--blue);outline-offset:2px}
+.estr button{border:1px solid #cfd5df;background:#fff;border-radius:10px;min-width:44px;min-height:44px;font-weight:800;cursor:pointer}.estr button[aria-pressed=true]{background:#d6f5f0;border-color:#12a594}
+@media(max-width:860px){.cuerpo{display:block;min-height:0}.lado{width:auto;padding:0 10px 8px}.lado nav{flex-direction:row;overflow-x:auto;scrollbar-width:none;gap:4px}.lado nav button{flex:none;padding:0 13px}.lado nav svg{display:none}.yo{margin:0;padding:6px 8px 0}main{padding:16px 14px 32px}.g2{grid-template-columns:minmax(0,1fr)}h1{font-size:22px}.top{padding:0 14px}.doc .t h1{font-size:23px}}
+</style>
+<style id="sq-logo-css">
+.sq-logo.sq-logo { display: flex; align-items: center; gap: 6px; text-decoration: none; color: #fff; flex: none; }
+.sq-logo.sq-logo svg.mark { width: 32px; height: 32px; color: #fff; }
+.sq-logo.sq-logo svg.mark .mark-dot { fill: #5fe0cf; }
+.sq-logo.sq-logo span { font: 800 22px/1 "Manrope", system-ui, sans-serif; letter-spacing: -.02em; color: #fff; }
+.sq-logo.sq-logo span b { font-weight: 800; color: #5fe0cf; }
+.sq-logo.sq-logo span b { font-size: inherit; }
+</style>
+</head>
+<body>
+<div hidden id="logo"><!--logo--><span class="sq-logo" role="img" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></span><!--/logo--></div>
+<div id="app"></div>
+<script>
+(() => {
+'use strict';
+const SB = 'https://bijxbyoahhbvvegvwrlu.supabase.co';
+const FUNC = SB + '/functions/v1/portal-franquiciado', KEY = 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6';
+const app = document.getElementById('app'), LOGO = document.getElementById('logo').innerHTML;
+const $ = (s, r = app) => r.querySelector(s), $$ = (s, r = app) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const lee = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const pon = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } };
+const F = (d, o) => new Date(d).toLocaleDateString('es-ES', { timeZone: 'Europe/Madrid', ...o });
+const fd = (d) => F(d, { day: 'numeric', month: 'short', ...(new Date(d).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+const fh = (d) => fd(d) + ', ' + new Date(d).toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit' });
+const mesDe = (d) => F(d + 'T12:00:00Z', { month: 'long', year: 'numeric' }).replace(' de ', ' ');
+const EST = { nueva: ['Recibida', ''], en_curso: ['La estamos mirando', ''], espera_autor: ['Te han respondido', 'esp'], espera_tercero: ['Con el equipo técnico', ''], resuelta: ['Resuelta', 'fin'] };
+const pill = (e) => `<span class="pill ${EST[e][1]}">${EST[e][0]}</span>`;
+const CAT = { financiero: 'Financiero', laboral: 'Laboral', negocio: 'Negocio' };
+let ses = lee('pf-ses'), D = null, salon = 0, marca = '', cat = '', leida = null;
+
+async function api(action, body = {}) {
+  let r;
+  try { r = await fetch(FUNC, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY, 'x-portal-sesion': ses || '' }, body: JSON.stringify({ action, ...body }) }); }
+  catch { throw new Error('No hay conexión. Inténtalo de nuevo.'); }
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && j.codigo === 'sesion') { fuera(); entrada('entrar', j.error); throw new Error(j.error); }
+  if (!r.ok) throw new Error(j.error || 'No se ha podido completar. Inténtalo de nuevo.');
+  return j;
+}
+function fuera() { ses = null; D = null; pon('pf-ses', null); }
+function dentro(r) { ses = r.sesion; pon('pf-ses', ses); if (r.usuario) pon('pf-usuario', r.usuario); if (r.dispositivo) pon('pf-disp', r.dispositivo); }
+// Envío de un formulario: un solo envío a la vez y el error, junto al botón
+function alEnviar(f, hacer) {
+  f.onsubmit = async (e) => {
+    e.preventDefault(); const bt = f.querySelector('button:not([type=button])'), m = f.querySelector('[data-m]'); if (bt.disabled) return;
+    bt.disabled = true; m.innerHTML = '';
+    try { await hacer(f); } catch (er) { m.innerHTML = `<div class="mal" role="alert">${esc(er.message)}</div>`; } finally { bt.disabled = false; }
+  };
+}
+
+/* ---------- entrada ---------- */
+function entrada(paso, aviso, extra) {
+  document.title = 'Portal del franquiciado · Provalliance';
+  const P = {
+    entrar: `<label class="f">Usuario<input name="usuario" type="email" autocomplete="username" required value="${esc(lee('pf-usuario') || '')}" placeholder="tu correo"></label>
+      <label class="f">Contraseña<input name="clave" type="password" autocomplete="current-password" required></label><div data-m></div><button class="b mint">Entrar</button><button type="button" class="l" data-a="olvido" style="text-align:center">He olvidado mi contraseña</button>`,
+    codigo: `<p class="lead">Es la primera vez que entras desde este dispositivo. Te hemos enviado un código a <b>${esc(extra?.usuario)}</b>.</p>
+      <label class="f">Código de 6 cifras<input class="cod" name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label><div data-m></div><button class="b mint">Confirmar y entrar</button><button type="button" class="l" data-a="entrar" style="text-align:center">Volver</button>`,
+    olvido: `<p class="lead">Te enviamos un enlace para crear una contraseña nueva. Vale 30 minutos.</p><label class="f">Tu usuario<input name="usuario" type="email" autocomplete="username" required value="${esc(lee('pf-usuario') || '')}"></label><div data-m></div><button class="b mint">Enviarme el enlace</button><button type="button" class="l" data-a="entrar" style="text-align:center">Volver</button>`,
+    clave: `<p class="lead">Crea tu contraseña. Al menos 10 caracteres; una frase corta es fácil de recordar.</p><label class="f">Contraseña nueva<input name="clave" type="password" autocomplete="new-password" minlength="10" required></label>
+      <label class="f">Repítela<input name="clave2" type="password" autocomplete="new-password" minlength="10" required></label><div data-m></div><button class="b mint">Guardar y entrar</button>`,
+  };
+  app.innerHTML = `<div class="oscuro login"><div class="grande">${LOGO}</div><div class="caja"><h1>Portal del franquiciado</h1>${paso === 'entrar' ? '<p class="lead">Tu espacio en Provalliance: peticiones, comunicados y todo lo de tus salones.</p>' : ''}
+    ${aviso ? `<div class="ok" role="status">${esc(aviso)}</div>` : ''}<form>${P[paso]}</form><span class="sub">El acceso lo da Provalliance por invitación.</span></div></div>`;
+  $$('[data-a]').forEach((b) => b.onclick = () => entrada(b.dataset.a));
+  alEnviar($('form'), async (f) => {
+    if (paso === 'entrar') {
+      const u = f.usuario.value.trim().toLowerCase(), r = await api('entrar', { usuario: u, clave: f.clave.value, dispositivo: lee('pf-disp') || '' });
+      pon('pf-usuario', u);
+      if (r.reto) return entrada('codigo', '', { usuario: u, reto: r.reto });
+      dentro(r); return cargar();
+    }
+    if (paso === 'codigo') { dentro(await api('codigo', { reto: extra.reto, codigo: f.codigo.value })); return cargar(); }
+    if (paso === 'olvido') { await api('olvido', { usuario: f.usuario.value }); return entrada('entrar', 'Si ese usuario existe, le acabamos de enviar el enlace.'); }
+    if (f.clave.value !== f.clave2.value) throw new Error('Las dos contraseñas no son iguales');
+    dentro(await api('clave', { enlace: extra.enlace, clave: f.clave.value })); history.replaceState(null, '', location.pathname); return cargar();
+  });
+  $('input')?.focus();
+}
+
+/* ---------- marco ---------- */
+const I = { inicio: 'M3 11l9-8 9 8M5 10v10h14V10', peticiones: 'M4 5h16v11H9l-5 4z', comunicados: 'M4 6h16v12H4zM4 7l8 6 8-6', consejos: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10c1 1 1 2 1 3h6c0-1 0-2 1-3a6 6 0 0 0-4-10z', marcas: 'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1', usuarios: 'M16 20v-2a4 4 0 0 0-8 0v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8' };
+const varios = () => D.salones.length > 1;
+const nomS = (id) => D.salones.find((s) => s.id === id)?.nombre || '';
+const news = () => D.contenidos.filter((c) => c.tipo === 'newsletter'), cons = () => D.contenidos.filter((c) => c.tipo !== 'newsletter');
+const pets = () => D.peticiones.filter((p) => !salon || p.local_id === salon);
+const ir = (h) => { if (location.hash === '#' + h) pinta(); else location.hash = h; };
+async function cargar(sinPintar) {
+  if (!D) app.innerHTML = `<div class="oscuro login"><div class="grande">${LOGO}</div><div role="status">Cargando…</div></div>`;
+  try { D = await api('inicio'); if (!D) { fuera(); return entrada('entrar'); } }
+  catch (e) { if (!ses) return; if (!D) { app.innerHTML = `<div class="oscuro login"><div class="caja"><div class="mal" role="alert">${esc(e.message)}</div><button class="b">Reintentar</button></div></div>`; $('button').onclick = () => cargar(); return; } throw e; }
+  if (salon && !D.salones.some((s) => s.id === salon)) salon = 0;
+  if (!sinPintar) pinta();
+}
+function marco(sec, titulo, html) {
+  const esp = D.peticiones.filter((p) => p.estado === 'espera_autor').length, sl = (l) => l.filter((c) => !c.leido).length;
+  const M = [['inicio', 'Inicio'], ['peticiones', 'Mis peticiones', esp], ['comunicados', 'Comunicados', sl(news())], ['consejos', 'Consejos y noticias', sl(cons())], ['marcas', 'Marcas'], ...(D.usuarios ? [['usuarios', 'Usuarios']] : [])];
+  document.title = titulo + ' · Portal del franquiciado';
+  app.innerHTML = `<header class="top">${LOGO}<b class="p">Provalliance · Portal del franquiciado</b></header><div class="cuerpo"><div class="lado oscuro"><nav aria-label="Secciones">${M.map(([k, n, c]) => `<button data-ir="${k}" ${k === sec ? 'aria-current="page"' : ''}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${I[k]}"/></svg><span>${n}</span>${c ? `<i aria-label="${c} sin ver">${c}</i>` : ''}</button>`).join('')}</nav>
+    <div class="yo"><div><b>${esc(D.yo.nombre)}</b><span>${D.salones.length === 1 ? esc(D.salones[0].nombre) : D.salones.length + ' salones'}</span></div><button data-salir>Salir</button></div></div><main><div class="col">${sec === 'inicio' ? '' : `<h1 tabindex="-1">${esc(titulo)}</h1>`}${html}</div></main></div>`;
+  $$('[data-ir]').forEach((b) => b.onclick = () => ir(b.dataset.ir));
+  $('nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  $('[data-salir]').onclick = async () => { await api('salir').catch(() => {}); fuera(); history.replaceState(null, '', location.pathname); entrada('entrar'); };
+  $$('[data-salon]').forEach((b) => b.onclick = () => { salon = +b.dataset.salon; pinta(); });
+}
+// Con varios salones: todo junto o salón a salón
+const chipsSalon = () => (varios() ? `<div class="chips" role="group" aria-label="Salón"><button data-salon="0" aria-pressed="${!salon}">Todos mis salones</button>${D.salones.map((s) => `<button data-salon="${s.id}" aria-pressed="${salon === s.id}">${esc(s.nombre)}</button>`).join('')}</div>` : '');
+const filaP = (p) => `<button class="fila" data-ir="peticion/${p.id}"><span><b>${esc(p.asunto)}</b><span class="sub">${esc([p.codigo, p.departamento, varios() && nomS(p.local_id), fd(p.actualizada)].filter(Boolean).join(' · '))}</span></span>${pill(p.estado)}</button>`;
+const catDe = (c) => (c.tipo === 'noticia' ? 'Última hora' : CAT[c.categoria]);
+const filaC = (c) => `<button class="fila" data-ir="leer/${c.id}"><span><span class="cat ${esc(c.categoria || c.tipo)}">${catDe(c)}</span><b>${esc(c.titulo)}</b><span class="sub">${fd(c.publicado)}</span></span>${c.leido ? '' : '<span class="pill">Nuevo</span>'}</button>`;
+
+/* ---------- pantallas ---------- */
+function inicio() {
+  const resp = D.peticiones.filter((p) => p.estado === 'espera_autor'), ab = pets().filter((p) => p.estado !== 'resuelta'), n = news()[0], nl = news().filter((c) => !c.leido), hora = +new Date().toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', hour12: false }).slice(0, 2);
+  const nov = [...resp.slice(0, 3).map((p) => `<li><b>${esc(p.departamento)} te ha respondido</b>: ${esc(p.asunto)}</li>`), ...(nl.length ? [`<li>${nl.length === 1 ? 'Tienes una newsletter nueva' : `Tienes ${nl.length} newsletters nuevas`}.</li>`] : []), ...cons().filter((c) => c.tipo === 'noticia' && !c.leido).slice(0, 2).map((c) => `<li>${esc(c.titulo)}</li>`)];
+  marco('inicio', 'Inicio', `<section class="hola"><div class="row sep"><h1 tabindex="-1">${hora < 14 && hora > 5 ? 'Buenos días' : hora < 21 && hora > 5 ? 'Buenas tardes' : 'Buenas noches'}, ${esc(D.yo.nombre.split(' ')[0])}</h1><span class="sub" style="color:#b8c4d1">${F(Date.now(), { weekday: 'long', day: 'numeric', month: 'long' })}</span></div>
+    ${nov.length ? `<ul>${nov.join('')}</ul>` : '<p style="margin:0;color:#e6edf3">No tienes nada pendiente.</p>'}<div class="row"><button class="b mint" data-ir="nueva">Nueva petición</button>${resp[0] ? `<button class="b" data-ir="peticion/${resp[0].id}">Ver la respuesta</button>` : ''}</div></section>
+    ${chipsSalon()}<div class="g2"><section class="card"><div class="row sep"><h2>Peticiones abiertas</h2><button class="l" data-ir="peticiones">Ver todas</button></div>${ab.slice(0, 5).map(filaP).join('') || '<p class="vacio">No tienes peticiones abiertas.</p>'}</section>
+    <section class="card col"><h2>Última newsletter</h2>${n ? `<div class="ok"><span class="cat">${esc(n.marca || 'Provalliance')} · ${mesDe(n.mes)}</span><b style="display:block;font-size:18px;line-height:1.3">${esc(n.titulo)}</b></div><button class="b" data-ir="leer/${n.id}">Leer</button>` : '<p class="vacio">Aquí verás la newsletter de cada mes.</p>'}</section>
+    <section class="card"><div class="row sep"><h2>Consejos y noticias</h2><button class="l" data-ir="consejos">Ver todo</button></div>${cons().slice(0, 3).map(filaC).join('') || '<p class="vacio">Todavía no hay nada publicado.</p>'}</section>
+    <section class="card"><h2 style="margin-bottom:8px">${varios() ? 'Tus salones' : 'Tu salón'}</h2>${D.salones.filter((s) => !salon || s.id === salon).map((s) => { const k = D.peticiones.filter((p) => p.local_id === s.id && p.estado !== 'resuelta').length; return `<div style="border-top:1px solid #edf0f4;padding:10px 2px"><b>${esc(s.nombre)}</b><div class="sub">${esc([s.marca, s.area_manager && 'Área manager: ' + s.area_manager].filter(Boolean).join(' · '))}</div><div class="sub">${k ? k + (k === 1 ? ' petición abierta' : ' peticiones abiertas') : 'Sin peticiones abiertas'}</div></div>`; }).join('')}</section></div>`);
+}
+function peticiones() {
+  const ps = pets(), ab = ps.filter((p) => p.estado !== 'resuelta'), ce = ps.filter((p) => p.estado === 'resuelta');
+  marco('peticiones', 'Mis peticiones', `<div class="row sep"><p class="lead">Cada petición llega al departamento que la resuelve.</p><button class="b mint" data-ir="nueva">Nueva petición</button></div>${chipsSalon()}
+    <section class="card"><h2 style="margin-bottom:8px">Abiertas</h2>${ab.map(filaP).join('') || '<p class="vacio">No tienes peticiones abiertas.</p>'}</section>${ce.length ? `<section class="card"><h2 style="margin-bottom:8px">Resueltas</h2>${ce.map(filaP).join('')}</section>` : ''}`);
+}
+// Archivos: se suben al elegirlos y se mandan con el mensaje
+const adjHtml = '<div><label class="b fi">Adjuntar foto o documento<input type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp"></label><div class="adj" data-adj></div></div>';
+function adjuntos(f) {
+  const l = [], z = f.querySelector('[data-adj]'), inp = f.querySelector('input[type=file]'); let sub = 0;
+  const p = () => { z.innerHTML = l.map((x, i) => `<button type="button" data-q="${i}" aria-label="Quitar ${esc(x.n)}">${esc(x.n)} ✕</button>`).join('') + (sub ? '<span class="sub">Subiendo…</span>' : ''); z.querySelectorAll('[data-q]').forEach((b) => b.onclick = () => { l.splice(+b.dataset.q, 1); p(); }); };
+  inp.onchange = async () => {
+    const fs = [...inp.files], m = f.querySelector('[data-m]'); inp.value = ''; m.innerHTML = '';
+    for (const x of fs) {
+      if (l.length + sub >= 6) { m.innerHTML = '<div class="mal" role="alert">Como mucho, 6 archivos.</div>'; break; }
+      sub++; p();
+      try {
+        const r = await api('subida', { nombre: x.name, tamano: x.size, mime: x.type }), fm = new FormData(); fm.append('cacheControl', '3600'); fm.append('', x);
+        const up = await fetch(r.url, { method: 'PUT', body: fm, headers: { 'x-upsert': 'false' } }); if (!up.ok) throw new Error('No se ha podido subir ' + x.name);
+        l.push({ n: x.name, ref: r.ref });
+      } catch (e) { m.innerHTML = `<div class="mal" role="alert">${esc(e.message)}</div>`; }
+      sub--; p();
+    }
+  };
+  return () => { if (sub) throw new Error('Espera a que termine de subir el archivo'); return l.map((x) => x.ref); };
+}
+function nueva(clave) {
+  const B = { tema: D.temas.find((t) => t.clave === clave) || null, local: salon || (varios() ? 0 : D.salones[0]?.id) };
+  marco('peticiones', 'Nueva petición', `<button class="l" data-ir="peticiones">Volver a mis peticiones</button><section class="card"><h2 style="margin-bottom:12px">¿Qué necesitas?</h2><div class="temas">${D.temas.map((t) => `<button class="tema" data-t="${t.id}" aria-pressed="${B.tema === t}"><b>${esc(t.nombre)}</b><span>${esc(t.descripcion)}</span></button>`).join('')}</div></section><form class="card col" hidden></form>`);
+  const f = $('form');
+  const form = () => {
+    const t = B.tema; if (!t) return; f.hidden = false;
+    f.innerHTML = `<div class="ok" data-pl></div>${t.urgencia ? `<label class="chk"><input type="checkbox" name="urg">${esc(t.urgencia)}</label>` : ''}
+      <label class="f">Salón<select name="local" required>${B.local ? '' : '<option value="">Elige el salón</option>'}${D.salones.map((s) => `<option value="${s.id}" ${s.id === B.local ? 'selected' : ''}>${esc(s.nombre)}</option>`).join('')}</select></label>
+      <label class="f">${esc(t.campo)}<input name="dato" maxlength="300" placeholder="${esc(t.campo_ayuda)}"></label><label class="f">Cuéntanos qué pasa<textarea name="texto" rows="4" maxlength="8000" required placeholder="${esc(t.texto_ayuda)}"></textarea></label>${adjHtml}<div data-m></div><div><button class="b pri">Enviar petición</button></div>`;
+    const pl = () => { $('[data-pl]').innerHTML = `Le llega a <b>${t.departamento === 'Área manager' ? 'tu área manager' : esc(t.departamento)}</b>. Primera respuesta en <b>${esc(f.urg?.checked ? t.plazo_urgente : t.plazo)}</b>.`; };
+    pl(); if (f.urg) f.urg.onchange = pl; f.local.onchange = () => { B.local = +f.local.value; };
+    const adj = adjuntos(f);
+    alEnviar(f, async () => { const r = await api('nueva', { tema: t.id, local: +f.local.value, urgente: !!f.urg?.checked, dato: f.dato.value, texto: f.texto.value, adjuntos: adj() }); await cargar(true); leida = r.id; ir('peticion/' + r.id); });
+  };
+  $$('.tema').forEach((b) => b.onclick = () => { const x = f.texto?.value; B.tema = D.temas.find((t) => t.id === +b.dataset.t); $$('.tema').forEach((y) => y.setAttribute('aria-pressed', y === b)); form(); if (x) f.texto.value = x; f.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+  form();
+}
+const PASO = { nueva: 1, en_curso: 2, espera_tercero: 2, espera_autor: 3, resuelta: 4 };
+async function peticion(id) {
+  marco('peticiones', 'Petición', '<p class="vacio" role="status">Cargando…</p>');
+  const h = location.hash; let p;
+  try { p = await api('peticion', { id }); } catch (e) { if (ses && location.hash === h) $('main .col').innerHTML = `<div class="mal" role="alert">${esc(e.message)}</div><button class="b" onclick="location.hash='peticiones'">Volver</button>`; return; }
+  if (location.hash !== h) return;
+  const ok = leida === id; leida = null; const fin = p.estado === 'resuelta';
+  marco('peticiones', p.asunto, `<button class="l" data-ir="peticiones">Volver a mis peticiones</button>${ok ? '<div class="ok" role="status"><b>Petición enviada.</b> La sigues desde aquí. Te avisaremos por correo cuando haya una novedad.</div>' : ''}
+    <section class="card col"><div class="row sep"><span class="sub">${esc([p.codigo, p.departamento, nomS(p.local_id), 'desde el ' + fd(p.creada)].join(' · '))}</span>${pill(p.estado)}</div>
+    <ol class="pasos">${['Recibida', 'En marcha', 'Respondida', 'Resuelta'].map((n, i) => `<li class="${i < PASO[p.estado] ? 'on' : ''}">${n}</li>`).join('')}</ol>${p.dato ? `<div class="sub">${esc(p.campo)}: <b>${esc(p.dato)}</b></div>` : ''}
+    ${p.mensajes.map((m) => `<div class="m ${m.de === 'autor' ? 'yo_' : m.de === 'sistema' ? 'sis' : ''}"><span class="cab"><b>${esc(m.nombre)}</b> · ${fh(m.at)}</span><p>${esc(m.texto)}</p>${m.archivos.length ? `<div class="adj">${m.archivos.map((a, i) => `<button data-ar="${m.id}/${i}">${esc(a)}</button>`).join('')}</div>` : ''}</div>`).join('')}
+    ${fin ? `<div class="ok"><b>Resuelta.</b> ${p.valoracion ? `La valoraste con un ${p.valoracion} de 5.` : '¿Cómo te hemos atendido?'}${p.valoracion ? '' : `<div class="row estr" style="margin-top:8px" role="group" aria-label="Valoración de 1 a 5">${[1, 2, 3, 4, 5].map((n) => `<button data-v="${n}">${n}</button>`).join('')}</div>`}</div>` : ''}
+    <form class="col"><label class="f">${fin ? '¿Sigue sin estar bien? Escribe y la reabrimos' : 'Responder'}<textarea name="texto" rows="3" maxlength="8000" required></textarea></label>${adjHtml}<div data-m></div><div class="row"><button class="b pri">${fin ? 'Reabrir' : 'Enviar respuesta'}</button>${fin ? '' : '<button type="button" class="b" data-res>Está resuelto</button>'}</div></form></section>`);
+  const f = $('form'), adj = adjuntos(f), otra = async () => { await cargar(true); if (location.hash === h) await peticion(id); };
+  alEnviar(f, async () => { await api('escribir', { id, texto: f.texto.value, adjuntos: adj() }); await otra(); });
+  const cierra = async (b, v) => { b.disabled = true; try { await api('resolver', { id, valoracion: v }); await otra(); } catch (e) { b.disabled = false; $('[data-m]').innerHTML = `<div class="mal" role="alert">${esc(e.message)}</div>`; } };
+  const r = $('[data-res]'); if (r) r.onclick = () => cierra(r);
+  $$('[data-v]').forEach((b) => b.onclick = () => cierra(b, +b.dataset.v));
+  $$('[data-ar]').forEach((b) => b.onclick = () => { const [mensaje, i] = b.dataset.ar.split('/').map(Number); abrir({ mensaje, i }); });
+}
+async function abrir(q) {
+  const w = window.open('', '_blank'); if (w) w.opener = null;
+  try { const { url } = await api('archivo', q); if (w) w.location.replace(url); else location.href = url; }
+  catch (e) { w?.close(); $('main .col')?.insertAdjacentHTML('afterbegin', `<div class="mal" role="alert">${esc(e.message)}</div>`); }
+}
+const chips = (l, v, a) => `<div class="chips" role="group">${l.map(([k, n]) => `<button data-${a}="${esc(k)}" aria-pressed="${v === k}">${esc(n)}</button>`).join('')}</div>`;
+function comunicados() {
+  const ms = [...new Set(news().map((c) => c.marca).filter(Boolean))].sort(), l = news().filter((c) => !marca || c.marca === marca || !c.marca);
+  marco('comunicados', 'Comunicados', `<p class="lead">Las newsletters de tus marcas, guardadas mes a mes.</p>${ms.length > 1 ? chips([['', 'Todas'], ...ms.map((m) => [m, m])], marca, 'mk') : ''}<div class="g3">${l.map((c) => `<article class="card news"><div class="t">${esc(c.marca || 'Provalliance')}<b>${mesDe(c.mes)}</b></div><div class="d"><b>${esc(c.titulo)}</b><span class="sub">${c.leido ? 'Leída' : 'Sin leer'}</span><button class="b" data-ir="leer/${c.id}">Leer</button></div></article>`).join('') || '<p class="vacio">Aquí se guardarán las newsletters de cada mes.</p>'}</div>`);
+  $$('[data-mk]').forEach((b) => b.onclick = () => { marca = b.dataset.mk; comunicados(); });
+}
+function consejos() {
+  const l = cons().filter((c) => !cat || (c.categoria || c.tipo) === cat);
+  marco('consejos', 'Consejos y noticias', `<p class="lead">Ayuda práctica para llevar tu negocio y lo que no puede esperar.</p>${chips([['', 'Todo'], ['noticia', 'Última hora'], ...Object.entries(CAT)], cat, 'ct')}<section class="card">${l.map(filaC).join('') || '<p class="vacio">Todavía no hay nada publicado aquí.</p>'}</section>`);
+  $$('[data-ct]').forEach((b) => b.onclick = () => { cat = b.dataset.ct; consejos(); });
+}
+async function leer(id) {
+  const x = D.contenidos.find((c) => c.id === id), sec = x && x.tipo !== 'newsletter' ? 'consejos' : 'comunicados';
+  marco(sec, x?.titulo || 'Leer', '<p class="vacio" role="status">Cargando…</p>');
+  const h = location.hash; let c;
+  try { c = await api('leer', { id }); } catch (e) { if (ses && location.hash === h) $('main .col').innerHTML = `<div class="mal" role="alert">${esc(e.message)}</div>`; return; }
+  if (location.hash !== h) return;
+  if (x) x.leido = true;
+  const cu = c.cuerpo.split(/\n{2,}|\n(?=## )|(?<=^## .*)\n/m).map((p) => p.trim()).filter(Boolean).map((p) => (p.startsWith('## ') ? `<h2>${esc(p.slice(3))}</h2>` : `<p>${esc(p)}</p>`)).join('');
+  marco(sec, c.titulo, `<button class="l" data-ir="${sec}">Volver</button><article class="card doc"><div class="t">${esc(c.tipo === 'newsletter' ? (c.marca || 'Provalliance') + ' · ' + mesDe(c.mes) : catDe(c) + ' · ' + fd(c.publicado))}<h1>${esc(c.titulo)}</h1></div><div class="x">${cu}
+    ${c.revisado_por || c.fuente ? `<p class="sub">${esc([c.revisado_por && 'Revisado por ' + c.revisado_por, c.fuente && 'Fuente: ' + c.fuente].filter(Boolean).join(' · '))}</p>` : ''}<div class="row">${c.archivo ? '<button class="b pri" data-pdf>Abrir el PDF</button>' : ''}<button class="b" data-ir="nueva/otra">Tengo una duda</button></div></div></article>`);
+  $('main h1').remove();
+  const b = $('[data-pdf]'); if (b) b.onclick = () => abrir({ contenido: id });
+}
+function marcas() {
+  const e = (u, n) => (/^https:\/\//.test(u || '') ? `<a class="b" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${n}</a>` : '');
+  const l = D.marcas.map((m) => ({ ...m, h: e(m.web, 'Web') + e(m.instagram, 'Instagram') + e(m.material, 'Material de marca') })).filter((m) => m.h || m.mia).sort((a, z) => z.mia - a.mia);
+  marco('marcas', 'Marcas', `<p class="lead">La web de cada marca, sus redes y su material, en un solo sitio.</p><div class="g3">${l.map((m) => `<div class="card col"><b style="font-size:18px">${esc(m.marca)}</b>${m.h ? `<div class="row">${m.h}</div>` : '<span class="sub">Pronto tendrás aquí sus enlaces.</span>'}</div>`).join('')}</div>`);
+}
+const ROL = { propietario: 'Propietario · ve todos los salones', administrador: 'Administrador de salones · los ve todos' };
+function usuarios() {
+  if (!D.usuarios) return ir('inicio');
+  marco('usuarios', 'Usuarios', `<p class="lead">Quién entra en el portal. Puede haber un usuario por salón, que solo ve ese salón.</p><section class="card">${D.usuarios.map((u) => `<div class="fila" style="cursor:default"><span><b>${esc(u.nombre)}</b><span class="sub">${esc(u.email)}</span></span><span class="sub">${esc(ROL[u.rol] || 'Solo ' + nomS(u.local_id))}</span></div>`).join('')}</section><p class="sub">Para abrir o quitar un usuario, escríbenos desde una petición.</p><div><button class="b" data-ir="nueva/otra">Pedir un cambio</button></div>`);
+}
+function pinta() {
+  const [v, x] = location.hash.slice(1).split('/');
+  if (v === 'clave' && x) return entrada('clave', '', { enlace: x });
+  if (!ses) return entrada('entrar');
+  if (!D) return cargar();
+  scrollTo(0, 0);
+  ({ peticiones, comunicados, consejos, marcas, usuarios, nueva: () => nueva(x), peticion: () => peticion(+x), leer: () => leer(+x) }[v] || inicio)();
+  if (document.activeElement === document.body) $('main h1')?.focus({ preventScroll: true });
+}
+addEventListener('hashchange', pinta);
+// Al volver a la pestaña se miran las novedades, sin pisar lo que se esté escribiendo
+let visto = Date.now();
+document.addEventListener('visibilitychange', () => { if (document.hidden || !ses || !D || Date.now() - visto < 60000 || $('form')) return; visto = Date.now(); cargar().catch(() => {}); });
+pinta();
+})();
+</script>
+</body>
+</html>

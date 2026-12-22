@@ -12,15 +12,16 @@ export async function datosFranquiciado(id, C) {
   return data;
 }
 
-/* Línea de la cabecera: se ve en todas las pestañas del local */
-export function cabHtml(f, C) {
-  const p = f?.persona; if (!p) return '';
-  const esc = C.esc, e = f.empresa || {};
-  const tel = p.telefono || e.telefono, mail = p.email || e.email;
-  return `<span class="fq-cab">Franquiciado: <b>${esc(p.nombre)}</b>${tel ? ` · ${telHtml(tel, esc)}` : ''}${mail ? ` · ${mailHtml(mail, esc)}` : ''}</span>`;
+/* Línea de la cabecera: se ve en todas las pestañas del local. Si la persona no tiene teléfono o correo propio, sale el de la empresa o el del salón */
+export function cabHtml(f, l, C) {
+  const p = f?.persona, e = f?.empresa; if (!p && !e) return '';
+  const esc = C.esc;
+  const tel = p?.telefono || e?.telefono, mail = p?.email || e?.email;
+  const telS = !tel && l.telefono, mailS = !mail && l.email;
+  return `<span class="fq-cab">Franquiciado: <b>${esc((p || e).nombre)}</b>${tel || telS ? ` · ${telHtml(tel || telS, esc)}${telS ? ' (salón)' : ''}` : ''}${mail || mailS ? ` · ${mailHtml(mail || mailS, esc)}${mailS ? ' (salón)' : ''}` : ''}</span>`;
 }
 
-export function fichaHtml(f, { edita, enlaza }, C) {
+export function fichaHtml(f, l, { edita, enlaza }, C) {
   const esc = C.esc;
   const contacto = (x) => (edita
     ? `<form class="lc-grid" data-fqc="${x.id}"><label>Teléfono<input class="input" name="telefono" type="tel" autocomplete="off" value="${esc(x.telefono || '')}" placeholder="Sin teléfono"></label>
@@ -35,6 +36,7 @@ export function fichaHtml(f, { edita, enlaza }, C) {
     ${(f?.socios || []).map((s) => `<div class="card"><div class="fq-t"><h3>${esc(s.nombre)}</h3><span class="sub">Socio de la empresa</span></div>${accesos(s)}${contacto(s)}</div>`).join('')}
     <div class="card"><div class="fq-t"><h3>${e ? esc(e.nombre) : 'Empresa franquiciada'}</h3>${e ? abre(e, 'Abrir en Empresas') : ''}</div>
       ${e ? `${e.cif || e.direccion ? `<div class="lc-grid">${e.cif ? `<label>CIF<span class="v">${esc(e.cif)}</span></label>` : ''}${e.direccion ? `<label>Dirección<span class="v">${esc(e.direccion)}</span></label>` : ''}</div>` : ''}${contacto(e)}` : '<p class="sub">Falta indicar la empresa que tiene este local.</p>'}</div>
+    ${l.telefono || l.email ? `<div class="card"><h3>El salón</h3><div class="lc-grid"><label>Teléfono<span class="v">${telHtml(l.telefono, esc)}</span></label><label>Correo<span class="v">${mailHtml(l.email, esc)}</span></label></div><p class="sub" style="margin:6px 0 0">Se cambian en Ficha del local.</p></div>` : ''}
     ${(f?.locales || []).length ? `<div class="card"><h3>Sus otros locales (${f.locales.length})</h3><div class="fq-ls">${f.locales.map((l) => `<a href="#local-${l.id}">${esc(l.nombre)}</a>`).join('')}</div></div>` : ''}
     ${enlaza ? `<details class="card"><summary style="cursor:pointer;font-weight:700">Cambiar la persona o la empresa de este local</summary>
       <form class="lc-form" id="fq-en" style="margin-top:10px">${selector('Personas', 'persona', 'Persona', p, C)}${selector('Empresas', 'empresa', 'Empresa', e, C)}
