@@ -1795,6 +1795,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   <main id="view-ia" class="view" hidden></main>
 </div>
 
+<script src="acceso.js?v=1"></script>
 <script>
 /* Synqalia · capa de plataforma para «Mi trabajo».
    Ofrece la misma interfaz que usaba el artifact (claude.use('db' | 'assets' | 'dictation' | 'downloads' | 'sample'))
@@ -1820,6 +1821,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       ({ data, error } = await sb.auth.getSession());
     } catch (e) { goOffline(); return; }
     if (!data.session) { if (netErr(error)) { goOffline(); return; } location.replace('./?next=mi.html'); return; }
+    try { await window.__sqAcceso(sb); } catch (e) { console.error(e); const l = document.getElementById('sync-label'); if (l) l.textContent = 'No se ha podido comprobar el acceso. Recarga la página.'; return; }
     window.__sqOffline = false; document.body.classList.remove('sq-offline');
     uid = data.session.user.id;
     window.__sqUser = data.session.user;
@@ -1950,6 +1952,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   /* ---------- descargas ---------- */
   const downloads = {
     async save({ filename, data }) {
+      const A = await import('./archivos.js?v=1'); if (!(await A.puedeExportar('mi', filename || 'Mi espacio'))) return;
       const blob = data instanceof Blob ? data : new Blob([data]);
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename || 'archivo';
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -7200,7 +7203,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <script src="buzon.js?v=20261203a2" defer></script>
 <script src="sesion.js?v=20261207a" defer></script>
 <script src="asistente.js?v=20261207b" defer></script>
-<script src="ia-saldo.js?v=20261207a" defer></script>
+<script src="ia-saldo.js?v=20261222s" defer></script>
 <script src="voz.js?v=20261206a" defer></script>
 <script src="compartir.js?v=20261128a" defer></script>
 <script src="obras-aprobar.js?v=20261201a" defer></script>

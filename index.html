@@ -718,27 +718,28 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <header class="sq-bar"><a class="sq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></a><nav class="sq-switch sq-switch-bar" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav></header>
 <div id="app"><div class="loading">Cargando…</div></div>
 
+<script src="acceso.js?v=1"></script>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import * as RS from './resumen.js?v=5';
-import * as FS from './storage.js?v=1';
-import * as CM from './comunicaciones.js?v=2';
-import * as OB from './obras.js?v=16';
+import * as FS from './storage.js?v=20261222s';
+import * as CM from './comunicaciones.js?v=20261222s';
+import * as OB from './obras.js?v=20261222s';
 import * as UP from './actualizaciones.js?v=1';
 import * as ORD from './ordenar.js?v=3';
-import * as LC from './locales.js?v=39';
+import * as LC from './locales.js?v=20261222c';
 import * as MS from './maestro.js?v=2';
 import * as PG from './pyg.js?v=9';
 import * as SK from './stock.js?v=8';
 import * as DD from './deuda.js?v=5';
-import * as EQ from './equipo.js?v=67';
-import * as TR from './trabajadores.js?v=14';
-import * as GR from './resenas.js?v=5';
+import * as EQ from './equipo.js?v=20261222s';
+import * as TR from './trabajadores.js?v=20261222s';
+import * as GR from './resenas.js?v=20261222s';
 import * as CP from './compras.js?v=7';
-import * as SG from './seguimiento.js?v=3';
+import * as SG from './seguimiento.js?v=20261222s';
 import * as RT from './retro.js?v=2';
 import * as RR from './red-resumen.js?v=1';
-import * as AQ from './adquisiciones.js?v=4';
+import * as AQ from './adquisiciones.js?v=20261222s';
 import * as MO from './menu-orden.js?v=1';
 import * as MI from './menu-iconos.js?v=2';
 import * as ED from './educacion.js?v=1';
@@ -785,6 +786,7 @@ async function boot() {
   if (S.user && window.__sqVc) S.user = { ...S.user, email: window.__sqVc.email }; // «Ver como» (solo lectura)
   if (S.user && /[?&]code=/.test(location.search)) history.replaceState(null, '', location.pathname + (nextUrl() ? '?next=' + nextUrl() : wantEquipo() ? '?z=equipo' : ''));
   if (!S.user) return renderLogin();
+  await window.__sqAcceso(sb);
   if (nextUrl()) return location.replace(nextUrl());
   if (await homeIsMi()) return location.replace('mi.html');
   await loadAll();
@@ -820,8 +822,8 @@ function renderLogin(mode = 'ms', msg = '', cls = '') {
     <label class="field"><span>Email corporativo</span><input name="email" type="email" autocomplete="username" required></label>
     ${mode === 'activate' ? `
       <label class="field"><span>Código de invitación</span><input name="code" required autocomplete="one-time-code" placeholder="Te lo envía Jaime"></label>
-      <label class="field"><span>Elige tu contraseña (mín. 8 caracteres)</span><input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
-      <label class="field"><span>Repite la contraseña</span><input name="password2" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label class="field"><span>Elige tu contraseña (mín. 12 caracteres)</span><input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+      <label class="field"><span>Repite la contraseña</span><input name="password2" type="password" autocomplete="new-password" minlength="12" required></label>
     ` : `
       <label class="field"><span>Contraseña</span><input name="password" type="password" autocomplete="current-password" required></label>
     `}
@@ -850,7 +852,7 @@ function renderLogin(mode = 'ms', msg = '', cls = '') {
       }
       const { data, error } = await sb.auth.signInWithPassword({ email, password: f.password });
       if (error) throw new Error(error.message === 'Invalid login credentials' ? 'Email o contraseña incorrectos' : error.message);
-      S.user = data.user; if (nextUrl()) return location.replace(nextUrl()); if (await homeIsMi()) return location.replace('mi.html'); await loadAll();
+      S.user = data.user; await window.__sqAcceso(sb); if (nextUrl()) return location.replace(nextUrl()); if (await homeIsMi()) return location.replace('mi.html'); await loadAll();
     } catch (ex) { m.className = 'msg err'; m.textContent = ex.message; btn.disabled = false; }
   };
 }
@@ -2438,7 +2440,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.open &
 
 /* ---------------- team admin ---------------- */
 async function renderTeam(el) {
-  el.innerHTML = `<div class="page">${headHtml('Equipo y accesos', 'Quién entra, a qué grupo de trabajo, y sus códigos de activación.', '<button class="btn primary" id="addm">+ Añadir persona</button>')}<div class="card" id="tm"><div class="empty">Cargando…</div></div>
+  el.innerHTML = `<div class="page">${headHtml('Equipo y accesos', 'Quién entra, a qué grupo de trabajo, y sus códigos de activación.', '<a class="btn" href="seguridad.html">Seguridad y descargas</a> <button class="btn primary" id="addm">+ Añadir persona</button>')}<div class="card" id="tm"><div class="empty">Cargando…</div></div>
   <div class="card" id="tmods"><div class="empty">Cargando…</div></div>
   <div class="card"><h3>Cómo dar acceso</h3><p class="sub">1. Da de alta a la persona aquí con el mismo email de su cuenta de Microsoft de Provalliance y asígnale sus grupos de trabajo. 2. Marca qué puede usar en «Qué puede usar cada persona». 3. Compruébalo con «Ver como» en la franja de arriba. 4. Envíale el enlace app.synqalia.com: entra con «Entrar con Microsoft». Si Microsoft le pide la aprobación de un administrador, que use «Entrar con contraseña» → «Activar mi cuenta» con su código de la tabla. Solo pueden entrar cuentas dadas de alta aquí.</p></div></div>`;
   bindMenu(el);
@@ -2449,7 +2451,7 @@ async function renderTeam(el) {
   box.innerHTML = `<div class="tablewrap" style="border:0"><table class="grid"><thead><tr><th>Persona</th><th>Email</th><th>Rol</th>${S.spaces.map((s) => `<th>${esc(s.name)}</th>`).join('')}<th>Acceso</th><th></th></tr></thead><tbody>
   ${data.map((m) => `<tr><td><span style="display:flex;gap:8px;align-items:center">${avatar(m.email)} <b>${esc(m.name)}</b></span></td><td class="txt">${esc(m.email)}</td><td>${m.role === 'admin' ? 'Administrador' : 'Miembro'}</td>
     ${S.spaces.map((s) => `<td>${m.role === 'admin' ? 'Todo' : `<input type="checkbox" data-sp="${esc(s.id)}" data-em="${esc(m.email)}" ${S.spaceMembers.some((x) => x.space_id === s.id && x.email.toLowerCase() === m.email.toLowerCase()) ? 'checked' : ''}>`}</td>`).join('')}
-    <td>${m.activated ? '<span class="tag" style="background:var(--ok);color:#fff">Activa</span>' : `Código: <span class="code">${esc(m.invite_code || '—')}</span>`}</td>
+    <td>${m.activated ? '<span class="tag" style="background:var(--ok);color:#fff">Activa</span>' : `Código: <span class="code">${esc(m.invite_code || '—')}</span>${m.invite_expira ? `<br><small>${new Date(m.invite_expira) < new Date() ? 'Caducado: reinicia el acceso para dar otro' : 'Vale hasta el ' + new Date(m.invite_expira).toLocaleDateString('es-ES')}</small>` : ''}`}</td>
     <td>${m.email.toLowerCase() !== S.me.email.toLowerCase() ? `<button class="btn sm" data-reset="${esc(m.email)}">Reiniciar acceso</button>` : ''}</td></tr>`).join('')}
   </tbody></table></div>`;
   box.querySelectorAll('[data-sp]').forEach((c) => c.onchange = async () => {
@@ -2525,7 +2527,7 @@ document.addEventListener('click', async (e) => {
   const a = e.target.closest?.('[data-sq]'); if (!a) return;
   e.preventDefault(); e.stopPropagation();
   const w = window.open('about:blank', '_blank');
-  try { const u = await FS.teamStorage(sb).url(a.dataset.sq); if (w) w.location = u; else location.href = u; }
+  try { const u = FS.teamStorage(sb).ver(a.dataset.sq); if (w) w.location = u; else location.href = u; }
   catch (er) { if (w) w.close(); err(er); }
 }, true);
 function filesPop(b, c, id, td) {

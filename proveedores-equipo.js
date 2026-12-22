@@ -75,7 +75,7 @@ async function accion(el, bt) {
   const sid = +bt.closest('[data-sol]')?.dataset.sol; const s = (PANEL[X.it.id] || []).find((x) => x.id === sid);
   const ofId = +bt.dataset.of; const inv = +bt.closest('[data-inv]')?.dataset.inv;
   if (a === 'nueva') return formSolicitud(el);
-  if (a === 'pdf') { const o = ofertasDe(s).find((x) => x.id === ofId); const w = window.open('about:blank', '_blank'); try { const u = await X.teamStorage(C.sb).url(o.archivo); if (w) w.location = u; } catch (e) { if (w) w.close(); C.toast('No se pudo abrir el PDF'); } return; }
+  if (a === 'pdf') { const o = ofertasDe(s).find((x) => x.id === ofId); const w = window.open('about:blank', '_blank'); try { const u = X.teamStorage(C.sb).ver(o.archivo); if (w) w.location = u; } catch (e) { if (w) w.close(); C.toast('No se pudo abrir el PDF'); } return; }
   if (a === 'elegir') {
     const o = ofertasDe(s).find((x) => x.id === ofId);
     if (!(await C.confirmBox('Elegir oferta', `${o.inv.empresa} · ${X.eur(o.importe)} sin IVA.\n\nPasa a «Proveedores, certificaciones y facturas» como presupuesto de proveedor para aceptarlo (o pedir la aceptación a tu responsable). El proveedor la verá «en revisión» hasta que se acepte.`))) return;

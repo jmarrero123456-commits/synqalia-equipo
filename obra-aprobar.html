@@ -37,10 +37,11 @@ a{color:var(--accent)}
 <body>
 <header><a href="mi.html">Synq<b>alia</b></a><span style="opacity:.7;font-size:13px">Aprobación de obra</span></header>
 <main id="main"><div class="card"><p class="msg">Cargando…</p></div></main>
+<script src="acceso.js?v=1"></script>
 <script type="module">
 import { instalar as ordenarTablas } from './ordenar.js?v=3'; ordenarTablas();
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { obrasStorage } from './storage.js?v=2';
+import { obrasStorage } from './storage.js?v=20261222s';
 const sb = createClient('https://bijxbyoahhbvvegvwrlu.supabase.co', 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6');
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -54,6 +55,7 @@ const aviso = (t) => { main.innerHTML = `<div class="card"><p class="msg">${t}</
 async function cargar() {
   const { data: ses } = await sb.auth.getSession();
   if (!ses.session) return aviso('Entra en Synqalia y vuelve a abrir el aviso. <a href="./">Entrar</a>');
+  await window.__sqAcceso(sb);
   if (!id) return aviso('Falta la petición de aprobación.');
   const { data: a, error } = await sb.rpc('obra_aprobacion_ver', { p_id: id });
   if (error) return aviso('No se ha podido cargar: ' + esc(error.message));
@@ -75,7 +77,7 @@ async function cargar() {
       : `<div class="card"><p class="msg">Esperando la decisión de ${esc(a.aprobador_nombre)}.</p></div>`}`;
   main.querySelectorAll('[data-f]').forEach((x) => x.onclick = async (e) => {
     e.preventDefault(); const [lid, i] = x.dataset.f.split(':'); const l = a.lineas.find((y) => String(y.id) === lid); const ref = l?.archivos?.[+i]; if (!ref) return;
-    try { window.open(await obrasStorage(sb).url(ref), '_blank', 'noopener'); } catch (er) { alert('No se pudo abrir el archivo'); }
+    try { window.open(obrasStorage(sb).ver(ref), '_blank', 'noopener'); } catch (er) { alert('No se pudo abrir el archivo'); }
   });
   main.querySelectorAll('[data-d]').forEach((b) => b.onclick = async () => {
     const d = b.dataset.d; const pasa = $('#pasa')?.value || null;
@@ -114,7 +116,7 @@ function verFactura(a) {
       <div class="row" style="border-top:1px solid #eef1f5;padding-top:12px"><label style="flex:1;min-width:220px">Pasar a otra persona<select id="pasa"><option value="">Elige…</option>${(a.personas || []).filter((p) => p.email !== String(a.aprobador).toLowerCase()).map((p) => `<option value="${esc(p.email)}">${esc(p.nombre)}</option>`).join('')}</select></label><button data-d="pasar" style="align-self:flex-end">Pasar</button></div></div>`
       : `<div class="card"><p class="msg">Esperando el visto bueno de ${esc(a.aprobador_nombre)}.</p></div>`}`;
   const pdf = $('#pdf');
-  if (pdf) pdf.onclick = async (e) => { e.preventDefault(); try { window.open(await obrasStorage(sb).url(f.archivo), '_blank', 'noopener'); } catch (er) { alert('No se pudo abrir el archivo'); } };
+  if (pdf) pdf.onclick = async (e) => { e.preventDefault(); try { window.open(obrasStorage(sb).ver(f.archivo), '_blank', 'noopener'); } catch (er) { alert('No se pudo abrir el archivo'); } };
   main.querySelectorAll('[data-d]').forEach((b) => b.onclick = async () => {
     const d = b.dataset.d; const pasa = $('#pasa')?.value || null;
     if (d === 'pasar' && !pasa) return alert('Elige a quién se la pasas');

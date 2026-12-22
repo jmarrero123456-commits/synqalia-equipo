@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Synqalia · documento</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#121821">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192-r.png">
+<style>
+/* Visor de archivos: se ve en pantalla; descargar pasa por el permiso del administrador (archivos.js). */
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 Inter,system-ui,sans-serif;color:#1c2330;background:#e6e9ee}
+header{position:sticky;top:0;z-index:5;background:#121821;color:#fff;padding:10px 16px;display:flex;align-items:center;gap:12px}
+header a{color:#fff;text-decoration:none;font-weight:800;font-size:18px}header a b{color:#5fe0cf}
+#n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85}
+button{font:600 14px Inter,system-ui,sans-serif;min-height:42px;padding:8px 14px;border-radius:9px;border:1px solid rgba(255,255,255,.3);background:transparent;color:#fff;cursor:pointer;white-space:nowrap}
+main{padding:16px;display:grid;gap:14px;justify-items:center}
+.pg{position:relative;max-width:100%;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.18);overflow:hidden;user-select:none;-webkit-user-select:none}
+.pg canvas,.pg img{display:block;max-width:100%;height:auto;-webkit-touch-callout:none}
+.wm{position:absolute;inset:0;pointer-events:none;display:grid;grid-template-columns:repeat(2,1fr);place-items:center;font-weight:600;font-size:14px;color:#1c2330;text-shadow:0 0 3px #fff;opacity:.35}.wm span{transform:rotate(-24deg);white-space:nowrap}
+.msg{background:#fff;border-radius:14px;padding:24px;max-width:520px;margin-top:40px}.msg p{margin:0 0 8px}
+@media print{body{display:none}}
+</style>
+</head>
+<body>
+<header><a href="mi.html">Synq<b>alia</b></a><span id="n"></span><button id="d" hidden>Descargar</button></header>
+<main id="m" aria-live="polite"><div class="msg">Abriendo el documento…</div></main>
+<script src="acceso.js?v=1"></script>
+<script type="module">
+import { cliente, traer, bajar, nombreDe } from './archivos.js?v=1';
+const q = new URLSearchParams(location.search), ref = q.get('ref') || '', nombre = q.get('n') || nombreDe(ref);
+const m = document.getElementById('m'), d = document.getElementById('d');
+const msg = (...t) => { const c = document.createElement('div'); c.className = 'msg'; t.forEach((x) => { const p = document.createElement('p'); p.textContent = x; c.append(p); }); m.replaceChildren(c); return c; };
+document.getElementById('n').textContent = nombre; document.title = nombre + ' · Synqalia';
+document.addEventListener('contextmenu', (e) => { if (e.target.closest('.pg')) e.preventDefault(); });
+d.onclick = async () => { d.disabled = true; try { await bajar(ref, nombre); } finally { d.disabled = false; } };
+async function abrir() {
+  if (!/^sq:[a-z0-9-]+\/.+/.test(ref)) return msg('El enlace no es válido.');
+  const sb = await cliente();
+  const { data } = await sb.auth.getSession();
+  if (!data.session) { const c = msg('Entra en Synqalia y vuelve a abrir el documento.'); const a = document.createElement('a'); a.href = './'; a.textContent = 'Entrar'; c.append(a); return; }
+  await window.__sqAcceso(sb);
+  d.hidden = false;
+  let r;
+  try { r = await traer(ref, 'ver', nombre); }
+  catch (e) { if (e.codigo === 'sin_permiso' || e.codigo === 'limite') d.hidden = true; return msg(e.message + '.', ...(e.codigo === 'sin_vista' ? ['Pulsa «Descargar» para abrirlo en tu equipo.'] : [])); }
+  const tipo = r.headers.get('content-type') || '', bytes = new Uint8Array(await r.arrayBuffer());
+  if (tipo.startsWith('image/')) {
+    const [{ data: yo }, { data: adm }] = await Promise.all([sb.rpc('app_usuario_actual'), sb.rpc('app_es_admin_empresa')]);
+    const p = document.createElement('div'); p.className = 'pg'; const i = new Image(); i.alt = nombre; i.draggable = false; i.src = URL.createObjectURL(new Blob([bytes], { type: tipo })); p.append(i);
+    if (!adm) { const w = document.createElement('div'); w.className = 'wm'; for (let k = 0; k < 8; k++) { const s = document.createElement('span'); s.textContent = `${yo} · ${new Date().toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}`; w.append(s); } p.append(w); }
+    return m.replaceChildren(p);
+  }
+  const pdfjs = await import(new URL('vendor/pdfjs/pdf.min.mjs', location.href).href);
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.mjs', location.href).href;
+  const doc = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
+  m.replaceChildren();
+  const ancho = Math.min(m.clientWidth - 32, 1000), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  // cada página se pinta al acercarse: los contratos largos no llenan la memoria
+  const io = new IntersectionObserver((es) => es.forEach(async (x) => {
+    if (!x.isIntersecting) return; io.unobserve(x.target);
+    const pg = await doc.getPage(+x.target.dataset.p), v1 = pg.getViewport({ scale: 1 }), v = pg.getViewport({ scale: ancho / v1.width * dpr });
+    const c = document.createElement('canvas'); c.width = v.width; c.height = v.height; c.style.width = ancho + 'px'; c.setAttribute('aria-label', 'Página ' + x.target.dataset.p);
+    await pg.render({ canvasContext: c.getContext('2d'), viewport: v }).promise; x.target.style.height = ''; x.target.replaceChildren(c);
+  }), { rootMargin: '1200px' });
+  const v0 = (await doc.getPage(1)).getViewport({ scale: 1 });
+  for (let k = 1; k <= doc.numPages; k++) { const p = document.createElement('div'); p.className = 'pg'; p.dataset.p = k; p.style.width = ancho + 'px'; p.style.height = ancho * v0.height / v0.width + 'px'; m.append(p); io.observe(p); }
+}
+abrir().catch((e) => { console.error(e); msg('No se ha podido abrir el documento. Recarga la página.'); });
+</script>
+</body>
+</html>

@@ -4,7 +4,7 @@
    Las llamadas a Google las hace la función «google-gestion»; aquí solo se leen tablas (RLS) y se llaman RPC con auditoría.
    Quién: admin y marketing (google_gestores) toda la red; cada área manager sus salones (propone respuestas en Casos y,
    si se le permite, publica). */
-import { googleStorage } from './storage.js?v=6';
+import { googleStorage } from './storage.js?v=20261222s';
 import qrcode from './vendor/qrcode.js';
 
 let C, H;

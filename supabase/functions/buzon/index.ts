@@ -19,6 +19,8 @@
 // carpetaNueva (25/11): crea una carpeta en Outlook (nombre; dentro = carpeta madre opcional).
 // adjuntar / trozo / enviarBorrador (24/11): adjuntos al redactar (hasta 25 MB; los grandes en trozos por sesión de subida).
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { cifrar, descifrar } from "../_shared/cifrado.ts";
+import { sesionCompleta } from "../_shared/sesion.ts";
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SB_SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -133,8 +135,8 @@ async function ctxBox(acc: any): Promise<Ctx> {
   const c = tokCache.get(acc.owner);
   let token = c && c.exp > Date.now() + 120000 ? c.token : "";
   if (!token) {
-    const tok = await tokenRequest({ grant_type: "refresh_token", refresh_token: acc.refresh_token, scope: REFRESH_SCOPE });
-    if (tok.refresh_token) await db.from("graph_accounts").update({ refresh_token: tok.refresh_token }).eq("owner", acc.owner);
+    const tok = await tokenRequest({ grant_type: "refresh_token", refresh_token: await descifrar(acc.refresh_token), scope: REFRESH_SCOPE });
+    if (tok.refresh_token) await db.from("graph_accounts").update({ refresh_token: await cifrar(tok.refresh_token) }).eq("owner", acc.owner);
     token = tok.access_token;
     tokCache.set(acc.owner, { token, exp: Date.now() + (Number(tok.expires_in) || 3600) * 1000 });
   }
@@ -636,7 +638,7 @@ async function userFrom(req: Request) {
   const tok = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   if (!tok) return null;
   const { data } = await db.auth.getUser(tok);
-  return data.user || null;
+  return data.user && sesionCompleta(data.user, tok) ? data.user : null;
 }
 
 

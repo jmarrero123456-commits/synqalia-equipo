@@ -263,7 +263,8 @@
   }
 
   async function refresh(tab) { if (tab === 'empresa') S.adm = await call('admin'); if (tab === 'synqalia') S.own = await call('propietario'); S.yo = await call('estado'); render(); }
-  function descargar(r) {
+  async function descargar(r) {
+    const A = await import('./archivos.js?v=1'); if (!(await A.puedeExportar('ia-consumo', r.nombre))) return;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([r.csv], { type: 'text/csv;charset=utf-8' }));
     a.download = r.nombre; document.body.appendChild(a); a.click(); a.remove();
