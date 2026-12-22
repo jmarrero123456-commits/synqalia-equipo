@@ -91,7 +91,7 @@ export function pedirModal(ctx, tipo, local, marcas = [], onDone) {
       if (iguales.length) {
         rep.innerHTML = `<b>Puede que este salón ya exista.</b> Compruébalo antes de seguir:<ul>${iguales.map((l) => `<li><a href="#local-${+l.id}" target="_blank" rel="noopener">${esc(parecidoTxt(l))}</a></li>`).join('')}</ul>`;
         rep.hidden = false; btn.textContent = directo ? 'Es otro salón, guardar' : 'Es otro salón, enviar'; btn.disabled = false;
-        rep.scrollIntoView({ block: 'nearest' }); return;
+        btn.scrollIntoView({ block: 'nearest' }); return;
       }
     }
     const datos = alta ? { nombre: f.nombre.value.trim(), marca: f.marca.value.trim(), modelo: f.modelo.value, titular: f.titular.value.trim(), ciudad: f.ciudad.value.trim(), provincia: f.provincia.value.trim(), ...(iguales.length ? { parecidos: iguales.map(parecidoTxt) } : {}) } : {};
