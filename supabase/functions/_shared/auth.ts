@@ -20,13 +20,13 @@ export function clienteServicio(): SupabaseClient {
 }
 
 // Usuario de la petición (cabecera Authorization: Bearer …) con su empresa. null si no hay sesión o no es miembro.
-export async function usuarioDePeticion(req: Request): Promise<Usuario | null | 'no_miembro'> {
+export async function usuarioDePeticion(req: Request, { bloqueada = false } = {}): Promise<Usuario | null | 'no_miembro'> {
   const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
   if (!token) return null;
   const admin = clienteServicio();
   const { data: u } = await admin.auth.getUser(token);
   const email = u?.user?.email?.toLowerCase();
-  if (!email || !u?.user || !sesionCompleta(u.user, token)) return null;
+  if (!email || !u?.user || !(await sesionCompleta(u.user, token, { bloqueada }))) return null;
   const { data: m } = await admin.from('members').select('email,name,role,company_id').ilike('email', email).maybeSingle();
   if (!m) return 'no_miembro';
   return {

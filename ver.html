@@ -26,9 +26,9 @@ main{padding:16px;display:grid;gap:14px;justify-items:center}
 <body>
 <header><a href="mi.html">Synq<b>alia</b></a><span id="n"></span><button id="d" hidden>Descargar</button></header>
 <main id="m" aria-live="polite"><div class="msg">Abriendo el documento…</div></main>
-<script src="acceso.js?v=2"></script>
+<script src="acceso.js?v=3"></script>
 <script type="module">
-import { cliente, traer, bajar, nombreDe } from './archivos.js?v=1';
+import { cliente, traer, bajar, nombreDe } from './archivos.js?v=2';
 const q = new URLSearchParams(location.search), ref = q.get('ref') || '', nombre = q.get('n') || nombreDe(ref);
 const m = document.getElementById('m'), d = document.getElementById('d');
 const msg = (...t) => { const c = document.createElement('div'); c.className = 'msg'; t.forEach((x) => { const p = document.createElement('p'); p.textContent = x; c.append(p); }); m.replaceChildren(c); return c; };
@@ -44,7 +44,7 @@ async function abrir() {
   d.hidden = false;
   let r;
   try { r = await traer(ref, 'ver', nombre); }
-  catch (e) { if (e.codigo === 'sin_permiso' || e.codigo === 'limite') d.hidden = true; return msg(e.message + '.', ...(e.codigo === 'sin_vista' ? ['Pulsa «Descargar» para abrirlo en tu equipo.'] : [])); }
+  catch (e) { if (['sin_permiso', 'limite', 'llave'].includes(e.codigo)) d.hidden = true; return msg(e.message + '.', ...(e.codigo === 'sin_vista' ? ['Pulsa «Descargar» para abrirlo en tu equipo.'] : [])); }
   const tipo = r.headers.get('content-type') || '', bytes = new Uint8Array(await r.arrayBuffer());
   if (tipo.startsWith('image/')) {
     const [{ data: yo }, { data: adm }] = await Promise.all([sb.rpc('app_usuario_actual'), sb.rpc('app_es_admin_empresa')]);

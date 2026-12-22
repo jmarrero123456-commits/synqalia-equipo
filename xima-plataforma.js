@@ -138,7 +138,7 @@
   /* ---------- descargas ---------- */
   const downloads = {
     async save({ filename, data }) {
-      const A = await import('./archivos.js?v=1'); if (!(await A.puedeExportar('xima', filename || 'Xima'))) return;
+      const A = await import('./archivos.js?v=2'); if (!(await A.puedeExportar('xima', filename || 'Xima'))) return;
       const blob = data instanceof Blob ? data : new Blob([data]);
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename || 'archivo';
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);

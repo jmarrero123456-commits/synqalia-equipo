@@ -3,7 +3,7 @@
    En la ficha se guarda una referencia «sq:equipo/<board>/<item>/<nombre>», nunca un enlace público.
    Para abrir se usa ver(ref): el visor pasa por la función «archivos» (permiso, límite, marca de agua y registro, archivos.js).
    url(ref) es solo para que la aplicación use el archivo por dentro (fotos, sellar una factura). */
-import { urlInterna, borrar, verUrl } from './archivos.js?v=1';
+import { urlInterna, borrar, verUrl } from './archivos.js?v=2';
 const BUCKET = 'equipo';
 const PREFIX = 'sq:' + BUCKET + '/';
 export const isRef = (v) => typeof v === 'string' && v.startsWith(PREFIX);
@@ -103,8 +103,9 @@ export function nominasStorage(sb) {
   return {
     async upload(company, dni, name, file) {
       const path = `${safe(String(company))}/${safe(String(dni))}/${safe(name)}`;
-      const { error } = await sb.storage.from(NM_BUCKET).upload(path, file, { contentType: 'application/pdf', upsert: true });
-      if (error) throw error;
+      const { error } = await sb.storage.from(NM_BUCKET).upload(path, file, { contentType: 'application/pdf', upsert: false });
+      // misma ruta = mismo mes y mismo correo de RRHH: ya estaba subida
+      if (error && !/exists|duplicate/i.test(error.message)) throw error;
       return NM_PREFIX + path;
     },
     async url(ref) {

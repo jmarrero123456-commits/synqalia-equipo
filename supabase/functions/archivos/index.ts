@@ -21,6 +21,7 @@ const TIPOS: Record<string, string> = { pdf: 'application/pdf', jpg: 'image/jpeg
 const ext = (r: string) => (r.split('.').pop() || '').toLowerCase();
 const ERR: Record<string, [string, number]> = {
   sin_sesion: ['Inicia sesión', 401], sin_permiso: ['No tienes acceso a este archivo', 403], pedir: ['Necesitas permiso del administrador para descargar', 403],
+  llave: ['Confirma con tu huella o llave de seguridad', 403],
   limite: ['Has abierto demasiados archivos en la última hora. Se ha avisado al administrador.', 429], accion: ['Acción desconocida', 400], referencia: ['Archivo no válido', 400],
 };
 
@@ -71,7 +72,7 @@ Deno.serve(async (req) => {
     const suyo = createClient(env('SUPABASE_URL')!, env('SUPABASE_ANON_KEY')!, { auth: { persistSession: false }, global: { headers: { Authorization: 'Bearer ' + u.token } } });
     const { data: a, error } = await suyo.rpc('archivo_autorizar', { p_ref: ref, p_accion: b.op, p_nombre: b.nombre ? String(b.nombre) : null });
     if (error) throw error;
-    if (!a?.ok) { const [m, s] = ERR[a?.error] || ['No se ha podido abrir', 400]; return json({ error: m, codigo: a?.error, pendiente: !!a?.pendiente }, s); }
+    if (!a?.ok) { const [m, s] = ERR[a?.error] || ['No se ha podido abrir', 400]; return json({ error: m, codigo: a?.error, pendiente: !!a?.pendiente, registrada: !!a?.registrada }, s); }
     const db = clienteServicio();
     if (b.op === 'borrar') { await almacen(db).borrar(ref); return json({ ok: true }); }
     let bytes = await almacen(db).bajar(ref);

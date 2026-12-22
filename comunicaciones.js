@@ -2,7 +2,7 @@
    Para ti · Comunicados (leído / «Entendido») · Chat del equipo · Encuestas · Validaciones · Peticiones con aprobación · Registro.
    Todo pasa por funciones SQL com_* (comprueban empresa y grupo); los archivos, por lib/storage (comStorage, enlaces firmados).
    Se carga desde index.html (import) y recibe el contexto C. Ruta: #com-<grupo>~<sección>~<id>. */
-import { comStorage } from './storage.js?v=20261222s';
+import { comStorage } from './storage.js?v=20261222t';
 
 let C; // contexto de index.html
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -423,7 +423,7 @@ async function abrirArchivo(ref) {
 }
 function csv(rows) { return rows.map((r) => r.map((v) => { const s = String(v ?? ''); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';')).join('\n'); }
 async function descargar(nombre, texto) {
-  const A = await import('./archivos.js?v=1'); if (!(await A.puedeExportar('comunicaciones-' + nombre.split('-')[0], nombre))) return;
+  const A = await import('./archivos.js?v=2'); if (!(await A.puedeExportar('comunicaciones-' + nombre.split('-')[0], nombre))) return;
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + texto], { type: 'text/csv;charset=utf-8' })); a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 function exportarAcuse(sid, det) {

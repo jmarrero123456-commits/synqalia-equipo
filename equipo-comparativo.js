@@ -4,7 +4,7 @@
    y, pulsando un día, los salones de ese día. Mismo periodo que «Resumen» (F.rs) y mismos filtros de la página
    (área manager y perímetro, ya aplicados en S). Datos: equipo_venta_dia (total del salón por día, con IVA)
    pasado a sin IVA con la relación facturación / facturación neta de cada salón. RLS: cada AM solo sus locales. */
-import { festivo } from './equipo-resumen.js?v=20261222s';
+import { festivo } from './equipo-resumen.js?v=20261222t';
 
 const iso = (d) => d.toLocaleDateString('sv-SE');
 const addD = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
@@ -203,7 +203,7 @@ export async function render(box, x) {
   box.querySelector('#cp-d1').addEventListener('change', go);
   box.querySelectorAll('[data-med]').forEach((b) => b.addEventListener('click', () => { P.med = b.dataset.med; again(); }));
   box.querySelectorAll('[data-zona]').forEach((b) => b.addEventListener('click', () => { P.zona = b.dataset.zona; P.dia = ''; again(); }));
-  box.querySelector('#cp-imp').addEventListener('click', async () => { const A = await import('./archivos.js?v=1'); if (await A.puedeExportar('dashboard-comparativo', 'Dashboard · comparativo')) window.print(); });
+  box.querySelector('#cp-imp').addEventListener('click', async () => { const A = await import('./archivos.js?v=2'); if (await A.puedeExportar('dashboard-comparativo', 'Dashboard · comparativo')) window.print(); });
   box.querySelectorAll('#cp-tab tbody tr[data-d]').forEach((tr) => tr.addEventListener('click', () => { P.dia = P.dia === tr.dataset.d ? '' : tr.dataset.d; again(); setTimeout(() => box.querySelector('#cp-det')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }));
   box.querySelector('#cp-cerrar')?.addEventListener('click', () => { P.dia = ''; again(); });
 }

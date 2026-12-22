@@ -534,7 +534,7 @@ async function userFrom(req: Request) {
   const tok = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   if (!tok) return null;
   const { data } = await db.auth.getUser(tok);
-  return data.user && sesionCompleta(data.user, tok) ? data.user : null;
+  return data.user && (await sesionCompleta(data.user, tok)) ? data.user : null;
 }
 async function accion(ctx: Ctx, b: any) {
   switch (b.op) {

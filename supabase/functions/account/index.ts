@@ -1,6 +1,7 @@
 // Synqalia · función account: activar una cuenta con código de invitación y reiniciar el acceso (solo administradores).
 // El código caduca a los 14 días y se bloquea tras 5 fallos (invitacion_comprobar, SQL estándar).
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { sesionCompleta } from '../_shared/sesion.ts';
 
 const MIN_CLAVE = 12;
 const cors = {
@@ -9,11 +10,6 @@ const cors = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, 'Content-Type': 'application/json' } });
-
-// Nivel de la sesión (aal2 = con doble verificación). El token ya lo ha validado getUser.
-function nivel(token: string): string {
-  try { return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).aal || ''; } catch { return ''; }
-}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -42,7 +38,7 @@ Deno.serve(async (req) => {
   const { data: u } = await admin.auth.getUser(token);
   const caller = u?.user?.email?.toLowerCase();
   if (!caller) return json({ error: 'No autorizado' }, 401);
-  if (u!.user!.factors?.some((f) => f.status === 'verified') && nivel(token) !== 'aal2') return json({ error: 'Falta la doble verificación' }, 403);
+  if (!(await sesionCompleta(u!.user!, token))) return json({ error: 'Falta la doble verificación o Synqalia está bloqueada' }, 403);
   const { data: me } = await admin.from('members').select('role, company_id').eq('email', caller).maybeSingle();
   if (me?.role !== 'admin') return json({ error: 'Solo administradores' }, 403);
 
