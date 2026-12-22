@@ -3,7 +3,7 @@
    En la ficha se guarda una referencia «sq:equipo/<board>/<item>/<nombre>», nunca un enlace público.
    Para abrir se usa ver(ref): el visor pasa por la función «archivos» (permiso, límite, marca de agua y registro, archivos.js).
    url(ref) es solo para que la aplicación use el archivo por dentro (fotos, sellar una factura). */
-import { urlInterna, borrar, verUrl } from './archivos.js?v=1';
+import { urlInterna, borrar, verUrl } from './archivos.js?v=2';
 const BUCKET = 'equipo';
 const PREFIX = 'sq:' + BUCKET + '/';
 export const isRef = (v) => typeof v === 'string' && v.startsWith(PREFIX);
@@ -103,8 +103,9 @@ export function nominasStorage(sb) {
   return {
     async upload(company, dni, name, file) {
       const path = `${safe(String(company))}/${safe(String(dni))}/${safe(name)}`;
-      const { error } = await sb.storage.from(NM_BUCKET).upload(path, file, { contentType: 'application/pdf', upsert: true });
-      if (error) throw error;
+      const { error } = await sb.storage.from(NM_BUCKET).upload(path, file, { contentType: 'application/pdf', upsert: false });
+      // misma ruta = mismo mes y mismo correo de RRHH: ya estaba subida
+      if (error && !/exists|duplicate/i.test(error.message)) throw error;
       return NM_PREFIX + path;
     },
     async url(ref) {
@@ -133,6 +134,22 @@ export function googleStorage(sb) {
       const { data, error } = await sb.storage.from(GG_BUCKET).createSignedUrl(ref.slice(GG_PREFIX.length), seconds);
       if (error) throw error;
       return data.signedUrl;
+    },
+  };
+}
+
+/* Capturas y PDF del buzón de mejoras. Bucket privado «mejoras», ruta <empresa>/<persona>/<marca>-<nombre>.
+   Solo se sube: para abrirlos se pasa por la función «archivos», que comprueba que la propuesta es suya o es el administrador. */
+const MJ_BUCKET = 'mejoras';
+export function mejorasStorage(sb) {
+  return {
+    async upload(file) {
+      const [{ data: emp, error: e1 }, { data: s }] = await Promise.all([sb.rpc('app_empresa_actual'), sb.auth.getSession()]);
+      if (e1 || !emp || !s?.session) throw e1 || new Error('Vuelve a entrar en Synqalia');
+      const path = `${emp}/${s.session.user.id}/${Date.now()}-${safe(file.name)}`;
+      const { error } = await sb.storage.from(MJ_BUCKET).upload(path, file, { contentType: file.type, upsert: false });
+      if (error) throw error;
+      return 'sq:' + MJ_BUCKET + '/' + path;
     },
   };
 }

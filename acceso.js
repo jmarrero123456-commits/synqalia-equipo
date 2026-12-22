@@ -10,7 +10,7 @@
     async nivel() { const { data, error } = await sb.auth.mfa.getAuthenticatorAssuranceLevel(); if (error) throw error; return data; },
     async factores() { const { data, error } = await sb.auth.mfa.listFactors(); if (error) throw error; return data; },
     async quitar(id) { const { error } = await sb.auth.mfa.unenroll({ factorId: id }); if (error) throw error; },
-    async alta() { const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', issuer: 'Synqalia', friendlyName: 'Móvil ' + new Date().toISOString().slice(0, 16) }); if (error) throw error; return { id: data.id, qr: data.totp.qr_code, clave: data.totp.secret }; },
+    async alta() { const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', issuer: 'Synqalia', friendlyName: 'Móvil ' + new Date().toISOString() }); if (error) throw error; return { id: data.id, qr: data.totp.qr_code, clave: data.totp.secret }; },
     async comprobar(id, code) { const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: id, code }); if (error) throw error; },
     async salir() { await sb.auth.signOut({ scope: 'local' }); },
   });
@@ -21,7 +21,7 @@
 .sqa input{font:600 24px/1 ui-monospace,monospace;letter-spacing:.3em;text-align:center;padding:12px;border:1px solid #b8c0cc;border-radius:10px;width:100%;box-sizing:border-box;background:#fff;color:#0b0e13}
 .sqa button{font:600 15px system-ui,sans-serif;padding:12px;border:0;border-radius:10px;background:#0b6b62;color:#fff;cursor:pointer}.sqa button[disabled]{opacity:.55}
 .sqa button.l{background:none;color:#0b6b62;padding:4px}.sqa .e{color:#b42318;min-height:1.4em}`;
-  const texto = (e) => { const m = String(e && e.message || e); return /invalid totp|invalid.*code/i.test(m) ? 'El código no es correcto o ha caducado. Escribe el que sale ahora.' : /rate|too many/i.test(m) ? 'Demasiados intentos. Espera un minuto.' : m; };
+  const texto = (e) => { const m = String(e && e.message || e); return /factor.*not found/i.test(m) || (e && e.code === 'mfa_factor_not_found') ? 'Este código QR ya no vale. Recarga la página, borra Synqalia de la aplicación del móvil y escanea el nuevo.' : /invalid totp|invalid.*code/i.test(m) ? 'El código no es correcto o ha caducado. Escribe el que sale ahora.' : /rate|too many/i.test(m) ? 'Demasiados intentos. Espera un minuto.' : m; };
   const deRed = (e) => !navigator.onLine || (e && (e.name === 'AuthRetryableFetchError' || e.status === 0 || /failed to fetch|network|load failed/i.test(String(e.message || e))));
 
   const estilo = () => { if (!document.getElementById('sqa-css')) { const st = document.createElement('style'); st.id = 'sqa-css'; st.textContent = CSS; document.head.appendChild(st); } };
@@ -64,7 +64,8 @@
     const { data: exige, error } = await sb.rpc('doble_verificacion_requerida');
     if (error) throw error;
     if (!exige) return;
-    for (const f of (await p.factores()).all.filter((x) => x.status !== 'verified')) await p.quitar(f.id).catch(() => {});
+    // solo se limpian altas a medias de hace más de una hora: borrar una reciente anula el QR que la persona tiene en otra pestaña
+    for (const f of (await p.factores()).all.filter((x) => x.status !== 'verified' && Date.now() - Date.parse(x.created_at) > 36e5)) await p.quitar(f.id).catch(() => {});
     let a;
     try { a = await p.alta(); }
     catch (e) { if (e && e.code === 'mfa_totp_enroll_not_enabled') { console.warn('Doble verificación apagada en el servidor de acceso'); return; } throw e; }
@@ -84,5 +85,7 @@
   }
   let en;
   // Sin conexión se deja abrir la copia del dispositivo: sin red no se puede pedir ningún dato nuevo.
-  window.__sqAcceso = (sb) => (en = en || comprobar(sb).catch((e) => { en = null; if (deRed(e)) return; fallo(e); throw e; }));
+  // Después, el bloqueo por inactividad (bloqueo.js): vuelve cuando la sesión está abierta.
+  const entrar = async (sb) => { let red = true; try { await comprobar(sb); } catch (e) { if (!deRed(e)) throw e; red = false; } await (await import('./bloqueo.js?v=1')).vigilar(sb, { proveedor: proveedor(sb), red }); };
+  window.__sqAcceso = (sb) => (en = en || entrar(sb).catch((e) => { en = null; if (deRed(e)) return; fallo(e); throw e; }));
 })();

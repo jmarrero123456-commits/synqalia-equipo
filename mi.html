@@ -1795,7 +1795,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   <main id="view-ia" class="view" hidden></main>
 </div>
 
-<script src="acceso.js?v=1"></script>
+<script src="acceso.js?v=3"></script>
 <script>
 /* Synqalia · capa de plataforma para «Mi trabajo».
    Ofrece la misma interfaz que usaba el artifact (claude.use('db' | 'assets' | 'dictation' | 'downloads' | 'sample'))
@@ -1952,7 +1952,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   /* ---------- descargas ---------- */
   const downloads = {
     async save({ filename, data }) {
-      const A = await import('./archivos.js?v=1'); if (!(await A.puedeExportar('mi', filename || 'Mi espacio'))) return;
+      const A = await import('./archivos.js?v=2'); if (!(await A.puedeExportar('mi', filename || 'Mi espacio'))) return;
       const blob = data instanceof Blob ? data : new Blob([data]);
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename || 'archivo';
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -7203,12 +7203,13 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <script src="buzon.js?v=20261203a2" defer></script>
 <script src="sesion.js?v=20261207a" defer></script>
 <script src="asistente.js?v=20261207b" defer></script>
-<script src="ia-saldo.js?v=20261222s" defer></script>
+<script src="ia-saldo.js?v=20261222t" defer></script>
 <script src="voz.js?v=20261206a" defer></script>
 <script src="compartir.js?v=20261128a" defer></script>
 <script src="obras-aprobar.js?v=20261201a" defer></script>
 <script src="avisos-inicio.js?v=20261216a" defer></script>
 <script src="campana.js?v=20261216a" defer></script>
+<script src="mejoras.js?v=20261222a" defer></script>
 <script>/* Fold abierto y pantallas medianas (561–699 px): la barra de secciones va abajo, igual que en el móvil.
    Copia en tiempo de carga las reglas del móvil (max-width: 560px) de la barra de abajo, «Más» y la franja de arriba. */
 (function () {

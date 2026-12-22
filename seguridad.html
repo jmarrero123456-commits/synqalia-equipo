@@ -25,17 +25,18 @@ button.ok{background:var(--ok);border-color:var(--ok);color:#fff}button.bad{colo
 <body>
 <header><a href="mi.html">Synq<b>alia</b></a><span style="opacity:.75">Seguridad y descargas</span></header>
 <main><h1 id="t">Descargas</h1><div id="e" role="alert"></div><div id="m" style="display:grid;gap:18px"><p class="muted">Cargando…</p></div></main>
-<script src="acceso.js?v=1"></script>
+<script src="acceso.js?v=3"></script>
 <script type="module">
 import { instalar } from './ordenar.js?v=3'; instalar();
-import { cliente, bajar, verUrl } from './archivos.js?v=1';
+import { cliente, bajar, verUrl, pregunta } from './archivos.js?v=2';
+import * as huella from './huella.js?v=1';
 const $ = (s) => document.querySelector(s), esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fh = (d) => d ? new Date(d).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '';
 const ACC = { ver: 'Vio', descargar: 'Descargó', proceso: 'Usó en la aplicación', exportar: 'Exportó', borrar: 'Borró', denegado: 'Acceso denegado', cortado: 'Cortado por el límite' };
 const EST = { pendiente: 'Pendiente', aprobada: 'Aprobada', rechazada: 'Rechazada' };
-let sb, P;
+let sb, P, L;
 const err = (e) => { $('#e').textContent = e ? e.message || String(e) : ''; };
-async function carga() { const { data, error } = await sb.rpc('seguridad_panel'); if (error) throw error; P = data; pinta(); }
+async function carga() { const { data, error } = await sb.rpc('seguridad_panel'); if (error) throw error; P = data; if (P.admin) L = await huella.lista(); pinta(); }
 function pinta() {
   const pe = P.peticiones.filter((p) => p.estado === 'pendiente'), ya = P.peticiones.filter((p) => p.estado !== 'pendiente');
   const viva = (p) => p.estado === 'aprobada' && new Date(p.caduca_at) > new Date();
@@ -44,13 +45,19 @@ function pinta() {
   $('#m').innerHTML = `<section><h2>${P.admin ? 'Por decidir' : 'Pendientes'}${pe.length ? ' · ' + pe.length : ''}</h2>${pe.map((p) => `<div class="pet"><div><b>${esc(p.nombre)}</b><p>${P.admin ? esc(p.persona) + ' · ' : ''}${fh(p.created_at)}</p></div><div>«${esc(p.motivo)}»</div>
       ${P.admin ? `<div class="row"><button class="ok" data-si="${p.id}">Aprobar</button><button class="bad" data-no="${p.id}">Rechazar</button>${p.ref.startsWith('sq:') ? `<a href="${esc(verUrl(p.ref, p.nombre))}" target="_blank" rel="noopener">Ver el archivo</a>` : ''}</div>` : ''}</div>`).join('') || `<p class="muted">${P.admin ? 'Nadie está esperando permiso para descargar.' : 'No tienes peticiones pendientes.'}</p>`}</section>
     ${hist ? `<section><h2>Decididas</h2>${hist}</section>` : ''}
-    ${P.admin ? `<section><h2>Alertas</h2>${P.alertas.length ? `<div class="w"><table><thead><tr><th>Fecha</th><th>Qué ha pasado</th></tr></thead><tbody>${P.alertas.map((a) => `<tr><td class="d" data-sort="${esc(a.created_at)}">${fh(a.created_at)}</td><td><b>${esc(a.titulo)}</b><br>${esc(a.texto)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Sin alertas.</p>'}</section>
-    <section><h2>Límites</h2><form id="lim" class="row" style="align-items:end"><label>Avisarme a partir de<input name="a" type="number" min="1" max="10000" required value="${P.ajustes.avisar_hora}"></label><label>Cortar a partir de<input name="c" type="number" min="1" max="10000" required value="${P.ajustes.cortar_hora}"></label><label>Horas para descargar<input name="h" type="number" min="1" max="720" required value="${P.ajustes.permiso_horas}"></label><button>Guardar</button></form><p class="muted" style="margin-top:8px">Archivos por persona y hora. Tu cuenta de administrador se corta a los ${P.ajustes.cortar_admin}.</p></section>
+    ${P.admin ? `<section><h2>Huella y llaves de seguridad</h2><p class="muted" style="margin-bottom:10px">Desbloquean Synqalia y hacen falta para abrir nóminas y contratos.${L.llaves.length === 1 ? ' Registra un segundo dispositivo por si pierdes el primero.' : ''}</p>${L.llaves.length ? `<div class="w"><table><thead><tr><th>Dispositivo</th><th>Registrado</th><th>Último uso</th><th></th></tr></thead><tbody>${L.llaves.map((l) => `<tr><td>${esc(l.nombre)}</td><td class="d" data-sort="${esc(l.creada)}">${fh(l.creada)}</td><td class="d" data-sort="${esc(l.usada || '')}">${fh(l.usada)}</td><td><button class="bad" data-quita="${esc(l.id)}">Quitar</button></td></tr>`).join('')}</tbody></table></div>` : ''}<button data-llave style="margin-top:10px">Registrar este dispositivo</button></section>
+    <section><h2>Alertas</h2>${P.alertas.length ? `<div class="w"><table><thead><tr><th>Fecha</th><th>Qué ha pasado</th></tr></thead><tbody>${P.alertas.map((a) => `<tr><td class="d" data-sort="${esc(a.created_at)}">${fh(a.created_at)}</td><td><b>${esc(a.titulo)}</b><br>${esc(a.texto)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Sin alertas.</p>'}</section>
+    <section><h2>Límites</h2><form id="lim" class="row" style="align-items:end"><label>Avisarme a partir de<input name="a" type="number" min="1" max="10000" required value="${P.ajustes.avisar_hora}"></label><label>Cortar a partir de<input name="c" type="number" min="1" max="10000" required value="${P.ajustes.cortar_hora}"></label><label>Horas para descargar<input name="h" type="number" min="1" max="720" required value="${P.ajustes.permiso_horas}"></label><label>Minutos sin uso<input name="m" type="number" min="1" max="60" required value="${P.ajustes.bloqueo_min}"></label><button>Guardar</button></form><p class="muted" style="margin-top:8px">Avisos y cortes, en archivos por persona y hora. Synqalia se bloquea tras los minutos sin uso. Tu cuenta de administrador se corta a los ${P.ajustes.cortar_admin}.</p></section>
     <section><h2>Registro de accesos</h2>${P.accesos.length ? `<div class="w"><table><thead><tr><th>Fecha</th><th>Persona</th><th>Acción</th><th>Archivo</th></tr></thead><tbody>${P.accesos.map((a) => `<tr><td class="d" data-sort="${esc(a.created_at)}">${fh(a.created_at)}</td><td>${esc(a.persona)}</td><td class="${a.accion}">${ACC[a.accion] || esc(a.accion)}</td><td>${esc(a.nombre)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Todavía no hay accesos.</p>'}</section>` : ''}`;
 }
 document.addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-si],[data-no],[data-baja]'); if (!b) return; err(); b.disabled = true;
+  const b = e.target.closest('[data-si],[data-no],[data-baja],[data-llave],[data-quita]'); if (!b) return; err(); b.disabled = true;
   try {
+    if ('llave' in b.dataset || b.dataset.quita) {
+      const nom = L.llaves.find((l) => l.id === b.dataset.quita)?.nombre;
+      if (b.dataset.quita ? await pregunta(`¿Quitar «${nom}»?`, 'Ese dispositivo dejará de servir para abrir nóminas y contratos.', 'Quitar') && await huella.quitar(b.dataset.quita) : await huella.registrar()) await carga(); else b.disabled = false;
+      return;
+    }
     if (b.dataset.baja) { const p = P.peticiones.find((x) => x.id === +b.dataset.baja); await bajar(p.ref, p.nombre); b.disabled = false; return; }
     const { error } = await sb.rpc('descarga_decidir', { p_id: +(b.dataset.si || b.dataset.no), p_aprobar: !!b.dataset.si }); if (error) throw error;
     await carga();
@@ -58,7 +65,7 @@ document.addEventListener('click', async (e) => {
 });
 document.addEventListener('submit', async (e) => {
   if (e.target.id !== 'lim') return; e.preventDefault(); err(); const f = new FormData(e.target);
-  try { const { error } = await sb.rpc('seguridad_ajustar', { p_avisar: +f.get('a'), p_cortar: +f.get('c'), p_horas: +f.get('h') }); if (error) throw error; await carga(); } catch (x) { err(x); }
+  try { const { error } = await sb.rpc('seguridad_ajustar', { p_avisar: +f.get('a'), p_cortar: +f.get('c'), p_horas: +f.get('h'), p_minutos: +f.get('m') }); if (error) throw error; await carga(); } catch (x) { err(x); }
 });
 (async () => {
   sb = await cliente(); const { data } = await sb.auth.getSession();

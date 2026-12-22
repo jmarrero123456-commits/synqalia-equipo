@@ -37,11 +37,11 @@ a{color:var(--accent)}
 <body>
 <header><a href="mi.html">Synq<b>alia</b></a><span style="opacity:.7;font-size:13px">Aprobación de obra</span></header>
 <main id="main"><div class="card"><p class="msg">Cargando…</p></div></main>
-<script src="acceso.js?v=1"></script>
+<script src="acceso.js?v=3"></script>
 <script type="module">
 import { instalar as ordenarTablas } from './ordenar.js?v=3'; ordenarTablas();
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { obrasStorage } from './storage.js?v=20261222s';
+import { obrasStorage } from './storage.js?v=20261222t';
 const sb = createClient('https://bijxbyoahhbvvegvwrlu.supabase.co', 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6');
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

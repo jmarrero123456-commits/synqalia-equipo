@@ -23,10 +23,10 @@ const hoy = () => new Date().toISOString().slice(0, 10);
 const fd = (d) => (d ? C.fmtD(String(d).slice(0, 10)) : '');
 const quien = (e) => (e ? C.member(e)?.name || e : '');
 const uid = () => Math.random().toString(36).slice(2, 10);
-import { teamStorage, obrasStorage, isObraRef, isRef, refName } from './storage.js?v=20261222s';
+import { teamStorage, obrasStorage, isObraRef, isRef, refName } from './storage.js?v=20261222t';
 /* Todo lo que se pasa a pago va a este buzón de financiero (Jaime, 18/12/2026), siempre con el PDF validado adjunto. */
 export const FACTURAS_MAIL = 'facturas@correo-provalliance.es';
-import * as OC from './obra-coste.js?v=20261222s';
+import * as OC from './obra-coste.js?v=20261222t';
 
 const TIPOS = ['obras', 'mantenimiento', 'clima'];
 export const isWorksBoard = (b) => TIPOS.includes(b?.settings?.tipo);
@@ -754,7 +754,7 @@ export function bindDrawer(root, b, it, rerender) {
   if (MISUP === undefined && root.querySelector('.ob-facs')) cargarSup().then((s) => { if (s) rerender(); });
   /* Portal de proveedores (18/12/2026): solicitudes, ofertas, facturas y reclamaciones de la ficha.
      reclamarPortal: apunta la reclamación del proveedor en la línea y la reenvía a financiero con el correo de siempre. */
-  if (root.querySelector('.pv[data-pv]')) import('./proveedores-equipo.js?v=20261222s').then((PV) => PV.montar(root, {
+  if (root.querySelector('.pv[data-pv]')) import('./proveedores-equipo.js?v=20261222t').then((PV) => PV.montar(root, {
     C, b, it, rerender, eur, fd, quien, teamStorage, categorias: OC.CATEGORIAS,
     reclamarPortal: async (lineaId, quienTxt, nota) => {
       const list = facturas(C.S.items.find((x) => x.id === it.id) || it).map((x) => ({ ...x })); const f = list.find((x) => x.id === lineaId);
