@@ -4,7 +4,7 @@
    - Cierres mensuales (cifras de Maxneo, importadas de Excel sin API) con el comentario del AM.
    Todo cuelga del local (local_id). Quién ve y escribe lo decide el servidor (local_ve / red_permisos «historial»).
    Fotos por lib/storage (bucket privado «red», enlaces firmados que caducan). */
-import { redStorage, isRedRef } from './storage.js?v=4';
+import { redStorage, isRedRef } from './storage.js?v=20261222s';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -106,7 +106,7 @@ export async function fichaSeguimiento(el, localId, puede, ctx, again) {
   C.S.sgNueva = null;
   // fotos con enlace firmado
   const st = redStorage(sb);
-  el.querySelectorAll('img[data-foto]').forEach(async (im) => { try { if (isRedRef(im.dataset.foto)) { im.src = await st.url(im.dataset.foto, 3600); im.onclick = () => window.open(im.src, '_blank', 'noopener'); } } catch (e) { im.alt = 'sin acceso'; } });
+  el.querySelectorAll('img[data-foto]').forEach(async (im) => { try { if (isRedRef(im.dataset.foto)) { im.src = await st.url(im.dataset.foto); im.onclick = () => window.open(st.ver(im.dataset.foto), '_blank', 'noopener'); } } catch (e) { im.alt = 'sin acceso'; } });
   // formulario
   const f = el.querySelector('#sg-f');
   if (f) {

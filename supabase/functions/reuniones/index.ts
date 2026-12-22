@@ -12,6 +12,8 @@
 // Usa el mismo token de Microsoft que la función «graph» (permisos ya aprobados: Mail.ReadWrite y Calendars.ReadWrite).
 // Tras crear una reunión pide a «graph» una sincronización rápida de la agenda para que salga al momento en synqalia.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { cifrar, descifrar } from "../_shared/cifrado.ts";
+import { sesionCompleta } from "../_shared/sesion.ts";
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SB_SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -67,8 +69,8 @@ async function gAll(ctx: Ctx, path: string, prefer: string[] = [], max = 500) {
   return out;
 }
 async function ctxFor(acc: any): Promise<Ctx> {
-  const tok = await tokenRequest({ grant_type: "refresh_token", refresh_token: acc.refresh_token, scope: REFRESH_SCOPE });
-  if (tok.refresh_token) await db.from("graph_accounts").update({ refresh_token: tok.refresh_token }).eq("owner", acc.owner);
+  const tok = await tokenRequest({ grant_type: "refresh_token", refresh_token: await descifrar(acc.refresh_token), scope: REFRESH_SCOPE });
+  if (tok.refresh_token) await db.from("graph_accounts").update({ refresh_token: await cifrar(tok.refresh_token) }).eq("owner", acc.owner);
   const ctx: Ctx = { owner: acc.owner, token: tok.access_token, me: null };
   ctx.me = await g(ctx, "/me?$select=id,displayName,userPrincipalName,mail");
   return ctx;
@@ -287,7 +289,7 @@ Deno.serve(async (req) => {
   if (!jwt) return json({ error: "Inicia sesión" }, 401);
   const { data: ud } = await db.auth.getUser(jwt);
   const user = ud.user;
-  if (!user) return json({ error: "Inicia sesión" }, 401);
+  if (!user || !sesionCompleta(user, jwt)) return json({ error: "Inicia sesión" }, 401);
   const { data: member } = await db.from("members").select("email").eq("email", (user.email || "").toLowerCase()).maybeSingle();
   if (!member) return json({ error: "No eres miembro de synqalia" }, 403);
   const body = await req.json().catch(() => ({}));

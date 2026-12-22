@@ -42,7 +42,7 @@ function cmp(a, b) {
   return a.t.localeCompare(b.t, 'es', { numeric: true });
 }
 function cabeceras(table) { const tr = table.tHead?.rows[table.tHead.rows.length - 1]; return tr ? [...tr.cells] : []; }
-function clave(table) { return location.hash + '|' + cabeceras(table).map((th) => limpio(th.textContent).replace(/[▲▼]/g, '')).join('|'); }
+function clave(table) { return location.hash + '|' + cabeceras(table).map((th) => limpio(th.textContent.replace(/[▲▼]/g, ''))).join('|'); }
 function indice(th) { let i = 0; for (const c of th.parentElement.cells) { if (c === th) return i; i += c.colSpan || 1; } return -1; }
 function celda(tr, col) { let i = 0; for (const c of tr.cells) { if (i === col) return c; i += c.colSpan || 1; if (i > col) return null; } return null; }
 

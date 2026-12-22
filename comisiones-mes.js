@@ -5,7 +5,7 @@
      que quedan, quitando las vacaciones anotadas como incidencia; con 1 o 2 semanas de vacaciones en el mes
      se usa la hoja de vacaciones de su sistema.
    No sabemos qué días libra cada uno: el ritmo es por día laborable del salón, no por día trabajado. */
-import { calcularSistema, tramosDelMes } from './comisiones.js?v=4';
+import { calcularSistema, tramosDelMes } from './comisiones.js?v=6';
 
 // Festivos nacionales y de Canarias (los locales no están). Ampliar cada año.
 const FESTIVOS = new Set([

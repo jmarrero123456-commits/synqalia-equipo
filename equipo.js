@@ -6,10 +6,10 @@
 
 import * as RK from './equipo-ranking.js?v=16';
 import * as DIA from './equipo-dia.js?v=2';
-import * as RS from './equipo-resumen.js?v=11';
-import * as CP from './equipo-comparativo.js?v=4';
-import { calcularSistema } from './comisiones.js?v=4';
-import { prevision, cobraServicios, hastaDeCarga } from './comisiones-mes.js?v=1';
+import * as RS from './equipo-resumen.js?v=20261222s';
+import * as CP from './equipo-comparativo.js?v=20261222s';
+import { calcularSistema } from './comisiones.js?v=6';
+import { prevision, cobraServicios, hastaDeCarga } from './comisiones-mes.js?v=3';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -88,15 +88,62 @@ function css() {
   document.head.appendChild(s);
 }
 
-async function todo(q) { const out = []; for (let f = 0; ; f += 1000) { const { data, error } = await q().range(f, f + 999); if (error) throw error; out.push(...(data || [])); if (!data || data.length < 1000) break; } return out; }
+// Páginas de 1.000 filas; si hay más de una, de 3 en 3 a la vez (antes de una en una: el Dashboard tardaba ~11 s; Jaime, 21/12).
+async function todo(q) {
+  const out = [];
+  const { data, error } = await q().range(0, 999); if (error) throw error;
+  out.push(...(data || [])); if (out.length < 1000) return out; // casi siempre cabe en la primera página
+  for (let f = 1000; ; f += 3000) {
+    const rs = await Promise.all([0, 1, 2].map((i) => q().range(f + i * 1000, f + i * 1000 + 999)));
+    for (const r of rs) { if (r.error) throw r.error; out.push(...(r.data || [])); }
+    if (rs.some((r) => !r.data || r.data.length < 1000)) return out;
+  }
+}
 
+let DCACHE = { k: '', t: 0, D: null };
+// Copia de los datos del año en el navegador (IndexedDB, por persona y «Ver como»): al abrir Salones propios se pinta
+// al momento con la última copia y se refresca por detrás (Jaime, 21/12: «tiene que ser instantáneo»).
+const IDB = {
+  db: null,
+  abrir() { if (this.db) return this.db; this.db = new Promise((ok, ko) => { const r = indexedDB.open('sq-equipo', 1); r.onupgradeneeded = () => r.result.createObjectStore('d'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); }).catch(() => null); return this.db; },
+  async get(k) { const db = await this.abrir(); if (!db) return null; return new Promise((ok) => { const q = db.transaction('d').objectStore('d').get(k); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }); },
+  async put(k, v) { const db = await this.abrir(); if (!db) return; try { db.transaction('d', 'readwrite').objectStore('d').put(v, k); } catch { /* copia opcional */ } },
+};
+const claveD = (anio) => [EMPRESA(), C.S.me?.email || '', JSON.stringify(C.S.verComo || null), C.S.me?.role || '', anio].join('|');
+let PRE = null; // carga en curso (precarga o refresco), para no pedir dos veces lo mismo
+function leerFresco(anio) {
+  const k = claveD(anio);
+  if (PRE && PRE.k === k) return PRE.p;
+  const p = cargarDatos(anio).then((D) => { DCACHE = { k, t: Date.now(), D }; IDB.put(k, { t: Date.now(), D }); return D; }).finally(() => { if (PRE && PRE.p === p) PRE = null; });
+  PRE = { k, p }; return p;
+}
+// index.html lo llama al arrancar Synqalia y cada 4 minutos: el Dashboard abre siempre con datos ya leídos.
+export function precargar(ctx, maxEdad = 300000) {
+  C = ctx || C; if (!C?.S?.me) return;
+  const anio = C.S.eqF?.anio || new Date().getFullYear(); const k = claveD(anio);
+  if ((DCACHE.k === k && Date.now() - DCACHE.t < maxEdad) || (PRE && PRE.k === k)) return;
+  leerFresco(anio).catch(() => {});
+}
 /* ---------- datos ---------- */
+// Estilistas y desgloses del año en una sola consulta (función equipo_anio): por páginas, cada una releía el año entero
+// y saturaba la base de datos. Las filas llegan como listas, en este orden.
+const COLS = {
+  prof: 'mx_shop,local_id,mes,prof_id,nombre,categoria,servicios,productos,total_py,servicios_py,productos_py,ocupacion,ocupacion_py,horas,horas_ocupadas,horas_py,tickets,tickets_py,tickets_producto,tickets_producto_py,unidades_producto,tickets_mujer,tickets_hombre,horas_ocupadas_py,tmm,tmh,tkx'.split(','),
+  desglose: 'mx_shop,mes,tipo,etiqueta,importe,importe_py,unidades,ex_tickets,ex_eje'.split(','),
+};
+async function filasAnio(anio, que) {
+  const pide = () => C.sb.rpc('equipo_anio', { p_anio: anio, p_que: que });
+  let { data, error } = await pide();
+  if (error?.code === '57014') { await new Promise((ok) => setTimeout(ok, 2000)); ({ data, error } = await pide()); } // cortada por tiempo: otra vez
+  if (error) throw error;
+  return (data || []).map((f) => { const o = {}; COLS[que].forEach((c, i) => { o[c] = f[i]; }); return o; });
+}
 async function cargarDatos(anio) {
   const co = EMPRESA(); const d0 = `${anio}-01-01`, d1 = `${anio}-12-31`;
   let [sal, prof, des, locs, cg, fr, pyg] = await Promise.all([
     todo(() => C.sb.from('equipo_salon_mes').select('mx_shop,local_id,salon,marca,cluster,mes,facturacion,facturacion_py,facturacion_neta,tickets,tickets_py,carga_id,extra').eq('company_id', co).gte('mes', d0).lte('mes', d1).order('id')),
-    todo(() => C.sb.from('equipo_prof_mes').select('mx_shop,local_id,mes,prof_id,nombre,categoria,servicios,productos,total_py,servicios_py,productos_py,ocupacion,ocupacion_py,horas,horas_ocupadas,horas_py,tickets,tickets_py,tickets_producto,tickets_producto_py,unidades_producto,tickets_mujer,tickets_hombre,horas_ocupadas_py,tmm:extra->tm_m,tmh:extra->tm_h,tkx:extra->tk_x').eq('company_id', co).gte('mes', d0).lte('mes', d1).order('id')),
-    todo(() => C.sb.from('equipo_desglose_mes').select('mx_shop,mes,tipo,prof_id,etiqueta,importe,importe_py,unidades,extra').eq('company_id', co).eq('prof_id', '').in('tipo', ['familia_servicio', 'marca_producto']).gte('mes', d0).lte('mes', d1).order('id')),
+    filasAnio(anio, 'prof'),
+    filasAnio(anio, 'desglose'),
     todo(() => C.sb.from('locales').select('id,nombre,marca,ciudad,responsable,responsable_email,propio,estado').eq('company_id', co).order('id')),
     C.sb.from('equipo_cargas').select('*').eq('company_id', co).order('created_at', { ascending: false }).limit(5),
     C.sb.from('equipo_cargas').select('id').eq('company_id', co).eq('fuente', 'maxneo_franquicias'),
@@ -122,7 +169,7 @@ async function cargarDatos(anio) {
   for (const r of sal) { if (!alias.has(r.mx_shop)) continue; const s = shops.get(alias.get(r.mx_shop)); if (!s) continue; const mk = r.mes.slice(0, 7);
     if (!s.m[mk]) s.m[mk] = { t: 0, py: 0, tn: 0, bg: {}, tk: 0, tkpy: 0, ex: null, st: [], fam: [], br: [] }; sumaA(s.m[mk], r); }
   for (const r of prof) { const s = shops.get(r.mx_shop); const m = s?.m[r.mes.slice(0, 7)]; if (m) { r.salon = s.n; m.st.push(r); } }
-  for (const r of des) { const m = shops.get(r.mx_shop)?.m[r.mes.slice(0, 7)]; if (m) { if (r.tipo === 'familia_servicio') m.fam.push([r.etiqueta, +r.importe || 0, +r.importe_py || 0, r.extra?.tickets ?? null, r.unidades ?? null, r.extra?.eje || null]); else m.br.push([r.etiqueta, +r.importe || 0, +r.importe_py || 0, null, r.unidades ?? null]); } }
+  for (const r of des) { const m = shops.get(r.mx_shop)?.m[r.mes.slice(0, 7)]; if (m) { if (r.tipo === 'familia_servicio') m.fam.push([r.etiqueta, +r.importe || 0, +r.importe_py || 0, r.ex_tickets ?? null, r.unidades ?? null, r.ex_eje || null]); else m.br.push([r.etiqueta, +r.importe || 0, +r.importe_py || 0, null, r.unidades ?? null]); } }
   // Budget del P&L (sin IVA) pasado a con IVA con la proporción de cada salón y mes en Maxneo (≈ 1,21), para compararlo con la facturación de aquí.
   const porLocal = new Map(); for (const s of shops.values()) if (s.local_id) { if (!porLocal.has(s.local_id)) porLocal.set(s.local_id, []); porLocal.get(s.local_id).push(s); }
   const escenarios = new Set(); const lflDe = new Map();
@@ -270,7 +317,22 @@ function rangoCmp(d0, d1, k) {
   return [y(d0), y(d1)];
 }
 // Pone en cada salón un «mes» virtual R con la suma del periodo (a) y de su comparable (b), para que todo el cuadro lo use igual.
-function ponPeriodo(D, filas) {
+// Horas, horas ocupadas y ocupación del estilista: la venta diaria no las trae. Si el periodo empieza el día 1, se toman
+// de su panel mensual de Maxneo (equipo_prof_mes) de esos meses (el mes en curso, hasta el último volcado). Jaime, 21/12.
+function horasMes(s, pid, d0, d1) {
+  if (!d0 || d0.slice(8) !== '01') return null;
+  let h = 0, ho = 0, hp = 0, hop = 0, ow = 0, ov = 0, owp = 0, ovp = 0, hay = false;
+  for (let mk = d0.slice(0, 7); mk <= d1.slice(0, 7); ) {
+    for (const r of s.m[mk]?.st || []) if (r.prof_id === pid) {
+      hay = true; h += +r.horas || 0; ho += +r.horas_ocupadas || 0; hp += +r.horas_py || 0; hop += +r.horas_ocupadas_py || 0;
+      if (r.ocupacion != null) { ov += r.ocupacion * (+r.horas || 0); ow += +r.horas || 0; }
+      if (r.ocupacion_py != null) { ovp += r.ocupacion_py * (+r.horas_py || 0); owp += +r.horas_py || 0; }
+    }
+    const [y, m] = mk.split('-').map(Number); mk = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+  }
+  return hay ? { horas: h || null, horas_ocupadas: ho || null, horas_py: hp || null, horas_ocupadas_py: hop || null, ocupacion: ow ? ov / ow : null, ocupacion_py: owp ? ovp / owp : null } : null;
+}
+function ponPeriodo(D, filas, dR = null) {
   const vacio = () => ({ t: 0, py: 0, tn: 0, tk: 0, tkpy: 0, ex: null, st: [], fam: [], br: [], bg: {} });
   for (const s of D.shops) s.m.R = vacio();
   const by = new Map(D.shops.map((s) => [s.id, s]));
@@ -282,7 +344,7 @@ function ponPeriodo(D, filas) {
       tickets: +a.tk || 0, tickets_py: +b.tk || 0, // El histórico diario de Maxneo no trae tickets con producto (va a 0): sin dato, no 0 %.
       tickets_producto: +a.tp ? +a.tp : null, tickets_producto_py: +b.tp ? +b.tp : null,
       unidades_producto: +a.up || 0, tickets_mujer: +a.tw || 0, tickets_hombre: +a.th || 0,
-      tmm: a.tw ? a.iw / a.tw : null, tmh: a.th ? a.ih / a.th : null, ocupacion: null, horas: null });
+      tmm: a.tw ? a.iw / a.tw : null, tmh: a.th ? a.ih / a.th : null, ocupacion: null, horas: null, ...(horasMes(s, r.p, dR?.[0], dR?.[1]) || {}) });
   }
 }
 const TABS = [['equipo', 'Equipo'], ['producto', 'Productos'], ['servicio', 'Servicios'], ['dia', 'Día a día'], ['resumen', 'Resumen'], ['comparativo', 'Comparativo día a día']];
@@ -293,7 +355,16 @@ export async function renderDashboard(el, sid, ctx) {
   const F = (C.S.eqF ||= { anio: new Date().getFullYear(), am: '', mes: '', per: 'd_mes', peri: 'LFL', path: [] });
   F.per ||= 'd_mes'; F.det ||= {}; F.modo ||= {};
   let D;
-  try { D = await cargarDatos(F.anio); } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', '')}<div class="card"><h3>No puedes ver estos datos</h3><p class="sub">${esc(e.message || '')}</p></div></div>`; return; }
+  // Los datos del año se guardan 5 minutos en memoria (por persona y «Ver como»): volver de la ficha de un trabajador
+  // o de otra pantalla no los vuelve a leer.
+  const ck = claveD(F.anio); let refrescar = false;
+  try {
+    if (DCACHE.k === ck && Date.now() - DCACHE.t < 300000) D = DCACHE.D;
+    else {
+      const g = DCACHE.k === ck ? { D: DCACHE.D } : await IDB.get(ck);
+      if (g?.D?.shops) { D = g.D; DCACHE = { k: ck, t: 0, D }; refrescar = true; } else D = await leerFresco(F.anio);
+    }
+  } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', '')}<div class="card"><h3>No se han podido leer los datos</h3><p class="sub">${esc(e.code === '57014' ? 'La base de datos ha tardado demasiado en contestar.' : e.message || '')}</p><p><button type="button" class="btn" id="eq-otra">Volver a intentarlo</button></p></div></div>`; el.querySelector('#eq-otra').onclick = () => renderDashboard(el, sid, ctx); return; }
   if (!D.shops.length) {
     el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', '')}<div class="card"><h3>Aún no hay datos de Maxneo de ${F.anio}</h3><p class="sub">${isAdmin() ? 'Súbelos en Red › Carga de Maxneo.' : 'Jaime los carga a cada cierre de mes y aquí verás tus salones.'}</p></div></div>`;
     C.bindMenu?.(el); return;
@@ -314,7 +385,7 @@ export async function renderDashboard(el, sid, ctx) {
     const [T, SI, CM, INCI] = await Promise.all([
       todo2(() => C.sb.from('trabajadores').select('id,nombre,local_id,sistema_id,codigos_tpv').eq('company_id', co).order('id')),
       todo2(() => C.sb.from('comision_sistemas').select('id,params').eq('company_id', co).order('id')),
-      todo2(() => C.sb.from('trabajador_comision_mes').select('trabajador_id,mes,servicios,productos,variante').eq('company_id', co).gte('mes', `${y}-01-01`).lte('mes', `${y}-12-31`).order('id')),
+      todo2(() => C.sb.from('trabajador_comision_mes').select('trabajador_id,mes,servicios,productos,variante,marcas').eq('company_id', co).gte('mes', `${y}-01-01`).lte('mes', `${y}-12-31`).order('id')),
       todo2(() => C.sb.from('trabajador_incidencias').select('trabajador_id,mes,tipo,desde,hasta,dias').eq('company_id', co).eq('tipo', 'vacaciones').order('id')),
     ]);
     const sis = new Map(SI.map((x) => [x.id, x.params || {}]));
@@ -396,7 +467,7 @@ export async function renderDashboard(el, sid, ctx) {
       if (F._dKey !== key) {
         F._dKey = key; F._dOk = false;
         Promise.all([C.sb.rpc('equipo_periodo', { p: { desde: dR[0], hasta: dR[1], cdesde: dC?.[0] || null, chasta: dC?.[1] || null } }), C.sb.rpc('equipo_dias_cargados')])
-          .then(([r1, r2]) => { if (F._dKey !== key) return; if (r1.error) throw r1.error; ponPeriodo(D, r1.data || []); F._dCarg = r2.data || []; F._dOk = true; draw(); })
+          .then(([r1, r2]) => { if (F._dKey !== key) return; if (r1.error) throw r1.error; ponPeriodo(D, r1.data || [], dR); F._dCarg = r2.data || F._dCarg || []; F._dOk = true; draw(); })
           .catch((e) => { if (F._dKey === key) { F._dKey = ''; C.toast?.('No se ha podido leer la venta diaria: ' + (e.message || e)); } });
       }
       if (!F._dOk) { for (const s0 of D.shops) delete s0.m.R; }
@@ -517,9 +588,10 @@ export async function renderDashboard(el, sid, ctx) {
       } else {
         const id = P[2];
         const porMes = MES.map((_, k) => D.shops.flatMap((x) => (x.m[mkOf(k)]?.st || []).filter((r) => r.prof_id === id)));
-        const una = porMes.flat()[0]; const nom = una ? una.nombre : 'Profesional'; crumbs.push([nom, 3]);
-        const enPer = MS.flatMap((k) => porMes[+k.slice(5, 7) - 1]);
+        // MS puede traer el periodo libre por días («R»), que no es un mes: se lee de cada salón, no de porMes.
+        const enPer = D.shops.flatMap((x) => MS.flatMap((k) => (x.m[k]?.st || []).filter((r) => r.prof_id === id)));
         a = agg(enPer);
+        const una = porMes.flat()[0] || enPer[0]; const nom = una ? una.nombre : 'Profesional'; crumbs.push([nom, 3]);
         const salones = [...new Set(porMes.flat().map((r) => r.salon))];
         const det = F.det[id];
         if (!det) detalleProf(F.anio, id).then((d) => { F.det[id] = d; if (F.path[2] === id) draw(); }).catch(() => { F.det[id] = { des: [], ex: [] }; });
@@ -615,7 +687,7 @@ export async function renderDashboard(el, sid, ctx) {
             filas.push({ s, t: o.t, serv: o.s, ya: cobraServicios(r.generado), prev: cobraServicios(r.prevision), gen: r.generado, pr: r.prevision, sig: r.siguiente });
           } else {
             const c = K.cm.get(`${o.t.id}|${mk}`); const sv = c ? +c.servicios : o.s, pv = c ? +c.productos : o.p;
-            const r = calcularSistema(p, sv, pv, { mes: mk, variante: c?.variante || null });
+            const r = calcularSistema(p, sv, pv, { mes: mk, variante: c?.variante || null, marcas: c?.marcas || null });
             filas.push({ s, t: o.t, serv: sv, ya: cobraServicios(r), prev: cobraServicios(r), gen: r });
           }
         }
@@ -716,6 +788,8 @@ export async function renderDashboard(el, sid, ctx) {
   };
   eqVolver = (o) => { F.tab = o.tab; F.am = o.am; F.path = o.path; if (F.rk && o.rs != null) F.rk.salon = o.rs; draw(); window.scrollTo(0, o.y || 0); };
   draw();
+  // Pintado con la copia del navegador: se leen los datos frescos por detrás y se vuelve a pintar (mismo sitio y filtros).
+  if (refrescar) leerFresco(F.anio).then(() => { if (!el.isConnected || C.S.eqF !== F) return; F._dKey = ''; const y = window.scrollY; renderDashboard(el, sid, ctx).then(() => window.scrollTo(0, y)); }).catch(() => {});
 }
 
 /* Horas día a día del estilista: cada día una cápsula con el turno (claro) y lo ocupado (verde) por dentro,

@@ -29,6 +29,7 @@
       const { data } = await sb.auth.getSession();
       if (!data.session) { location.replace('./?next=xima.html'); return; }
       sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') location.replace('./'); });
+      await window.__sqAcceso(sb);
       const [{ data: puede }, { data: adm }] = await Promise.all([sb.rpc('xima_puede'), sb.rpc('app_es_admin_empresa')]);
       admin = !!adm;
       if (!puede) { aviso('Xima está disponible para los equipos de Expansión y Works. Pide acceso al administrador de Synqalia.'); readyReject(new Error('sin acceso')); return; }
@@ -137,6 +138,7 @@
   /* ---------- descargas ---------- */
   const downloads = {
     async save({ filename, data }) {
+      const A = await import('./archivos.js?v=1'); if (!(await A.puedeExportar('xima', filename || 'Xima'))) return;
       const blob = data instanceof Blob ? data : new Blob([data]);
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename || 'archivo';
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);

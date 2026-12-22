@@ -10,6 +10,7 @@
 // Portabilidad: el token de LiveKit se firma aquí (HS256 con Web Crypto, sin librerías ni nada propio de Supabase);
 // LiveKit es código abierto y se puede alojar en AWS cambiando solo LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { sesionCompleta } from "../_shared/sesion.ts";
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SB_SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -73,7 +74,7 @@ Deno.serve(async (req) => {
   if (!jwt) return json({ error: "Inicia sesión" }, 401);
   const { data: ud } = await db.auth.getUser(jwt);
   const user = ud.user;
-  if (!user) return json({ error: "Inicia sesión" }, 401);
+  if (!user || !sesionCompleta(user, jwt)) return json({ error: "Inicia sesión" }, 401);
   const email = String(user.email || "").toLowerCase();
   const { data: member } = await db.from("members").select("email,name").ilike("email", email).maybeSingle();
   if (!member) return json({ error: "No eres miembro de synqalia" }, 403);

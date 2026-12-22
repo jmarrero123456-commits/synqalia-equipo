@@ -7,9 +7,9 @@
    Datos personales: solo el administrador (RLS + reglas del bucket). Cada apertura pasa por nomina_abrir(), que
    deja constancia en el registro de auditoría, y se abre con un enlace firmado que caduca en 2 minutos.
    Más adelante cada trabajador verá solo las suyas desde su app. */
-import { nominasStorage } from './storage.js?v=5';
-import { calcular, calcularSistema, VARIANTES, MODOS, VAC_DEF } from './comisiones.js?v=4';
-import { prevision, hastaDeCarga } from './comisiones-mes.js?v=1';
+import { nominasStorage } from './storage.js?v=20261222s';
+import { calcular, calcularSistema, VARIANTES, MODOS, VAC_DEF } from './comisiones.js?v=6';
+import { prevision, hastaDeCarga } from './comisiones-mes.js?v=3';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -84,7 +84,7 @@ export async function renderLista(el, sid, ctx) {
       todas(() => C.sb.from('trabajadores').select('id,dni,nombre,centro,local_id,sistema,sistema_param,sistema_id,codigos_tpv').eq('company_id', EMPRESA()).order('nombre')),
       todas(() => C.sb.from('trabajador_nominas').select('id,trabajador_id,mes,correo,estado,liquido,comision,conceptos,lineas,centro,origen').eq('company_id', EMPRESA()).order('mes')),
       C.sb.from('locales').select('id,nombre').eq('company_id', EMPRESA()).eq('propio', true).limit(5000),
-      todas(() => C.sb.from('trabajador_comision_mes').select('trabajador_id,mes,servicios,productos,variante,calculado,pagado').eq('company_id', EMPRESA()).order('mes')),
+      todas(() => C.sb.from('trabajador_comision_mes').select('trabajador_id,mes,servicios,productos,variante,calculado,pagado,marcas').eq('company_id', EMPRESA()).order('mes')),
       todas(() => C.sb.from('comision_sistemas').select('id,codigo,nombre,ambito,descripcion,estado,params,activo,basado_en,updated_at,updated_by').eq('company_id', EMPRESA()).order('codigo')),
       todas(() => C.sb.from('trabajador_incentivos').select('id,trabajador_id,concepto,importe,desde,hasta,motivo').eq('company_id', EMPRESA()).order('desde')),
       todas(() => C.sb.from('trabajador_incidencias').select('id,trabajador_id,mes,tipo,desde,hasta,dias,importe,descripcion,nomina_estado,nomina_nota,revisado_por,revisado_at,created_by,created_at').eq('company_id', EMPRESA()).order('mes')),
@@ -168,7 +168,7 @@ function renderFicha(el, sid, t, ns, locs, cm = [], D) {
     try {
       const { data: ref, error } = await C.sb.rpc('nomina_abrir', { p_id: +b.dataset.n });
       if (error) throw error;
-      const url = await st.url(ref);
+      const url = st.ver(ref);
       if (w) w.location.href = url; else location.href = url;
     } catch (e) { w?.close(); C.err(e); }
   });
@@ -234,7 +234,7 @@ function comisionesHtml(t, fin, cm, D) {
   const difTd = (v) => v == null ? '<td data-v="">—</td>' : `<td data-v="${v}" class="${Math.abs(v) <= 5 ? '' : v > 0 ? 'tr-mas' : 'tr-menos'}">${Math.abs(v) <= 5 ? '—' : (v > 0 ? '+' : '') + eur(v)}</td>`;
   const filas = cm.slice().sort((a, b) => b.mes.localeCompare(a.mes)).map((c) => {
     const mes = c.mes.slice(0, 7);
-    const r = sis ? calcularSistema(sis.params, +c.servicios, +c.productos, { mes, variante: c.variante }) : calcular(c.variante, +c.servicios, +c.productos, mes);
+    const r = sis ? calcularSistema(sis.params, +c.servicios, +c.productos, { mes, variante: c.variante, marcas: c.marcas }) : calcular(c.variante, +c.servicios, +c.productos, mes);
     const inc = incDelMes(D.INC, t.id, mes).reduce((x, i) => x + +i.importe, 0);
     const ajI = ajusteIncidencias(D.INCI, t.id, mes);
     const nom = porMes.get(mesSig(c.mes)); const d = nom ? desglose(nom) : null;
@@ -386,7 +386,7 @@ function comprobarIncidencia(i, porMes, difCom) {
 function difComision(t, cm, D, porMes, mesVenta) {
   const c = cm.find((x) => x.mes.slice(0, 7) === mesVenta); if (!c) return null;
   const sis = D.sisPorId.get(t.sistema_id);
-  const r = sis ? calcularSistema(sis.params, +c.servicios, +c.productos, { mes: mesVenta, variante: c.variante }) : calcular(c.variante, +c.servicios, +c.productos, mesVenta);
+  const r = sis ? calcularSistema(sis.params, +c.servicios, +c.productos, { mes: mesVenta, variante: c.variante, marcas: c.marcas }) : calcular(c.variante, +c.servicios, +c.productos, mesVenta);
   const calc = r.total + incDelMes(D.INC, t.id, mesVenta).reduce((x, i) => x + +i.importe, 0) + ajusteIncidencias(D.INCI, t.id, mesVenta);
   const nom = porMes.get(mesSig(c.mes)); if (!nom) return null;
   const d = desglose(nom);
@@ -494,7 +494,7 @@ function filasPrenomina(D, X, nomMes) {
     const incs = incDelMes(D.INC, t.id, venta);
     if (!c && !incis.length && !incs.length) continue;
     const sis = D.sisPorId.get(t.sistema_id);
-    const r = c && sis ? calcularSistema(sis.params, +c.servicios, +c.productos, { mes: venta, variante: c.variante }) : null;
+    const r = c && sis ? calcularSistema(sis.params, +c.servicios, +c.productos, { mes: venta, variante: c.variante, marcas: c.marcas }) : null;
     const inc = incs.reduce((x, i) => x + +i.importe, 0);
     const ajI = ajusteIncidencias(D.INCI, t.id, venta);
     const avisos = [];
@@ -552,6 +552,7 @@ function renderPrenomina(el, sid, D, X) {
   el.querySelectorAll('tr[data-t]').forEach((tr) => tr.onclick = () => { F.vista = null; F.sel = +tr.dataset.t; D.refrescar(); el.scrollTop = 0; });
   el.querySelector('#pn-csv').onclick = async () => {
     if (!vis.length) return C.toast?.('No hay filas que descargar');
+    const A = await import('./archivos.js?v=1'); if (!(await A.puedeExportar('prenomina', 'Prenómina ' + F.preMes.slice(0, 7)))) return;
     const { error } = await C.sb.rpc('prenomina_exportar', { p_mes: F.preMes, p_filas: vis.length, p_total: Math.round(tot.total * 100) / 100 });
     if (error) return C.err(error);
     const n2 = (v) => v == null ? '' : (Math.round(v * 100) / 100).toFixed(2).replace('.', ',');
@@ -698,7 +699,7 @@ function parseCSV(txt) {
 const num = (s) => { const v = String(s || '').trim(); return v ? Number(v.replace(/\./g, '').replace(',', '.')) : null; };
 const sumLiq = (s) => String(s || '').split('+').map(num).filter((v) => v != null).reduce((a, b) => a + b, 0);
 
-function filasDelIndice(csv, files) {
+function filasDelIndice(csv, files, lineas) {
   const porRuta = new Map();
   for (const f of files) {
     const p = (f.webkitRelativePath || f.name).split('/');
@@ -709,14 +710,16 @@ function filasDelIndice(csv, files) {
   for (const r of csv) {
     const file = porRuta.get(String(r['Archivo']).normalize('NFC'));
     if (!file) { falta.push(r['Archivo']); continue; }
-    const [dd, mm] = String(r['Correo']).split('-');
+    const [dd, mm] = String(r['Correo'] || '').split('-');
+    const correo = r['Fecha'] || (dd && mm ? `2026-${mm}-${dd}` : null);
     const conceptos = String(r['Comisión en nómina'] || '').split(/\s*[|;]\s*/).filter(Boolean).map((c) => { const m = c.match(/^(.*)\s([\d.]+,\d\d)$/); return m ? { concepto: m[1].trim(), importe: num(m[2]) } : null; }).filter(Boolean);
     const centro = (r['Centro'] || '').trim();
     out.push({
-      dni: r['DNI'] || r['Trabajador'], nombre: r['Trabajador'], cif: 'B56676919',
-      mes: r['Mes'] + '-01', correo: `2026-${mm}-${dd}`, estado: r['Versión'] === 'final' ? 'final' : 'sustituida',
+      dni: r['DNI'] || r['Trabajador'], nombre: r['Trabajador'], cif: r['CIF'] || 'B56676919',
+      mes: r['Mes'] + '-01', correo, estado: r['Versión'] === 'final' ? 'final' : 'sustituida',
       liquido: sumLiq(r['Líquido']), comision: conceptos.length ? conceptos.reduce((s, c) => s + c.importe, 0) : null, conceptos,
-      centro, local_id: CENTRO_LOCAL[centro.normalize('NFC')] || null, origen: r['Origen'], file,
+      centro, local_id: (r['Local'] ? +r['Local'] : null) || CENTRO_LOCAL[centro.normalize('NFC')] || null, origen: r['Origen'], file,
+      lineas: lineas?.[r['Archivo']] || null,
     });
   }
   return { out, falta };
@@ -725,7 +728,7 @@ function filasDelIndice(csv, files) {
 export async function renderCarga(el, sid, ctx) {
   C = ctx || C; css();
   if (!isAdmin()) { el.innerHTML = `<div class="page">${C.headHtml('Carga de nóminas', '')}<div class="card"><div class="empty">Solo el administrador carga nóminas.</div></div></div>`; return; }
-  el.innerHTML = `<div class="page">${C.headHtml('Carga de nóminas', 'Elige la carpeta «por-trabajador» (Descargas › nominas-canarias-2026): una carpeta por trabajador, un PDF por mes y el índice.', '<button class="btn" id="tr-ver">Ver trabajadores</button>')}
+  el.innerHTML = `<div class="page">${C.headHtml('Carga de nóminas', 'Elige la carpeta «por-trabajador» (Descargas › nominas-2026 o nominas-canarias-2026): una carpeta por trabajador, un PDF por mes y el índice.', '<button class="btn" id="tr-ver">Ver trabajadores</button>')}
     <label class="tr-drop"><input type="file" id="tr-dir" webkitdirectory directory multiple hidden><b>Elegir la carpeta «por-trabajador»</b><br><span class="sub">Se suben los PDF a un almacén privado (solo tú) y se guarda cada nómina en la ficha de su trabajador. Si vuelves a cargar, se actualiza sin duplicar.</span></label>
     <div id="tr-prev" style="margin-top:14px"></div>
     <label class="tr-drop" style="margin-top:14px"><input type="file" id="tr-com" accept=".json" hidden><b>Cargar la comprobación de comisiones</b><br><span class="sub">Archivo comisiones-canarias-2026.json (ventas de Dunasoft por estilista y mes, variante de cálculo y lo pagado).</span></label>
@@ -747,8 +750,12 @@ export async function renderCarga(el, sid, ctx) {
     const files = [...e.target.files];
     const prev = el.querySelector('#tr-prev');
     const idx = files.find((f) => /^indice-nominas.*\.csv$/i.test(f.name));
-    if (!idx) { prev.innerHTML = '<div class="card"><div class="empty">En esa carpeta no está el índice (indice-nominas-canarias-2026.csv). Elige la carpeta «por-trabajador».</div></div>'; return; }
-    const { out, falta } = filasDelIndice(parseCSV(await idx.text()), files.filter((f) => /\.pdf$/i.test(f.name)));
+    if (!idx) { prev.innerHTML = '<div class="card"><div class="empty">En esa carpeta no está el índice (indice-nominas-….csv). Elige la carpeta «por-trabajador».</div></div>'; return; }
+    // Líneas de cada nómina (devengos y deducciones), si la carpeta trae lineas-nominas*.json junto al índice.
+    const fl = files.find((f) => /^lineas-nominas.*\.json$/i.test(f.name));
+    const lineas = fl ? JSON.parse(await fl.text()) : null;
+    const fuente = idx.name.replace(/^indice-|\.csv$/gi, '');
+    const { out, falta } = filasDelIndice(parseCSV(await idx.text()), files.filter((f) => /\.pdf$/i.test(f.name)), lineas);
     const nT = new Set(out.map((r) => r.dni)).size;
     prev.innerHTML = `<div class="card"><h3>${nf(out.length, 0)} nóminas de ${nf(nT, 0)} trabajadores</h3><p>${out.filter((r) => r.estado === 'final').length} finales y ${out.filter((r) => r.estado !== 'final').length} sustituidas.${falta.length ? ` <span class="pg-bad">Faltan ${falta.length} PDF del índice.</span>` : ''}</p><button class="btn primary" id="tr-go">Subir y cargar</button><div class="tr-prog"><i id="tr-bar"></i></div><div class="sub" id="tr-msg"></div></div>`;
     prev.querySelector('#tr-go').onclick = async () => {
@@ -767,10 +774,10 @@ export async function renderCarga(el, sid, ctx) {
       await Promise.all(Array.from({ length: 6 }, trabajador));
       const ok = out.filter((r) => r.archivo_ref).map(({ file, ...r }) => r);
       let n = 0;
-      for (let i = 0; i < ok.length; i += 300) {
-        const { data, error } = await C.sb.rpc('nominas_cargar', { p: { fuente: 'correo_rrhh_canarias_2026', filas: ok.slice(i, i + 300) } });
+      for (let i = 0; i < ok.length; i += 100) {
+        const { data, error } = await C.sb.rpc('nominas_cargar', { p: { fuente, filas: ok.slice(i, i + 100) } });
         if (error) { C.err(error); go.textContent = 'Error al guardar'; return; }
-        n += data.nominas; bar.style.width = (90 + (i + 300) / ok.length * 10) + '%';
+        n += data.nominas; bar.style.width = (90 + (i + 100) / ok.length * 10) + '%';
       }
       bar.style.width = '100%';
       msg.innerHTML = `Hecho: ${nf(n, 0)} nóminas guardadas.${errores.length ? ` <span class="pg-bad">${errores.length} no se pudieron subir:</span><br>${errores.slice(0, 10).map(esc).join('<br>')}` : ''}`;

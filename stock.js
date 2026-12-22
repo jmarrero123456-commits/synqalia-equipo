@@ -167,6 +167,32 @@ async function tabRed(body, B, irSalon) {
 const MAX_FILAS = 400;
 const marcaNormal = (m) => { const x = String(m || '').trim().toUpperCase().replace(/\s+COFRE$/, ''); return x || 'SIN MARCA'; };
 const textoCat = (x, def) => { const s = String(x || '').trim().toUpperCase(); return !s || s === 'NO ESPECIFICADO' ? def : s; };
+/* Subfamilia propia de Synqalia (Jaime 22/12): no se toca el catálogo de Maxneo. Solo cuando Maxneo no separa
+   (subfamilia vacía, «Otros» o «No especificado», y lo de Canarias que Maxneo no tiene) se deduce por el nombre.
+   La de Maxneo se guarda aparte (p.sm) y se ve al pasar el ratón. El orden importa: lo más concreto primero. */
+const SUB_REGLAS = [   // [patrón, subfamilia, solo GHD]: los nombres de modelo (Chronos, Helios…) solo valen en GHD
+  [/\bBOLSA/, 'BOLSA'],
+  [/NECESER|FUNDA|WASH ?BAG|ESTUCHE|BUNDLE/, 'NECESER / FUNDA'],
+  [/DIFFUSER|DIFUSOR|BOQUILLA|NOZZLE|CONCENTRATOR|\bACC\b|ACC\.|COMB\b|PEINE|ROLL MAT/, 'ACCESORIO', true],
+  [/DIFUSOR|BOQUILLA/, 'ACCESORIO'],
+  [/GIFT ?SET|SET DE (REGALO|LUXE)|COFRE|\bPACK\b/, 'COFRE / PACK'],
+  [/SECADOR/, 'SECADOR'], [/RIZADOR|TENACILLA/, 'RIZADOR'], [/CEPILLO/, 'CEPILLO'], [/PLANCHA/, 'PLANCHA'],
+  [/HELIOS|\bSPEED\b|FLIGHT|HAIRDRYER|BLOW ?DRY|\bAIR\b/, 'SECADOR', true],
+  [/CURVE|CURL|WAVE|ORACLE|CURLER/, 'RIZADOR', true],
+  [/BRUSH|PADDLE|GLIDE|RISE/, 'CEPILLO', true],
+  [/STYLER|CHRONOS|PLATINUM|SCULPT|\bGOLD\b|\bMAX\b|\bMINI\b|ORIGINAL|UNPLUGGED|DUET STYLE/, 'PLANCHA', true],
+  [/FOAM|ESPUMA/, 'ESPUMA', true],
+  [/PROTECT|BODYGUARD/, 'PROTECTOR TERMICO', true],
+  [/SPRAY|\d+ ?ML\b/, 'LACAS Y SPRAY', true],
+];
+const SUB_VAGAS = new Set(['', 'OTROS', 'NO ESPECIFICADO', 'SIN SUBFAMILIA']);
+const subPropia = (nombre, subMx) => {
+  const s = String(subMx || '').trim().toUpperCase();
+  if (!SUB_VAGAS.has(s)) return s;
+  const n = String(nombre || '').toUpperCase(), ghd = /\bGHD\b|^S?FG /.test(n);
+  for (const [re, sub, soloGhd] of SUB_REGLAS) if ((!soloGhd || ghd) && re.test(n)) return sub;
+  return s && s !== 'NO ESPECIFICADO' ? s : 'Sin subfamilia';
+};
 const normTxt = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 async function stockTabla(B) {
@@ -194,14 +220,20 @@ async function stockTabla(B) {
   const dn = await todo(() => C.sb.from('dunasoft_articulos').select('producto,maxneo_producto').eq('company_id', B.co).eq('metodo', 'nombre').order('producto'));
   const mx = new Map(cat.map((m) => [m.producto, m]));
   const dnA = new Map(dn.map((d) => [d.producto.toUpperCase(), mx.get(d.maxneo_producto)]).filter(([, m]) => m && m.ean));
+  // Sin marca (Canarias sin casar): la marca del catálogo que aparezca como palabra en el nombre («FUNDA TÉRMICA GHD» → GHD).
+  const genericas = new Set(['OTROS', 'MATERIAL USO', 'SIN MARCA', 'NO ESPECIFICADO', 'PROVALLIANCE']);
+  const marcasCat = [...new Set(cat.map((m) => marcaNormal(m.marca)))].filter((m) => m.length >= 3 && !genericas.has(m)).sort((x, y) => y.length - x.length);
+  const reMarca = marcasCat.map((m) => [m, new RegExp('(^|[^A-Z0-9])' + m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^A-Z0-9]|$)')]);
+  const marcaPorNombre = (n) => { const u = String(n || '').toUpperCase(); for (const [m, re] of reMarca) if (re.test(u)) return m; return null; };
   const P = [], pid = new Map(), D = [];
   for (const r of paginas) {
     if (r.local_id == null || B.cerrado(r.local_id)) continue;
     let nombre = r.producto, marca = r.marca, ean = r.ean, fam = r.fam, sub = r.sub;
     if (!ean && (r.almacen || '').startsWith('DN ')) { const m = dnA.get(String(r.producto).toUpperCase()); if (m) { nombre = m.producto; marca = m.marca; ean = m.ean; fam = m.familia; sub = m.subfamilia; } }
+    if (!marca) marca = marcaPorNombre(r.producto);
     const k = ean ? 'e:' + ean : 'n:' + String(r.producto).toUpperCase();
     let p = pid.get(k);
-    if (p == null) { p = P.length; pid.set(k, p); P.push({ n: nombre, m: marcaNormal(marca), f: textoCat(fam, 'Sin familia'), s: textoCat(sub, 'Sin subfamilia'), e: ean || '', t: '' }); }
+    if (p == null) { p = P.length; pid.set(k, p); P.push({ n: nombre, m: marcaNormal(marca), f: textoCat(fam, 'Sin familia'), s: subPropia(nombre, sub), sm: textoCat(sub, 'Sin subfamilia'), e: ean || '', t: '' }); }
     else if (ean && !(r.almacen || '').startsWith('DN ')) P[p].n = nombre;   // manda el nombre de Maxneo
     D.push([r.local_id, p, Number(r.cantidad) || 0, Number(r.valor) || 0, Number(r.maximo) || 0]);
   }
@@ -322,7 +354,7 @@ async function tabBuscar(body, B) {
     for (const p of rows) {
       const P = X.P[p];
       if (st.sb && grp(p) !== prev) { html += subt(grp(p)); prev = grp(p); }
-      html += `<tr><td class="k0">${esc(P.e || '—')}</td><td class="k1" title="${esc(P.n)} · ${esc(P.f)} › ${esc(P.s)}">${esc(P.n)}</td><td class="k2" title="${esc(P.s)}">${esc(st.sb === 's' ? P.m : P.s)}</td>${cols.map((s) => {
+      html += `<tr><td class="k0">${esc(P.e || '—')}</td><td class="k1" title="${esc(P.n)} · ${esc(P.f)} › ${esc(P.s)}${P.sm !== P.s ? ` (en Maxneo: ${esc(P.sm)})` : ''}">${esc(P.n)}</td><td class="k2" title="${P.sm !== P.s ? `Subfamilia de Synqalia. En Maxneo: ${esc(P.sm)}` : esc(P.s)}">${esc(st.sb === 's' ? P.m : P.s)}</td>${cols.map((s) => {
         const c = cell.get(p + '|' + s); if (!c) return '<td class="c"></td>';
         const a = Math.min(0.5, 0.06 + 0.45 * c.x / mxc), x = c.m && c.u > 2 * c.m;
         return `<td class="c${x ? ' x' : ''}" style="background:color-mix(in srgb,#0f766e ${Math.round(a * 100)}%,transparent)" title="${esc(nomS(s))} · ${nfx(c.u)} uds${c.m ? ' · máx. ' + nfx(c.m) : ''}">${f(c.x)}</td>`; }).join('')}<td class="tot">${f(rt.get(p))}</td></tr>`;

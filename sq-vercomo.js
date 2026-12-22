@@ -36,7 +36,8 @@
   }
 
   function pintaSelector(sb, gente, grupos, hasta) {
-    var bar = document.querySelector('header.sq-bar'); if (!bar || bar.querySelector('.sq-vc')) return;
+    var bar = document.querySelector('header.sq-bar'); if (!bar) return;
+    var prev = bar.querySelector('.sq-vc'); if (prev) { if (!prev.dataset.prov) return; prev.remove(); }
     var vc = lee('sq-vercomo');
     var box = document.createElement('div'); box.className = 'sq-vc' + (vc ? ' on' : '');
     box.innerHTML = '<button type="button" class="sq-vc-b" aria-haspopup="menu" aria-expanded="false" title="Ver Synqalia como otra persona">'
@@ -78,6 +79,16 @@
     });
   }
 
+  // Mientras se ve como otra persona, el botón para volver sale al momento, sin esperar a la base de datos
+  // (el desplegable completo lo sustituye en cuanto llega la lista de personas)
+  function pintaVuelta(vc) {
+    var bar = document.querySelector('header.sq-bar'); if (!bar || bar.querySelector('.sq-vc')) return;
+    var box = document.createElement('div'); box.className = 'sq-vc on'; box.dataset.prov = '1';
+    box.innerHTML = '<button type="button" class="sq-vc-b" title="Volver a tu vista"><span>Viendo como ' + esc(String(vc.name || '').split(' ')[0]) + '</span><i aria-hidden="true">✕</i></button>';
+    box.querySelector('button').onclick = function () { guarda('sq-vercomo', null); location.reload(); };
+    var sw = bar.querySelector(':scope > .sq-switch-bar'); if (sw) bar.insertBefore(box, sw); else bar.appendChild(box);
+  }
+
   function sinXima(vc) {
     if (!/\/xima\.html$/.test(location.pathname) || document.getElementById('sq-vc-x')) return;
     var d = document.createElement('div'); d.id = 'sq-vc-x';
@@ -95,12 +106,15 @@
     d.querySelector('button').onclick = function () { guarda('sq-aviso-vercomo-v1', 1); d.remove(); };
     document.body.appendChild(d);
   }
+  // Si la base de datos no contesta, no se da por buena una lista vacía (sacaría de «Ver como»): se vuelve a intentar
+  var intentos = 0;
+  function otraVez() { if (++intentos <= 4) setTimeout(arranca, 4000 * intentos); }
   async function arranca() {
     aplica(efectivos()); avisa();
-    var vc0 = lee('sq-vercomo'); if (vc0 && !vc0.mods.xima) sinXima(vc0);
+    var vc0 = lee('sq-vercomo'); if (vc0) pintaVuelta(vc0); if (vc0 && !vc0.mods.xima) sinXima(vc0);
     var sb; try { sb = await cliente(); } catch (e) { return; }
     var s = await sb.auth.getSession(); if (!s.data || !s.data.session) return;
-    var r = await sb.rpc('mis_modulos'); if (r.error || !r.data) return;
+    var r = await sb.rpc('mis_modulos'); if (r.error || !r.data) return otraVez();
     var antes = JSON.stringify(lee('sq-mods'));
     guarda('sq-mods', r.data);
     html.classList.toggle('sq-admin', !!r.data.admin);
@@ -113,6 +127,7 @@
       return;
     }
     var g = await Promise.all([sb.rpc('admin_members'), sb.from('space_members').select('space_id,email'), sb.from('spaces').select('id,name'), sb.rpc('ver_como_info', { p_email: '' })]);
+    if (g.some(function (x) { return x.error; })) return otraVez();
     var hastaIso = g[3] && g[3].data && g[3].data.hasta, hasta = hastaIso ? new Date(hastaIso).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
     var gente = (g[0].data || []).filter(function (p) { return p.role !== 'admin'; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
     var nombres = {}; (g[2].data || []).forEach(function (x) { nombres[x.id] = x.name; });

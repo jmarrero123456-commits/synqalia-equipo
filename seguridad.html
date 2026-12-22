@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synqalia · seguridad y descargas</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#121821">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192-r.png">
+<style>
+/* Descargas con permiso, alertas y registro de accesos. El administrador decide; los demás ven solo sus peticiones. */
+:root{--ink:#1c2330;--muted:#5a6474;--line:#dfe4eb;--bg:#f4f6f9;--ok:#13806f;--warn:#96500a;--bad:#b4233a;--accent:#2c5fd0}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:#121821;color:#fff;padding:12px 20px;display:flex;align-items:center;gap:12px}header a{color:#fff;text-decoration:none;font-weight:800;font-size:18px}header a b{color:#5fe0cf}
+main{max-width:980px;margin:0 auto;padding:24px 16px 60px;display:grid;gap:18px}h1{font-size:24px;margin:0}h2{font-size:17px;margin:0 0 10px}
+section{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 20px;min-width:0}
+.pet{display:grid;gap:8px;padding:14px 0;border-top:1px solid #eef1f5}.pet:first-of-type{border-top:0;padding-top:0}.pet b{overflow-wrap:anywhere}.pet p{margin:0;color:var(--muted)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}button{font:600 14px Inter,system-ui,sans-serif;border:1px solid #cdd4de;background:#fff;color:var(--ink);border-radius:9px;padding:9px 14px;min-height:42px;cursor:pointer}
+button.ok{background:var(--ok);border-color:var(--ok);color:#fff}button.bad{color:var(--bad);border-color:var(--bad)}button:disabled{opacity:.5}
+.w{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:9px 8px 9px 0;border-bottom:1px solid #eef1f5;text-align:left;vertical-align:top}td.d{white-space:nowrap}th{font-size:12px;color:var(--muted)}
+.muted{color:var(--muted);margin:0}label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}input{font:inherit;width:130px;border:1px solid #cdd4de;border-radius:8px;padding:9px;background:#fff;color:var(--ink)}
+.aprobada{color:var(--ok)}.rechazada,.denegado,.cortado{color:var(--bad)}.pendiente{color:var(--warn)}#e{color:var(--bad)}a{color:var(--accent)}
+</style>
+</head>
+<body>
+<header><a href="mi.html">Synq<b>alia</b></a><span style="opacity:.75">Seguridad y descargas</span></header>
+<main><h1 id="t">Descargas</h1><div id="e" role="alert"></div><div id="m" style="display:grid;gap:18px"><p class="muted">Cargando…</p></div></main>
+<script src="acceso.js?v=1"></script>
+<script type="module">
+import { instalar } from './ordenar.js?v=3'; instalar();
+import { cliente, bajar, verUrl } from './archivos.js?v=1';
+const $ = (s) => document.querySelector(s), esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fh = (d) => d ? new Date(d).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '';
+const ACC = { ver: 'Vio', descargar: 'Descargó', proceso: 'Usó en la aplicación', exportar: 'Exportó', borrar: 'Borró', denegado: 'Acceso denegado', cortado: 'Cortado por el límite' };
+const EST = { pendiente: 'Pendiente', aprobada: 'Aprobada', rechazada: 'Rechazada' };
+let sb, P;
+const err = (e) => { $('#e').textContent = e ? e.message || String(e) : ''; };
+async function carga() { const { data, error } = await sb.rpc('seguridad_panel'); if (error) throw error; P = data; pinta(); }
+function pinta() {
+  const pe = P.peticiones.filter((p) => p.estado === 'pendiente'), ya = P.peticiones.filter((p) => p.estado !== 'pendiente');
+  const viva = (p) => p.estado === 'aprobada' && new Date(p.caduca_at) > new Date();
+  $('#t').textContent = P.admin ? 'Seguridad y descargas' : 'Mis descargas';
+  const hist = ya.length ? `<div class="w"><table><thead><tr>${P.admin ? '<th>Persona</th>' : ''}<th>Archivo</th><th>Decisión</th><th>Fecha</th><th></th></tr></thead><tbody>${ya.map((p) => `<tr>${P.admin ? `<td>${esc(p.persona)}</td>` : ''}<td>${esc(p.nombre)}${!P.admin && viva(p) ? '<br>' + (p.ref.startsWith('sq:') ? `<button data-baja="${p.id}" style="margin-top:6px">Descargar</button>` : 'Ya puedes exportarlo') : ''}</td><td class="${p.estado}">${EST[p.estado]}${p.nota ? `<br><span class="muted">${esc(p.nota)}</span>` : ''}</td><td class="d" data-sort="${esc(p.decidida_at)}">${fh(p.decidida_at)}</td><td>${p.estado === 'aprobada' ? (viva(p) ? 'Hasta el ' + fh(p.caduca_at) : 'Caducada') : ''}</td></tr>`).join('')}</tbody></table></div>` : '';
+  $('#m').innerHTML = `<section><h2>${P.admin ? 'Por decidir' : 'Pendientes'}${pe.length ? ' · ' + pe.length : ''}</h2>${pe.map((p) => `<div class="pet"><div><b>${esc(p.nombre)}</b><p>${P.admin ? esc(p.persona) + ' · ' : ''}${fh(p.created_at)}</p></div><div>«${esc(p.motivo)}»</div>
+      ${P.admin ? `<div class="row"><button class="ok" data-si="${p.id}">Aprobar</button><button class="bad" data-no="${p.id}">Rechazar</button>${p.ref.startsWith('sq:') ? `<a href="${esc(verUrl(p.ref, p.nombre))}" target="_blank" rel="noopener">Ver el archivo</a>` : ''}</div>` : ''}</div>`).join('') || `<p class="muted">${P.admin ? 'Nadie está esperando permiso para descargar.' : 'No tienes peticiones pendientes.'}</p>`}</section>
+    ${hist ? `<section><h2>Decididas</h2>${hist}</section>` : ''}
+    ${P.admin ? `<section><h2>Alertas</h2>${P.alertas.length ? `<div class="w"><table><thead><tr><th>Fecha</th><th>Qué ha pasado</th></tr></thead><tbody>${P.alertas.map((a) => `<tr><td class="d" data-sort="${esc(a.created_at)}">${fh(a.created_at)}</td><td><b>${esc(a.titulo)}</b><br>${esc(a.texto)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Sin alertas.</p>'}</section>
+    <section><h2>Límites</h2><form id="lim" class="row" style="align-items:end"><label>Avisarme a partir de<input name="a" type="number" min="1" max="10000" required value="${P.ajustes.avisar_hora}"></label><label>Cortar a partir de<input name="c" type="number" min="1" max="10000" required value="${P.ajustes.cortar_hora}"></label><label>Horas para descargar<input name="h" type="number" min="1" max="720" required value="${P.ajustes.permiso_horas}"></label><button>Guardar</button></form><p class="muted" style="margin-top:8px">Archivos por persona y hora. Tu cuenta de administrador se corta a los ${P.ajustes.cortar_admin}.</p></section>
+    <section><h2>Registro de accesos</h2>${P.accesos.length ? `<div class="w"><table><thead><tr><th>Fecha</th><th>Persona</th><th>Acción</th><th>Archivo</th></tr></thead><tbody>${P.accesos.map((a) => `<tr><td class="d" data-sort="${esc(a.created_at)}">${fh(a.created_at)}</td><td>${esc(a.persona)}</td><td class="${a.accion}">${ACC[a.accion] || esc(a.accion)}</td><td>${esc(a.nombre)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Todavía no hay accesos.</p>'}</section>` : ''}`;
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-si],[data-no],[data-baja]'); if (!b) return; err(); b.disabled = true;
+  try {
+    if (b.dataset.baja) { const p = P.peticiones.find((x) => x.id === +b.dataset.baja); await bajar(p.ref, p.nombre); b.disabled = false; return; }
+    const { error } = await sb.rpc('descarga_decidir', { p_id: +(b.dataset.si || b.dataset.no), p_aprobar: !!b.dataset.si }); if (error) throw error;
+    await carga();
+  } catch (x) { err(x); b.disabled = false; }
+});
+document.addEventListener('submit', async (e) => {
+  if (e.target.id !== 'lim') return; e.preventDefault(); err(); const f = new FormData(e.target);
+  try { const { error } = await sb.rpc('seguridad_ajustar', { p_avisar: +f.get('a'), p_cortar: +f.get('c'), p_horas: +f.get('h') }); if (error) throw error; await carga(); } catch (x) { err(x); }
+});
+(async () => {
+  sb = await cliente(); const { data } = await sb.auth.getSession();
+  if (!data.session) { $('#m').innerHTML = '<section><p>Entra en Synqalia y vuelve a abrir esta página. <a href="./">Entrar</a></p></section>'; return; }
+  await window.__sqAcceso(sb); await carga();
+})().catch((e) => { $('#m').textContent = ''; err(e); });
+</script>
+</body>
+</html>

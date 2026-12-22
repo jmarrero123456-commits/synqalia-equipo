@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="zonas.js?v=3"></script>
 <script>/* Tablets (pantalla táctil con lado corto ≥ 700 px): todo más grande (hasta un 40 %) para leer cómodo, como la app de Claude, en cualquier tablet y en la aplicación instalada. El PC con ratón no cambia.
    Si el navegador no respeta el viewport (p. ej. «versión de escritorio» de Samsung Internet), se aplica zoom a la página.
    El zoom que hizo falta se recuerda y se aplica antes de pintar: al cambiar de zona la página (y la franja de arriba) no encoge ni crece. */
@@ -10,6 +11,7 @@
   var html = document.documentElement;
   try { if (localStorage.getItem('sq-xima') === '1') html.classList.add('sq-xima-on'); } catch (e) {}
   var m = document.querySelector('meta[name="viewport"]'); if (!m || !window.matchMedia) return;
+  if (html.classList.contains('sq-marco')) { try { if (parent.document.documentElement.classList.contains('sq-tablet')) html.classList.add('sq-tablet'); } catch (e) {} return; } // dentro de la página base (zonas.js): la escala ya la pone ella
   var ESCALA = 1.4, MIN_ANCHO = 680, KEY = 'sq-zoom';
   function guarda(z) { try { if (z) localStorage.setItem(KEY, z); else localStorage.removeItem(KEY); } catch (e) {} }
   function fit() {
@@ -716,36 +718,40 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <header class="sq-bar"><a class="sq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></a><nav class="sq-switch sq-switch-bar" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav></header>
 <div id="app"><div class="loading">Cargando…</div></div>
 
+<script src="acceso.js?v=1"></script>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import * as RS from './resumen.js?v=5';
-import * as FS from './storage.js?v=1';
-import * as CM from './comunicaciones.js?v=2';
-import * as OB from './obras.js?v=16';
+import * as FS from './storage.js?v=20261222s';
+import * as CM from './comunicaciones.js?v=20261222s';
+import * as OB from './obras.js?v=20261222s';
 import * as UP from './actualizaciones.js?v=1';
-import * as ORD from './ordenar.js?v=2';
-import * as LC from './locales.js?v=34';
+import * as ORD from './ordenar.js?v=3';
+import * as LC from './locales.js?v=20261222c';
 import * as MS from './maestro.js?v=2';
 import * as PG from './pyg.js?v=9';
-import * as SK from './stock.js?v=9';
+import * as SK from './stock.js?v=10';
 import * as DD from './deuda.js?v=5';
-import * as EQ from './equipo.js?v=60';
-import * as TR from './trabajadores.js?v=11';
-import * as GR from './resenas.js?v=5';
-import * as CP from './compras.js?v=5';
-import * as SG from './seguimiento.js?v=3';
+import * as EQ from './equipo.js?v=20261222s';
+import * as TR from './trabajadores.js?v=20261222s';
+import * as GR from './resenas.js?v=20261222s';
+import * as CP from './compras.js?v=7';
+import * as SG from './seguimiento.js?v=20261222s';
 import * as RT from './retro.js?v=2';
 import * as RR from './red-resumen.js?v=1';
-import * as AQ from './adquisiciones.js?v=4';
+import * as AQ from './adquisiciones.js?v=20261222s';
 import * as MO from './menu-orden.js?v=1';
 import * as MI from './menu-iconos.js?v=2';
 import * as ED from './educacion.js?v=1';
+import * as PR from './precarga.js?v=6';
 { const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
 ORD.instalar();   // toda tabla se ordena pulsando su cabecera
 
 const SUPABASE_URL = 'https://bijxbyoahhbvvegvwrlu.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6';
-const sb = createClient(SUPABASE_URL, SUPABASE_KEY, window.__sqSbOpts || {});
+// Las lecturas pasan por precarga.js: al cambiar de pantalla salen al momento de memoria y se ponen al día por detrás
+const optsSb = window.__sqSbOpts || {};
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { ...optsSb, global: { ...(optsSb.global || {}), fetch: PR.envuelve(optsSb.global?.fetch || window.fetch.bind(window)) } });
 if (window.__sqVc && window.__sqVcUser) { const g0 = sb.auth.getSession.bind(sb.auth); sb.auth.getSession = async () => { const r = await g0(); if (r && r.data && r.data.session) r.data.session = { ...r.data.session, user: window.__sqVcUser(r.data.session.user) }; return r; }; }
 
 const S = {
@@ -780,12 +786,13 @@ async function boot() {
   if (S.user && window.__sqVc) S.user = { ...S.user, email: window.__sqVc.email }; // «Ver como» (solo lectura)
   if (S.user && /[?&]code=/.test(location.search)) history.replaceState(null, '', location.pathname + (nextUrl() ? '?next=' + nextUrl() : wantEquipo() ? '?z=equipo' : ''));
   if (!S.user) return renderLogin();
+  await window.__sqAcceso(sb);
   if (nextUrl()) return location.replace(nextUrl());
   if (await homeIsMi()) return location.replace('mi.html');
   await loadAll();
 }
 sb.auth.onAuthStateChange((ev, session) => {
-  if (ev === 'SIGNED_OUT') { snapBorra(); S.user = null; renderLogin(); }
+  if (ev === 'SIGNED_OUT') { snapBorra(); PR.olvida(); S.user = null; renderLogin(); }
 });
 
 const MS_ICON = '<svg width="18" height="18" viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>';
@@ -815,8 +822,8 @@ function renderLogin(mode = 'ms', msg = '', cls = '') {
     <label class="field"><span>Email corporativo</span><input name="email" type="email" autocomplete="username" required></label>
     ${mode === 'activate' ? `
       <label class="field"><span>Código de invitación</span><input name="code" required autocomplete="one-time-code" placeholder="Te lo envía Jaime"></label>
-      <label class="field"><span>Elige tu contraseña (mín. 8 caracteres)</span><input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
-      <label class="field"><span>Repite la contraseña</span><input name="password2" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label class="field"><span>Elige tu contraseña (mín. 12 caracteres)</span><input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+      <label class="field"><span>Repite la contraseña</span><input name="password2" type="password" autocomplete="new-password" minlength="12" required></label>
     ` : `
       <label class="field"><span>Contraseña</span><input name="password" type="password" autocomplete="current-password" required></label>
     `}
@@ -845,14 +852,14 @@ function renderLogin(mode = 'ms', msg = '', cls = '') {
       }
       const { data, error } = await sb.auth.signInWithPassword({ email, password: f.password });
       if (error) throw new Error(error.message === 'Invalid login credentials' ? 'Email o contraseña incorrectos' : error.message);
-      S.user = data.user; if (nextUrl()) return location.replace(nextUrl()); if (await homeIsMi()) return location.replace('mi.html'); await loadAll();
+      S.user = data.user; await window.__sqAcceso(sb); if (nextUrl()) return location.replace(nextUrl()); if (await homeIsMi()) return location.replace('mi.html'); await loadAll();
     } catch (ex) { m.className = 'msg err'; m.textContent = ex.message; btn.disabled = false; }
   };
 }
 
 /* ---------------- data ---------------- */
 // Copia de la última carga en este dispositivo: Equipo se pinta al instante con ella y se pone al día por detrás
-const SNAP_KEY = 'sq-equipo-snap-v1';
+const SNAP_KEY = 'sq-equipo-snap-v1' + (window.__sqVc ? '-vc' : ''); // «Ver como» no pisa la copia propia
 function snapLee(email) {
   try { const s = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null'); return s && s.email === email ? s : null; } catch { return null; }
 }
@@ -861,7 +868,7 @@ function snapGuarda(email) {
 }
 /* recordar dónde estaba (vista, filtros, fases plegadas, subtareas abiertas, desplazamientos, ficha abierta) */
 const POS_KEY = 'sq-eq-pos';
-const viewKey = (v = S.view) => v.kind === 'board' ? 'board-' + v.id : v.kind === 'com' ? 'com-' + v.id + '-' + (v.sec || 'inicio') : ['space', 'presupuesto', 'pagos', 'peticiones', 'locales', 'local', 'redpermisos', 'deuda', 'compras', 'seguimiento', 'retro', 'pyg', 'pygcarga', 'equipo', 'equipocarga', 'stock', 'stockcarga', 'trabajadores', 'nominascarga', 'resenas', 'adquisiciones', 'edu'].includes(v.kind) ? v.kind + '-' + v.id : v.kind;
+const viewKey = (v = S.view) => v.kind === 'board' ? 'board-' + v.id : v.kind === 'com' ? 'com-' + v.id + '-' + (v.sec || 'inicio') : ['space', 'maestro', 'presupuesto', 'pagos', 'peticiones', 'locales', 'local', 'redpermisos', 'deuda', 'compras', 'seguimiento', 'retro', 'pyg', 'pygcarga', 'equipo', 'equipocarga', 'stock', 'stockcarga', 'trabajadores', 'nominascarga', 'resenas', 'adquisiciones', 'edu'].includes(v.kind) ? v.kind + '-' + v.id : v.kind;
 let posT;
 function posGuarda(now) {
   if (!S.me) return;
@@ -884,7 +891,7 @@ function posRestaura(email) {
 }
 addEventListener('pagehide', () => posGuarda(true));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') posGuarda(true); });
-function snapBorra() { try { localStorage.removeItem(SNAP_KEY); } catch {} }
+function snapBorra() { try { for (const k of ['sq-equipo-snap-v1', 'sq-equipo-snap-v1-vc']) localStorage.removeItem(k); } catch {} }
 // «Ver como» (solo administradores, sq-vercomo.js): Equipo con los grupos de trabajo y el papel de esa persona
 function aplicaVerComo() {
   let vc = null; try { vc = JSON.parse(localStorage.getItem('sq-vercomo') || 'null'); } catch {}
@@ -900,6 +907,7 @@ function aplicaVerComo() {
 }
 async function loadAll() {
   const email = S.user.email.toLowerCase();
+  PR.identifica(email + '|' + (window.__sqVc?.email || ''));
   const snap = snapLee(email);
   let pintado = false;
   if (snap) {
@@ -927,11 +935,16 @@ async function loadAll() {
     UP.init(CTX());
     await Promise.all([RS.loadGoals(CTX()), OB.loadSalones(CTX()), UP.loadBubbles(CTX())]);
     subscribe();
+    PR.arranca({
+      vista: () => S.curHash || '', repinta: () => renderMain(),
+      cabeceras: async () => { const { data: d } = await sb.auth.getSession(); return d.session ? { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + d.session.access_token, ...(optsSb.global?.headers || {}) } : null; },
+    });
+    S.listo = true;
     posRestaura(email);
     { const qs2 = new URLSearchParams(location.search); const qi = +qs2.get('item'); if (qi) { S.reopen = qi; S.reopenCom = qs2.get('com') === '1'; S.reopenTab = qs2.get('tab') || ''; history.replaceState(null, '', location.pathname + '?z=equipo' + location.hash); } }
     if (pintado) scheduleRender(); else route();
     sessionStorage.removeItem('sq-recarga');
-    if (S.reopen) { const id = S.reopen; S.reopen = null; const it = S.items.find((i) => i.id === id); if (it) { const com = S.reopenCom; S.reopenCom = false; if (S.view.kind !== 'board' || S.view.id !== it.board_id) go({ kind: 'board', id: it.board_id }); const rt = S.reopenTab; S.reopenTab = ''; setTimeout(() => openItem(id, com ? { tab: 'com' } : rt ? { tab: rt } : {}), 50); } }  // enlace ?item=: abre su tablero aunque se estuviera en otra vista
+    abrePendiente();
   } catch (e) {
     console.error(e);
     // Justo después de publicar, el navegador puede quedarse con un módulo antiguo en caché (GitHub Pages cachea 10 min)
@@ -945,6 +958,26 @@ async function loadAll() {
     $app.innerHTML = `<div class="loading">No se ha podido cargar: ${esc(e.message)} <br><br><button class="btn" id="out">Salir</button></div>`; document.getElementById('out').onclick = () => sb.auth.signOut();
   }
 }
+// Enlace ?item=: abre su tablero aunque se estuviera en otra vista
+function abrePendiente() {
+  const id = S.reopen; if (!id) return false; S.reopen = null;
+  const com = S.reopenCom, rt = S.reopenTab; S.reopenCom = false; S.reopenTab = '';
+  const it = S.items.find((i) => i.id === id); if (!it) return false;
+  if (S.view.kind !== 'board' || S.view.id !== it.board_id) go({ kind: 'board', id: it.board_id });
+  setTimeout(() => openItem(id, com ? { tab: 'com' } : rt ? { tab: rt } : {}), 50);
+  return true;
+}
+// zonas.js: abrir un enlace de otro módulo (o un aviso) sin recargar Equipo
+window.__sqAbrir = (url) => {
+  if (!S.listo || !S.user) return false;
+  const u = new URL(url), q = u.searchParams; const otros = [...q.keys()].filter((k) => !['z', 'item', 'com', 'tab'].includes(k));
+  if (otros.length) return false;
+  const id = +q.get('item');
+  if (!id) { if (u.hash.length > 1) location.hash = u.hash; return true; }
+  if (!S.items.some((i) => i.id === id)) return false;
+  S.reopen = id; S.reopenCom = q.get('com') === '1'; S.reopenTab = q.get('tab') || '';
+  return abrePendiente();
+};
 // Fichas en páginas de 1000, pidiendo las dos primeras a la vez
 async function fetchItems() {
   const page = (from) => sb.from('items').select('*').order('position').order('id').range(from, from + 999);
@@ -1112,6 +1145,7 @@ function route() {
   else if (h.startsWith('com-')) S.view = CM.parseHash(h);
   else if (h === 'team' && S.me.role === 'admin') S.view = { kind: 'team' };
   else S.view = { kind: 'home' };
+  PR.navega();
   renderShell();
 }
 window.addEventListener('hashchange', () => { if (S.user) route(); });
@@ -1200,6 +1234,13 @@ function bindMenu(root) { const m = root.querySelector('#menu'); if (m) m.title 
 
 function renderMain() {
   renderSide();
+  // Salones propios: los datos del Dashboard de salones se empiezan a leer al entrar en el grupo (equipo.js, precargar).
+  // Jaime 21/12: que nunca espere. Se precarga en cualquier pantalla de Synqalia (si tiene algún grupo de salones) y se
+  // refresca cada 4 minutos mientras la pestaña está a la vista; el Dashboard entra siempre con la última copia.
+  if (S.spaces?.some((x) => LC.isRed(x.id))) {
+    setTimeout(() => { try { EQ.precargar?.(CTX()); } catch { /* opcional */ } }, document.hidden ? 12000 : 4000);
+    if (!S._eqPre) S._eqPre = setInterval(() => { if (document.visibilityState === 'visible') { try { EQ.precargar?.(CTX(), 240000); } catch { /* opcional */ } } }, 240000);
+  }
   const el = document.getElementById('main'); if (!el) return;
   const v = S.view; const vk = viewKey(v);
   if (S.lastVK && S.lastVK !== vk) { (S.scrolls ||= {})[S.lastVK] = el.scrollTop; (S.wscrolls ||= {})[S.lastVK] = [...el.querySelectorAll('.lc-wrap, .tablewrap')].map((x) => [x.scrollTop, x.scrollLeft]); }
@@ -2399,7 +2440,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.open &
 
 /* ---------------- team admin ---------------- */
 async function renderTeam(el) {
-  el.innerHTML = `<div class="page">${headHtml('Equipo y accesos', 'Quién entra, a qué grupo de trabajo, y sus códigos de activación.', '<button class="btn primary" id="addm">+ Añadir persona</button>')}<div class="card" id="tm"><div class="empty">Cargando…</div></div>
+  el.innerHTML = `<div class="page">${headHtml('Equipo y accesos', 'Quién entra, a qué grupo de trabajo, y sus códigos de activación.', '<a class="btn" href="seguridad.html">Seguridad y descargas</a> <button class="btn primary" id="addm">+ Añadir persona</button>')}<div class="card" id="tm"><div class="empty">Cargando…</div></div>
   <div class="card" id="tmods"><div class="empty">Cargando…</div></div>
   <div class="card"><h3>Cómo dar acceso</h3><p class="sub">1. Da de alta a la persona aquí con el mismo email de su cuenta de Microsoft de Provalliance y asígnale sus grupos de trabajo. 2. Marca qué puede usar en «Qué puede usar cada persona». 3. Compruébalo con «Ver como» en la franja de arriba. 4. Envíale el enlace app.synqalia.com: entra con «Entrar con Microsoft». Si Microsoft le pide la aprobación de un administrador, que use «Entrar con contraseña» → «Activar mi cuenta» con su código de la tabla. Solo pueden entrar cuentas dadas de alta aquí.</p></div></div>`;
   bindMenu(el);
@@ -2410,7 +2451,7 @@ async function renderTeam(el) {
   box.innerHTML = `<div class="tablewrap" style="border:0"><table class="grid"><thead><tr><th>Persona</th><th>Email</th><th>Rol</th>${S.spaces.map((s) => `<th>${esc(s.name)}</th>`).join('')}<th>Acceso</th><th></th></tr></thead><tbody>
   ${data.map((m) => `<tr><td><span style="display:flex;gap:8px;align-items:center">${avatar(m.email)} <b>${esc(m.name)}</b></span></td><td class="txt">${esc(m.email)}</td><td>${m.role === 'admin' ? 'Administrador' : 'Miembro'}</td>
     ${S.spaces.map((s) => `<td>${m.role === 'admin' ? 'Todo' : `<input type="checkbox" data-sp="${esc(s.id)}" data-em="${esc(m.email)}" ${S.spaceMembers.some((x) => x.space_id === s.id && x.email.toLowerCase() === m.email.toLowerCase()) ? 'checked' : ''}>`}</td>`).join('')}
-    <td>${m.activated ? '<span class="tag" style="background:var(--ok);color:#fff">Activa</span>' : `Código: <span class="code">${esc(m.invite_code || '—')}</span>`}</td>
+    <td>${m.activated ? '<span class="tag" style="background:var(--ok);color:#fff">Activa</span>' : `Código: <span class="code">${esc(m.invite_code || '—')}</span>${m.invite_expira ? `<br><small>${new Date(m.invite_expira) < new Date() ? 'Caducado: reinicia el acceso para dar otro' : 'Vale hasta el ' + new Date(m.invite_expira).toLocaleDateString('es-ES')}</small>` : ''}`}</td>
     <td>${m.email.toLowerCase() !== S.me.email.toLowerCase() ? `<button class="btn sm" data-reset="${esc(m.email)}">Reiniciar acceso</button>` : ''}</td></tr>`).join('')}
   </tbody></table></div>`;
   box.querySelectorAll('[data-sp]').forEach((c) => c.onchange = async () => {
@@ -2486,7 +2527,7 @@ document.addEventListener('click', async (e) => {
   const a = e.target.closest?.('[data-sq]'); if (!a) return;
   e.preventDefault(); e.stopPropagation();
   const w = window.open('about:blank', '_blank');
-  try { const u = await FS.teamStorage(sb).url(a.dataset.sq); if (w) w.location = u; else location.href = u; }
+  try { const u = FS.teamStorage(sb).ver(a.dataset.sq); if (w) w.location = u; else location.href = u; }
   catch (er) { if (w) w.close(); err(er); }
 }, true);
 function filesPop(b, c, id, td) {
@@ -2772,7 +2813,7 @@ async function newSpace() {
 boot();
 </script>
 <script src="xima-nav.js?v=20261130b" defer></script>
-<script src="sq-vercomo.js?v=20261201b" defer></script>
+<script src="sq-vercomo.js?v=20261221a" defer></script>
 <script src="campana.js?v=20261216a" defer></script>
 </body>
 </html>

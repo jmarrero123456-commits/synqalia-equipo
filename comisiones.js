@@ -97,6 +97,7 @@ export const SISTEMAS = {
      producto: {pct, pct_bajo, minimo},  // % de producto; pct_bajo si los servicios no llegan a «minimo» (o al primer tramo con % si minimo = 'umbral')
      total2: [{desde, importe}],         // bono por facturación total (servicios + productos) × factor_tramos
      vacaciones: {s1, s2},   // hoja de 1 y 2 semanas de vacaciones (ver VAC_DEF)
+     formula: {...},         // fórmula de la hoja de RRHH («Calculo Primas»), ver calcularFormula
    } */
 const num0 = (v) => (v == null || v === '' || !isFinite(+v) ? 0 : +v);
 export function tramosDelMes(p, mes) {
@@ -106,11 +107,13 @@ export function tramosDelMes(p, mes) {
   const primero = tr.find((t) => t.pct > 0 || t.bono > 0)?.desde ?? 0;
   return tr.map((t) => (t.desde >= primero ? { ...t, desde: t.desde + num0(sh.suma) } : t));
 }
-export function calcularSistema(p, serv, prod, { mes = '2026-01', variante = null } = {}) {
+export function calcularSistema(p, serv, prod, { mes = '2026-01', variante = null, marcas = null } = {}) {
   p = p || {};
+  if (p.formula) return calcularFormula(p.formula, serv, prod, marcas);
   if (variante === 'vac1' || variante === 'vac2') return nlkVacaciones(serv, prod, variante === 'vac1' ? 1 : 2, p.vacaciones?.[variante === 'vac1' ? 's1' : 's2']);
   const tr = tramosDelMes(p, mes);
-  const base = num0(serv) * (p.factor == null ? 1 : num0(p.factor));
+  // base_total: el % se calcula sobre servicios + productos (La Villa, Alcalá, Claudio Coello…).
+  const base = (num0(serv) + (p.base_total ? num0(prod) : 0)) * (p.factor == null ? 1 : num0(p.factor));
   const x = base * (p.factor_tramos == null ? 1 : num0(p.factor_tramos));
   let s = 0, bono = 0, pct = 0;
   const act = tr.filter((t) => x >= t.desde);
@@ -133,3 +136,95 @@ export function calcularSistema(p, serv, prod, { mes = '2026-01', variante = nul
   return { servicios: r2(s), bono: r2(bono + t2), productos, total: r2(s + bono + t2 + productos), pct };
 }
 export const MODOS = { todo: '% del tramo sobre toda la venta', exceso: '% sobre lo que pasa del tramo', escalonado: 'Cada tramo a su %' };
+
+/* ---------- Fórmula de la hoja de RRHH ----------
+   Algunos sistemas (JLD, The Hair Pro, Llongueras) se calculan en la hoja «Calculo Primas» de RRHH con una
+   fórmula propia por trabajador (umbral, tramos fijos, Total 2, producto según la marca…). Se guarda tal cual:
+   formula = {
+     iva: 1.21,                                   // la hoja trabaja con importes con IVA
+     entradas: {G:'serv_iva', L:'venta_iva', N:'venta_lp', O:'venta_ghd'},
+     valores: {F:3000},                           // constantes de la fila (umbral, asegurado…)
+     tablas: {TAB_0:[[desde, valor], …]},         // tablas de LOOKUP
+     celdas: {AW:'IF(…)', AX:'…', AY:'AW+AX'},    // fórmulas de Excel sin número de fila
+     total: 'AY', productos: null,                // celda del total y, si se separa, de la comisión de producto
+   }
+   venta_lp = venta de marcas que no son de la casa (L'Oréal, Kérastase…) y venta_ghd = GHD, con IVA.
+   Solo admite operaciones aritméticas, comparaciones, IF, AND, OR, MAX, MIN, SUM, ROUND y LOOKUP: nada se ejecuta como código. */
+function fxTokens(src) {
+  const re = /\s*(?:(\d+(?:\.\d+)?%?)|("[^"]*")|([A-Z][A-Z0-9.]*)\(|([A-Z]{1,3}(?:_\d+)?(?::[A-Z]{1,3})?)|(<=|>=|<>|[-+*/^=<>(),]))/y;
+  const out = []; let m; re.lastIndex = 0; const s = String(src).replace(/^=/, '').replace(/\$/g, '');
+  while (re.lastIndex < s.length) {
+    const i = re.lastIndex; m = re.exec(s);
+    if (!m || re.lastIndex === i) { if (/^\s*$/.test(s.slice(i))) break; throw new Error('Fórmula no válida: ' + s.slice(i, i + 20)); }
+    if (m[1]) out.push(['n', m[1].endsWith('%') ? parseFloat(m[1]) / 100 : parseFloat(m[1])]);
+    else if (m[2]) out.push(['s', m[2].slice(1, -1)]);
+    else if (m[3]) out.push(['f', m[3]]);
+    else if (m[4]) out.push(['r', m[4]]);
+    else out.push(['o', m[5]]);
+  }
+  return out;
+}
+function fxParse(src) {
+  const t = fxTokens(src); let i = 0;
+  const pk = () => t[i] || [null, null];
+  const cmp = () => { let a = add(); while (pk()[0] === 'o' && ['=', '<', '>', '<=', '>=', '<>'].includes(pk()[1])) { const o = t[i++][1]; a = ['c', o, a, add()]; } return a; };
+  const add = () => { let a = mul(); while (pk()[0] === 'o' && ['+', '-'].includes(pk()[1])) { const o = t[i++][1]; a = [o, a, mul()]; } return a; };
+  const mul = () => { let a = un(); while (pk()[0] === 'o' && ['*', '/', '^'].includes(pk()[1])) { const o = t[i++][1]; a = [o, a, un()]; } return a; };
+  const un = () => { if (pk()[0] === 'o' && (pk()[1] === '-' || pk()[1] === '+')) { const o = t[i++][1]; const a = un(); return o === '-' ? ['neg', a] : a; } return at(); };
+  const at = () => {
+    const [k, v] = t[i++] || [];
+    if (k === 'n' || k === 's') return [k, v];
+    if (k === 'r') return ['r', v];
+    if (k === 'f') { const args = []; if (pk()[1] === ')') { i++; return ['f', v, args]; } for (;;) { args.push(cmp()); const z = t[i++]; if (!z || z[1] === ')') break; } return ['f', v, args]; }
+    if (k === 'o' && v === '(') { const a = cmp(); i++; return a; }
+    throw new Error('Fórmula no válida');
+  };
+  return cmp();
+}
+const fxNum = (v) => (typeof v === 'string' ? (isFinite(+v.replace(',', '.')) ? +v.replace(',', '.') : 0) : typeof v === 'boolean' ? +v : num0(v));
+const COLS = (a, b) => { const n = (c) => [...c].reduce((x, ch) => x * 26 + ch.charCodeAt(0) - 64, 0); const l = (k) => { let s = ''; while (k > 0) { const m = (k - 1) % 26; s = String.fromCharCode(65 + m) + s; k = (k - m - 1) / 26; } return s; }; const r = []; for (let k = n(a); k <= n(b); k++) r.push(l(k)); return r; };
+function fxEval(n, cell) {
+  switch (n[0]) {
+    case 'n': case 's': return n[1];
+    case 'r': return cell(n[1]);
+    case 'neg': return -fxNum(fxEval(n[1], cell));
+    case 'c': { let a = fxEval(n[2], cell), b = fxEval(n[3], cell); if (!(typeof a === 'string' && typeof b === 'string')) { a = fxNum(a); b = fxNum(b); }
+      return { '=': a === b, '<': a < b, '>': a > b, '<=': a <= b, '>=': a >= b, '<>': a !== b }[n[1]]; }
+    case '+': case '-': case '*': case '/': case '^': { const a = fxNum(fxEval(n[1], cell)), b = fxNum(fxEval(n[2], cell));
+      return n[0] === '+' ? a + b : n[0] === '-' ? a - b : n[0] === '*' ? a * b : n[0] === '/' ? (b ? a / b : 0) : a ** b; }
+    case 'f': {
+      const [, fn, A] = n;
+      if (fn === 'IF') return fxEval(A[0], cell) ? fxEval(A[1], cell) : (A.length > 2 ? fxEval(A[2], cell) : false);
+      if (fn === 'IFERROR') { try { return fxEval(A[0], cell); } catch { return fxEval(A[1], cell); } }
+      if (fn === 'AND') return A.every((a) => fxEval(a, cell));
+      if (fn === 'OR') return A.some((a) => fxEval(a, cell));
+      if (fn === 'LOOKUP') { const x = fxNum(fxEval(A[0], cell)); let r = 0, hit = false; for (const [a, b] of (fxEval(A[1], cell) || [])) if (x >= a) { r = b; hit = true; } return hit ? r : 0; }
+      const vals = A.flatMap((a) => (a[0] === 'r' && a[1].includes(':') ? COLS(...a[1].split(':')).map((c) => fxNum(cell(c))) : [fxNum(fxEval(a, cell))]));
+      if (fn === 'MAX') return Math.max(...vals);
+      if (fn === 'MIN') return Math.min(...vals);
+      if (fn === 'SUM') return vals.reduce((x, y) => x + y, 0);
+      if (fn === 'ROUND') return Math.round(vals[0] * 10 ** (vals[1] || 0)) / 10 ** (vals[1] || 0);
+      throw new Error('Función no admitida: ' + fn);
+    }
+  }
+  throw new Error('Fórmula no válida');
+}
+export function calcularFormula(f, serv, prod, marcas = null) {
+  const iva = f.iva == null ? 1.21 : num0(f.iva);
+  const usa = Object.values(f.entradas || {});
+  const faltaMarcas = (usa.includes('venta_lp') || usa.includes('venta_ghd')) && !marcas && num0(prod) > 0;
+  const inp = { serv_iva: num0(serv) * iva, venta_iva: num0(prod) * iva, venta_lp: num0(marcas?.lp) * iva, venta_ghd: num0(marcas?.ghd) * iva };
+  const memo = {}, ast = {};
+  const cell = (ref) => {
+    if (ref in memo) return memo[ref];
+    let v = 0;
+    if (f.entradas && ref in f.entradas) v = inp[f.entradas[ref]] ?? 0;
+    else if (f.valores && ref in f.valores) v = f.valores[ref];
+    else if (f.tablas && ref in f.tablas) v = f.tablas[ref];
+    else if (f.celdas && ref in f.celdas) { memo[ref] = 0; v = fxEval(ast[ref] || (ast[ref] = fxParse(f.celdas[ref])), cell); }
+    return (memo[ref] = v);
+  };
+  const total = r2(fxNum(cell(f.total || 'AY')));
+  const productos = f.productos ? r2(fxNum(cell(f.productos))) : 0;
+  return { servicios: r2(total - productos), bono: 0, productos, total, pct: 0, falta: faltaMarcas ? 'marcas' : null };
+}
