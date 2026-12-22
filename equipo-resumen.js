@@ -304,7 +304,7 @@ export async function render(box, x) {
   const go = () => { R.per = 'libre'; R.d0 = box.querySelector('#rs-d0').value; R.d1 = box.querySelector('#rs-d1').value; render(box, x); };
   box.querySelector('#rs-d0').addEventListener('change', go);
   box.querySelector('#rs-d1').addEventListener('change', go);
-  box.querySelector('#rs-imp').addEventListener('click', async () => { const A = await import('./archivos.js?v=1'); if (await A.puedeExportar('dashboard-resumen', 'Dashboard · resumen')) window.print(); });
+  box.querySelector('#rs-imp').addEventListener('click', async () => { const A = await import('./archivos.js?v=2'); if (await A.puedeExportar('dashboard-resumen', 'Dashboard · resumen')) window.print(); });
   box.querySelectorAll('[data-cmp]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); R.cmp = a.dataset.cmp; render(box, x); }));
   box.querySelectorAll('tr[data-am]').forEach((tr) => tr.addEventListener('click', () => setAm(tr.dataset.am)));
   box.querySelector('#rs-mg')?.addEventListener('click', async () => {

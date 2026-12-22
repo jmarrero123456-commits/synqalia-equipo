@@ -7,7 +7,7 @@
    Datos personales: solo el administrador (RLS + reglas del bucket). Cada apertura pasa por nomina_abrir(), que
    deja constancia en el registro de auditoría, y se abre con un enlace firmado que caduca en 2 minutos.
    Más adelante cada trabajador verá solo las suyas desde su app. */
-import { nominasStorage } from './storage.js?v=20261222s';
+import { nominasStorage } from './storage.js?v=20261222t';
 import { calcular, calcularSistema, VARIANTES, MODOS, VAC_DEF } from './comisiones.js?v=6';
 import { prevision, hastaDeCarga } from './comisiones-mes.js?v=3';
 
@@ -552,7 +552,7 @@ function renderPrenomina(el, sid, D, X) {
   el.querySelectorAll('tr[data-t]').forEach((tr) => tr.onclick = () => { F.vista = null; F.sel = +tr.dataset.t; D.refrescar(); el.scrollTop = 0; });
   el.querySelector('#pn-csv').onclick = async () => {
     if (!vis.length) return C.toast?.('No hay filas que descargar');
-    const A = await import('./archivos.js?v=1'); if (!(await A.puedeExportar('prenomina', 'Prenómina ' + F.preMes.slice(0, 7)))) return;
+    const A = await import('./archivos.js?v=2'); if (!(await A.puedeExportar('prenomina', 'Prenómina ' + F.preMes.slice(0, 7)))) return;
     const { error } = await C.sb.rpc('prenomina_exportar', { p_mes: F.preMes, p_filas: vis.length, p_total: Math.round(tot.total * 100) / 100 });
     if (error) return C.err(error);
     const n2 = (v) => v == null ? '' : (Math.round(v * 100) / 100).toFixed(2).replace('.', ',');

@@ -9,7 +9,7 @@
    Quién ve qué: el administrador toda la red; cada área manager sus salones (RLS con pyg_locales()).
    Fase 2 (resenas-gestion.js, función google-gestion): Casos (1-3★: marketing → AM → publicar), Bandeja con respuesta en bloque,
    Ficha (datos, horario, festivos, cambios de Google), Fotos, Publicaciones, Estadísticas, QR y Ajustes. Marketing = google_gestores. */
-import * as GG from './resenas-gestion.js?v=20261222s';
+import * as GG from './resenas-gestion.js?v=20261222t';
 
 let C;
 const esc = (s) => C.esc(s);
