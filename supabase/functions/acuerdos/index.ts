@@ -22,7 +22,7 @@ const cors = {
 };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, 'Content-Type': 'application/json' } });
 const db = () => clienteServicio();
-const TIPO = { plan_pago: 'Plan de pago', bonificacion: 'Bonificación de royalty' } as const;
+const TIPO = { plan_pago: 'Plan de pago', bonificacion: 'Bonificación de royalty', gestion_google: 'Gestión de la ficha de Google' } as const;
 const DIAS_ENLACE = 30, MIN_CODIGO = 10, MAX_INTENTOS = 5;
 
 const rnd = (n: number) => { const b = new Uint8Array(n); crypto.getRandomValues(b); return b; };
@@ -156,7 +156,17 @@ async function cerrar(id: number, company: string) {
     html: marco('Documento firmado por todas las partes', resumen + '<p>Te adjuntamos el documento firmado con su hoja de evidencias. Guárdalo para tus registros.</p>') });
   // 2) Jurídico y financiero, para su conocimiento
   const internos = [...new Set([...(aj.juridico || []), ...(aj.financiero || [])].map((x: string) => x.toLowerCase()))];
-  if (internos.length) {
+  if (a.tipo === 'gestion_google') {
+    // Legal: acuerdo nuevo · Financiero: alta del giro mensual
+    const d = a.datos || {};
+    const enlace = `<p>También está en Synqalia: <a href="${APP}/acuerdos.html?id=${a.id}">abrir el acuerdo</a>.</p>`;
+    const jur = [...new Set((aj.juridico || []).map((x: string) => x.toLowerCase()))];
+    const fin = [...new Set((aj.financiero || []).map((x: string) => x.toLowerCase()))];
+    if (jur.length) await enviarCorreo(rem, { para: jur, asunto: `Nuevo acuerdo: ${doc} firmado`, adjuntos: adj,
+      html: marco('Nuevo acuerdo firmado', resumen + '<p>El franquiciado autoriza a la compañía a gestionar su ficha de Google. Se adjunta el documento firmado con su hoja de evidencias para archivarlo.</p>' + enlace) });
+    if (fin.length) await enviarCorreo(rem, { para: fin, asunto: `Alta de giro mensual: ${doc}`, adjuntos: adj,
+      html: marco('Nuevo giro bancario', resumen + `<p>Hay que dar de alta un recibo mensual de <b>${escHtml(eur(+d.cuota_mes || 0))} más IVA</b>, desde el ${escHtml(fecha(d.inicio))}, con cargo el día ${escHtml(String(d.dia_pago || 15))} de cada mes, como concepto separado en factura («Gestión de la ficha de Google»). El IBAN y los datos de la sociedad están en el documento adjunto.</p>` + enlace) });
+  } else if (internos.length) {
     await enviarCorreo(rem, { para: internos, asunto: `Para vuestro conocimiento: ${doc} firmado`, adjuntos: adj,
       html: marco('Acuerdo firmado', resumen + `<p>Se adjunta el documento firmado con su hoja de evidencias. También está en Synqalia: <a href="${APP}/acuerdos.html?id=${a.id}">abrir el acuerdo</a>.</p>`) });
   }
