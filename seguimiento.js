@@ -5,7 +5,7 @@
    Todo cuelga del local (local_id). Quién ve y escribe lo decide el servidor (local_ve / red_permisos «historial»).
    Fotos por lib/storage (bucket privado «red», enlaces firmados que caducan). */
 import { redStorage, isRedRef } from './storage.js?v=20261222t';
-import { abrirSeguimiento, editarPreguntas, nota1, colorNota, porBloques } from './seguimiento-form.js?v=20261222esp';
+import { abrirSeguimiento, editarPreguntas, nota1, colorNota, porBloques } from './seguimiento-form.js?v=20261222frq';
 
 let C;
 const esc = (s) => C.esc(s);
