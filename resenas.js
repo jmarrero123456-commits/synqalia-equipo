@@ -205,7 +205,7 @@ export async function render(el, sid, ctx) {
   if (P.v == null) P.v = '';
   const qs = new URLSearchParams(location.search).get('gr');
   if (qs) { P.v = 'conexion'; C.toast(qs === 'ok' ? 'Cuenta de Google conectada. Pulsa «Traer fichas de Google».' : qs); history.replaceState(null, '', location.pathname + location.search.replace(/([?&])gr=[^&]*&?/, '$1').replace(/[?&]$/, '') + location.hash); }
-  el.innerHTML = `<div class="page">${C.headHtml('Synqalia Local', 'Cargando…')}</div>`;
+  el.innerHTML = `<div class="page">${C.headHtml('Locations', 'Cargando…')}</div>`;
   const again = () => render(el, sid, C);
   let body = '', gestor = isAdmin(), amPublica = isAdmin(), L = [];
   try {
@@ -243,7 +243,7 @@ export async function render(el, sid, ctx) {
       body = cabZona(P, gestor) + z;
     }
   } catch (e) { body = `<div class="card"><div class="empty">${esc(e.message || e)}</div></div>`; }
-  el.innerHTML = `<div class="page">${C.headHtml('Synqalia Local', 'La presencia de cada salón en Google: reseñas, ficha, publicaciones y competencia. Se lee de Google cada mañana.')}
+  el.innerHTML = `<div class="page">${C.headHtml('Locations', 'La presencia de cada salón en Google: reseñas, ficha, publicaciones y competencia. Se lee de Google cada mañana.')}
     <div class="gr-row" style="justify-content:flex-end;margin:-6px 0 12px">
       <button class="btn sm ${P.v === 'equipo' ? 'primary' : ''}" data-grv="equipo">Equipo</button><button class="btn sm ${P.v === 'retos' ? 'primary' : ''}" data-grv="retos">Retos</button>
       ${gestor ? `<button class="btn sm ${P.v === 'ajustes' || P.v === 'conexion' ? 'primary' : ''}" data-grv="ajustes" aria-label="Ajustes y conexión con Google"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="vertical-align:-3px"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg> Ajustes</button>` : ''}
@@ -255,7 +255,7 @@ export async function render(el, sid, ctx) {
   el.querySelectorAll('[data-grst]').forEach((b) => b.onclick = () => { P.stab = b.dataset.grst; again(); });
   el.querySelector('[data-gr-bloque]')?.addEventListener('change', (e) => { const v = e.target.value; if (!v) return; P.v = v; P.bdLoc = ''; if (v === 'bandeja') { P.bdEst = 'sin'; P.bdDias = 30; } again(); });
   el.querySelectorAll('tr[data-l], span[data-l]').forEach((r) => r.onclick = () => abrir(r.dataset.l, r.dataset.tab));
-  el.querySelectorAll('[data-gr-local]').forEach((a) => a.onclick = (e) => { e.preventDefault(); C.S.lcTab = 'google'; C.S.lcBack = 'resenas-' + sid; C.S.lcBackTxt = 'Synqalia Local'; location.hash = 'local-' + a.dataset.grLocal; });
+  el.querySelectorAll('[data-gr-local]').forEach((a) => a.onclick = (e) => { e.preventDefault(); C.S.lcTab = 'google'; C.S.lcBack = 'resenas-' + sid; C.S.lcBackTxt = 'Locations'; location.hash = 'local-' + a.dataset.grLocal; });
   el.querySelectorAll('[data-grd]').forEach((s) => s.onchange = () => { P[s.dataset.grd] = s.value; again(); });
   el.querySelector('[data-gr-falta]')?.addEventListener('click', (e) => { e.preventDefault(); P.sEst = 'falta'; again(); });
   el.querySelector('[data-gr-limpia]')?.addEventListener('click', () => { P.sTipo = P.sMarca = P.sAm = P.sEst = P.sNota = P.sQ = ''; again(); });

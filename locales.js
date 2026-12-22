@@ -5,7 +5,7 @@ import * as RT from './retro.js?v=3';
 import * as PG from './pyg.js?v=9';
 import { redStorage, isRedRef } from './storage.js?v=20261222t';
 import * as MS from './maestro.js?v=2';
-import * as GR from './resenas.js?v=20261222y';
+import * as GR from './resenas.js?v=20261222loc';
 import * as RL from './red-lista.js?v=1';
 import * as LX from './locales-exportar.js?v=1';
 import * as CT from './contratos.js?v=1';
@@ -81,7 +81,7 @@ export function sideButtons(sid, cur, ctx) {
   if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="pyg" aria-current="${cur('pyg', sid)}">Resultados de salones</button>`;
   if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="equipo" aria-current="${cur('equipo', sid)}">Dashboard de salones</button>`;
   if (sid === 'propios' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="stock" aria-current="${cur('stock', sid)}">Stock de salones</button>`;
-  if (sid === 'propios' || sid === 'franquicias' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="resenas" aria-current="${cur('resenas', sid)}">Synqalia Local</button>`;
+  if (sid === 'propios' || sid === 'franquicias' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="resenas" aria-current="${cur('resenas', sid)}">Locations</button>`;
   if ((sid === 'propios' || sid === 'agenda') && isAdmin()) h += `<button data-lcv="trabajadores" aria-current="${cur('trabajadores', sid)}">Trabajadores</button>`;
   if (sid === 'franquicias' || (sid === 'agenda' && (isAdmin() || (C.S.spaces || []).some((x) => x.id === 'franquicias')))) h += `<button data-lcv="deuda" aria-current="${cur('deuda', sid)}">Deuda</button>`;
   h += `<button data-lcv="seguimiento" aria-current="${cur('seguimiento', sid)}">Seguimiento</button>`;
