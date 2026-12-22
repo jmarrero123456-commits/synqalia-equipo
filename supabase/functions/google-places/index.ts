@@ -13,6 +13,9 @@
 //   places_elegir (admin) elige la ficha correcta de un salón dudoso (o «no tiene ficha»)
 //   places_manual (admin) busca a mano (texto o enlace de Google Maps) y deja los resultados para elegir
 //   places_rebuscar (admin) vuelve a buscar un salón
+//   enlazar_buscar (admin o AM del salón) { local_id, texto }   busca a mano (enlace de Google Maps o nombre) para un salón
+//   enlazar        (admin o AM del salón) { local_id, place_id }  enlaza esa ficha al salón y la lee al momento.
+//                  El AM solo si el salón aún no tiene ficha enlazada; corregir una ya enlazada es del administrador (Jaime 22/12).
 //   competencia   (admin) lee ahora las peluquerías más cercanas de un lote de salones (o de uno: local_id)
 //
 // Portable: solo fetch y PostgreSQL. Secretos en variables de entorno: GOOGLE_PLACES_KEY (clave limitada a la Places API),
@@ -304,8 +307,45 @@ Deno.serve(async (req) => {
     }
     const u = await usuarioDePeticion(req);
     if (!u || u === "no_miembro") return json({ error: "Inicia sesión de nuevo" }, 401);
-    if (u.rol !== "admin") return json({ error: "Solo un administrador puede gestionar las fichas de Google" }, 403);
     const co = u.companyId;
+    if (op === "enlazar_buscar" || op === "enlazar") {
+      const localId = Number(b.local_id);
+      const { data: l } = await db.from("locales").select("id,estado,responsable_email").eq("company_id", co).eq("id", localId).maybeSingle();
+      if (!l) return json({ error: "Salón no encontrado" }, 404);
+      const { data: fs } = await db.from("google_fichas").select("id,origen,place_id,busqueda").eq("company_id", co).eq("local_id", localId);
+      const enlazada = (fs || []).some((f: any) => f.origen === "gbp" || (f.place_id && f.busqueda === "casada"));
+      if (u.rol !== "admin") {
+        const { data: et } = await db.from("local_etapas").select("responsable_email").eq("local_id", localId).is("hasta", null);
+        const mio = [l.responsable_email, ...(et || []).map((e: any) => e.responsable_email)].map((x) => String(x || "").toLowerCase()).includes(String(u.email).toLowerCase());
+        if (!mio) return json({ error: "Solo puedes enlazar la ficha de tus salones" }, 403);
+        if (enlazada) return json({ error: "Este salón ya tiene su ficha enlazada. Si está mal, pídeselo a un administrador." }, 403);
+      }
+      if (op === "enlazar_buscar") {
+        const r = await buscarManual(String(b.texto || ""));
+        if (!r.candidatos.length) return json({ error: "Google no ha encontrado nada con eso. Prueba con otro nombre o con el enlace de la ficha." }, 404);
+        return json(r);
+      }
+      const pid = String(b.place_id || "").trim();
+      if (!/^[A-Za-z0-9_-]{10,}$/.test(pid)) return json({ error: "Identificador de Google no válido" }, 400);
+      const { data: otra } = await db.from("google_fichas").select("local_id").eq("company_id", co).eq("place_id", pid).neq("local_id", localId).limit(1);
+      if ((otra || []).length) return json({ error: "Esa ficha de Google ya está enlazada a otro salón." }, 409);
+      const p = await places(`places/${encodeURIComponent(pid)}?languageCode=es`, "id,displayName,formattedAddress,googleMapsUri");
+      const datos = { place_id: p.id, titulo: p.displayName?.text || null, direccion: p.formattedAddress || null, maps_uri: p.googleMapsUri || null, busqueda: "casada", casado: "manual",
+        verificado: true, leida_at: null, nota: null, total: null, resenas_places: null, last_error: null, updated_at: iso() };
+      const pl = (fs || []).find((f: any) => f.origen === "places");
+      let fid: number;
+      if (pl) { await db.from("google_fichas").update(datos).eq("id", pl.id); fid = pl.id; }
+      else {
+        const { data: nf, error } = await db.from("google_fichas").insert({ company_id: co, origen: "places", local_id: localId, buscada_at: iso(), ...datos }).select("id").single();
+        if (error) return json({ error: error.message }, 400);
+        fid = nf.id;
+      }
+      await audit(co, "google_places_enlazar", { por: u.email, local: localId, place_id: p.id, antes: pl?.place_id || null });
+      let leida: any = null;
+      try { leida = await leerUna(co, { id: fid, local_id: localId, place_id: p.id, titulo: datos.titulo }); } catch (e) { leida = { error: String((e as Error).message || e) }; }
+      return json({ ok: true, leida });
+    }
+    if (u.rol !== "admin") return json({ error: "Solo un administrador puede gestionar las fichas de Google" }, 403);
     if (op === "estado") {
       const { data: pl } = await db.from("google_fichas").select("id,local_id,titulo,direccion,maps_uri,busqueda,casado,verificado,candidatos,nota,total,leida_at,last_error")
         .eq("company_id", co).eq("origen", "places").limit(5000);

@@ -147,8 +147,11 @@ export async function fichaGoogle(localId, ctx) {
   // franquicia: el mismo recuadro «Acordar la gestión de la ficha de Google» que en Locations (Jaime 22/12: hablando con el franquiciado desde su ficha)
   const l = LO.data, best = (F.data || []).reduce((a, x) => (!a || pesoF(x) > pesoF(a) ? x : a), null);
   const caja = l && !l.propio && (isAdmin() || String(l.responsable_email || '').toLowerCase() === String(C.S.me?.email || '').toLowerCase()) ? await gestionFranq(l, estF(best)) : '';
-  if (f && f.origen === 'places') return caja + fichaPlaces(f, N.data || []);
-  if (!f) return `${caja}<div class="card"><h3>Google</h3><div class="empty">Este salón aún no tiene su ficha de Google enlazada.${isAdmin() ? ' Enlázala en Locations › Ajustes › Conexión.' : ''}</div></div>`;
+  // enlazar la ficha pegando el enlace de Google Maps (Jaime 22/12): el AM del salón si aún no tiene; corregirla, solo el administrador
+  const mio = !!l && String(l.responsable_email || '').toLowerCase() === String(C.S.me?.email || '').toLowerCase();
+  if (f && f.origen === 'places') return caja + fichaPlaces(f, N.data || []) + (isAdmin() ? `<details class="card" style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">¿No es la ficha de este salón? Cambiarla</summary>${enlazarHtml(localId, true)}</details>` : '');
+  if (!f) return `${caja}<div class="card"><h3>Enlazar su ficha de Google</h3>${isAdmin() || mio ? enlazarHtml(localId, false)
+    : '<div class="empty">Este salón aún no tiene su ficha de Google enlazada. Puede enlazarla el área manager que lo lleva o un administrador.</div>'}</div>`;
   const revs = R.data || []; const men = await menciones(revs.map((r) => r.id));
   const serie = N.data || []; const n90 = serie.find((p) => p.dia >= haceDias(90));
   const ult30 = revs.filter((r) => r.creada >= haceDias(30));
@@ -162,6 +165,29 @@ export async function fichaGoogle(localId, ctx) {
     ${serie.length > 1 ? `<div class="card" style="margin-bottom:8px"><h3>Evolución de la nota</h3>${spark(serie)}</div>` : ''}
     <div class="card"><h3>Últimas reseñas</h3>${f.maps_uri ? `<p class="sub"><a href="${esc(f.maps_uri)}" target="_blank" rel="noopener">Ver la ficha en Google Maps</a></p>` : ''}
     ${revs.map((r) => revHtml(r, men, new Map(), false)).join('') || '<div class="empty">Sin reseñas.</div>'}</div>`;
+}
+function enlazarHtml(localId, cambiar) {
+  return `<p class="sub" style="margin-top:6px">${cambiar ? 'Pega el enlace correcto de Google Maps.' : 'Busca el salón en Google Maps, copia el enlace (Compartir › Copiar enlace, o la dirección del navegador) y pégalo aquí.'} También vale escribir el nombre y la ciudad.</p>
+    <div class="gr-row" style="flex-wrap:wrap"><input class="input" data-enlq="${localId}" placeholder="https://maps.app.goo.gl/…  o  nombre del salón y ciudad" style="min-width:320px;flex:1"><button class="btn sm primary" data-enlb="${localId}">Buscar</button></div>
+    <div data-enlr="${localId}" style="margin-top:10px"></div>`;
+}
+function bindEnlazar(el, again) {
+  el.querySelectorAll('[data-enlb]').forEach((b) => b.onclick = async () => {
+    const id = +b.dataset.enlb, q = el.querySelector(`[data-enlq="${id}"]`), out = el.querySelector(`[data-enlr="${id}"]`);
+    if (!q.value.trim()) return C.toast('Pega el enlace de Google Maps');
+    b.disabled = true; b.textContent = 'Buscando…';
+    try {
+      const r = await fn('enlazar_buscar', { local_id: id, texto: q.value.trim() }, 'google-places');
+      out.innerHTML = `<div style="display:grid;gap:8px">${r.candidatos.map((c) => `<div class="gr-row" style="justify-content:space-between;border:1px solid var(--line,#e5e7eb);border-radius:10px;padding:8px 10px">
+        <div><b>${esc(c.nombre)}</b><div class="muted" style="font-size:12.5px">${esc(c.direccion)}${c.maps_uri ? ` · <a href="${esc(c.maps_uri)}" target="_blank" rel="noopener">ver en Maps</a>` : ''}</div></div>
+        <button class="btn sm primary" data-enlok="${esc(c.place_id)}">Es esta, enlazar</button></div>`).join('')}</div>`;
+      out.querySelectorAll('[data-enlok]').forEach((k) => k.onclick = async () => {
+        k.disabled = true;
+        try { const x = await fn('enlazar', { local_id: id, place_id: k.dataset.enlok }, 'google-places'); C.toast(x.leida?.nota != null ? `Enlazada: ${nf(x.leida.nota, 1)} con ${nf(x.leida.total)} reseñas` : 'Enlazada'); again(); }
+        catch (e) { C.err(e); k.disabled = false; } });
+    } catch (e) { C.err(e); }
+    b.disabled = false; b.textContent = 'Buscar';
+  });
 }
 // salón sin ficha conectada: lo que da Google Maps a cualquiera (nota, nº de reseñas y 5 reseñas destacadas)
 function fichaPlaces(f, serie) {
@@ -181,6 +207,7 @@ export function bindFichaGoogle(el, localId, ctx, again) {
   C = ctx || C;
   bindRevs(el, C.S.grFicha?.revs || [], again);
   bindAlarmas(el, again);
+  bindEnlazar(el, again);
 }
 function bindAlarmas(el, again) {
   el.querySelectorAll('[data-alc]').forEach((b) => b.onclick = async () => {
@@ -268,6 +295,8 @@ export async function render(el, sid, ctx) {
   bindAlarmas(el, again);
   if (P.v === 'retos') bindRetos(el, again);
   if (P.v === 'conexion') bindConexion(el, again, L_cache);
+  const cxq = el.querySelector('#gr-cxq');
+  if (cxq) cxq.oninput = () => { const q = cxq.value.trim().toLowerCase(); el.querySelectorAll('.gr-t tbody tr').forEach((tr) => { const t = [...tr.cells].slice(0, 2).map((c) => c.textContent).join(' ').toLowerCase(); tr.style.display = !q || t.includes(q) ? '' : 'none'; }); };
   if (P.v === 'salon') {
     const t = C.S.grSalonBind || [];
     t.forEach((k) => (k === 'google' ? bindFichaGoogle(el, +P.loc, C, again) : GG.bind(k, el, again, P)));
@@ -526,6 +555,8 @@ async function vConexion(L) {
     ${(e.conexiones || []).map((c) => `<div class="gr-row" style="margin:6px 0"><b>${esc(c.email)}</b><span class="muted" style="font-size:12px">conectada por ${esc(c.conectado_por || '')} el ${fecha(c.connected_at)}</span>
       ${c.last_error ? `<span class="gr-tag bad">${esc(c.last_error)}</span>` : '<span class="gr-tag ok">Conectada</span>'}<button class="btn sm ghost" data-gdesc="${esc(c.id)}">Desconectar</button></div>`).join('') || '<div class="empty" style="margin:6px 0">Ninguna cuenta conectada.</div>'}
     <div class="gr-row" style="margin-top:10px"><button class="btn primary" id="gr-con">Conectar cuenta de Google</button>${(e.conexiones || []).length ? '<button class="btn" id="gr-fichas">Traer fichas de Google</button><button class="btn" id="gr-leer">Leer reseñas ahora</button>' : ''}</div></div>
+    <div class="card" style="margin-bottom:8px"><label style="display:flex;gap:8px;align-items:center;font-weight:700">Buscar salón<input class="input" id="gr-cxq" placeholder="Nombre o ciudad" style="max-width:320px"></label>
+      <p class="muted" style="font-size:12.5px;margin:6px 0 0">Filtra las listas de abajo. Para enlazar la ficha de un salón también puedes ir a su pestaña Google y pegar el enlace de Google Maps.</p></div>
     ${placesHtml(e, opts)}
     <div class="card"><h3>Fichas conectadas ↔ salones</h3><p class="sub">${fichas.length} fichas${sinCasar ? `, <b>${sinCasar} sin salón</b>` : ''}. Las que se casaron solas por el nombre salen como «automático»: revísalas. Solo se leen las fichas casadas con un salón.</p>
     <div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Ficha en Google</th><th class="l">Dirección</th><th class="l">Salón de Synqalia</th><th class="l">Casado</th><th>Nota</th><th>Reseñas</th><th class="l">Última lectura</th></tr></thead><tbody>
