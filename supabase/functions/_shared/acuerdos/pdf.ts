@@ -24,7 +24,7 @@ export const fecha = (d: unknown) => {
 export const fechaHora = (d: unknown) => d ? new Date(String(d)).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
 
 export interface Acuerdo {
-  id: number; tipo: 'plan_pago' | 'bonificacion'; numero?: string | null; local_nombre?: string | null;
+  id: number; tipo: 'plan_pago' | 'bonificacion' | 'gestion_google'; numero?: string | null; local_nombre?: string | null;
   franquiciado: Record<string, string>; datos: Record<string, any>; importe?: number | null; desde?: string | null; hasta?: string | null;
 }
 export interface Plantilla { titulo: string; cuerpo: string; version: number }
@@ -103,6 +103,19 @@ export function valores(a: Acuerdo, c: Compania): Record<string, string> {
   v.entrada_texto = +d.entrada ? `un primer pago de ${eurosEnLetras(d.entrada)} (${eur(d.entrada)}) a la firma de este Acuerdo y el resto ` : '';
   v['franquiciado.iban'] = d.iban || '[IBAN]';
   v.jurisdiccion = d.jurisdiccion || c.ciudad || '[CIUDAD]';
+  if (a.tipo === 'gestion_google') {
+    // Autorización de gestión de la ficha de Google
+    const cuota = +d.cuota_mes || 0;
+    v.cuota = eur(cuota); v.cuota_letras = eurosEnLetras(cuota);
+    v.inicio = d.inicio ? fecha(d.inicio) : '[FECHA DE INICIO]';
+    v.dia_pago = String(d.dia_pago || 15);
+    v['ficha.nombre'] = d.ficha_nombre || a.local_nombre || '[NOMBRE DE LA FICHA]';
+    v['ficha.enlace'] = d.ficha_enlace || 'enlace pendiente';
+    v.cuenta_gestion = d.cuenta_gestion || '[CUENTA DE GESTIÓN]';
+    v.respuestas_auto = d.respuestas_auto === false
+      ? 'La Compañía responderá las reseñas de forma manual.'
+      : 'El Franquiciado autoriza a la Compañía a responder de forma automática, en nombre del Salón, las reseñas de cuatro y cinco estrellas, con textos acordes a la imagen de la marca.';
+  }
   return v;
 }
 

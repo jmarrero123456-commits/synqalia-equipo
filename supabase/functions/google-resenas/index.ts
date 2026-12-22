@@ -33,6 +33,11 @@ const SCOPES = "openid email https://www.googleapis.com/auth/business.manage";
 const LOTE_FICHAS = 12;        // fichas por pasada (cada pasada dura poco; el cron pasa cada 10 minutos)
 const LOTE_IA = 40;            // reseñas que la IA lee por pasada
 const DIAS_RELECTURA = 60;     // cada día se repasan las reseñas de los últimos 60 días (respuestas, borradas)
+// Normas de la API de Perfil de Empresa: el contenido de Google se guarda como mucho 30 días. Por eso cada ficha se
+// vuelve a leer ENTERA cada DIAS_COMPLETA días (así todo lo guardado está renovado) y el texto y el autor de las reseñas
+// que Google ya no devuelve desde hace 30 días se borran. Lo nuestro (respuesta, casos, temas, menciones) se queda.
+const DIAS_COMPLETA = 25;
+const DIAS_CONTENIDO = 30;
 const DIAS_ALARMA = 30;        // solo abren alarma las reseñas negativas de los últimos 30 días (no el histórico)
 
 const db = clienteServicio();
@@ -194,7 +199,7 @@ const ESTRELLAS: Record<string, number> = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, F
 const estrellas = (v: unknown) => typeof v === "number" ? v : ESTRELLAS[String(v || "").toUpperCase()] || Number(v) || null;
 const idDe = (r: any) => String(r.reviewId || String(r.name || "").split("/").pop() || "");
 let usarV4 = false; // si la Reviews API nueva (v1alpha) no responde para este proyecto, se usa la v4
-async function leerResenas(token: string, f: any, hastaFecha: number) {
+async function leerResenas(token: string, f: any, hastaFecha: number, maxPag = 20) {
   const out: any[] = [];
   let nota: number | null = null, total: number | null = null, completo = true;
   const loc = String(f.location).replace(/^.*?(locations\/)/, "locations/");
@@ -208,7 +213,7 @@ async function leerResenas(token: string, f: any, hastaFecha: number) {
       out.push(...rs);
       pt = j.nextPageToken || "";
       if (rs.length && rs.every((r: any) => Date.parse(r.createTime) < hastaFecha)) break;
-      if (++pag >= 20 && pt) { completo = false; break; }
+      if (++pag >= maxPag && pt) { completo = false; break; }
     } while (pt);
   };
   const v4 = async () => {
@@ -220,7 +225,7 @@ async function leerResenas(token: string, f: any, hastaFecha: number) {
       out.push(...rs);
       pt = j.nextPageToken || "";
       if (rs.length && rs.every((r: any) => Date.parse(r.updateTime || r.createTime) < hastaFecha)) break;
-      if (++pag >= 20 && pt) { completo = false; break; }
+      if (++pag >= maxPag && pt) { completo = false; break; }
     } while (pt);
   };
   if (!usarV4) {
@@ -238,9 +243,10 @@ async function leerFicha(c: Con, f: any) {
   const token = await tokenDe(c);
   const inicio = iso();
   const primera = !f.leida_at;
-  // la primera vez se trae todo el histórico; después, lo de los últimos DIAS_RELECTURA días
-  const hasta = primera ? 0 : Date.now() - DIAS_RELECTURA * 864e5;
-  const { reviews, nota, total, completo } = await leerResenas(token, f, hasta);
+  // la primera vez y cada DIAS_COMPLETA días se trae todo; el resto de días, lo de los últimos DIAS_RELECTURA días
+  const entera = primera || !f.completa_at || Date.parse(f.completa_at) < Date.now() - DIAS_COMPLETA * 864e5;
+  const hasta = entera ? 0 : Date.now() - DIAS_RELECTURA * 864e5;
+  const { reviews, nota, total, completo } = await leerResenas(token, f, hasta, entera ? 100 : 20);
   const filas = reviews.map((r: any) => ({
     company_id: c.company_id, ficha_id: f.id, local_id: f.local_id, review_id: idDe(r), estrellas: estrellas(r.starRating),
     texto: r.comment ? String(r.comment).replace(/\(Translated by Google\)[\s\S]*$/i, "").replace(/\(Original\)\s*/i, "").trim() : null,
@@ -260,11 +266,11 @@ async function leerFicha(c: Con, f: any) {
   }
   // las de los últimos días que ya no vienen de Google se han borrado (solo si la lectura fue completa)
   if (completo) {
-    const desde = new Date(primera ? 0 : hasta).toISOString();
+    const desde = new Date(entera ? 0 : hasta).toISOString();
     await db.from("google_resenas").update({ borrada_at: inicio }).eq("company_id", c.company_id).eq("ficha_id", f.id)
       .gte("creada", desde).lt("sigue_at", inicio).is("borrada_at", null);
   }
-  await db.from("google_fichas").update({ nota, total, leida_at: inicio, last_error: null }).eq("id", f.id);
+  await db.from("google_fichas").update({ nota, total, leida_at: inicio, last_error: null, ...(entera && completo ? { completa_at: inicio } : {}) }).eq("id", f.id);
   if (nota != null) await db.from("google_nota_dia").upsert({ company_id: c.company_id, ficha_id: f.id, local_id: f.local_id, dia: hoy(), nota, total }, { onConflict: "ficha_id,dia" });
   return filas.length;
 }
@@ -372,6 +378,12 @@ async function pasada(companyId: string | null) {
     }
     out.ia.push(await analizar(c.company_id, c.conectado_por));
   }
+  // contenido de Google sin renovar en 30 días (reseñas borradas o de fichas que ya no leemos): fuera texto y autor
+  const viejo = new Date(Date.now() - DIAS_CONTENIDO * 864e5).toISOString();
+  let qp = db.from("google_resenas").update({ texto: null, autor: null }).lt("sigue_at", viejo).or("texto.not.is.null,autor.not.is.null");
+  if (companyId) qp = qp.eq("company_id", companyId);
+  const { error: ep } = await qp;
+  if (ep) out.errores.push("limpieza 30 días: " + ep.message);
   return out;
 }
 
