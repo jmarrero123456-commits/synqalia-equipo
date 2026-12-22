@@ -727,7 +727,7 @@ import * as CM from './comunicaciones.js?v=20261222t';
 import * as OB from './obras.js?v=20261222t';
 import * as UP from './actualizaciones.js?v=1';
 import * as ORD from './ordenar.js?v=3';
-import * as LC from './locales.js?v=20261222hist';
+import * as LC from './locales.js?v=20261222aviso';
 import * as MS from './maestro.js?v=2';
 import * as PG from './pyg.js?v=9';
 import * as SK from './stock.js?v=10';
@@ -736,7 +736,7 @@ import * as EQ from './equipo.js?v=20261222t';
 import * as TR from './trabajadores.js?v=20261222zc';
 import * as GR from './resenas.js?v=20261222y';
 import * as CP from './compras.js?v=7';
-import * as SG from './seguimiento.js?v=20261222hist';
+import * as SG from './seguimiento.js?v=20261222aviso';
 import * as RT from './retro.js?v=3';
 import * as RR from './red-resumen.js?v=3';
 import * as AQ from './adquisiciones.js?v=20261222t';
@@ -1154,6 +1154,9 @@ function route() {
   if (h.startsWith('board-')) { const id = +h.slice(6); if (board(id)) S.view = { kind: 'board', id }; }
   else if (h.startsWith('space-')) S.view = { kind: 'space', id: h.slice(6) };
   else if (/^(presupuesto|pagos|peticiones|locales|local|redpermisos|deuda|compras|seguimiento|retro|pyg|pygcarga|equipo|equipocarga|stock|stockcarga|trabajadores|nominascarga|resenas|adquisiciones|maestro|edu)-/.test(h)) { const i = h.indexOf('-'); S.view = { kind: h.slice(0, i), id: h.slice(i + 1) }; }
+  // aviso de una conversación: «local-1056-c5» (o «-n9», nota suelta) abre el Historial de la ficha en esa conversación
+  const conv = /^local-(\d+)-([cn]\d+)$/.exec(h); S.sgIr = conv ? conv[2] : null;
+  if (conv) { S.view.id = conv[1]; S.lcTab = 'historial'; S.sgFil = ''; }
   else if (h.startsWith('com-')) S.view = CM.parseHash(h);
   else if (h === 'team' && S.me.role === 'admin') S.view = { kind: 'team' };
   else S.view = { kind: 'home' };
