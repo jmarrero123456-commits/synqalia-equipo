@@ -4,13 +4,13 @@
 // Rutas (POST /google-gestion { op, ... }, con la sesión de Synqalia):
 //   borradores   (marketing o AM del salón)  { ids }            borrador de respuesta con IA y el tono de la marca
 //   publicar     (marketing; AM si puede)    { items:[{id,texto}] }  publica respuestas en Google (en bloque)
-//   datos_leer   (marketing)                 { local_id }       lee de Google los datos de la ficha y los cambios de Google
-//   datos_guardar(marketing)                 { local_id, campos }   cambia título, teléfono, web, descripción u horario
-//   cambio       (marketing)                 { id, accion: aceptar | revertir }
-//   festivo      (marketing)                 { id }             aplica en Google un festivo a todos sus salones
-//   foto_subir   (marketing)                 { local_id, ref, categoria }   sube a Google una foto guardada en Synqalia (lib/storage)
-//   foto_borrar  (marketing)                 { id }
-//   fotos_leer, stats_leer (marketing)       { local_id }
+//   datos_leer   (marketing o su AM)         { local_id }       lee de Google los datos de la ficha y los cambios de Google
+//   datos_guardar(marketing o su AM)         { local_id, campos }   cambia título, teléfono, web, descripción u horario
+//   cambio       (marketing o su AM)         { id, accion: aceptar | revertir }
+//   festivo      (marketing o su AM)         { id }             aplica en Google un festivo a todos sus salones
+//   foto_subir   (marketing o su AM)         { local_id, ref, categoria }   sube a Google una foto guardada en Synqalia (lib/storage)
+//   foto_borrar  (marketing o su AM)         { id }
+//   fotos_leer, stats_leer (marketing o AM)  { local_id }
 //   post         (marketing)                 { id }             publica ya una publicación
 //   tick         con cabecera x-cron-secret  → segundo plano (google_gestion_tick_llamar): respuestas automáticas,
 //                borradores IA, publicaciones programadas y, una vez al día por ficha, datos/cambios, fotos y estadísticas.
@@ -390,7 +390,12 @@ Deno.serve(async (req) => {
       return json({ res });
     }
 
-    if (!gestor) return json({ error: "Solo marketing o un administrador puede gestionar la ficha de Google" }, 403);
+    // Permisos (Jaime 22/12, «Mixto»): marketing y el admin, toda la red; cada área manager, horario, datos y fotos de SUS salones.
+    // Publicar (op post) solo marketing: el AM propone y la publicación queda «pendiente» hasta que la aprueban.
+    const puede = async (localId: number) => gestor || (localId > 0 && await esSuyo(u, localId));
+    const NO = () => json({ error: "Solo puedes cambiar la ficha de Google de tus salones" }, 403);
+    if (op === "post" && !gestor) return json({ error: "Las publicaciones las aprueba marketing antes de salir" }, 403);
+    if (["datos_leer", "datos_guardar", "fotos_leer", "stats_leer", "foto_subir"].includes(op) && !(await puede(Number(b.local_id)))) return NO();
     if (op === "datos_leer") { const { f, token } = await fichaDe(co, Number(b.local_id)); return json(await leerDatos(f, token)); }
     if (op === "datos_guardar") {
       const { f, token } = await fichaDe(co, Number(b.local_id));
@@ -401,6 +406,7 @@ Deno.serve(async (req) => {
     if (op === "cambio") {
       const { data: c } = await db.from("google_cambios").select("*").eq("company_id", co).eq("id", Number(b.id)).maybeSingle();
       if (!c || c.estado !== "pendiente") return json({ error: "Cambio no encontrado o ya resuelto" }, 404);
+      if (!(await puede(c.local_id))) return NO();
       const { f, token } = await fichaDe(co, c.local_id);
       const valor = b.accion === "revertir" ? c.antes : c.ahora;
       if (valor != null) await g(token, `${BI}/${soloLoc(f.location)}?updateMask=${c.campo}`, { method: "PATCH", body: JSON.stringify({ [c.campo]: valor }) });
@@ -408,7 +414,12 @@ Deno.serve(async (req) => {
       await audit(co, "google_cambio_" + (b.accion === "revertir" ? "revertir" : "aceptar"), { por: u.email, cambio: c.id, campo: c.campo });
       return json(await leerDatos(f, token));
     }
-    if (op === "festivo") return json({ res: await aplicarFestivo(co, Number(b.id), u.email) });
+    if (op === "festivo") {
+      const { data: fe } = await db.from("google_festivos").select("salones").eq("company_id", co).eq("id", Number(b.id)).maybeSingle();
+      if (!fe) return json({ error: "Horario especial no encontrado" }, 404);
+      for (const l of fe.salones || []) if (!(await puede(Number(l)))) return NO();
+      return json({ res: await aplicarFestivo(co, Number(b.id), u.email) });
+    }
     if (op === "fotos_leer") { const { f, token } = await fichaDe(co, Number(b.local_id)); return json({ n: await leerFotos(f, token) }); }
     if (op === "stats_leer") { const { f, token } = await fichaDe(co, Number(b.local_id)); return json({ dias: await leerStats(f, token, 95) }); }
     if (op === "foto_subir") {
@@ -424,6 +435,7 @@ Deno.serve(async (req) => {
     if (op === "foto_borrar") {
       const { data: m } = await db.from("google_fotos").select("*").eq("company_id", co).eq("id", Number(b.id)).maybeSingle();
       if (!m || m.origen !== "propia") return json({ error: "Solo se pueden borrar las fotos subidas por el salón" }, 400);
+      if (!(await puede(m.local_id))) return NO();
       const { f, token } = await fichaDe(co, m.local_id);
       await g(token, `${V4}/${m.media_name}`, { method: "DELETE" });
       await db.from("google_fotos").delete().eq("id", m.id);

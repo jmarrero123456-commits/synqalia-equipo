@@ -231,7 +231,7 @@ export async function render(el, sid, ctx) {
     const enZona = (id) => { if (!enAmbito0(id)) return false; const l = locInfo.get(id);
       return (!P.sTipo || (P.sTipo === 'propio') === !!l.propio) && (!P.sMarca || l.marca === P.sMarca) && (!P.sAm || l.responsable === P.sAm) && (!q || ((l.nombre || '') + ' ' + (l.ciudad || '')).toLowerCase().includes(q)); };
     const enAmbito = P.v === 'salon' ? (id) => id === +P.loc && enAmbito0(id) : P.v && !['retos', 'ajustes', 'conexion'].includes(P.v) ? enZona : enAmbito0;
-    C.S.grH = { C, locs, locInfo, enAmbito, gestor, amPublica, isAdmin, empresa: EMPRESA, esc, nf, fecha, estrellas, haceDias, menciones, revHtml, todas, fn, P };
+    C.S.grH = { C, locs, locInfo, enAmbito, gestor, amPublica, puede: (id) => gestor || !!(mios && mios.has(+id)), isAdmin, empresa: EMPRESA, esc, nf, fecha, estrellas, haceDias, menciones, revHtml, todas, fn, P };
     if (P.v === '') body = await vSalones(locInfo, enAmbito0, P, gestor);
     else if (P.v === 'salon') body = await vSalon(P, locInfo, enAmbito0, gestor);
     else {
@@ -365,7 +365,7 @@ async function vSalon(P, locInfo, enAmbito, gestor) {
   if (error) throw error;
   const f = (F || []).reduce((a, x) => (!a || pesoF(x) > pesoF(a) ? x : a), null);
   const est = estF(f), adm = est === 'con';
-  const tabs = adm ? ['res', ...(gestor ? ['hor'] : []), 'fot', ...(gestor ? ['pub'] : []), 'est', 'tem', 'com', 'qr'] : f?.place_id ? ['res', 'com', 'qr'] : ['res'];
+  const tabs = adm ? ['res', 'hor', 'fot', 'pub', 'est', 'tem', 'com', 'qr'] /* el AM gestiona horario y fotos de sus salones y propone publicaciones (Jaime 22/12) */ : f?.place_id ? ['res', 'com', 'qr'] : ['res'];
   if (!tabs.includes(P.stab)) P.stab = 'res';
   let body = '';
   if (P.stab === 'res') {
@@ -409,7 +409,7 @@ async function gestionFranq(l, est) {
   const cuota = a?.datos?.cuota_mes != null ? ` · ${nf(a.datos.cuota_mes, 2)} €/mes` : '';
   let paso, txt, btn = '';
   if (!a || ['rechazado', 'caducado'].includes(a.estado)) { paso = 0; txt = 'Sin autorización del franquiciado para gestionar su ficha.'; btn = l.dni ? `<a class="btn sm primary" href="${alta}">Acordar la gestión de la ficha de Google</a>` : '<span class="muted">Falta el ID de salón en la ficha del local.</span>'; }
-  else if (a.estado !== 'firmado') { paso = 1; txt = `Acuerdo ${esc(a.numero || '')} ${['borrador', 'pendiente', 'devuelto'].includes(a.estado) ? 'en preparación' : 'pendiente de firma'}${cuota}.`; btn = `<a class="btn sm" href="acuerdos.html">Ver en Acuerdos</a>`; }
+  else if (a.estado !== 'firmado') { paso = 1; txt = `Acuerdo ${esc(a.numero || '')} ${['borrador', 'pendiente', 'devuelto'].includes(a.estado) ? 'pendiente de aprobación' : 'pendiente de firma'}${cuota}.`; btn = `<a class="btn sm" href="acuerdos.html">Ver en Acuerdos</a>`; }
   else if (est !== 'con') { paso = 2; txt = `Firmado ${a.firmado_at ? 'el ' + fecha(a.firmado_at) : ''} (${esc(a.numero || '')}${cuota}). Falta que el franquiciado añada nuestra cuenta como Administrador en su Perfil de Empresa › Personas y acceso.`; }
   else { paso = 3; txt = `Gestionada por nosotros · ${esc(a.numero || '')}${cuota}.`; }
   const pasos = ['Acordar', 'Firma', 'Conectar la ficha', 'Gestionada'].map((t, i) => `<span class="gr-tag ${i < paso ? 'ok' : i === paso ? 'warn' : ''}">${i + 1}. ${t}</span>`).join(' ');
