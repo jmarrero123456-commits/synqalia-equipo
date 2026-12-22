@@ -8,6 +8,7 @@ import * as MS from './maestro.js?v=2';
 import * as GR from './resenas.js?v=20261222t';
 import * as RL from './red-lista.js?v=1';
 import * as LX from './locales-exportar.js?v=1';
+import * as CT from './contratos.js?v=1';
 /* Synqalia · Red · Ficha única del local
    Cada local físico tiene un ID de salón fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
    titular y quién lo lleva), códigos en otros sistemas, interacciones y fichas enlazadas (obras, Expansión).
@@ -231,7 +232,7 @@ export async function renderFicha(el, id, ctx) {
   id = +id;
   el.innerHTML = `<div class="page">${C.headHtml('Local', 'Cargando…')}</div>`;
   const sb = C.sb;
-  const [lo, et, co, ev, pu, xr, gs] = await Promise.all([
+  const [lo, et, co, ev, pu, xr, gs, ct] = await Promise.all([
     sb.from('locales').select('*').eq('company_id', EMPRESA()).eq('id', id).maybeSingle(),
     sb.from('local_etapas').select('*').eq('company_id', EMPRESA()).eq('local_id', id).order('desde', { ascending: false, nullsFirst: false }),
     sb.from('local_codigos').select('*').eq('company_id', EMPRESA()).eq('local_id', id).order('sistema'),
@@ -239,6 +240,7 @@ export async function renderFicha(el, id, ctx) {
     sb.rpc('local_secciones', { p_id: id }),
     sb.from('xima_docs').select('id, nombre:data->>nombre, modo:data->>modo, estado:data->>estado').eq('company_id', EMPRESA()).eq('col', 'projects').eq('data->>local_id', String(id)),
     sb.from('grupo_sociedades').select('codigo,nombre').eq('company_id', EMPRESA()).eq('activa', true).order('nombre'),
+    CT.datosFicha(id, C).catch((e) => { C.err(e); return { contratos: [], nivel: null }; }),
   ]);
   const SOCS = gs.data || [];
   const socNom = (c) => SOCS.find((x) => x.codigo === c)?.nombre || c || '';
@@ -258,6 +260,7 @@ export async function renderFicha(el, id, ctx) {
   if (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL)) tabs.push(['google', 'Google']);
   tabs.push(['historial', `Historial (${eventos.length + etapas.length})`], ['expedientes', `Expedientes (${items.length + xima.length})`]);
   if (!l.propio && (puede.has('deuda') || isAdmin())) tabs.push(['deuda', 'Deuda']);
+  if (ct.contratos.length || ct.nivel === 'documento') tabs.push(['contratos', 'Contratos']);
   tabs.push(['compras', 'Compras'], ['fotos', 'Fotos'], ['codigos', `Códigos (${codigos.length})`]);
   if (C.S.lcTab === 'seguimiento') C.S.lcTab = 'historial'; // Seguimiento va ahora dentro de Historial
   const tab = tabs.some(([k]) => k === (C.S.lcTab || 'resumen')) ? (C.S.lcTab || 'resumen') : 'resumen';
@@ -359,6 +362,8 @@ export async function renderFicha(el, id, ctx) {
     body = await CP.fichaCompras(id, C);
   } else if (tab === 'deuda') {
     body = await DD.fichaDeuda(id, C);
+  } else if (tab === 'contratos') {
+    body = await CT.fichaContratos(id, ct, C);
   } else if (tab === 'codigos') {
     body = `<div class="card"><h3>Códigos en otros sistemas</h3><p class="sub">Con estos códigos se casan las importaciones (deuda, compras, ventas). Los «sugeridos» se buscaron por nombre: confírmalos.</p>
       <table class="lc-t"><thead><tr><th>Sistema</th><th>Código</th><th>Nombre en ese sistema</th><th>Estado</th>${puede.has('codigos') ? '<th></th>' : ''}</tr></thead><tbody>
@@ -397,6 +402,7 @@ export async function renderFicha(el, id, ctx) {
   el.querySelectorAll('[data-fdel]').forEach((b) => b.onclick = async (ev) => { ev.stopPropagation(); if (!confirm('¿Quitar esta foto de la ficha?')) return; const { error } = await sb.from('local_archivos').delete().eq('company_id', EMPRESA()).eq('id', +b.dataset.fdel); if (error) return C.err(error); again(); });
   if (tab === 'cuenta') PG.bindFicha(el, id, l, C);
   if (tab === 'google') GR.bindFichaGoogle(el, id, C, again);
+  if (tab === 'contratos') CT.bindFicha(el, ct, C, again);
   const sgEl = el.querySelector('#lc-seg'); if (sgEl) SG.fichaSeguimiento(sgEl, id, puede, C, again).catch((e) => C.err(e));
   C.bindMenu?.(el);
   el.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { C.S.lcTab = b.dataset.tab; again(); });
@@ -465,7 +471,8 @@ export async function renderPermisos(el, sid, ctx) {
   el.innerHTML = `<div class="page">${C.headHtml('Permisos de la ficha del local', 'Qué sección puede cambiar cada perfil. Ver, lo ven todos los que tienen acceso al local.')}
     <div class="card"><table class="lc-t lc-perm"><thead><tr><th>Sección</th>${PERF.map(([, t]) => `<th>${esc(t)}</th>`).join('')}</tr></thead><tbody>
     ${SECCIONES.map((s) => `<tr><td>${esc(SEC_TXT[s])}</td>${PERF.map(([p]) => `<td><input type="checkbox" data-p="${p}" data-s="${s}" ${has(p, s) ? 'checked' : ''}></td>`).join('')}</tr>`).join('')}
-    </tbody></table><p class="sub" style="margin-top:10px">Quién ve cada local: tú todos; cada área manager los que lleva hoy; Works todos los propios y los franquiciados con obra; Expansión los que estudia o abre y, después de la firma, los que tienen su ficha enlazada (en lectura).</p></div></div>`;
+    </tbody></table><p class="sub" style="margin-top:10px">Quién ve cada local: tú todos; cada área manager los que lleva hoy; Works todos los propios y los franquiciados con obra; Expansión los que estudia o abre y, después de la firma, los que tienen su ficha enlazada (en lectura).</p></div><div id="ct-perm" style="display:grid;gap:14px;margin-top:14px"></div></div>`;
+  CT.permisosContratos(el.querySelector('#ct-perm'), C).catch((e) => C.err(e));
   C.bindMenu?.(el);
   el.querySelectorAll('[data-p]').forEach((x) => x.onchange = async () => {
     const { error: e2 } = await C.sb.from('red_permisos').upsert({ company_id: EMPRESA(), perfil: x.dataset.p, seccion: x.dataset.s, editar: x.checked }, { onConflict: 'company_id,perfil,seccion' });

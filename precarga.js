@@ -19,7 +19,7 @@ const CON_HORA = /\d{4}-\d\d-\d\dT\d\d(:|%3A)/i;   // consultas con la hora exac
 // Funciones de la base de datos que solo leen (STABLE). Cualquier otra se trata como escritura.
 const LEEN = new Set(('admin_members adq_resumen com_detalle com_lista com_personas com_peticiones_lista com_registro '
   + 'edu_rol edu_salones equipo_anio equipo_dias_cargados equipo_penetracion equipo_periodo equipo_ranking equipo_tickets '
-  + 'google_es_gestor google_locales google_puntos google_reto_progreso local_secciones locales_ultima_interaccion '
+  + 'contrato_nivel google_es_gestor google_locales google_puntos google_reto_progreso local_secciones locales_ultima_interaccion '
   + 'mis_burbujas obra_aprobadores prov_reclamaciones_abiertas pyg_locales pyg_red red_maestro retro_locales '
   + 'stock_movs_resumen ver_como_info').split(' '));
 // Escrituras que solo cambian marcas de leído o registros: qué lecturas dejan de valer
