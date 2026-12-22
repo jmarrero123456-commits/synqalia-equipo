@@ -34,6 +34,8 @@ function css() {
   .ms-det td { background:var(--soft); font-size:13px; }
   .ms-form { display:grid; gap:10px; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); }
   .ms-form textarea { grid-column:1 / -1; min-height:70px; }
+  .ms-rep { margin-top:10px; padding:10px 12px; border:1px solid #e5a93b; border-radius:10px; background:color-mix(in srgb, #e5a93b 12%, var(--panel)); font-size:13px; }
+  .ms-rep ul { margin:6px 0 0; padding-left:18px; } .ms-rep li { margin:2px 0; }
   `;
   document.head.appendChild(s);
 }
@@ -42,6 +44,14 @@ export function sideButton(sid, cur) {
   return `<button data-lcv="maestro" aria-current="${cur('maestro', sid)}">Maestro de salones</button>`;
 }
 
+/* Salones que ya existen y se parecen al que se quiere dar de alta. Si la consulta falla, no frena el alta. */
+export async function parecidos(ctx, d) {
+  C = ctx || C;
+  const { data, error } = await C.sb.rpc('local_parecidos', { p_nombre: d.nombre, p_marca: d.marca || null, p_ciudad: d.ciudad || null });
+  return error ? [] : data || [];
+}
+export const parecidoTxt = (l) => `${l.dni} ${l.nombre} (${[l.ciudad, ESTADO[l.estado]?.[0] || l.estado, l.motivo].filter(Boolean).join(', ')})`;
+
 /* Ventana para pedir alta, apertura o cierre. tipo: 'alta' | 'apertura' | 'cierre'. local: {id, nombre} o null. */
 export function pedirModal(ctx, tipo, local, marcas = [], onDone) {
   C = ctx || C;
@@ -49,7 +59,7 @@ export function pedirModal(ctx, tipo, local, marcas = [], onDone) {
   const alta = tipo === 'alta';
   const directo = isAdmin();
   const titulo = (directo ? '' : 'Pedir ') + (alta ? (directo ? 'Dar de alta un salón' : 'alta de salón') : tipo === 'apertura' ? (directo ? 'Abrir ' : 'apertura de ') + (local?.nombre || '') : (directo ? 'Cerrar ' : 'cierre de ') + (local?.nombre || ''));
-  r.innerHTML = `<div class="modal"><form class="box" style="max-width:640px;width:100%"><h3>${esc(titulo.charAt(0).toUpperCase() + titulo.slice(1))}</h3>
+  r.innerHTML = `<div class="modal"><form class="box" style="max-width:640px;width:100%;max-height:calc(100dvh - 32px);overflow:auto"><h3>${esc(titulo.charAt(0).toUpperCase() + titulo.slice(1))}</h3>
     ${directo ? '' : '<p class="sub" style="margin:0 0 10px">Le llega al director de salones para que lo apruebe. Hasta entonces el salón no cambia.</p>'}
     <div class="ms-form">
     ${alta ? `<label class="field"><span>Nombre del salón</span><input class="input" name="nombre" required placeholder="p. ej. FP CC Plaza Norte"></label>
@@ -61,15 +71,30 @@ export function pedirModal(ctx, tipo, local, marcas = [], onDone) {
     <label class="field"><span>${alta ? 'Fecha prevista de apertura' : tipo === 'apertura' ? 'Fecha de apertura' : 'Fecha de cierre'}</span><input class="input" type="date" name="fecha" value="${hoy()}" required></label>
     <textarea class="input" name="motivo" placeholder="${tipo === 'cierre' ? 'Motivo del cierre (fin de contrato, rentabilidad, traspaso…)' : 'Comentario para el director de salones'}" ${tipo === 'cierre' && !directo ? 'required' : ''}></textarea>
     </div>
+    <div class="ms-rep" role="alert" hidden></div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button type="button" class="btn" id="cx">Cancelar</button><button class="btn primary">${directo ? 'Guardar' : 'Enviar petición'}</button></div></form></div>`;
   const f = r.querySelector('form');
   const close = () => { r.innerHTML = ''; };
   r.querySelector('#cx').onclick = close;
   r.querySelector('.modal').onclick = (e) => { if (e.target.classList.contains('modal')) close(); };
+  // aviso de salón repetido: se enseña una vez por cada nombre, marca y ciudad; si aun así se sigue, queda anotado en la petición
+  const rep = f.querySelector('.ms-rep'); let visto = '', iguales = [];
+  const clave = () => [f.nombre, f.marca, f.ciudad].map((x) => x.value.trim().toLowerCase()).join('|');
+  if (alta) [f.nombre, f.marca, f.ciudad].forEach((x) => x.addEventListener('input', () => { if (visto && clave() !== visto) { rep.hidden = true; visto = ''; iguales = []; f.querySelector('.btn.primary').textContent = directo ? 'Guardar' : 'Enviar petición'; } }));
   f.onsubmit = async (e) => {
     e.preventDefault();
     const btn = f.querySelector('.btn.primary'); btn.disabled = true;
-    const datos = alta ? { nombre: f.nombre.value.trim(), marca: f.marca.value.trim(), modelo: f.modelo.value, titular: f.titular.value.trim(), ciudad: f.ciudad.value.trim(), provincia: f.provincia.value.trim() } : {};
+    if (alta && visto !== clave()) {
+      const k = clave();
+      iguales = await parecidos(C, { nombre: f.nombre.value.trim(), marca: f.marca.value.trim(), ciudad: f.ciudad.value.trim() });
+      visto = k;
+      if (iguales.length) {
+        rep.innerHTML = `<b>Puede que este salón ya exista.</b> Compruébalo antes de seguir:<ul>${iguales.map((l) => `<li><a href="#local-${+l.id}" target="_blank" rel="noopener">${esc(parecidoTxt(l))}</a></li>`).join('')}</ul>`;
+        rep.hidden = false; btn.textContent = directo ? 'Es otro salón, guardar' : 'Es otro salón, enviar'; btn.disabled = false;
+        rep.scrollIntoView({ block: 'nearest' }); return;
+      }
+    }
+    const datos = alta ? { nombre: f.nombre.value.trim(), marca: f.marca.value.trim(), modelo: f.modelo.value, titular: f.titular.value.trim(), ciudad: f.ciudad.value.trim(), provincia: f.provincia.value.trim(), ...(iguales.length ? { parecidos: iguales.map(parecidoTxt) } : {}) } : {};
     const { data: pid, error } = await C.sb.rpc('local_pedir', { p_tipo: tipo, p_local: local?.id ?? null, p_fecha: f.fecha.value || null, p_motivo: f.motivo.value.trim(), p_datos: datos });
     if (error) { btn.disabled = false; return C.err(error); }
     if (directo) {
@@ -91,6 +116,7 @@ export function peticionesHtml(pets, locById, ctx) {
     const extra = p.tipo === 'alta' ? [p.datos?.marca, p.datos?.modelo === 'franquicia' ? 'Franquicia' : 'Propio', p.datos?.ciudad].filter(Boolean).join(' · ') : '';
     const mia = String(p.pedida_por || '').toLowerCase() === yo();
     return `<div class="ms-pet"><span class="t">${esc(TIPO[p.tipo])} · ${esc(nom)}</span><span class="x">${esc([extra, p.fecha ? fd(p.fecha) : '', p.motivo, 'pedida por ' + (C.member(p.pedida_por)?.name || p.pedida_por)].filter(Boolean).join(' · '))}</span>
+      ${p.tipo === 'alta' && Array.isArray(p.datos?.parecidos) && p.datos.parecidos.length ? `<span class="ms-rep" style="flex:1 1 100%;margin:0"><b>Se parece a:</b> ${esc(p.datos.parecidos.join(' · '))}</span>` : ''}
       ${isAdmin() ? `<button class="btn sm" data-pno="${p.id}">Rechazar</button><button class="btn sm primary" data-psi="${p.id}">Aprobar</button>` : mia ? `<button class="btn sm ghost" data-pret="${p.id}">Retirar</button>` : '<span class="sub">Esperando aprobación</span>'}</div>`;
   }).join('');
 }
