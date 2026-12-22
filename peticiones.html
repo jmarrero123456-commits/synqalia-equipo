@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synqalia · Peticiones de franquiciados</title>
+<meta name="theme-color" content="#14202E">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192-r.png">
+<!--franja-cabeza--><link id="sq-logo-font" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=block">
+<script>/* Tablets (pantalla táctil con lado corto ≥ 700 px): todo más grande (hasta un 40 %) para leer cómodo, como la app de Claude, en cualquier tablet y en la aplicación instalada. El PC con ratón no cambia.
+   Si el navegador no respeta el viewport (p. ej. «versión de escritorio» de Samsung Internet), se aplica zoom a la página.
+   El zoom que hizo falta se recuerda y se aplica antes de pintar: al cambiar de zona la página (y la franja de arriba) no encoge ni crece. */
+(function () {
+  var html = document.documentElement;
+  try { if (localStorage.getItem('sq-xima') === '1') html.classList.add('sq-xima-on'); } catch (e) {}
+  var m = document.querySelector('meta[name="viewport"]'); if (!m || !window.matchMedia) return;
+  if (html.classList.contains('sq-marco')) { try { if (parent.document.documentElement.classList.contains('sq-tablet')) html.classList.add('sq-tablet'); } catch (e) {} return; } // dentro de la página base (zonas.js): la escala ya la pone ella
+  var ESCALA = 1.4, MIN_ANCHO = 680, KEY = 'sq-zoom';
+  function guarda(z) { try { if (z) localStorage.setItem(KEY, z); else localStorage.removeItem(KEY); } catch (e) {} }
+  function fit() {
+    var s = window.screen, corto = Math.min(s.width, s.height), largo = Math.max(s.width, s.height);
+    var ua = navigator.userAgent, tablet = matchMedia('(pointer: coarse)').matches || /Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    if (!tablet || corto < 700) { m.content = 'width=device-width, initial-scale=1'; html.style.zoom = ''; guarda(''); return; }
+    var w = matchMedia('(orientation: landscape)').matches ? largo : corto;
+    var k = Math.max(1, Math.min(ESCALA, w / MIN_ANCHO)), objetivo = Math.round(w / k);
+    if (m.content !== 'width=' + objetivo) m.content = 'width=' + objetivo;
+    html.classList.add('sq-tablet');
+    var z0 = ''; try { z0 = localStorage.getItem(KEY) || ''; } catch (e) {}
+    if (html.style.zoom !== z0) html.style.zoom = z0; // el de la última vez, ya antes del primer pintado
+    function comprueba() { // plan B: viewport ignorado → zoom (solo se toca si de verdad cambia)
+      var z = window.innerWidth > objetivo * 1.08 ? String(Math.min(ESCALA, Math.round(window.innerWidth / objetivo * 1000) / 1000)) : '';
+      if (html.style.zoom !== z) html.style.zoom = z;
+      guarda(z);
+    }
+    requestAnimationFrame(comprueba); setTimeout(comprueba, 300);
+  }
+  fit(); addEventListener('orientationchange', function () { setTimeout(fit, 150); }); addEventListener('resize', function () { clearTimeout(fit._t); fit._t = setTimeout(fit, 200); });
+  if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', function () { setTimeout(fit, 150); });
+})();</script>
+<script>/* Permisos por módulo y «Ver como»: se aplican antes de pintar (ver sq-vercomo.js) */
+(function () { try {
+  var h = document.documentElement, vc = JSON.parse(localStorage.getItem('sq-vercomo') || 'null'), m = vc ? vc.mods : JSON.parse(localStorage.getItem('sq-mods') || 'null');
+  if (vc) h.classList.add('sq-vercomo');
+
+  // «Ver como» (solo lectura): todas las llamadas a la base de datos van con la identidad de esa persona
+  // (cabecera x-sq-ver-como; el servidor comprueba que eres administrador) y no se puede escribir nada.
+  if (vc && vc.email) {
+    var f0 = window.fetch.bind(window);
+    var soloLectura = function (input, init) {
+      var u = String(input && input.url || input), met = String(init && init.method || input && input.method || 'GET').toUpperCase();
+      if (/\/functions\/v1\//.test(u) || (/\/storage\/v1\//.test(u) && met !== 'GET') || (/\/rest\/v1\//.test(u) && met !== 'GET' && met !== 'HEAD' && !/\/rest\/v1\/rpc\//.test(u)))
+        return Promise.resolve(new Response(JSON.stringify({ message: 'Ver como: solo lectura', code: '42501' }), { status: 403, headers: { 'Content-Type': 'application/json' } }));
+      return f0(input, init);
+    };
+    window.__sqVc = vc;
+    window.__sqVcUser = function (u) { return Object.assign({}, u, { id: vc.uid || '00000000-0000-0000-0000-000000000000', email: vc.email, user_metadata: { full_name: vc.name, name: vc.name }, identities: [] }); };
+    window.__sqSbOpts = { global: { headers: { 'x-sq-ver-como': vc.email }, fetch: soloLectura } };
+  }
+  var own = JSON.parse(localStorage.getItem('sq-mods') || 'null'); if (own && own.admin) h.classList.add('sq-admin');
+  if (!m || m.admin) return;
+  var mi = m.mi || [];
+  ['correo', 'mensajes', 'reuniones', 'tareas', 'catchups', 'grabaciones', 'notas', 'lista', 'asistente'].forEach(function (k) { if (mi.indexOf(k) < 0) h.classList.add('sq-no-' + k); });
+  if (mi.indexOf('asistente') < 0) h.classList.add('sq-no-ia');
+  if (!m.xima) { h.classList.add('sq-no-xima'); h.classList.remove('sq-xima-on'); } else h.classList.add('sq-xima-on');
+} catch (e) {} })();</script>
+<style id="sq-bar-css">
+/* (Se copia dentro de cada página con tools/barra.py; no se enlaza.)
+   Synqalia · franja superior común a Mi trabajo (mi.html), Equipo (index.html) y Xima (xima.html).
+   Es la misma pieza, con las mismas medidas, en las tres zonas. Al cambiar de zona la franja
+   no se repinta: el navegador la mantiene fija y solo cambia lo de debajo. */
+
+/* Cambio de zona sin parpadeo (Chrome, Edge, Samsung Internet) */
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .16s; }
+::view-transition-group(sq-bar), ::view-transition-old(sq-bar), ::view-transition-new(sq-bar) { animation: none; }
+::view-transition-old(sq-bar) { display: none; }
+
+/* ---------- Selector de zona ---------- */
+.sq-switch { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; border-radius: 10px;
+  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); }
+.sq-switch a { text-align: center; text-decoration: none; padding: 7px 8px; border-radius: 8px; font: 700 12.5px/1.1 "Manrope", system-ui, sans-serif;
+  color: rgba(255,255,255,.62); white-space: nowrap; transition: background .15s, color .15s; }
+.sq-switch a:hover { color: #fff; background: rgba(255,255,255,.06); }
+.sq-switch a[aria-current="page"] { color: #062b27; background: #5fe0cf; }
+/* «Xima» solo para quien tiene acceso; se decide antes de pintar (clase en <html>), así el selector no salta */
+.sq-switch a.sq-x { display: none; }
+html.sq-xima-on .sq-switch a.sq-x { display: block; }
+
+/* ---------- Franja ---------- */
+:root { --sq-bar: 54px; }
+.sq-bar { view-transition-name: sq-bar; position: fixed; top: 0; left: 0; right: 0; z-index: 60; box-sizing: border-box;
+  height: calc(var(--sq-bar) + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) 18px 0; margin: 0; display: flex; align-items: center; gap: 16px;
+  background: #0b0e13; border-bottom: 1px solid rgba(255,255,255,.08); color: #fff; letter-spacing: -.003em; -webkit-font-smoothing: antialiased; }
+.sq-logo { display: flex; align-items: center; gap: 6px; text-decoration: none; color: #fff; flex: none; }
+.sq-logo svg.mark { width: 32px; height: 32px; color: #fff; }
+.sq-logo svg.mark .mark-dot { fill: #5fe0cf; }
+.sq-logo span { font: 800 22px/1 "Manrope", system-ui, sans-serif; letter-spacing: -.02em; color: #fff; }
+.sq-logo span b { font-weight: 800; color: #5fe0cf; }
+.sq-switch-bar { margin-left: auto; width: 250px; box-sizing: border-box; }
+body.sq-has-bar { padding-top: calc(var(--sq-bar) + env(safe-area-inset-top, 0px)); }
+body.sq-has-bar:has(.login) { padding-top: 0; }
+body:has(.login) .sq-bar { display: none; }
+/* móvil y Fold abierto (hasta 699 px): franja compacta, la misma en las tres zonas */
+@media (max-width: 699px) {
+  :root { --sq-bar: 52px; }
+  .sq-bar { padding-left: 14px; padding-right: 10px; gap: 10px; }
+  .sq-logo { gap: 5px; } .sq-logo svg.mark { width: 30px; height: 30px; }
+  .sq-logo span { display: none; } /* en el móvil, solo la «q» (igual en las tres zonas) */
+  .sq-switch-bar { flex: 0 0 auto; width: auto; }
+  .sq-switch-bar a { padding: 6px 10px; font-size: 12.5px; }
+}
+@media (max-width: 420px) {
+  .sq-bar { gap: 8px; padding-left: 12px; padding-right: 8px; }
+  .sq-switch-bar { grid-auto-columns: auto; } /* cada zona, su ancho: deja sitio al nombre de la sección */
+  .sq-switch-bar a { padding: 6px 7px; font-size: 12px; }
+}
+@media print { .sq-bar { display: none; } body.sq-has-bar { padding-top: 0; } }
+
+/* ---------- Permisos por módulo: lo que la persona no tiene, no se ve (el servidor lo vuelve a comprobar) ---------- */
+html.sq-no-correo [data-view="correo"], html.sq-no-correo [data-go="correo"],
+html.sq-no-mensajes [data-view="mensajes"], html.sq-no-mensajes [data-go="mensajes"],
+html.sq-no-reuniones [data-view="reuniones"], html.sq-no-reuniones [data-go="reuniones"],
+html.sq-no-tareas [data-view="tareas"], html.sq-no-tareas [data-go="tareas"],
+html.sq-no-catchups [data-view="catchups"], html.sq-no-catchups [data-go="catchups"],
+html.sq-no-grabaciones [data-view="grabaciones"], html.sq-no-grabaciones [data-go="grabaciones"],
+html.sq-no-notas [data-view="notas"], html.sq-no-notas [data-go="notas"],
+html.sq-no-lista [data-view="lista"], html.sq-no-lista [data-go="lista"],
+html.sq-no-asistente [data-view="asistente"], html.sq-no-asistente [data-go="asistente"],
+html.sq-no-ia [data-view="ia"], html.sq-no-ia [data-go="ia"],
+html.sq-no-reuniones #in-next, html.sq-no-reuniones .in-card[aria-label="Tu agenda de hoy"],
+html.sq-no-correo #in-teams-slot, html.sq-no-correo .ms-trigger, html.sq-no-correo #in-lines,
+html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
+
+/* ---------- «Ver como» (solo administradores) ---------- */
+.sq-vc { position: relative; margin-left: auto; flex: none; }
+.sq-vc + .sq-switch-bar { margin-left: 0; }
+.sq-vc-b { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px; border-radius: 9px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); color: rgba(255,255,255,.78);
+  font: 700 12.5px/1 "Manrope", system-ui, sans-serif; white-space: nowrap; }
+.sq-vc-b:hover { color: #fff; background: rgba(255,255,255,.09); }
+.sq-vc-b svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.sq-vc-b i { font-style: normal; opacity: .7; font-size: 11px; }
+.sq-vc.on .sq-vc-b { background: #f5b84a; border-color: #f5b84a; color: #2a1a00; }
+.sq-vc.on .sq-vc-b i { opacity: 1; font-size: 13px; padding: 2px 4px; margin-right: -4px; border-radius: 5px; }
+.sq-vc.on .sq-vc-b i:hover { background: rgba(0,0,0,.12); }
+.sq-vc-m { position: absolute; right: 0; top: calc(100% + 8px); z-index: 70; width: 300px; max-height: 70vh; overflow: auto;
+  background: #fff; color: #161b26; border-radius: 12px; box-shadow: 0 14px 40px rgba(10,14,24,.28); padding: 6px; letter-spacing: 0; }
+.sq-vc-h { font: 700 11px/1 "Manrope", system-ui, sans-serif; text-transform: uppercase; letter-spacing: .06em; color: #7a8294; padding: 10px 10px 6px; }
+.sq-vc-m button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: 8px; cursor: pointer; font: 600 14px/1.25 "Manrope", system-ui, sans-serif; color: inherit; }
+.sq-vc-m button:hover { background: #f1f4f8; }
+.sq-vc-m button[aria-current="true"] { background: #e3f8f5; }
+.sq-vc-m button b { display: block; font-weight: 700; }
+.sq-vc-m button small { display: block; font-size: 12px; color: #6b7385; font-weight: 500; margin-top: 2px; }
+.sq-vc-n { margin: 6px 4px 4px; padding: 8px 8px 4px; border-top: 1px solid #eef0f4; font: 500 12px/1.4 "Manrope", system-ui, sans-serif; color: #6b7385; }
+@media (max-width: 699px) { .sq-vc-b span { display: none; } .sq-vc-b { padding: 0 9px; } .sq-vc.on .sq-vc-b span { display: inline; max-width: 90px; overflow: hidden; text-overflow: ellipsis; } }
+@media print { .sq-vc { display: none; } }
+/* Móvil estrecho (Z Fold cerrado): mejoras, sobre, campana y «Ver como» caben junto a las tres zonas */
+@media (max-width: 420px) {
+  .sq-bar:has(.sq-vc) { gap: 5px; padding-left: 9px; padding-right: 6px; }
+  .sq-bar:has(.sq-vc) > .sq-mej .sq-mej-b, .sq-bar:has(.sq-vc) > .sq-bell .sq-bell-b { width: 28px; }
+  .sq-bar .sq-vc:not(.on) .sq-vc-b { padding: 0 5px; } .sq-bar .sq-vc:not(.on) .sq-vc-b i { display: none; }
+  .sq-bar .sq-vc.on .sq-vc-b span { display: none; } .sq-bar .sq-vc.on .sq-vc-b { padding: 0 6px; gap: 3px; }
+  .sq-bar:has(.sq-vc) .sq-switch-bar { padding: 2px; gap: 0; } .sq-bar:has(.sq-vc) .sq-switch-bar a { padding: 6px 4px; font-size: 11px; letter-spacing: -.02em; }
+}
+</style><!--/franja-cabeza-->
+<style>
+/* Peticiones y portal del franquiciado, lado del equipo (22/12/2026): bandeja por departamento, respuesta, paso a otro
+   departamento o a un tercero, publicación de comunicados, accesos y ajustes.
+   Todo por funciones SQL (tk_*, pf_*), que comprueban empresa, departamento y administrador. */
+:root{--ink:#14202E;--muted:#5B6675;--line:#E2E6EB;--bg:#F6F7F9;--ok:#0F766E;--okd:#0F5F58;--warn:#B45309;--bad:#B4233A}
+*{box-sizing:border-box}
+body{margin:0;font-family:Manrope,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+.pag{background:#fff;border-bottom:1px solid var(--line);padding:8px 18px;display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}.pag b{font-size:15px}
+.pag .vuelve{font:inherit;font-weight:700;font-size:14px;border:1px solid #C9D0D8;background:#fff;color:var(--ink);border-radius:8px;padding:6px 12px;min-height:38px;cursor:pointer}
+#nav{display:flex;gap:4px;flex-wrap:wrap}
+#nav button{background:none;border:0;color:var(--muted);font:inherit;font-weight:700;font-size:14px;padding:8px 12px;border-radius:8px;cursor:pointer;min-height:40px}
+#nav button.on{background:var(--bg);color:var(--ink)}
+main{max-width:1080px;margin:0 auto;padding:20px 16px 60px;display:flex;flex-direction:column;gap:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px 22px}
+h1{font-size:24px;margin:0 0 4px;letter-spacing:-.3px}h2{font-size:16px;margin:0 0 12px}
+.sub{color:var(--muted);font-size:14px;margin:0}
+.msg{color:var(--muted);font-size:14px;line-height:1.5}
+main table{width:100%;border-collapse:collapse;font-size:14px}main :is(td,th){padding:9px 8px;border-bottom:1px solid #EEF1F5;text-align:left;vertical-align:top}
+main th{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+tr.click{cursor:pointer}tr.click:hover td{background:#FAFBFC}
+.n{text-align:right;white-space:nowrap}
+.pill{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+label.f{display:flex;flex-direction:column;gap:5px;font-size:12.5px;font-weight:700;color:var(--muted)}
+main :is(input,select,textarea){font:inherit;font-size:14px;border:1px solid #C9D0D8;border-radius:8px;padding:9px 10px;color:var(--ink);background:#fff;width:100%}
+main textarea{resize:vertical}
+button.b{font:inherit;font-size:14px;font-weight:700;border-radius:9px;padding:10px 16px;min-height:44px;cursor:pointer;border:1px solid #C9D0D8;background:#fff;color:var(--ink)}
+a.enl{font-size:14px;font-weight:700;border:1px solid #C9D0D8;border-radius:9px;padding:10px 16px;min-height:44px;background:#fff;color:var(--ink);text-decoration:none;display:inline-flex;align-items:center}a.enl.s{padding:6px 12px;min-height:38px;font-weight:600}a.enl:hover{background:var(--bg)}
+main a:not(.enl){color:var(--okd)}.kp span{display:block;margin-top:2px}
+button.ok{background:var(--ok);border-color:var(--ok);color:#fff}button.bad{color:var(--bad);border-color:var(--bad)}
+button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kp div{background:var(--bg);border-radius:10px;padding:12px;font-size:12px;color:var(--muted)}.kp b{display:block;font-size:18px;color:var(--ink);margin-top:3px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tabs label{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-weight:700;cursor:pointer}
+.tabs label:has(input:checked){border:2px solid var(--ok);background:#F2FAF8}
+.tabs input{width:auto}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{background:#E6F4F1;color:var(--okd);border-radius:999px;padding:4px 6px 4px 12px;font-size:13px;font-weight:600;display:flex;gap:4px;align-items:center}
+.chip button{background:none;border:0;color:inherit;font-size:16px;cursor:pointer;padding:0 6px;min-height:0}
+.ev{display:flex;gap:12px;font-size:13px;padding:6px 0;border-bottom:1px solid #EEF1F5}.ev time{color:var(--muted);min-width:132px}
+.err{color:var(--bad);font-weight:600;font-size:14px}
+.aviso{background:#FFF7E8;border:1px solid #F3D9A9;border-radius:10px;padding:12px 14px;font-size:14px}
+@media (max-width:640px){.ev{flex-direction:column;gap:2px}}
+.fil{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.fil button{font:inherit;font-size:13.5px;font-weight:700;border:1px solid #C9D0D8;background:#fff;color:var(--ink);border-radius:20px;padding:6px 13px;min-height:38px;cursor:pointer}.fil button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.tarde{color:var(--bad);font-weight:700}.dos{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr);gap:16px;align-items:start}.col{display:flex;flex-direction:column;gap:12px}
+.m{max-width:90%;border-radius:12px;padding:10px 13px;background:#F0F3F7;overflow-wrap:anywhere;font-size:14.5px}.m.eq{align-self:flex-end;background:#E6F4F1}.m.int{background:#FFF7E8;border:1px solid #F3D9A9}.m.sis{background:none;border:1px dashed #C9D0D8;color:var(--muted);font-size:13.5px}.m small{color:var(--muted)}.m p{margin:3px 0 0;white-space:pre-wrap}
+.adj{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.adj a,.adj button{font:inherit;font-size:13px;border:1px solid #C9D0D8;background:#fff;border-radius:8px;padding:5px 10px;text-decoration:none;color:var(--okd);cursor:pointer}
+label.k{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:600;min-height:38px}main label.k input{width:18px;height:18px}
+details>summary{cursor:pointer;font-weight:700;font-size:14.5px;padding:8px 0}details .col{padding-top:8px}
+.tw{overflow-x:auto}@media (max-width:860px){.dos{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body class="sq-has-bar">
+<!--franja--><header class="sq-bar"><a class="sq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></a><nav class="sq-switch sq-switch-bar" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav></header><!--/franja-->
+<div class="pag"><button id="volver" type="button" class="vuelve">← Volver</button><b>Portal del franquiciado</b><nav id="nav" aria-label="Portal del franquiciado"><button data-v="bandeja">Peticiones</button><button data-v="publicar" hidden>Publicar</button><button data-v="accesos" hidden>Accesos</button><button data-v="ajustes" hidden>Ajustes</button></nav></div>
+<main id="main"><div class="card"><p class="msg">Cargando…</p></div></main>
+<script src="sesion.js"></script>
+<script src="acceso.js?v=3"></script>
+<script type="module" src="peticiones.js?v=1"></script>
+<!--franja-guiones--><script src="sq-vercomo.js?v=20261222a" defer></script>
+<script src="campana.js?v=20261222v" defer></script>
+<script src="mejoras.js?v=20261222a" defer></script><!--/franja-guiones-->
+</body>
+</html>

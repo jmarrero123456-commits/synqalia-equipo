@@ -153,3 +153,19 @@ export function mejorasStorage(sb) {
     },
   };
 }
+
+/* Portal del franquiciado: adjuntos de las peticiones y PDF de los comunicados. Bucket privado «portal». El equipo sube a
+   <empresa>/m/<su id>/…; lo que manda un franquiciado (<empresa>/u/…) lo sube él por su portal. Leer: quien ve la petición. */
+const PT_PREFIX = 'sq:portal/';
+export const isPortalRef = (v) => typeof v === 'string' && v.startsWith(PT_PREFIX);
+export function portalStorage(sb) {
+  return {
+    async upload(company, uid, file) {
+      const path = `${safe(String(company))}/m/${uid}/${Date.now()}-${safe(file.name)}`;
+      const { error } = await sb.storage.from('portal').upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false });
+      if (error) throw error;
+      return PT_PREFIX + path;
+    },
+    ver(ref, nombre) { return verUrl(ref, nombre); },
+  };
+}

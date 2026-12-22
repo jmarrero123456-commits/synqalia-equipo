@@ -67,7 +67,7 @@ function icono(b) {
   if (d.edv) return POR_VISTA[d.edv] || 'birrete';
   if (d.adqv) return 'apreton';
   if (d.com != null) return 'megafono';
-  if (d.href) return 'firma';
+  if (d.href) return /peticiones/.test(d.href) ? 'tienda' : 'firma';
   if (d.newboard != null) return 'mas';
   if (d.board) { const t = b.textContent || ''; for (const [re, k] of POR_NOMBRE) if (re.test(t)) return k; return 'tablero'; }
   return null;
