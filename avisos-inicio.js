@@ -3,7 +3,7 @@
      y peticiones que te llegan para aprobar (desde el 15/12/2026; disparadores de 20261215100000_avisos_decisiones.sql).
    - Actualizaciones del equipo en las que te han mencionado (@persona o @tablero) o han respondido a algo tuyo.
    Pulsar te lleva a la ficha (o a la pantalla de la decisión). Los avisos los crea el servidor; aquí solo se
-   leen y se marcan como leídos. La campana de arriba (campana.js) enseña los mismos avisos. */
+   leen y se marcan como leídos. El sobre y la campana de arriba (campana.js) enseñan los mismos avisos, separados. */
 (function () {
   'use strict';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -48,13 +48,15 @@
       if (!members) { const r = await sb.from('members').select('email,name,color'); members = {}; (r.data || []).forEach((m) => { members[m.email.toLowerCase()] = m; }); }
       if (!boards) { const r = await sb.from('boards').select('id,name'); boards = {}; (r.data || []).forEach((b) => { boards[b.id] = b.name; }); }
       let q = sb.from('avisos').select('id,tipo,titulo,texto,enlace,item_id,board_id,actor_email,created_at,read_at,comment:comments(body),item:items(name,parent_id)').order('created_at', { ascending: false }).limit(verTodo ? 60 : 30);
+      const A = window.SQAvisos; if (A) q = q.or(A.NO_SEG); // los de seguridad van en Seguridad y descargas (ver campana.js)
       if (!verTodo) q = q.is('read_at', null);
       const { data, error } = await q;
       if (error) return;
-      let sinLeer = (data || []).filter((a) => !a.read_at).length;
-      if (verTodo) { const r = await sb.from('avisos').select('id', { count: 'exact', head: true }).is('read_at', null); sinLeer = r.count || 0; }
       let pend = []; try { const pr = await sb.rpc('mis_pendientes'); if (!pr.error && Array.isArray(pr.data)) pend = pr.data; } catch (e) {}
-      pintar(data || [], sinLeer, pend);
+      const lista = A ? A.sinRepetir(data || [], pend) : data || [];
+      let sinLeer = lista.filter((a) => !a.read_at).length;
+      if (verTodo) { let cq = sb.from('avisos').select('id', { count: 'exact', head: true }).is('read_at', null); if (A) cq = cq.or(A.NO_SEG); const r = await cq; sinLeer = r.count || 0; }
+      pintar(lista, sinLeer, pend);
       suscribir(sb);
     } finally { busy = false; }
   }
@@ -95,7 +97,7 @@
     const t = e.target.closest('#av-card [data-av]');
     if (t) {
       e.preventDefault();
-      if (t.dataset.av === 'leer') { await window.__sb.from('avisos').update({ read_at: new Date().toISOString() }).is('read_at', null); leidos(); }
+      if (t.dataset.av === 'leer') { let u = window.__sb.from('avisos').update({ read_at: new Date().toISOString() }).is('read_at', null); if (window.SQAvisos) u = u.or(window.SQAvisos.NO_SEG); await u; leidos(); }
       else verTodo = t.dataset.av === 'todo';
       cargar(); return;
     }

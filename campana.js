@@ -1,7 +1,10 @@
-/* Synqalia · Campana de avisos en la franja de arriba (Mi trabajo, Equipo y Xima).
-   Muestra los avisos de la persona: decisiones sobre lo que pidió (obra aprobada, presupuesto devuelto,
-   saldo de IA…), peticiones que le llegan para aprobar, menciones y respuestas.
-   Los avisos los crea el servidor (disparadores en la base de datos); aquí solo se leen y se marcan leídos.
+/* Synqalia · Sobre y campana de la franja de arriba (Mi trabajo, Equipo, Xima, Acuerdos, Seguridad).
+   - Sobre: lo que te envía una persona (peticiones, decisiones, respuestas, menciones) y lo que te toca decidir.
+   - Campana: avisos automáticos (vencimientos, recordatorios). Los de seguridad (permisos, entradas) no cuentan aquí:
+     están en Seguridad y descargas, y la campana del administrador solo enseña al pie un enlace.
+   Regla: si actor_email es el correo de alguien, va al sobre; si lo creó el sistema, a la campana.
+   Cada persona ve solo los suyos (RLS), también con «Ver como»: el cliente lleva la identidad de esa persona (__sqSbOpts).
+   Los avisos los crea el servidor; aquí solo se leen y se marcan leídos.
    Cuando cambian, avisa con el evento «sq-avisos» para que la tarjeta de Inicio se refresque. */
 (function () {
   'use strict';
@@ -9,7 +12,7 @@
   var URL_SB = 'https://bijxbyoahhbvvegvwrlu.supabase.co', KEY = 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6';
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var TIPO = { mencion: 'te ha mencionado', tablero: 'ha avisado a todo el tablero', respuesta: 'ha respondido' };
-  var sb = null, box = null, chan = null, busy = false, members = null, t = null;
+  var sb = null, sobre = null, camp = null, chan = null, busy = false, members = null, t = null;
 
   // Icono y color de cada aviso
   function tono(a) {
@@ -30,14 +33,22 @@
     if (a.item_id) return './?z=equipo&item=' + a.item_id + '&com=1#board-' + a.board_id;
     return 'mi.html';
   }
-  window.SQAvisos = { tono: tono, href: href, ago: ago };
+  // Filtros de PostgREST. NO_SEG deja fuera los avisos de seguridad del administrador
+  var NO_SEG = 'tipo.neq.comunicado,enlace.is.null,enlace.neq.seguridad.html';
+  var dePersona = function (q) { return q.like('actor_email', '%@%').or(NO_SEG); };
+  var delSistema = function (q) { return q.or('actor_email.is.null,actor_email.not.like.*@*').or(NO_SEG); };
+  var deSeguridad = function (q) { return q.eq('tipo', 'comunicado').eq('enlace', 'seguridad.html'); };
+  // Lo que está por decidir ya sale arriba: su aviso «Te piden…» no se repite
+  var limpio = function (u) { return String(u || '').replace(/^\.?\//, ''); };
+  function sinRepetir(list, pend) { var e = pend.map(function (p) { return limpio(p.enlace); }); return list.filter(function (a) { return !(a.tipo === 'peticion' && a.enlace && e.indexOf(limpio(a.enlace)) >= 0); }); }
+  window.SQAvisos = { tono: tono, href: href, ago: ago, NO_SEG: NO_SEG, sinRepetir: sinRepetir };
 
   function css() {
     if (document.getElementById('sq-bell-css')) return;
     var s = document.createElement('style'); s.id = 'sq-bell-css';
     s.textContent = '\
 .sq-bell { position: relative; flex: none; margin-left: auto; }\
-.sq-bell + .sq-vc, .sq-bell ~ .sq-switch-bar { margin-left: 0; }\
+.sq-bell + .sq-bell, .sq-bell ~ .sq-vc, .sq-bell ~ .sq-switch-bar { margin-left: 0; }\
 .sq-bell-b { position: relative; width: 36px; height: 34px; display: grid; place-items: center; border-radius: 9px; cursor: pointer;\
   border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); color: rgba(255,255,255,.82); padding: 0; }\
 .sq-bell-b:hover { color: #fff; background: rgba(255,255,255,.1); }\
@@ -56,21 +67,23 @@
 .sq-bell-r .ic { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 14px; }\
 .sq-bell-r .tt { font-weight: 700; } .sq-bell-r .tx { opacity: .75; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }\
 .sq-bell-r .tm { font-size: 11.5px; opacity: .55; white-space: nowrap; }\
+.sq-bell-s { display: block; padding: 10px 14px; border-top: 1px solid #eef0f5; color: #5d6680; text-decoration: none; font-size: 12.5px; }\
+.sq-bell-s:hover { background: #f3f5fa; }\
 .sq-bell-v { padding: 18px 14px; opacity: .65; text-align: center; }\
 @media (max-width: 699px) { .sq-bell-b { width: 34px; } .sq-bell-m { position: fixed; right: 10px; top: calc(var(--sq-bar, 52px) + env(safe-area-inset-top, 0px) + 6px); } }\
 .sq-bell-p{border-bottom:1px solid rgba(0,0,0,.08);background:rgba(226,68,92,.05)}.sq-bell-ph{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#c0392b;padding:8px 12px 2px}@media print { .sq-bell { display: none; } }';
     document.head.appendChild(s);
   }
 
-  function pinta(list, sinLeer, pend) {
-    pend = pend || [];
+  function pinta(box, list, sinLeer, pend, seg) {
     if (!box) return;
+    var nom = box === sobre ? 'Mensajes' : 'Avisos', de = window.__sqVc ? ' de ' + String(window.__sqVc.name || '').split(' ')[0] : '';
     var n = box.querySelector('.sq-bell-n');
     var tot = sinLeer + pend.length;
     n.hidden = !tot; n.textContent = tot > 99 ? '99+' : String(tot);
-    box.querySelector('.sq-bell-b').setAttribute('aria-label', 'Avisos' + (sinLeer ? ' (' + sinLeer + ' sin leer)' : '') + (pend.length ? ' · ' + pend.length + ' por decidir' : ''));
+    box.querySelector('.sq-bell-b').setAttribute('aria-label', nom + (sinLeer ? ' (' + sinLeer + ' sin leer)' : '') + (pend.length ? ' · ' + pend.length + ' por decidir' : ''));
     var m = box.querySelector('.sq-bell-m');
-    m.innerHTML = '<div class="sq-bell-h"><b>Avisos</b>' + (sinLeer ? '<button type="button" data-leer>Marcar todo leído</button>' : '') + '</div>'
+    m.innerHTML = '<div class="sq-bell-h"><b>' + esc(nom + de) + '</b>' + (sinLeer ? '<button type="button" data-leer>Marcar todo leído</button>' : '') + '</div>'
       + (pend.length ? '<div class="sq-bell-p"><div class="sq-bell-ph">Te toca decidir · ' + pend.length + '</div>' + pend.map(function (p) {
           return '<a class="sq-bell-r nl" href="' + esc(p.enlace) + '"><span class="ic" style="background:#e2445c">!</span>'
             + '<span><span class="tt" style="display:block">' + esc(p.titulo) + '</span><span class="tx">' + esc(p.texto) + (p.de ? ' · pide ' + esc(p.de) : '') + '</span></span>'
@@ -88,53 +101,63 @@
           + '<span class="ic" style="background:' + esc(c[1]) + '">' + esc(c[0]) + '</span>'
           + '<span><span class="tt" style="display:block">' + esc(tit) + '</span><span class="tx">' + esc(tx) + '</span></span>'
           + '<span class="tm">' + ago(a.created_at) + '</span></a>';
-      }).join('') : '<div class="sq-bell-v">No tienes avisos.</div>') + '</div>';
+      }).join('') : '<div class="sq-bell-v">' + (pend.length ? 'Nada más por ahora.' : box === sobre ? 'Nadie te ha escrito nada nuevo.' : 'No hay vencimientos ni recordatorios.') + '</div>') + '</div>'
+      + (seg ? '<a class="sq-bell-s" href="seguridad.html">Seguridad: ' + seg + (seg === 1 ? ' novedad' : ' novedades') + ' (permisos y entradas) →</a>' : '');
   }
 
   async function carga() {
     if (!sb || busy) return; busy = true;
     try {
       if (!members) { var r = await sb.from('members').select('email,name,color'); members = {}; (r.data || []).forEach(function (x) { members[String(x.email).toLowerCase()] = x; }); }
-      var q = await sb.from('avisos').select('id,tipo,titulo,texto,enlace,item_id,board_id,actor_email,created_at,read_at,comment:comments(body),item:items(name)').order('created_at', { ascending: false }).limit(25);
-      if (q.error) return;
-      var c = await sb.from('avisos').select('id', { count: 'exact', head: true }).is('read_at', null);
-      var pd = []; try { var pr = await sb.rpc('mis_pendientes'); if (!pr.error && Array.isArray(pr.data)) pd = pr.data; } catch (e) {}
-      pinta(q.data || [], c.count || 0, pd);
+      var CAMPOS = 'id,tipo,titulo,texto,enlace,item_id,board_id,actor_email,created_at,read_at,comment:comments(body),item:items(name)';
+      var lee = function (f) { return f(sb.from('avisos').select(CAMPOS)).order('created_at', { ascending: false }).limit(25); };
+      var cuenta = function (f) { return f(sb.from('avisos').select('id', { count: 'exact', head: true }).is('read_at', null)); };
+      var r = await Promise.all([lee(dePersona), lee(delSistema), sb.rpc('mis_pendientes')]);
+      var c = await Promise.all([cuenta(dePersona), cuenta(delSistema), cuenta(deSeguridad)]);
+      if (r[0].error || r[1].error) return;
+      var pend = !r[2].error && Array.isArray(r[2].data) ? r[2].data : [];
+      var todos = r[0].data || [], ver = sinRepetir(todos, pend), nl = function (l) { return l.filter(function (a) { return !a.read_at; }).length; };
+      pinta(sobre, ver, Math.max(0, (c[0].count || 0) - (nl(todos) - nl(ver))), pend, 0);
+      pinta(camp, r[1].data || [], c[1].count || 0, [], c[2].count || 0);
     } finally { busy = false; }
   }
   function avisa() { try { window.dispatchEvent(new CustomEvent('sq-avisos')); } catch (e) {} }
   function pronto() { clearTimeout(t); t = setTimeout(carga, 500); }
 
-  function monta() {
-    var bar = document.querySelector('header.sq-bar'); if (!bar || bar.querySelector('.sq-bell')) return false;
-    css();
-    box = document.createElement('div'); box.className = 'sq-bell';
-    box.innerHTML = '<button type="button" class="sq-bell-b" aria-haspopup="true" aria-expanded="false" aria-label="Avisos" title="Avisos">'
-      + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>'
-      + '<span class="sq-bell-n" hidden></span></button><div class="sq-bell-m" role="dialog" aria-label="Avisos" hidden></div>';
-    var ref = bar.querySelector(':scope > .sq-vc') || bar.querySelector(':scope > .sq-switch-bar');
-    if (ref) bar.insertBefore(box, ref); else bar.appendChild(box);
+  function pieza(clase, nombre, icono, filtro) {
+    var box = document.createElement('div'); box.className = 'sq-bell ' + clase;
+    box.innerHTML = '<button type="button" class="sq-bell-b" aria-haspopup="true" aria-expanded="false" aria-label="' + nombre + '" title="' + nombre + '">'
+      + '<svg viewBox="0 0 24 24" aria-hidden="true">' + icono + '</svg><span class="sq-bell-n" hidden></span></button><div class="sq-bell-m" role="dialog" aria-label="' + nombre + '" hidden></div>';
     var b = box.querySelector('.sq-bell-b'), m = box.querySelector('.sq-bell-m');
     var cierra = function () { m.hidden = true; b.setAttribute('aria-expanded', 'false'); };
-    b.onclick = function (e) { e.stopPropagation(); m.hidden = !m.hidden; b.setAttribute('aria-expanded', String(!m.hidden)); if (!m.hidden) carga(); };
-    document.addEventListener('click', function (e) { if (!box.contains(e.target)) cierra(); });
+    b.onclick = function () { m.hidden = !m.hidden; b.setAttribute('aria-expanded', String(!m.hidden)); if (!m.hidden) carga(); };
+    document.addEventListener('click', function (e) { if (!e.composedPath().includes(box)) cierra(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') cierra(); });
     m.addEventListener('click', async function (e) {
       if (e.target.closest('[data-leer]')) {
-        e.preventDefault(); await sb.from('avisos').update({ read_at: new Date().toISOString() }).is('read_at', null); carga(); avisa(); return;
+        e.preventDefault(); await filtro(sb.from('avisos').update({ read_at: new Date().toISOString() }).is('read_at', null)); carga(); avisa(); return;
       }
       var a = e.target.closest('[data-aid]');
       if (a) { e.preventDefault(); var go = a.getAttribute('href'); cierra();
         try { await sb.from('avisos').update({ read_at: new Date().toISOString() }).eq('id', Number(a.dataset.aid)).is('read_at', null); } catch (er) {}
         avisa(); location.href = go; }
     });
+    return box;
+  }
+  function monta() {
+    var bar = document.querySelector('header.sq-bar'); if (!bar || bar.querySelector('.sq-bell')) return false;
+    css();
+    sobre = pieza('sq-sobre', 'Mensajes', '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>', dePersona);
+    camp = pieza('sq-camp', 'Avisos', '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>', delSistema);
+    var ref = bar.querySelector(':scope > .sq-vc') || bar.querySelector(':scope > .sq-switch-bar') || null;
+    bar.insertBefore(sobre, ref); bar.insertBefore(camp, ref);
     return true;
   }
 
   async function cliente() {
     if (window.__sb) return window.__sb;
     var mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
-    return mod.createClient(URL_SB, KEY, { auth: { storageKey: 'sb-bijxbyoahhbvvegvwrlu-auth-token', autoRefreshToken: false, persistSession: true, detectSessionInUrl: false } });
+    return mod.createClient(URL_SB, KEY, { ...(window.__sqSbOpts || {}), auth: { storageKey: 'sb-bijxbyoahhbvvegvwrlu-auth-token', autoRefreshToken: false, persistSession: true, detectSessionInUrl: false } });
   }
   async function arranca(intento) {
     intento = intento || 0;
