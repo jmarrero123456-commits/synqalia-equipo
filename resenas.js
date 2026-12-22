@@ -11,6 +11,7 @@
    Ficha (datos, horario, festivos, cambios de Google), Fotos, Publicaciones, Estadísticas, QR y Ajustes. Marketing = google_gestores. */
 import * as GG from './resenas-gestion.js?v=20261222inf';
 import * as IF from './resenas-informe.js?v=20261222inf';
+import * as MP from './resenas-mapa.js?v=20261222mapa';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -62,6 +63,10 @@ function css() {
   .gr-aviso:hover:not(:disabled) { outline:2px solid var(--line); } .gr-aviso:disabled { cursor:default; opacity:.6; }
   .gr-aviso .t, .gr-cab .t { font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); font-weight:700; }
   .gr-aviso .v { font-size:26px; font-weight:800; } .gr-aviso .s { font-size:12px; color:var(--muted); }
+  .gr-her { position:relative; }
+  .gr-pop { position:absolute; right:0; top:calc(100% + 6px); z-index:30; width:min(540px, 88vw); background:var(--panel); border:1px solid var(--line); border-radius:14px; box-shadow:0 14px 40px rgba(13,27,51,.2); padding:12px; display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+  .gr-pop[hidden] { display:none; } .gr-pop b { display:block; font-size:12px; color:var(--muted); padding:0 8px 4px; } .gr-pop button { display:block; width:100%; text-align:left; border:0; background:none; font:inherit; font-size:13.5px; color:inherit; padding:7px 8px; border-radius:8px; cursor:pointer; } .gr-pop button:hover, .gr-pop [aria-current] { background:var(--accent-soft); color:var(--accent); }
+  .gr-f.todos label { flex:1 1 120px; max-width:210px; min-width:0; } .gr-f.todos .input { width:100%; } .gr-f .input.on { border-color:var(--accent); background:var(--accent-soft); font-weight:700; }
   .gr-cab { display:flex; gap:18px; align-items:center; flex-wrap:wrap; margin:10px 0 12px; } .gr-cab .v { font-size:22px; font-weight:800; }
   `;
   document.head.appendChild(s);
@@ -236,14 +241,16 @@ export async function render(el, sid, ctx) {
   C = ctx || C; css(); GG.css();
   const P = (C.S.grF ||= { v: '' });
   if (P.v == null) P.v = '';
+  if (!P.sVista) { try { P.sVista = localStorage.getItem('sq-loc-vista') || 'lista'; } catch { P.sVista = 'lista'; } }
   const qs = new URLSearchParams(location.search).get('gr');
   if (qs) { P.v = 'conexion'; C.toast(qs === 'ok' ? 'Cuenta de Google conectada. Pulsa «Traer fichas de Google».' : qs); history.replaceState(null, '', location.pathname + location.search.replace(/([?&])gr=[^&]*&?/, '$1').replace(/[?&]$/, '') + location.hash); }
   el.innerHTML = `<div class="page">${C.headHtml('Locations', 'Cargando…')}</div>`;
   const again = () => render(el, sid, C);
+  C.S.grMapa = null;
   let body = '', gestor = isAdmin(), amPublica = isAdmin(), L = [];
   try {
     const [{ data: L0 }, eg, rg, mg] = await Promise.all([
-      C.sb.from('locales').select('id,dni,nombre,marca,propio,responsable,responsable_email,estado,ciudad').eq('company_id', EMPRESA()).limit(5000),
+      C.sb.from('locales').select('id,dni,nombre,marca,propio,responsable,responsable_email,estado,ciudad,franquiciado,provincia,pais').eq('company_id', EMPRESA()).limit(5000),
       isAdmin() ? Promise.resolve({ data: true }) : C.sb.rpc('google_es_gestor'),
       C.sb.from('google_reglas').select('am_publica').eq('company_id', EMPRESA()).maybeSingle(),
       C.sb.from('google_gestores').select('rol').eq('company_id', EMPRESA()).eq('email', String(C.S.me?.email || '').toLowerCase()),
@@ -262,7 +269,7 @@ export async function render(el, sid, ctx) {
     // filtros de la lista (zona): Tipo, Marca, Lo lleva y Buscar
     const q = (P.sQ || '').trim().toLowerCase();
     const enZona = (id) => { if (!enAmbito0(id)) return false; const l = locInfo.get(id);
-      return (!P.sTipo || (P.sTipo === 'propio') === !!l.propio) && (!P.sMarca || l.marca === P.sMarca) && (!P.sAm || l.responsable === P.sAm) && (!q || [l.dni, l.nombre, l.ciudad, l.marca, l.responsable].join(' ').toLowerCase().includes(q)); };
+      return (!P.sTipo || (P.sTipo === 'propio') === !!l.propio) && (!P.sMarca || l.marca === P.sMarca) && (!P.sAm || l.responsable === P.sAm) && (!P.sFr || l.franquiciado === P.sFr) && (!P.sZo || !P.zoDe || P.zoDe.get(id) === P.sZo) && (!q || [l.dni, l.nombre, l.ciudad, P.zoDe?.get(id), l.marca, l.responsable, l.franquiciado].join(' ').toLowerCase().includes(q)); };
     const enAmbito = P.v === 'salon' ? (id) => id === +P.loc && enAmbito0(id) : P.v && !['retos', 'ajustes', 'conexion'].includes(P.v) ? enZona : enAmbito0;
     C.S.grH = { C, locs, locInfo, enAmbito, gestor, amPublica, puede: (id) => gestor || !!(mios && mios.has(+id)), isAdmin, empresa: EMPRESA, esc, nf, fecha, estrellas, haceDias, menciones, revHtml, todas, fn, P };
     if (P.v === '') body = await vSalones(locInfo, enAmbito0, P, gestor);
@@ -277,22 +284,21 @@ export async function render(el, sid, ctx) {
     }
   } catch (e) { body = `<div class="card"><div class="empty">${esc(e.message || e)}</div></div>`; }
   el.innerHTML = `<div class="page">${C.headHtml('Locations', 'La presencia de cada salón en Google: reseñas, ficha, publicaciones y competencia. Se lee de Google cada mañana.')}
-    <div class="gr-row" style="justify-content:flex-end;margin:-6px 0 12px">
-      <button class="btn sm ${P.v === 'equipo' ? 'primary' : ''}" data-grv="equipo">Equipo</button><button class="btn sm ${P.v === 'retos' ? 'primary' : ''}" data-grv="retos">Retos</button>
-      ${gestor ? `<button class="btn sm ${P.v === 'ajustes' || P.v === 'conexion' ? 'primary' : ''}" data-grv="ajustes" aria-label="Ajustes y conexión con Google"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="vertical-align:-3px"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg> Ajustes</button>` : ''}
-    </div>${body}</div>`;
+    ${barra(P, gestor)}
+    ${body}</div>`;
   C.bindMenu?.(el);
+  bindBarra(el, P, again);
   const abrir = (id, tab) => { P.v = 'salon'; P.loc = +id; P.stab = tab || 'res'; P.bdLoc = ''; P.caEst = 'abiertos'; P.bdEst = 'sin'; again(); };
   el.querySelectorAll('[data-grv]').forEach((b) => b.onclick = () => { P.v = b.dataset.grv; P.bdLoc = ''; if (P.v === 'bandeja') { P.bdEst = 'sin'; P.bdDias = 30; } if (P.v === 'casos') P.caEst = 'abiertos'; again(); });
   el.querySelectorAll('[data-gr-volver]').forEach((b) => b.onclick = (e) => { e.preventDefault(); P.v = ''; again(); });
   el.querySelectorAll('[data-grst]').forEach((b) => b.onclick = () => { P.stab = b.dataset.grst; again(); });
-  el.querySelector('[data-gr-bloque]')?.addEventListener('change', (e) => { const v = e.target.value; if (!v) return; P.v = v; P.bdLoc = ''; if (v === 'bandeja') { P.bdEst = 'sin'; P.bdDias = 30; } again(); });
   el.querySelectorAll('tr[data-l], span[data-l]').forEach((r) => r.onclick = () => abrir(r.dataset.l, r.dataset.tab));
   el.querySelectorAll('[data-gr-local]').forEach((a) => a.onclick = (e) => { e.preventDefault(); C.S.lcTab = 'google'; C.S.lcBack = 'resenas-' + sid; C.S.lcBackTxt = 'Locations'; location.hash = 'local-' + a.dataset.grLocal; });
   el.querySelectorAll('[data-grd]').forEach((s) => s.onchange = () => { P[s.dataset.grd] = s.value; again(); });
   el.querySelector('[data-gr-falta]')?.addEventListener('click', (e) => { e.preventDefault(); P.sEst = 'falta'; again(); });
-  el.querySelector('[data-gr-limpia]')?.addEventListener('click', () => { P.sTipo = P.sMarca = P.sAm = P.sEst = P.sNota = P.sQ = ''; again(); });
+  el.querySelector('[data-gr-limpia]')?.addEventListener('click', () => { MP.LIMPIA.forEach((k) => { P[k] = ''; }); again(); });
   el.querySelectorAll('[data-gr-conx]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); P.v = 'conexion'; again(); });
+  if (P.v === '' && C.S.grMapa) MP.montar(el, C.S.grMapa, P, { sb: C.sb, toast: C.toast, abrir, ficha: (id) => { C.S.lcBack = 'resenas-' + sid; C.S.lcBackTxt = 'Locations'; location.hash = 'local-' + id; } }).catch((e) => C.err(e));
   bindRevs(el, C.S.grRevs || [], again);
   bindAlarmas(el, again);
   if (P.v === 'retos') bindRetos(el, again);
@@ -307,10 +313,30 @@ export async function render(el, sid, ctx) {
 }
 let L_cache = [];
 
+// barra de Locations: Lista | Mapa y todo lo demás en «Herramientas» (Jaime 22/12: optimizar el menú)
+const HERR = [['Trabajar en bloque', [['bandeja', 'Responder reseñas'], ['festivos', 'Festivos y horarios', 1], ['posts', 'Publicar en varios salones', 1], ['fotos', 'Fotos de las fichas', 1]]],
+  ['Analizar', [['stats', 'Estadísticas'], ['temas', 'Temas de las reseñas'], ['comp', 'Competencia cercana'], ['qr', 'Carteles QR']]],
+  ['Equipo y ajustes', [['equipo', 'Menciones al equipo'], ['retos', 'Retos'], ['ajustes', 'Ajustes', 1], ['conexion', 'Conexión con Google', 2]]]];
+function barra(P, gestor) {
+  const ve = (n) => !n || (n === 1 ? gestor : isAdmin()), mapa = P.v === '' && P.sVista !== 'lista', lista = P.v === '' && !mapa;
+  return `<div class="gr-row gr-barra"><div class="gr-tabs" style="margin:0"><button data-gr-vista="lista" aria-pressed="${lista}" aria-selected="${lista}">Lista</button><button data-gr-vista="mapa" aria-pressed="${mapa}" aria-selected="${mapa}">Mapa</button></div><span style="flex:1"></span>
+    <div class="gr-her"><button class="btn sm" data-gr-her aria-expanded="false">Herramientas ▾</button><div class="gr-pop" hidden>${HERR.map(([t, a]) => { const x = a.filter((o) => ve(o[2])); return x.length ? `<div><b>${t}</b>${x.map(([k, n]) => `<button data-grv="${k}" ${P.v === k ? 'aria-current="true"' : ''}>${n}</button>`).join('')}</div>` : ''; }).join('')}</div></div></div>`;
+}
+let cierraPop = null;
+function bindBarra(el, P, again) {
+  el.querySelectorAll('[data-gr-vista]').forEach((b) => b.onclick = () => { P.v = ''; P.sVista = b.dataset.grVista; try { localStorage.setItem('sq-loc-vista', P.sVista); } catch {} again(); });
+  const b = el.querySelector('[data-gr-her]'), pop = el.querySelector('.gr-pop'); if (!b) return;
+  const pon = (v) => { pop.hidden = !v; b.setAttribute('aria-expanded', v); };
+  b.onclick = (e) => { e.stopPropagation(); pon(pop.hidden); };
+  if (cierraPop) { document.removeEventListener('click', cierraPop); document.removeEventListener('keydown', cierraPop); }
+  cierraPop = (e) => { if (e.type === 'click' ? !pop.contains(e.target) : e.key === 'Escape') pon(false); };
+  document.addEventListener('click', cierraPop); document.addEventListener('keydown', cierraPop);
+}
+
 // cabecera de las vistas de zona: volver, título y a qué salones afecta el filtro
 function cabZona(P, gestor) {
   const red = ['retos', 'ajustes', 'conexion'].includes(P.v);
-  const f = [P.sTipo === 'propio' ? 'Propios' : P.sTipo === 'franq' ? 'Franquicias' : '', P.sMarca, P.sAm, P.sQ ? '«' + P.sQ + '»' : ''].filter(Boolean);
+  const f = [P.sTipo === 'propio' ? 'Propios' : P.sTipo === 'franq' ? 'Franquicias' : '', P.sMarca, P.sAm, P.sFr, P.sZo, P.sQ ? '«' + P.sQ + '»' : ''].filter(Boolean);
   const sub = P.v === 'ajustes' || P.v === 'conexion' ? (isAdmin() ? `<div class="gr-tabs" role="tablist" style="margin:8px 0 0"><button data-grv="ajustes" aria-selected="${P.v === 'ajustes'}">Ajustes</button><button data-grv="conexion" aria-selected="${P.v === 'conexion'}">Conexión con Google</button></div>` : '') : '';
   return `<div style="margin-bottom:8px"><a href="#" data-gr-volver style="font-weight:700;text-decoration:none">← Volver a salones</a>
     <h3 style="margin:8px 0 0">${esc(ZONA[P.v] || '')}</h3>${red ? '' : `<div class="muted" style="font-size:12.5px">${f.length ? 'Solo los salones del filtro: ' + esc(f.join(' · ')) : 'Todos tus salones abiertos'}</div>`}${sub}</div>`;
@@ -321,13 +347,15 @@ const gbpMal = (f) => f.origen === 'gbp' && !!f.last_error && /403|permission|pe
 
 /* ---------- lista de salones (entrada) ---------- */
 async function vSalones(locInfo, enAmbito, P, gestor) {
+  const enMapa = P.sVista === 'mapa';
+  const si = (f) => (enMapa ? Promise.resolve([]) : todas(f)); // el mapa solo necesita el estado de la ficha
   const [F, N, R, K, CA, FO] = await Promise.all([
     todas(() => C.sb.from('google_fichas').select('id,local_id,origen,place_id,nota,total,leida_at,busqueda,last_error,titulo,gstat:datos->openInfo->>status').eq('company_id', EMPRESA()).not('local_id', 'is', null)),
-    todas(() => C.sb.from('google_nota_dia').select('local_id,dia,nota').eq('company_id', EMPRESA()).gte('dia', haceDias(92)).lte('dia', haceDias(88))),
-    todas(() => C.sb.from('google_resenas').select('local_id,respuesta').eq('company_id', EMPRESA()).gte('creada', haceDias(30)).is('borrada_at', null).is('respuesta', null)),
-    todas(() => C.sb.from('google_casos').select('local_id').eq('company_id', EMPRESA()).in('estado', ['nuevo', 'pedido', 'propuesta'])),
-    todas(() => C.sb.from('google_cambios').select('local_id').eq('company_id', EMPRESA()).eq('estado', 'pendiente')),
-    todas(() => C.sb.from('google_fotos').select('local_id,categoria,creada').eq('company_id', EMPRESA()).eq('origen', 'propia')),
+    si(() => C.sb.from('google_nota_dia').select('local_id,dia,nota').eq('company_id', EMPRESA()).gte('dia', haceDias(92)).lte('dia', haceDias(88))),
+    si(() => C.sb.from('google_resenas').select('local_id,respuesta').eq('company_id', EMPRESA()).gte('creada', haceDias(30)).is('borrada_at', null).is('respuesta', null)),
+    si(() => C.sb.from('google_casos').select('local_id').eq('company_id', EMPRESA()).in('estado', ['nuevo', 'pedido', 'propuesta'])),
+    si(() => C.sb.from('google_cambios').select('local_id').eq('company_id', EMPRESA()).eq('estado', 'pendiente')),
+    si(() => C.sb.from('google_fotos').select('local_id,categoria,creada').eq('company_id', EMPRESA()).eq('origen', 'propia')),
   ]);
   const porLocal = new Map();
   for (const f of F) { if (!enAmbito(f.local_id)) continue; const y = porLocal.get(f.local_id); if (!y || pesoF(f) > pesoF(y)) porLocal.set(f.local_id, f); }
@@ -339,40 +367,27 @@ async function vSalones(locInfo, enAmbito, P, gestor) {
   const ESTADO = { con: 'Administrada', sinp: 'Conectada sin permiso', lec: 'Solo lectura', eleg: 'Por elegir', sin: 'Sin ficha en Google', nob: 'Sin buscar aún' };
   const all = [...locInfo.values()].filter((l) => enAmbito(l.id)).map((l) => {
     const f = porLocal.get(l.id), est = estF(f), con = est === 'con';
-    return { id: l.id, dni: l.dni || '', nombre: l.nombre || '', marca: l.marca || '', am: l.responsable || '', ciudad: l.ciudad || '', tipo: l.propio ? 'propio' : 'franq', est, con,
+    return { id: l.id, dni: l.dni || '', nombre: l.nombre || '', marca: l.marca || '', am: l.responsable || '', ciudad: l.ciudad || '', tipo: l.propio ? 'propio' : 'franq', est, con, fr: l.franquiciado || '', provincia: l.provincia || '', pais: l.pais || '',
       g: f?.gstat || '', nota: f?.nota ?? null, total: f?.total ?? null, d90: f?.nota != null && n90.has(l.id) ? f.nota - n90.get(l.id) : null,
       sin: con ? nSin.get(l.id) || 0 : null, casos: con ? nCas.get(l.id) || 0 : null, cam: con ? nCam.get(l.id) || 0 : 0, fot: con && fotosMal(l.id) };
   });
   if (!all.length) return `<div class="card"><div class="empty">No hay salones abiertos en este ámbito.</div></div>`;
-  const tipo = P.sTipo || '', marca = P.sMarca || '', am = P.sAm || '', est = P.sEst || '', nota = P.sNota || '', q = (P.sQ || '').trim().toLowerCase();
-  const pasa = (r, sin) => (sin === 'tipo' || !tipo || r.tipo === tipo) && (sin === 'marca' || !marca || r.marca === marca) && (sin === 'am' || !am || r.am === am)
-    && (!q || [r.dni, r.nombre, r.ciudad, r.marca, r.am].join(' ').toLowerCase().includes(q));
-  const base = all.filter((r) => pasa(r));
+  await MP.situar(all, C.sb, EMPRESA(), todas);
+  P.zoDe = new Map(all.map((r) => [r.id, r.zona]));
+  if (enMapa) { C.S.grMapa = all; return '<div class="gr-f todos" data-gr-filtros></div><div data-gr-mapa></div>'; }
+  const est = P.sEst || '', nota = P.sNota || '';
+  const base = all.filter((r) => MP.pasa(r, P, 'sEst'));
   const rows = base.filter((r) => (!est || (est === 'falta' ? !['con', 'lec'].includes(r.est) : r.est === est))
     && (!nota || (r.nota != null && (nota === 'b4' ? r.nota < 4 : nota === '4a45' ? r.nota >= 4 && r.nota < 4.5 : r.nota >= 4.5))))
     .sort((a, b) => (b.con - a.con) || (b.sin || 0) + (b.casos || 0) - (a.sin || 0) - (a.casos || 0) || a.nombre.localeCompare(b.nombre));
-  const uniq = (k, sin) => [...new Set(all.filter((r) => pasa(r, sin)).map((r) => r[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  const sel = (key, label, val, opts) => `<label>${label}<select class="input" data-grd="${key}">${opts.map(([k, t]) => `<option value="${esc(k)}" ${k === val ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
   const adm = base.filter((r) => r.con);
   const conNota = base.filter((r) => r.nota != null);
   const media = conNota.length ? conNota.reduce((s, r) => s + r.nota * (r.total || 1), 0) / conNota.reduce((s, r) => s + (r.total || 1), 0) : null;
   const suma = (k) => adm.reduce((s, r) => s + (+r[k] || 0), 0);
   const aviso = (v, t, n, s) => `<button class="card gr-aviso" data-grv="${v}" ${adm.length ? '' : 'disabled'}><span class="t">${t}</span><span class="v" style="color:${n ? '#c2410c' : 'inherit'}">${nf(n)}</span><span class="s">${s}</span></button>`;
   const falta = base.filter((r) => !['con', 'lec'].includes(r.est)).length;
-  const bloque = gestor ? `<select class="input" data-gr-bloque aria-label="Acciones en bloque" style="font-weight:700;width:auto"><option value="">Acciones en bloque…</option>
-    <option value="bandeja">Responder reseñas en bloque</option><option value="festivos">Festivos y horarios especiales</option><option value="posts">Publicar en varios salones</option>
-    <option value="fotos">Fotos de todas las fichas</option><option value="stats">Estadísticas de la zona</option><option value="temas">Temas de las reseñas</option><option value="comp">Competencia cercana</option><option value="qr">Carteles QR</option></select>`
-    : `<select class="input" data-gr-bloque aria-label="Ver de la zona" style="font-weight:700;width:auto"><option value="">Ver de la zona…</option><option value="bandeja">Reseñas sin responder</option><option value="stats">Estadísticas</option><option value="temas">Temas de las reseñas</option><option value="comp">Competencia cercana</option><option value="qr">Carteles QR</option></select>`;
-  return `<div class="gr-f">
-      ${sel('sTipo', 'Tipo', tipo, [['', 'Todos'], ['propio', 'Propios'], ['franq', 'Franquicias']])}
-      ${sel('sMarca', 'Marca', marca, [['', 'Todas'], ...uniq('marca', 'marca').map((m) => [m, m])])}
-      ${sel('sAm', 'Lo lleva', am, [['', 'Todos'], ...uniq('am', 'am').map((m) => [m, m])])}
-      ${sel('sEst', 'Ficha de Google', est, [['', 'Todas'], ['con', 'Administradas'], ['lec', 'Solo lectura'], ['falta', 'Les falta la ficha'], ['sinp', 'Conectadas sin permiso'], ['eleg', 'Por elegir'], ['sin', 'Sin ficha en Google']])}
-      ${sel('sNota', 'Nota', nota, [['', 'Todas'], ['b4', 'Menos de 4'], ['4a45', 'De 4 a 4,4'], ['45', '4,5 o más']])}
-      <label>Buscar<input class="input" data-grd="sQ" value="${esc(P.sQ || '')}" placeholder="ID de salón, nombre, ciudad…" style="width:200px"></label>
-      ${tipo || marca || am || est || nota || q ? '<button class="btn sm ghost" data-gr-limpia>Quitar filtros</button>' : ''}
-      <span style="flex:1"></span>${bloque}
-    </div>
+  const fNota = `<label>Nota<select class="input ${nota ? 'on' : ''}" data-grd="sNota">${[['', 'Todas'], ['b4', 'Menos de 4'], ['4a45', 'De 4 a 4,4'], ['45', '4,5 o más']].map(([k, t]) => `<option value="${k}" ${k === nota ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+  return `<div class="gr-f todos">${MP.filtrosHtml(all, P, fNota)}</div>
     <div class="gr-avisos">
       ${aviso('bandeja', 'Sin responder', suma('sin'), `últimos 30 días · ${nf(adm.filter((r) => r.sin).length)} salones`)}
       ${aviso('casos', 'Casos abiertos', suma('casos'), 'reseñas de 1 a 3★')}
