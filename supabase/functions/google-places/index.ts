@@ -16,6 +16,7 @@
 //   enlazar_buscar (admin o AM del salón) { local_id, texto }   busca a mano (enlace de Google Maps o nombre) para un salón
 //   enlazar        (admin o AM del salón) { local_id, place_id }  enlaza esa ficha al salón y la lee al momento.
 //                  El AM solo si el salón aún no tiene ficha enlazada; corregir una ya enlazada es del administrador (Jaime 22/12).
+//   informe       (admin o AM del salón) datos del informe para el franquiciado; informe_anotar lo apunta en el historial
 //   competencia   (admin) lee ahora las peluquerías más cercanas de un lote de salones (o de uno: local_id)
 //
 // Portable: solo fetch y PostgreSQL. Secretos en variables de entorno: GOOGLE_PLACES_KEY (clave limitada a la Places API),
@@ -155,7 +156,8 @@ async function buscarManual(texto: string) {
   if (/^https?:\/\//i.test(t)) {
     let url = t;
     // enlaces cortos: seguir las redirecciones (solo dominios de Google)
-    for (let i = 0; i < 4 && /^https?:\/\/(maps\.app\.goo\.gl|goo\.gl)\//i.test(url); i++) {
+    // share.google (botón «Compartir» de la búsqueda de Google, 22/12/2026) también redirige a una búsqueda con ?q=nombre
+    for (let i = 0; i < 5 && /^https?:\/\/(maps\.app\.goo\.gl|goo\.gl|share\.google|(www\.)?google\.[a-z.]+\/share\.google)(\/|\?|$)/i.test(url); i++) {
       const r = await fetch(url, { redirect: "manual" });
       const loc = r.headers.get("location");
       if (!loc) break;
@@ -163,7 +165,7 @@ async function buscarManual(texto: string) {
     }
     let host = "";
     try { host = new URL(url).hostname; } catch { throw new Error("El enlace no es válido"); }
-    if (!/(^|\.)google\.[a-z.]+$|(^|\.)goo\.gl$/i.test(host)) throw new Error("Pega un enlace de Google Maps");
+    if (!/(^|\.)google\.[a-z.]+$|(^|\.)goo\.gl$|^share\.google$/i.test(host)) throw new Error("Pega un enlace de Google Maps");
     const u = decodeURIComponent(url);
     pid = (u.match(/[?&]query_place_id=([A-Za-z0-9_-]{10,})/) || u.match(/place_id:([A-Za-z0-9_-]{10,})/) || [])[1] || null;
     const nombre = (u.match(/\/maps\/place\/([^/@?]+)/) || [])[1];
@@ -344,6 +346,57 @@ Deno.serve(async (req) => {
       let leida: any = null;
       try { leida = await leerUna(co, { id: fid, local_id: localId, place_id: p.id, titulo: datos.titulo }); } catch (e) { leida = { error: String((e as Error).message || e) }; }
       return json({ ok: true, leida });
+    }
+    /* Informe de la ficha para el franquiciado (22/12/2026): lo prepara un administrador o el área manager del salón.
+       Si la competencia de este mes no está leída, se lee ahora solo para este salón. Devuelve lo que pinta el informe;
+       el correo lo crea el navegador como borrador en el Outlook de quien lo pide (función correo-borrador). */
+    if (op === "informe" || op === "informe_anotar") {
+      const localId = Number(b.local_id);
+      const { data: l } = await db.from("locales").select("id,nombre,marca,ciudad,dni,propio,responsable_email").eq("company_id", co).eq("id", localId).maybeSingle();
+      if (!l) return json({ error: "Salón no encontrado" }, 404);
+      if (u.rol !== "admin") {
+        const { data: et } = await db.from("local_etapas").select("responsable_email").eq("local_id", localId).is("hasta", null);
+        const mio = [l.responsable_email, ...(et || []).map((e: any) => e.responsable_email)].map((x) => String(x || "").toLowerCase()).includes(String(u.email).toLowerCase());
+        if (!mio) return json({ error: "Solo puedes preparar el informe de tus salones" }, 403);
+      }
+      if (op === "informe_anotar") {
+        const para = String(b.para || "").slice(0, 200), via = b.via === "outlook" ? "borrador en Outlook" : "correo descargado para Outlook";
+        const { data: mb } = await db.from("members").select("name").eq("company_id", co).ilike("email", u.email).maybeSingle();
+        const { error } = await db.from("local_visitas").insert({ company_id: co, local_id: localId, tipo: "conversacion", fecha: hoy(), autor_email: String(u.email).toLowerCase(),
+          autor: mb?.name || u.email, tema: "Informe de la ficha de Google", estado: "cerrada",
+          resumen: `Preparado el informe de la ficha de Google para el franquiciado (${via}${para ? ", para " + para : ""}), con la propuesta de gestionarla nosotros.` });
+        if (error) return json({ error: error.message }, 400);
+        await audit(co, "google_informe_franquiciado", { por: u.email, local: localId, via: b.via || null });
+        return json({ ok: true });
+      }
+      const { data: fs } = await db.from("google_fichas").select("origen,place_id,busqueda,titulo,direccion,maps_uri,nota,total,resenas_places,leida_at").eq("company_id", co).eq("local_id", localId);
+      const f = (fs || []).find((x: any) => x.origen === "gbp") || (fs || []).find((x: any) => x.place_id && x.busqueda === "casada");
+      if (!f) return json({ error: "Este salón no tiene su ficha de Google enlazada. Enlázala primero en la pestaña Google." }, 400);
+      const mes = hoy().slice(0, 8) + "01";
+      let { data: cm } = await db.from("google_competencia_mes").select("*").eq("company_id", co).eq("local_id", localId).eq("mes", mes).maybeSingle();
+      let avisoComp: string | null = null;
+      if (!cm && PLACES_KEY) {
+        try { await competencia(co, 1, localId); } catch (e) { avisoComp = String((e as Error).message || e); }
+        cm = (await db.from("google_competencia_mes").select("*").eq("company_id", co).eq("local_id", localId).eq("mes", mes).maybeSingle()).data;
+      }
+      const { data: comp } = await db.from("google_competencia").select("nombre,nota,total,distancia_m").eq("company_id", co).eq("local_id", localId).order("distancia_m").limit(5);
+      const { data: nd } = await db.from("google_nota_dia").select("dia,nota,total").eq("company_id", co).eq("local_id", localId).order("dia").limit(1000);
+      const serie = (nd || []).filter((x: any) => x.nota != null);
+      const hace = (dias: number) => { const lim = new Date(Date.now() - dias * 864e5).toISOString().slice(0, 10); return [...serie].reverse().find((x: any) => x.dia <= lim) || null; };
+      const { data: ac } = await db.from("acuerdos").select("franquiciado,created_at").eq("company_id", co).eq("local_id", localId).order("created_at", { ascending: false }).limit(10);
+      const fr = (ac || []).map((a: any) => a.franquiciado || {}).find((x: any) => x.email) || {};
+      const { data: rg } = await db.from("google_reglas").select("email_alta").eq("company_id", co).maybeSingle();
+      const { data: gg } = await db.from("acuerdos").select("estado,datos").eq("company_id", co).eq("local_id", localId).eq("tipo", "gestion_google").neq("estado", "anulado").order("created_at", { ascending: false }).limit(1);
+      return json({
+        salon: { nombre: l.nombre, marca: l.marca, ciudad: l.ciudad, dni: l.dni },
+        ficha: { titulo: f.titulo, direccion: f.direccion, maps_uri: f.maps_uri, nota: f.nota, total: f.total, leida_at: f.leida_at, gestionada: f.origen === "gbp",
+          resenas: (Array.isArray(f.resenas_places) ? f.resenas_places : []).slice(0, 5) },
+        evolucion: { hace90: hace(90), hace365: hace(365), desde: serie[0]?.dia || null },
+        zona: cm ? { puesto: cm.puesto, n: cm.n, nota_zona: cm.nota_zona, total_zona: cm.total_zona } : null,
+        competencia: comp || [], aviso_competencia: avisoComp,
+        para: fr.email || "", contacto: fr.representante || "",
+        email_alta: rg?.email_alta || "", cuota: gg?.[0]?.datos?.cuota_mes ?? null,
+      });
     }
     if (u.rol !== "admin") return json({ error: "Solo un administrador puede gestionar las fichas de Google" }, 403);
     if (op === "estado") {

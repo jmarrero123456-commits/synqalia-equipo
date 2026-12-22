@@ -632,6 +632,8 @@ export async function vAjustes() {
         <label class="gr-row" style="font-size:13px;color:inherit"><input type="checkbox" name="amp" ${r.am_publica ? 'checked' : ''} ${adm ? '' : 'disabled'}> Todos los área managers pueden publicar sin pasar por marketing</label>
         <div class="two"><label>Recordar al cabo de (h)<input class="input" type="number" min="1" name="hr" value="${r.horas_recordar}" ${adm ? '' : 'disabled'}></label><label>Avisar a dirección a las (h)<input class="input" type="number" min="1" name="he" value="${r.horas_escalar}" ${adm ? '' : 'disabled'}></label></div>
         ${adm ? '<button class="btn primary">Guardar reglas</button>' : ''}</form>
+      ${adm ? `<h3>Cuenta a la que nos invitan los franquiciados</h3><p class="sub" style="margin-top:0">Sale en la guía para darnos de alta y en el acuerdo de gestión de la ficha. Es la cuenta de Google que administra las fichas.</p>
+        <form class="gr-row" id="grg-alta"><input class="input" name="email" type="email" value="${esc(r.email_alta || '')}" placeholder="cuenta@empresa.com" style="flex:1;min-width:180px"><button class="btn sm">Guardar</button></form>` : ''}
       ${adm ? `<h3>Quién gestiona las reseñas</h3><p class="sub" style="margin-top:0">Marketing ve y gestiona toda la red. «AM que publica» puede publicar en sus salones sin pasar por marketing.</p>
         <div style="display:grid;gap:6px;font-size:13px">${(G || []).map((g) => `<div class="gr-row" style="justify-content:space-between"><span>${esc(g.email)} · ${g.rol === 'marketing' ? 'Marketing' : 'AM que publica'}</span><button class="btn sm ghost" data-gdel="${esc(g.email)}">Quitar</button></div>`).join('') || '<span class="muted">Nadie todavía: los casos te llegan a ti.</span>'}</div>
         <form class="gr-row" id="grg-gest" style="margin-top:8px"><input class="input" name="email" type="email" placeholder="correo@empresa.com" required style="flex:1;min-width:180px"><select class="input" name="rol"><option value="marketing">Marketing</option><option value="am_publica">AM que publica</option></select><button class="btn sm">Añadir</button></form>` : ''}
@@ -648,6 +650,8 @@ function bindAjustes(el, again) {
   const fr = el.querySelector('#grg-reglas');
   if (fr) fr.onsubmit = (e) => { e.preventDefault(); g({ tipo: 'reglas', auto_sin_texto: fr.auto.checked, ia_con_texto: fr.ia.checked || fr.autoia.checked, auto_con_texto: fr.autoia.checked, horas_auto: +fr.hauto.value, negativas_a: fr.neg.value, am_publica: fr.amp.checked, horas_recordar: +fr.hr.value, horas_escalar: +fr.he.value }, 'Reglas guardadas'); };
   el.querySelectorAll('form[data-tono]').forEach((f) => f.onsubmit = (e) => { e.preventDefault(); g({ tipo: 'tono', marca: f.dataset.tono, tono: f.tono.value, firma: f.firma.value, gracias: f.gracias.value }, 'Tono guardado'); });
+  const fa = el.querySelector('#grg-alta');
+  if (fa) fa.onsubmit = async (e) => { e.preventDefault(); const { error } = await C.sb.rpc('google_email_alta_guardar', { p_email: fa.email.value }); if (error) return C.err(error); C.toast('Cuenta guardada'); again(); };
   const fg = el.querySelector('#grg-gest');
   if (fg) fg.onsubmit = (e) => { e.preventDefault(); g({ tipo: 'gestor', email: fg.email.value, rol: fg.rol.value }, 'Añadido'); };
   el.querySelectorAll('[data-gdel]').forEach((b) => b.onclick = () => g({ tipo: 'gestor', email: b.dataset.gdel, borrar: true }, 'Quitado'));
