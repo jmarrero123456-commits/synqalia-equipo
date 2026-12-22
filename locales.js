@@ -1,11 +1,11 @@
 import * as DD from './deuda.js?v=5';
 import * as CP from './compras.js?v=7';
-import * as SG from './seguimiento.js?v=3';
+import * as SG from './seguimiento.js?v=20261222s';
 import * as RT from './retro.js?v=2';
 import * as PG from './pyg.js?v=9';
-import { redStorage, isRedRef } from './storage.js?v=4';
+import { redStorage, isRedRef } from './storage.js?v=20261222s';
 import * as MS from './maestro.js?v=2';
-import * as GR from './resenas.js?v=5';
+import * as GR from './resenas.js?v=20261222s';
 import * as RL from './red-lista.js?v=1';
 import * as LX from './locales-exportar.js?v=1';
 /* Synqalia · Red · Ficha única del local
@@ -375,8 +375,8 @@ export async function renderFicha(el, id, ctx) {
   // volver con el historial del navegador (mantiene filtros, orden y posición de la pantalla anterior)
   const bk = el.querySelector('#lc-back'); if (bk) bk.onclick = (e) => { if (C.S.lcBackHist && history.length > 1) { e.preventDefault(); history.back(); } };
   const again = () => renderFicha(el, id, C);
-  el.querySelectorAll('[data-arch]').forEach((b) => b.onclick = async () => { try { window.open(await st.url(b.dataset.arch, 600), '_blank', 'noopener'); } catch (e) { C.err(e); } });
-  el.querySelectorAll('img[data-foto]').forEach(async (im) => { try { im.src = await st.url(im.dataset.foto, 3600); im.onclick = () => window.open(im.src, '_blank', 'noopener'); } catch (e) { im.alt = 'sin acceso'; } });
+  el.querySelectorAll('[data-arch]').forEach((b) => b.onclick = async () => { try { window.open(st.ver(b.dataset.arch), '_blank', 'noopener'); } catch (e) { C.err(e); } });
+  el.querySelectorAll('img[data-foto]').forEach(async (im) => { try { im.src = await st.url(im.dataset.foto); im.onclick = () => window.open(st.ver(im.dataset.foto), '_blank', 'noopener'); } catch (e) { im.alt = 'sin acceso'; } });
   const subir = async (files, tipo) => {
     for (const file of files) {
       if (file.size > 25 * 1024 * 1024) { C.toast(`«${file.name}» pasa de 25 MB`); continue; }

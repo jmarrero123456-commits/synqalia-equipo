@@ -100,7 +100,9 @@ export function reclamacionesCSV(items, nombreDe = (e) => e || '') {
   rows.splice(1, rows.length - 1, ...rows.slice(1).sort((a, z) => String(a[0]).localeCompare(String(z[0]))));
   return '﻿' + rows.map((r) => r.map(q).join(';')).join('\r\n');
 }
-export function descargar(nombre, texto, tipo = 'text/csv;charset=utf-8') {
+// Con permiso del administrador (archivos.js); el servidor lo registra.
+export async function descargar(nombre, texto, tipo = 'text/csv;charset=utf-8') {
+  const A = await import('./archivos.js?v=1'); if (!(await A.puedeExportar('obras-' + nombre.split('-').slice(0, 2).join('-').toLowerCase().replace(/[^a-z-]/g, ''), nombre))) return;
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([texto], { type: tipo })); a.download = nombre;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }

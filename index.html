@@ -722,24 +722,24 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import * as RS from './resumen.js?v=5';
-import * as FS from './storage.js?v=1';
-import * as CM from './comunicaciones.js?v=2';
-import * as OB from './obras.js?v=16';
+import * as FS from './storage.js?v=20261222s';
+import * as CM from './comunicaciones.js?v=20261222s';
+import * as OB from './obras.js?v=20261222s';
 import * as UP from './actualizaciones.js?v=1';
 import * as ORD from './ordenar.js?v=3';
-import * as LC from './locales.js?v=38';
+import * as LC from './locales.js?v=20261222s';
 import * as MS from './maestro.js?v=2';
 import * as PG from './pyg.js?v=9';
 import * as SK from './stock.js?v=8';
 import * as DD from './deuda.js?v=5';
-import * as EQ from './equipo.js?v=68';
-import * as TR from './trabajadores.js?v=15';
-import * as GR from './resenas.js?v=5';
+import * as EQ from './equipo.js?v=20261222s';
+import * as TR from './trabajadores.js?v=20261222s';
+import * as GR from './resenas.js?v=20261222s';
 import * as CP from './compras.js?v=7';
-import * as SG from './seguimiento.js?v=3';
+import * as SG from './seguimiento.js?v=20261222s';
 import * as RT from './retro.js?v=2';
 import * as RR from './red-resumen.js?v=1';
-import * as AQ from './adquisiciones.js?v=4';
+import * as AQ from './adquisiciones.js?v=20261222s';
 import * as MO from './menu-orden.js?v=1';
 import * as MI from './menu-iconos.js?v=2';
 import * as ED from './educacion.js?v=1';
@@ -2440,7 +2440,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.open &
 
 /* ---------------- team admin ---------------- */
 async function renderTeam(el) {
-  el.innerHTML = `<div class="page">${headHtml('Equipo y accesos', 'Quién entra, a qué grupo de trabajo, y sus códigos de activación.', '<button class="btn primary" id="addm">+ Añadir persona</button>')}<div class="card" id="tm"><div class="empty">Cargando…</div></div>
+  el.innerHTML = `<div class="page">${headHtml('Equipo y accesos', 'Quién entra, a qué grupo de trabajo, y sus códigos de activación.', '<a class="btn" href="seguridad.html">Seguridad y descargas</a> <button class="btn primary" id="addm">+ Añadir persona</button>')}<div class="card" id="tm"><div class="empty">Cargando…</div></div>
   <div class="card" id="tmods"><div class="empty">Cargando…</div></div>
   <div class="card"><h3>Cómo dar acceso</h3><p class="sub">1. Da de alta a la persona aquí con el mismo email de su cuenta de Microsoft de Provalliance y asígnale sus grupos de trabajo. 2. Marca qué puede usar en «Qué puede usar cada persona». 3. Compruébalo con «Ver como» en la franja de arriba. 4. Envíale el enlace app.synqalia.com: entra con «Entrar con Microsoft». Si Microsoft le pide la aprobación de un administrador, que use «Entrar con contraseña» → «Activar mi cuenta» con su código de la tabla. Solo pueden entrar cuentas dadas de alta aquí.</p></div></div>`;
   bindMenu(el);
@@ -2527,7 +2527,7 @@ document.addEventListener('click', async (e) => {
   const a = e.target.closest?.('[data-sq]'); if (!a) return;
   e.preventDefault(); e.stopPropagation();
   const w = window.open('about:blank', '_blank');
-  try { const u = await FS.teamStorage(sb).url(a.dataset.sq); if (w) w.location = u; else location.href = u; }
+  try { const u = FS.teamStorage(sb).ver(a.dataset.sq); if (w) w.location = u; else location.href = u; }
   catch (er) { if (w) w.close(); err(er); }
 }, true);
 function filesPop(b, c, id, td) {

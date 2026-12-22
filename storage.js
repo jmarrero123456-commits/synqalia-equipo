@@ -1,7 +1,9 @@
 /* lib/storage de Equipo: TODO acceso a archivos de las fichas pasa por aquí.
    Hoy usa Supabase Storage (bucket privado «equipo»); mañana puede usar S3 cambiando solo este archivo.
    En la ficha se guarda una referencia «sq:equipo/<board>/<item>/<nombre>», nunca un enlace público.
-   Para abrir se pide un enlace firmado que caduca. */
+   Para abrir se usa ver(ref): el visor pasa por la función «archivos» (permiso, límite, marca de agua y registro, archivos.js).
+   url(ref) es solo para que la aplicación use el archivo por dentro (fotos, sellar una factura). */
+import { urlInterna, borrar, verUrl } from './archivos.js?v=1';
 const BUCKET = 'equipo';
 const PREFIX = 'sq:' + BUCKET + '/';
 export const isRef = (v) => typeof v === 'string' && v.startsWith(PREFIX);
@@ -15,12 +17,11 @@ export function teamStorage(sb) {
       if (error) throw error;
       return PREFIX + path;
     },
-    async url(ref, seconds = 600) {
-      const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(ref.slice(PREFIX.length), seconds);
-      if (error) throw error;
-      return data.signedUrl;
+    async url(ref) {
+      return urlInterna(ref);
     },
-    async remove(ref) { if (isRef(ref)) await sb.storage.from(BUCKET).remove([ref.slice(PREFIX.length)]); },
+    ver(ref, nombre) { return verUrl(ref, nombre); },
+    async remove(ref) { if (isRef(ref)) await borrar(ref); },
   };
 }
 
@@ -40,12 +41,11 @@ export function obrasStorage(sb) {
       if (error) throw error;
       return OB_PREFIX + path;
     },
-    async url(ref, seconds = 600) {
-      const { data, error } = await sb.storage.from(OB_BUCKET).createSignedUrl(ref.slice(OB_PREFIX.length), seconds);
-      if (error) throw error;
-      return data.signedUrl;
+    async url(ref) {
+      return urlInterna(ref);
     },
-    async remove(ref) { if (isObraRef(ref)) await sb.storage.from(OB_BUCKET).remove([ref.slice(OB_PREFIX.length)]); },
+    ver(ref, nombre) { return verUrl(ref, nombre); },
+    async remove(ref) { if (isObraRef(ref)) await borrar(ref); },
   };
 }
 
@@ -63,12 +63,11 @@ export function comStorage(sb) {
       if (error) throw error;
       return CM_PREFIX + path;
     },
-    async url(ref, seconds = 600) {
+    async url(ref) {
       if (!isComRef(ref)) throw new Error('referencia no válida');
-      const { data, error } = await sb.storage.from(CM_BUCKET).createSignedUrl(ref.slice(CM_PREFIX.length), seconds);
-      if (error) throw error;
-      return data.signedUrl;
+      return urlInterna(ref);
     },
+    ver(ref, nombre) { return verUrl(ref, nombre); },
   };
 }
 
@@ -85,13 +84,12 @@ export function redStorage(sb) {
       if (error) throw error;
       return RED_PREFIX + path;
     },
-    async url(ref, seconds = 600) {
+    async url(ref) {
       if (!isRedRef(ref)) throw new Error('referencia no válida');
-      const { data, error } = await sb.storage.from(RED_BUCKET).createSignedUrl(ref.slice(RED_PREFIX.length), seconds);
-      if (error) throw error;
-      return data.signedUrl;
+      return urlInterna(ref);
     },
-    async remove(ref) { if (isRedRef(ref)) await sb.storage.from(RED_BUCKET).remove([ref.slice(RED_PREFIX.length)]); },
+    ver(ref, nombre) { return verUrl(ref, nombre); },
+    async remove(ref) { if (isRedRef(ref)) await borrar(ref); },
   };
 }
 
@@ -109,12 +107,11 @@ export function nominasStorage(sb) {
       if (error) throw error;
       return NM_PREFIX + path;
     },
-    async url(ref, seconds = 120) {
+    async url(ref) {
       if (!isNominaRef(ref)) throw new Error('referencia no válida');
-      const { data, error } = await sb.storage.from(NM_BUCKET).createSignedUrl(ref.slice(NM_PREFIX.length), seconds);
-      if (error) throw error;
-      return data.signedUrl;
+      return urlInterna(ref);
     },
+    ver(ref, nombre) { return verUrl(ref, nombre); },
   };
 }
 

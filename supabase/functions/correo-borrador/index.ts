@@ -65,8 +65,10 @@ async function draftNew(token: string, acc: any, b: any, userJwt: string) {
       const path = ref.slice("sq:obras/".length);
       const name = decodeURIComponent(path.split("/").pop() || "archivo").replace(/^\d+-/, "");
       try {
-        const { data: blob, error } = await usr.storage.from("obras").download(path);
-        if (error || !blob) throw new Error("sin acceso al archivo");
+        // permiso, límite y registro en la base de datos; los bytes los lee el servidor
+        const { data: ok, error } = await usr.rpc("archivo_autorizar", { p_ref: ref, p_accion: "proceso", p_nombre: name });
+        const { data: blob } = !error && ok?.ok ? await db.storage.from("obras").download(path) : { data: null };
+        if (!blob) throw new Error("sin acceso al archivo");
         const buf = new Uint8Array(await blob.arrayBuffer());
         const contentType = blob.type || "application/pdf";
         if (buf.length <= 3 * 1024 * 1024) {

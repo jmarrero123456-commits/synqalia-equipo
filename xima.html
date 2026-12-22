@@ -636,7 +636,7 @@ body.xs-dragging{cursor:grabbing;user-select:none}
 <div id="toast" role="status"></div>
 
 <script src="acceso.js?v=1"></script>
-<script src="xima-plataforma.js?v=20261222a"></script>
+<script src="xima-plataforma.js?v=20261222s"></script>
 <script src="xima-nav.js?v=20261130b" defer></script>
 <script src="sq-vercomo.js?v=20261221a" defer></script>
 <script src="campana.js?v=20261216a" defer></script>
@@ -2164,7 +2164,7 @@ function xsRestaura(){const r=xsPendRestore;if(!r)return;xsPendRestore=null;
    presupuesto de inversión: comprometido, facturado/certificado, pagado, desvío, pagos previstos por fecha acordada,
    aviso a financiero e informe de reclamaciones. Las facturas se apuntan en la ficha de la obra (un solo sitio). */
 let xoObraNueva=null;let XO=null;
-const xoOC=()=>import('./obra-coste.js?v=20261218a');
+const xoOC=()=>import('./obra-coste.js?v=20261222s');
 const xoTipos=['obras','mantenimiento','clima'];
 async function xoDatos(){
  const sb=window.__sb;if(!sb)throw new Error('sin conexión');
@@ -2321,7 +2321,7 @@ function renderControlSubs(main,d,OC){
 const XSUB={},XAPR={},XPAG={},XFAC={};let xsubCh=null,XAPN=null;
 const apNom=e=>{const p=(XAPN?.personas||[]).find(x=>x.email===String(e||'').toLowerCase());return p?p.nombre:(e||'')};
 const subsMode=()=>P.modo==='inversion'&&P.inversion?.fuente==='subcontratas';
-const xsStore=()=>import('./storage.js?v=2').then(m=>({st:m.obrasStorage(window.__sb),isRef:m.isObraRef}));
+const xsStore=()=>import('./storage.js?v=20261222s').then(m=>({st:m.obrasStorage(window.__sb),isRef:m.isObraRef}));
 function fuenteSeg(){return`<div class="ubicseg" style="margin-bottom:14px"><span>Presupuesto de obra</span><div class="seg" role="group" aria-label="Cómo se presupuesta">${[['partidas','Por partidas (plantilla)'],['subcontratas','Por subcontratas']].map(([k,n])=>`<button data-fuente="${k}" aria-pressed="${(P.inversion.fuente||'partidas')===k}">${n}</button>`).join('')}</div></div>`}
 async function xsubLoad(id){
  const sb=window.__sb;if(!sb)return[];
@@ -2356,7 +2356,7 @@ async function renderSubs(){
  main.querySelectorAll('[data-xsped]').forEach(b=>b.onclick=()=>xsPedirForm(b.dataset.xsped==='obra'?null:rows.find(x=>String(x.id)===b.dataset.xsped),rows));
  main.querySelectorAll('[data-xsadd]').forEach(b=>b.onclick=()=>xsubForm({capitulo:b.dataset.xsadd||'',elegida:!rows.some(r=>r.capitulo===b.dataset.xsadd&&r.elegida)},caps));
  main.querySelectorAll('[data-xsedit]').forEach(b=>b.onclick=()=>{const r=rows.find(x=>String(x.id)===b.dataset.xsedit);if(r)xsubForm(r,caps)});
- main.querySelectorAll('[data-xsfile]').forEach(a=>a.onclick=async e=>{e.preventDefault();const[id,i]=a.dataset.xsfile.split(':');const r=rows.find(x=>String(x.id)===id);const ref=r?.archivos?.[+i];if(!ref)return;try{const{st}=await xsStore();window.open(await st.url(ref),'_blank','noopener')}catch(er){toast('No se pudo abrir el archivo')}});
+ main.querySelectorAll('[data-xsfile]').forEach(a=>a.onclick=async e=>{e.preventDefault();const[id,i]=a.dataset.xsfile.split(':');const r=rows.find(x=>String(x.id)===id);const ref=r?.archivos?.[+i];if(!ref)return;try{const{st}=await xsStore();window.open(st.ver(ref),'_blank','noopener')}catch(er){toast('No se pudo abrir el archivo')}});
 }
 /* Subcontrata desde la Agenda (16/12/2026): se busca por nombre o CIF entre las Empresas de la Agenda (primero los
    «Proveedor de obra»); si no está, se da de alta ahí mismo como Proveedor de obra. Funciones obra_proveedores y
@@ -2558,7 +2558,7 @@ function xsFacBind(main,rows){
  if(dz){dz.ondragover=e=>{e.preventDefault();dz.style.background='rgba(19,128,111,.08)'};dz.ondragleave=()=>{dz.style.background=''};dz.ondrop=e=>{e.preventDefault();dz.style.background='';const f=e.dataTransfer.files?.[0];if(f)xsFacForm(null,rows,f)};dz.onclick=()=>xsFacForm(null,rows)}
  main.querySelectorAll('[data-xfadd]').forEach(b=>b.onclick=()=>xsFacForm(null,rows));
  main.querySelectorAll('[data-xfedit]').forEach(b=>b.onclick=()=>{const f=get(b.dataset.xfedit);if(f)xsFacForm(f,rows)});
- main.querySelectorAll('[data-xffile]').forEach(a=>a.onclick=async e=>{e.preventDefault();const[id,k]=a.dataset.xffile.split(':');const f=get(id);if(!f?.[k])return;try{const{st}=await xsStore();window.open(await st.url(f[k]),'_blank','noopener')}catch(er){toast('No se pudo abrir el archivo')}});
+ main.querySelectorAll('[data-xffile]').forEach(a=>a.onclick=async e=>{e.preventDefault();const[id,k]=a.dataset.xffile.split(':');const f=get(id);if(!f?.[k])return;try{const{st}=await xsStore();window.open(st.ver(f[k]),'_blank','noopener')}catch(er){toast('No se pudo abrir el archivo')}});
  main.querySelectorAll('[data-xfdl]').forEach(b=>b.onclick=()=>xsFacDescargar(get(b.dataset.xfdl)));
  main.querySelectorAll('[data-xfpag]').forEach(b=>b.onclick=async()=>{const d=prompt('Fecha de pago (dd/mm/aaaa)',hoyISO().split('-').reverse().join('/'));if(!d)return;const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(d.trim());if(!m)return toast('Fecha no válida');const{error}=await window.__sb.rpc('obra_fac_marcar',{p_id:+b.dataset.xfpag,p_que:'pagada',p_fecha:`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`});if(error)return toast(error.message);await xsubLoad(P.id);renderSubs()});
  main.querySelectorAll('[data-xfped]').forEach(b=>b.onclick=()=>{const f=get(b.dataset.xfped);if(f)xsFacPedirForm(f)});
@@ -2645,8 +2645,8 @@ function xsFacPedirForm(f){
   if(error){e.target.disabled=false;return toast('No se pudo pedir: '+error.message)}
   d.hidden=true;toast('Visto bueno pedido a '+apNom(apr));await xsubLoad(P.id);renderSubs()};
 }
-async function xsFacDescargar(f){if(!f?.validado)return;try{const{st}=await xsStore();const r=await fetch(await st.url(f.validado));const bl=await r.blob();const a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download=xsRefName(f.validado);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}catch(er){toast('No se pudo descargar')}}
-async function xsFacAbrir(f,k){if(!f?.[k])return;try{const{st}=await xsStore();window.open(await st.url(f[k]),'_blank','noopener')}catch(er){toast('No se pudo abrir el archivo')}}
+async function xsFacDescargar(f){if(!f?.validado)return;try{const A=await import('./archivos.js?v=1');await A.bajar(f.validado,xsRefName(f.validado))}catch(er){toast('No se pudo descargar')}}
+async function xsFacAbrir(f,k){if(!f?.[k])return;try{const{st}=await xsStore();window.open(st.ver(f[k]),'_blank','noopener')}catch(er){toast('No se pudo abrir el archivo')}}
 function xsFacMail(f,tipo,after){
  if(!f.validado){toast('Primero hay que dar el visto bueno: así se crea el PDF validado que va adjunto');return}
  const fin=after||(()=>renderSubs());
