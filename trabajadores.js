@@ -79,10 +79,10 @@ export async function renderLista(el, sid, ctx) {
   C = ctx || C; css();
   if (!isAdmin()) { el.innerHTML = `<div class="page">${C.headHtml('Trabajadores', '')}<div class="card"><div class="empty">Solo el administrador ve las nóminas.</div></div></div>`; return; }
   el.innerHTML = `<div class="page">${C.headHtml('Trabajadores', 'Cargando…')}</div>`;
-  let T, N, L, CM, SIS, INC, INCI, VAR, VER;
+  let T, N, L, CM, SIS, INC, INCI, VAR, VER, A3;
   try {
-    [T, N, L, CM, SIS, INC, INCI, VAR, VER] = await Promise.all([
-      todas(() => C.sb.from('trabajadores').select('id,dni,nombre,empresa_cif,centro,local_id,sistema,sistema_param,sistema_id,codigos_tpv').eq('company_id', EMPRESA()).order('nombre')),
+    [T, N, L, CM, SIS, INC, INCI, VAR, A3, VER] = await Promise.all([
+      todas(() => C.sb.from('trabajadores').select('id,dni,nombre,empresa_cif,codigos_a3,centro,local_id,sistema,sistema_param,sistema_id,codigos_tpv').eq('company_id', EMPRESA()).order('nombre')),
       todas(() => C.sb.from('trabajador_nominas').select('id,trabajador_id,mes,correo,estado,liquido,comision,conceptos,lineas,centro,origen').eq('company_id', EMPRESA()).order('mes')),
       C.sb.from('locales').select('id,nombre').eq('company_id', EMPRESA()).eq('propio', true).limit(5000),
       todas(() => C.sb.from('trabajador_comision_mes').select('trabajador_id,mes,servicios,productos,variante,calculado,pagado,marcas').eq('company_id', EMPRESA()).order('mes')),
@@ -90,6 +90,7 @@ export async function renderLista(el, sid, ctx) {
       todas(() => C.sb.from('trabajador_incentivos').select('id,trabajador_id,concepto,importe,desde,hasta,motivo').eq('company_id', EMPRESA()).order('desde')),
       todas(() => C.sb.from('trabajador_incidencias').select('id,trabajador_id,mes,tipo,desde,hasta,dias,importe,descripcion,nomina_estado,nomina_nota,revisado_por,revisado_at,created_by,created_at').eq('company_id', EMPRESA()).order('mes')),
       todas(() => C.sb.from('trabajador_variables_rrhh').select('mes,empresa_cif,nombre_archivo,codigo_a3,nombre_a3,trabajador_id,concepto,importe').eq('company_id', EMPRESA()).order('codigo_a3')),
+      todas(() => C.sb.from('a3_plantillas').select('empresa_cif,nombre_archivo,empresa_codigo,empresa_nombre,a1_prefijo,a1_sufijo,conceptos,anchos,seleccion').eq('company_id', EMPRESA()).order('nombre_archivo')),
       todas(() => C.sb.from('trabajador_comision_verif').select('trabajador_id,mes,estado,nota,por,updated_at').eq('company_id', EMPRESA())),
     ]);
   } catch (e) { C.err(e); return; }
@@ -97,7 +98,7 @@ export async function renderLista(el, sid, ctx) {
   const porT = new Map();
   for (const n of N) { if (!porT.has(n.trabajador_id)) porT.set(n.trabajador_id, []); porT.get(n.trabajador_id).push(n); }
   const F = (C.S.trF ||= {});
-  const D = { T, SIS, sisPorId: new Map(SIS.map((x) => [x.id, x])), INC, INCI, VAR, VER, refrescar: () => renderLista(el, sid, C) };
+  const D = { T, SIS, sisPorId: new Map(SIS.map((x) => [x.id, x])), INC, INCI, VAR, VER, A3, refrescar: () => renderLista(el, sid, C) };
   if (F.vista === 'sis') {
     if (F.sis === 'nuevo' || SIS.some((x) => x.id === F.sis)) return renderSistema(el, sid, D, F.sis === 'nuevo' ? null : D.sisPorId.get(F.sis));
     return renderSistemas(el, sid, D);
@@ -545,7 +546,7 @@ function filasPrenomina(D, X, nomMes) {
     if (man?.estado === 'revisar') ver = { ...ver, k: ver.k === 'ok' ? 'dif' : ver.k, txt: ver.txt + ' · a revisar', nota: man.nota, por: man.por };
     out.push({ t, empresa, salon: X.locs.get(t.local_id) || capital(t.centro || '') || '—', sis: sis?.codigo || '', serv: c ? +c.servicios : null, prod: c ? +c.productos : null,
       cs, cp, inc, ajI, total: r ? cs + cp + inc + ajI : (inc + ajI) || null, pendiente: !!c && !sis, incid: txtInci, ajustes: txtAj, incentivos: txtInc, avisos,
-      com, rr, rrS, rrP, otros, ver, manual: man?.estado || null });
+      com, rr, rrS, rrP, otros, ver, manual: man?.estado || null, c, r, sis, vr });
   }
   return out.sort((a, b) => a.salon.localeCompare(b.salon, 'es') || a.t.nombre.localeCompare(b.t.nombre, 'es'));
 }
@@ -590,8 +591,8 @@ function renderPrenomina(el, sid, D, X) {
     <div class="tr-k"><div><div class="t">Trabajadores</div><div class="v">${nf(vis.length, 0)}</div></div><div><div class="t">Comisión servicios</div><div class="v">${eur(tot.cs)}</div></div><div><div class="t">Comisión producto</div><div class="v">${eur(tot.cp)}</div></div><div><div class="t">Incentivos</div><div class="v">${eur(tot.inc)}</div></div><div><div class="t">Descuentos y abonos</div><div class="v">${eur(tot.ajI)}</div></div><div><div class="t">Total propuesto</div><div class="v">${eur(tot.total)}</div></div><div><div class="t">Con incidencias</div><div class="v">${nf(nInci, 0)}</div></div><div><div class="t">Comisión pendiente (sin sistema)</div><div class="v ${nPend ? 'tr-menos' : ''}">${nf(nPend, 0)}</div></div><div><div class="t">Comisión Synqalia / RRHH</div><div class="v">${eur(totCom)} / ${eur(totRR)}</div></div><div><div class="t">Coinciden con RRHH</div><div class="v">${nf(nVer('ok'), 0)} de ${nf(vis.length - nVer('sin') - nVer('na'), 0)}</div></div></div>
     <p style="margin:0 0 10px">${cerrado ? `<span class="pg-ok">Mes cerrado</span> Las ventas de ${mesTxt(venta).toLowerCase()} están completas: el cálculo de Synqalia es el definitivo para esta nómina.` : `<span class="tr-menos">Mes en curso</span> Las ventas de ${mesTxt(venta).toLowerCase()} aún no están cerradas.`}</p>
     <h3 style="margin:6px 0">Por sociedad</h3>
-    <div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Sociedad</th><th>Trabajadores</th><th>Comisión Synqalia</th><th>Comisión RRHH</th><th>Diferencia</th><th>Coinciden</th><th>No coinciden</th><th class="l">Archivo de RRHH</th></tr></thead><tbody>
-    ${socResumen.map((x) => `<tr data-soc="${esc(x.cif)}" class="${F.preSoc === x.cif ? 'sel' : ''}"><td class="l"><b>${esc(socTxt(x.cif))}</b></td><td>${nf(x.n, 0)}</td><td data-v="${x.com}">${eur(x.com)}</td><td data-v="${x.rr}">${x.sin === x.n ? '—' : eur(x.rr)}</td><td data-v="${x.com - x.rr}">${x.sin === x.n ? '—' : eur(x.com - x.rr)}</td><td><span class="pg-ok">${nf(x.ok, 0)}</span></td><td class="${x.dif ? 'tr-menos' : ''}">${nf(x.dif, 0)}</td><td class="l">${x.sin === x.n ? '<span class="sub">Falta</span>' : 'Cargado'}</td></tr>`).join('')}
+    <div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Sociedad</th><th>Trabajadores</th><th>Comisión Synqalia</th><th>Comisión RRHH</th><th>Diferencia</th><th>Coinciden</th><th>No coinciden</th><th class="l">Archivo de RRHH</th><th class="l">Excel para la asesoría</th></tr></thead><tbody>
+    ${socResumen.map((x) => `<tr data-soc="${esc(x.cif)}" class="${F.preSoc === x.cif ? 'sel' : ''}"><td class="l"><b>${esc(socTxt(x.cif))}</b></td><td>${nf(x.n, 0)}</td><td data-v="${x.com}">${eur(x.com)}</td><td data-v="${x.rr}">${x.sin === x.n ? '—' : eur(x.rr)}</td><td data-v="${x.com - x.rr}">${x.sin === x.n ? '—' : eur(x.com - x.rr)}</td><td><span class="pg-ok">${nf(x.ok, 0)}</span></td><td class="${x.dif ? 'tr-menos' : ''}">${nf(x.dif, 0)}</td><td class="l">${x.sin === x.n ? '<span class="sub">Falta</span>' : 'Cargado'}</td><td class="l">${(D.A3 || []).some((p) => p.empresa_cif === x.cif) ? `<button class="tr-open" data-a3="${esc(x.cif)}">Descargar (${(D.A3 || []).filter((p) => p.empresa_cif === x.cif).length} ${(D.A3 || []).filter((p) => p.empresa_cif === x.cif).length === 1 ? 'archivo' : 'archivos'} + comparación)</button>` : '<span class="sub">Sin formato</span>'}</td></tr>`).join('')}
     </tbody></table></div>
     <div class="tr-chips" style="margin-top:10px"><button class="tr-chip ${F.preSoc == null ? 'on' : ''}" data-soc="*">Todas las sociedades</button>${socs.map((c) => `<button class="tr-chip ${F.preSoc === c ? 'on' : ''}" data-soc="${esc(c)}">${esc(socTxt(c))}</button>`).join('')}</div>
     <div class="tr-chips"><button class="tr-chip ${!F.preVer ? 'on' : ''}" data-ver-f="">Todos</button>${[['ok', 'Coinciden'], ['dif', 'No coinciden'], ['pend', 'RRHH paga sin cálculo'], ['sin', 'Falta el archivo de RRHH']].map(([k, t]) => `<button class="tr-chip ${F.preVer === k ? 'on' : ''}" data-ver-f="${k}">${t} (${nVer(k, filas)})</button>`).join('')}</div>
@@ -607,6 +608,19 @@ function renderPrenomina(el, sid, D, X) {
   el.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => { F.preSalon = b.dataset.s || null; D.refrescar(); });
   el.querySelectorAll('[data-solo]').forEach((b) => b.onclick = () => { F.preSolo = !!b.dataset.solo; D.refrescar(); });
   el.querySelectorAll('[data-soc]').forEach((b) => b.onclick = () => { F.preSoc = b.dataset.soc === '*' || F.preSoc === b.dataset.soc && b.tagName === 'TR' ? null : b.dataset.soc; F.preSalon = null; D.refrescar(); });
+  el.querySelectorAll('[data-a3]').forEach((b) => b.onclick = async (ev) => {
+    ev.stopPropagation();
+    const cif = b.dataset.a3, nom = socTxt(cif);
+    const A = await import('./archivos.js?v=2'); if (!(await A.puedeExportar('variables_a3', `Variables ${nom} ${F.preMes.slice(0, 7)}`))) return;
+    const fs = todasF.filter((f) => (f.empresa || '') === cif);
+    const { error } = await C.sb.rpc('prenomina_exportar', { p_mes: F.preMes, p_filas: fs.length, p_total: Math.round(fs.reduce((s, f) => s + (f.com || 0), 0) * 100) / 100 });
+    if (error) return C.err(error);
+    try {
+      const E = await import('./a3-export.js?v=1');
+      const r = await E.descargarSociedad(cif, nom, todasF, D.A3, D.VAR, F.preMes);
+      C.toast?.(`${r.archivos} archivos, ${r.trabajadores} trabajadores${r.sinCodigo ? ` · ${r.sinCodigo} sin código A3 (ver Comparación)` : ''}`);
+    } catch (e) { C.err(e); }
+  });
   el.querySelectorAll('[data-ver-f]').forEach((b) => b.onclick = () => { F.preVer = b.dataset.verF || null; D.refrescar(); });
   el.querySelectorAll('[data-ver]').forEach((b) => b.onclick = async (ev) => {
     ev.stopPropagation();
