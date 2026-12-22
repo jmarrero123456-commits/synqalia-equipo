@@ -15,7 +15,6 @@
 *{box-sizing:border-box}
 body{margin:0;font-family:Manrope,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
 header{background:var(--ink);color:#fff;padding:12px 20px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
-header a.home{color:#fff;text-decoration:none;font-weight:800;font-size:18px}
 nav{display:flex;gap:4px;flex-wrap:wrap}
 nav button{background:none;border:0;color:#C9D3DE;font:inherit;font-weight:700;font-size:14px;padding:8px 12px;border-radius:8px;cursor:pointer;min-height:40px}
 nav button.on{background:rgba(255,255,255,.12);color:#fff}
@@ -51,9 +50,17 @@ button:disabled{opacity:.5;cursor:default}
 .aviso{background:#FFF7E8;border:1px solid #F3D9A9;border-radius:10px;padding:12px 14px;font-size:14px}
 @media (max-width:640px){.ev{flex-direction:column;gap:2px}}
 </style>
+<style id="sq-logo-css">
+.sq-logo.sq-logo { display: flex; align-items: center; gap: 6px; text-decoration: none; color: #fff; flex: none; }
+.sq-logo.sq-logo svg.mark { width: 32px; height: 32px; color: #fff; }
+.sq-logo.sq-logo svg.mark .mark-dot { fill: #5fe0cf; }
+.sq-logo.sq-logo span { font: 800 22px/1 "Manrope", system-ui, sans-serif; letter-spacing: -.02em; color: #fff; }
+.sq-logo.sq-logo span b { font-weight: 800; color: #5fe0cf; }
+.sq-logo.sq-logo span b { font-size: inherit; }
+</style>
 </head>
 <body>
-<header><button id="volver" type="button" style="background:none;border:1px solid rgba(255,255,255,.35);color:inherit;border-radius:8px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer;margin-right:10px">← Volver</button><a class="home" href="mi.html">Synqalia</a>
+<header><button id="volver" type="button" style="background:none;border:1px solid rgba(255,255,255,.35);color:inherit;border-radius:8px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer;margin-right:10px">← Volver</button><!--logo--><a class="sq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></a><!--/logo-->
   <nav id="nav"><button data-v="lista">Acuerdos</button><button data-v="nuevo">Nuevo acuerdo</button><button data-v="ajustes" id="navAj" hidden>Ajustes y plantillas</button></nav></header>
 <main id="main"><div class="card"><p class="msg">Cargando…</p></div></main>
 <script src="sesion.js"></script>

@@ -5,7 +5,7 @@
    Todo cuelga del local (local_id). Quién ve y escribe lo decide el servidor (local_ve / red_permisos «historial»).
    Fotos por lib/storage (bucket privado «red», enlaces firmados que caducan). */
 import { redStorage, isRedRef } from './storage.js?v=20261222t';
-import { abrirSeguimiento, editarPreguntas, nota1, colorNota, porBloques } from './seguimiento-form.js?v=1';
+import { abrirSeguimiento, editarPreguntas, nota1, colorNota, porBloques } from './seguimiento-form.js?v=20261222esp';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -29,7 +29,7 @@ function css() {
   if (document.getElementById('sg-css')) return;
   const s = document.createElement('style'); s.id = 'sg-css';
   s.textContent = `
-  .sg-v { border:1px solid var(--line); border-radius:12px; padding:12px; background:var(--panel); display:grid; gap:8px; }
+  .sg-v { border:1px solid var(--line); border-radius:12px; padding:9px 12px; background:var(--panel); display:grid; gap:8px; }
   .sg-v .m { color:var(--muted); font-size:12.5px; display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
   .sg-v .x { white-space:pre-wrap; }
   .sg-fotos { display:flex; gap:6px; flex-wrap:wrap; } .sg-fotos img { width:96px; height:72px; object-fit:cover; border-radius:8px; border:1px solid var(--line); cursor:zoom-in; background:var(--soft); }

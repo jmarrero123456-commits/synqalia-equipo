@@ -7,7 +7,7 @@
    - Recursos (formadores), Salones y encargados (contactos de cada local), Horas para RRHH y Permisos.
    A quién va dirigida una formación: propios/franquicias, marcas, zonas, área managers y salones sueltos, sobre los locales
    de Synqalia en explotación (no hay otra lista de salones). Quién ve y hace qué lo decide la base de datos (edu_rol). */
-import * as RL from './red-lista.js?v=1';
+import * as RL from './red-lista.js?v=20261222esp';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -140,17 +140,17 @@ function css() {
   .ed-c.blk, .ed-hatch { background:repeating-linear-gradient(45deg,#e3e6ee 0 6px,#f5f6fa 6px 12px) !important; color:#4a5170; font-style:italic; }
   .ed-c .bd { position:absolute; right:3px; bottom:2px; font-size:10px; font-weight:700; padding:0 4px; border-radius:6px; background:rgba(255,255,255,.92); color:#222; }
   .ed-c .bd.r { background:#b91c1c; color:#fff; } .ed-c .bd.a { background:#f2b33d; color:#222; } .ed-c .bd.g { background:#15803d; color:#fff; }
-  .ed-leg { display:flex; gap:12px; flex-wrap:wrap; margin:10px 0 0; font-size:12px; color:var(--muted); }
+  .ed-leg { display:flex; gap:10px; flex-wrap:wrap; margin:10px 0 0; font-size:12px; color:var(--muted); }
   .ed-leg span { display:inline-flex; align-items:center; gap:5px; } .ed-leg i { width:12px; height:12px; border-radius:3px; display:inline-block; }
   .ed-mes { display:flex; align-items:center; gap:6px; } .ed-mes b { min-width:140px; text-align:center; font-size:15px; }
   .ed-cards { display:grid; gap:10px; }
-  .ed-card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 14px; }
+  .ed-card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:9px 12px; }
   .ed-card.clic { cursor:pointer; } .ed-card.clic:hover { border-color:var(--accent); } .ed-card.pas { opacity:.6; }
   .ed-card .tt { font-weight:700; font-size:14.5px; } .ed-card .mt { color:var(--muted); font-size:12.5px; margin-top:3px; line-height:1.45; }
   .ed-row { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
   .ed-bar { height:7px; background:var(--soft); border-radius:4px; overflow:hidden; margin-top:8px; } .ed-bar i { display:block; height:100%; border-radius:4px; }
   .ed-alert { border-left:4px solid var(--bad); }
-  .ed-sheet { width:min(720px,100%) !important; max-height:calc(100vh - 32px); overflow:auto; gap:12px !important; }
+  .ed-sheet { width:min(720px,100%) !important; max-height:calc(100vh - 32px); overflow:auto; gap:10px !important; }
   .ed-sheet.wide { width:min(980px,100%) !important; }
   .ed-sheet h3 { display:flex; align-items:center; gap:6px; padding-right:30px; }
   .ed-x { position:absolute; right:12px; top:10px; border:0; background:none; font-size:22px; cursor:pointer; color:var(--muted); }
@@ -184,7 +184,7 @@ function css() {
   .ed-cal .day.hoy .n { background:var(--accent); color:#fff; border-radius:10px; padding:0 6px; }
   .ed-cal .n { font-weight:700; font-size:12px; display:inline-block; }
   .ed-cal .ev { border-radius:4px; padding:1px 4px; margin-top:2px; line-height:1.2; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-  .ed-selbar { position:sticky; bottom:0; background:var(--ink); color:var(--panel); border-radius:12px; padding:10px 12px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .ed-selbar { position:sticky; bottom:0; background:var(--ink); color:var(--panel); border-radius:12px; padding:9px 12px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   .ed-selbar .input { width:auto; font-size:12.5px; }
   .ed-stack { display:flex; height:12px; border-radius:6px; overflow:hidden; background:var(--soft); min-width:140px; }
   .ed-mail { border:1px solid var(--line); border-radius:14px; overflow:hidden; background:var(--panel); }
@@ -194,7 +194,7 @@ function css() {
   .ed-cta { display:inline-block; background:var(--accent); color:#fff; border-radius:9px; padding:8px 14px; font-weight:700; width:max-content; }
   .ed-tpl { width:100%; min-height:160px; font-family:ui-monospace,Menlo,monospace; font-size:12px; }
   .ed-vacio { text-align:center; color:var(--muted); padding:28px 10px; }
-  .ed-intro { color:var(--muted); font-size:13px; margin:0 0 12px; }
+  .ed-intro { color:var(--muted); font-size:13px; margin:0 0 8px; }
   `;
   document.head.appendChild(s);
 }
@@ -317,10 +317,10 @@ function vResumen(el) {
   const k = kpis(); const pend = E.SES.flatMap((s) => s.ins.filter((e) => e.asistencia === 'no_asistio' && e.rrhh === 'pendiente')).length;
   const q14 = k.up.filter((s) => diff(s.inicio) <= 14);
   el.innerHTML = `${k.html}
-  ${F() && k.riesgo.length ? `<div class="ed-card ed-alert" style="margin-bottom:12px"><div class="tt">${k.riesgo.length} formaciones pueden caerse por falta de inscritos</div>
+  ${F() && k.riesgo.length ? `<div class="ed-card ed-alert" style="margin-bottom:8px"><div class="tt">${k.riesgo.length} formaciones pueden caerse por falta de inscritos</div>
     <div class="mt">${k.riesgo.slice(0, 5).map((s) => esc(s.titulo) + ' (' + fmtS(s.inicio) + ', ' + s.ins.length + '/' + s.min + ' mín.)').join(' · ')}${k.riesgo.length > 5 ? '…' : ''}</div>
     <div class="ed-btns" style="margin-top:8px"><button class="btn primary sm" id="ed-remR">Recordatorio para llenar plazas</button></div></div>` : ''}
-  ${['formacion', 'rrhh'].includes(E.rol) && pend ? `<div class="ed-card" style="margin-bottom:12px"><div class="ed-row"><div><div class="tt">${pend} no asistencias pendientes de decidir</div><div class="mt">Horas de formación que RRHH tiene que regularizar, recuperar o justificar.</div></div><button class="btn sm" data-ir="horas">Ver horas</button></div></div>` : ''}
+  ${['formacion', 'rrhh'].includes(E.rol) && pend ? `<div class="ed-card" style="margin-bottom:8px"><div class="ed-row"><div><div class="tt">${pend} no asistencias pendientes de decidir</div><div class="mt">Horas de formación que RRHH tiene que regularizar, recuperar o justificar.</div></div><button class="btn sm" data-ir="horas">Ver horas</button></div></div>` : ''}
   <div class="ed-row" style="margin:6px 0 10px"><div class="ed-sec">Próximos 14 días (${q14.length})</div><div class="ed-btns"><button class="btn sm" data-ir="planning">Planning</button><button class="btn sm" data-ir="formaciones">Todas las formaciones</button>${F() ? '<button class="btn primary sm" id="ed-nueva">+ Programar formación</button>' : ''}</div></div>
   <div class="ed-cards">${q14.map(tarjeta).join('') || '<p class="ed-vacio">No hay formaciones en los próximos 14 días.</p>'}</div>`;
   el.querySelectorAll('[data-ir]').forEach((b) => b.onclick = () => goView(b.dataset.ir));
@@ -714,7 +714,7 @@ function vConv(el) {
   const up = proximas(); const t = textos(); const extra = E.extra.split(/[\s,;]+/).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
   const d = destinos(); const nRec = new Set([...(E.aEnc ? d.enc : []), ...(E.aAm ? d.am : []), ...extra.map((x) => x.toLowerCase())]).size;
   const sinMail = d.sal.filter((x) => !x.encargado_email).length;
-  el.innerHTML = `<div class="ed-g2" style="align-items:start"><div style="display:grid;gap:12px">
+  el.innerHTML = `<div class="ed-g2" style="align-items:start"><div style="display:grid;gap:10px">
     <div class="ed-card"><div class="ed-sec">1 · Tipo de correo</div>${sel('ed-ct', 'Correo', E.comp.tipo, [['convocatoria', 'Nueva convocatoria'], ['recordatorio', 'Recordatorio de plazas libres']])}</div>
     <div class="ed-card"><div class="ed-sec">2 · Formaciones (${E.comp.ids.length})</div>
       <div class="ed-btns" style="margin:6px 0"><button class="btn sm" id="ed-sl">Con plazas libres (14 días)</button><button class="btn sm" id="ed-sr">En riesgo</button><button class="btn sm" id="ed-sn">Ninguna</button></div>
@@ -724,14 +724,14 @@ function vConv(el) {
       <label class="ed-chk"><input type="checkbox" id="ed-aenc" ${E.aEnc ? 'checked' : ''}> Encargados de esos salones (${d.enc.size})</label>
       <label class="ed-chk"><input type="checkbox" id="ed-aam" ${E.aAm ? 'checked' : ''}> Sus área managers (${d.am.size})</label>
       <label class="field"><span>Otros correos (separados por coma)</span><input id="ed-xtra" value="${esc(E.extra)}" placeholder="rrhh@…, direccion@…"></label></div>
-  </div><div style="display:grid;gap:12px">
+  </div><div style="display:grid;gap:10px">
     <div class="ed-mail"><div class="mh">Asunto: <b>${esc(t.asunto)}</b></div><div class="mb"><div>Hola:</div><div>${esc(t.intro)}</div>
       ${t.ss.map((s) => `<div class="ms"><b>${esc(s.titulo)}</b><div style="color:var(--muted);font-size:12.5px">${fmt(s.inicio)}${s.fechas.length > 1 ? ' → ' + fmt(s.fin) : ''}${s.hIni ? ' · ' + esc(hTxt(s)) : ''}<br>Dirigida a: ${esc(audTexto(s.aud))} · ${esc(nombreR(RM(s.res)))} · ${s.online ? 'Online' : esc(s.lugar || 'Presencial')}${s.modelo ? ' · con modelo' : ''}</div><span class="ed-pill ${libres(s) <= 2 ? 'bad' : 'ok'}">${libres(s)} plazas libres</span></div>`).join('') || '<div style="color:var(--muted)">Elige al menos una formación.</div>'}
       <span class="ed-cta">Inscribir a mi equipo →</span></div></div>
     <div class="ed-btns"><button class="btn primary" id="ed-send" ${t.ss.length && nRec ? '' : 'disabled'}>Enviar a ${nRec} destinatarios</button></div>
     <p style="color:var(--muted);font-size:12.5px;margin:0">Cada destinatario recibe su correo por separado, sin ver a los demás, con un enlace de inscripción sin usuario. Los correos salen en segundo plano en los minutos siguientes.</p>
   </div></div>
-  <div class="ed-sec" style="margin-top:18px">Correos enviados</div>
+  <div class="ed-sec" style="margin-top:12px">Correos enviados</div>
   ${E.CONV.length ? `<div class="lc-wrap"><table class="lc-t"><thead><tr><th>Fecha</th><th>Tipo</th><th>Asunto</th><th class="n">Destinatarios</th><th class="n">Enviados</th><th class="n">Pendientes</th><th class="n">Con error</th><th></th></tr></thead><tbody>
     ${E.CONV.map((c) => { const st = E.ENV[c.id] || {}; return `<tr><td data-v="${c.created_at}">${fdt(c.created_at)}</td><td>${c.tipo === 'recordatorio' ? 'Recordatorio de plazas' : 'Convocatoria'}</td><td>${esc(c.asunto)}</td><td class="n">${c.destinatarios}</td><td class="n">${st.enviado || 0}</td><td class="n">${st.pendiente || 0}</td><td class="n ${st.error ? 'bad' : ''}">${st.error || 0}</td><td><button class="btn sm" data-cpm="${c.token}">Copiar enlace</button></td></tr>`; }).join('')}</tbody></table></div>
     <div class="ed-btns" style="margin-top:8px"><button class="btn sm" id="ed-ya">Enviar ya los pendientes</button></div>` : '<p class="ed-vacio">Todavía no se ha enviado ningún correo.</p>'}`;
@@ -891,9 +891,9 @@ function vPermisos(el) {
   el.innerHTML = `<p class="ed-intro">Quién hace qué en Educación. El administrador y los responsables del grupo son siempre <b>Equipo de Formación</b>. Las personas del grupo que llevan salones entran como <b>Área manager</b> (ven y apuntan gente de los salones destinatarios); el resto, en <b>Consulta</b>. Aquí das el permiso de Formación o de RRHH a quien lo necesite. Para añadir personas al grupo, usa «Equipo y accesos».</p>
   <div class="lc-wrap"><table class="lc-t"><thead><tr><th>Persona</th><th>Email</th><th>Permiso</th><th></th></tr></thead><tbody>
   ${E.PERM.map((p) => `<tr><td><b>${esc(nom(p.email))}</b></td><td class="muted">${esc(p.email)}</td><td>${esc(ROLES[p.rol])}</td><td><button class="btn sm danger" data-qp="${esc(p.email)}">Quitar</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nadie con permiso propio todavía.</td></tr>'}</tbody></table></div>
-  <div class="rl-bar" style="margin-top:12px"><label class="rl-f"><span>Persona</span><select class="input" id="ed-pe"><option value="">Elige…</option>${(C.S.members || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name))).map((m) => `<option value="${esc(String(m.email).toLowerCase())}">${esc(m.name || m.email)}</option>`).join('')}</select></label>
+  <div class="rl-bar" style="margin-top:8px"><label class="rl-f"><span>Persona</span><select class="input" id="ed-pe"><option value="">Elige…</option>${(C.S.members || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name))).map((m) => `<option value="${esc(String(m.email).toLowerCase())}">${esc(m.name || m.email)}</option>`).join('')}</select></label>
     ${sel('ed-pr', 'Permiso', 'rrhh', [['rrhh', 'RRHH'], ['formacion', 'Equipo de Formación']])}<button class="btn primary" id="ed-pok">Dar permiso</button></div>
-  <div class="ed-sec" style="margin-top:14px">Personas del grupo Educación (${miembros.length})</div>
+  <div class="ed-sec" style="margin-top:10px">Personas del grupo Educación (${miembros.length})</div>
   <div style="font-size:13px;color:var(--muted)">${miembros.map((x) => esc(nom(x.email)) + (x.rol === 'responsable' ? ' (responsable)' : '')).join(' · ') || 'Todavía no hay nadie en el grupo además del administrador.'}</div>`;
   el.querySelector('#ed-pok').onclick = async () => { const e = el.querySelector('#ed-pe').value; if (!e) return C.toast('Elige la persona');
     try { await q(C.sb.from('edu_permisos').upsert({ company_id: EMPRESA(), email: e, rol: el.querySelector('#ed-pr').value, created_by: String(C.S.me.email).toLowerCase() })); } catch (x) { return C.err(x); }

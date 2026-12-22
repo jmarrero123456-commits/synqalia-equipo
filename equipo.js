@@ -4,8 +4,8 @@
    - Carga (solo admin, Red › Carga de Maxneo): el JSON que se saca de Maxneo › Estadísticas › Análisis de salones.
      Se lee en el navegador y se guarda en trozos con equipo_cargar(). Más adelante: el Excel diario de Maxneo y su API. */
 
-import * as RK from './equipo-ranking.js?v=16';
-import * as DIA from './equipo-dia.js?v=2';
+import * as RK from './equipo-ranking.js?v=20261222esp';
+import * as DIA from './equipo-dia.js?v=20261222esp';
 import * as RS from './equipo-resumen.js?v=20261222t';
 import * as CP from './equipo-comparativo.js?v=20261222t';
 import { calcularSistema } from './comisiones.js?v=6';
@@ -65,7 +65,7 @@ function css() {
   .hh-t { width:min(14px,70%); background:#e3f1ee; border-radius:7px; display:flex; align-items:flex-end; overflow:hidden; box-shadow:inset 0 0 0 1px #cfe5e0; } .hh-b { width:100%; background:linear-gradient(#14917f,#0f766e); border-radius:7px; }
   .hh-off { width:5px; height:5px; border-radius:50%; background:#d1d5db; margin-bottom:2px; }
   .hh-x { display:grid; gap:4px; margin-top:4px; text-align:center; font-size:10px; color:var(--muted); line-height:1.15; } .hh-x b { display:block; font-weight:600; color:#374151; } .hh-x .fin b, .hh-x .fin span { color:#9ca3af; }
-  .hh-ley { display:flex; gap:16px; font-size:12px; color:var(--muted); margin-top:8px; } .hh-ley i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px; } .hh-ley .b { background:#0f766e; } .hh-ley .t { background:#e3f1ee; box-shadow:inset 0 0 0 1px #cfe5e0; } .hh-ley .o { width:6px; height:6px; border-radius:50%; background:#d1d5db; vertical-align:1px; }
+  .hh-ley { display:flex; gap:12px; font-size:12px; color:var(--muted); margin-top:8px; } .hh-ley i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px; } .hh-ley .b { background:#0f766e; } .hh-ley .t { background:#e3f1ee; box-shadow:inset 0 0 0 1px #cfe5e0; } .hh-ley .o { width:6px; height:6px; border-radius:50%; background:#d1d5db; vertical-align:1px; }
   .eq-ch { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:10px; margin-bottom:10px; }
   .eq-row { display:grid; grid-template-columns:10em minmax(0,1fr) 6.5em; gap:8px; align-items:center; font-size:13px; padding:3px 0; }
   .eq-ct { display:flex; justify-content:space-between; align-items:center; gap:8px; } .eq-ct select { width:auto; font-size:12px; padding:4px 8px; }
@@ -80,7 +80,7 @@ function css() {
   .eq-tabs { display:flex; gap:4px; border-bottom:2px solid var(--line); margin:2px 0 8px; flex-wrap:wrap; }
   .eq-tabs button { border:0; background:none; font:inherit; font-weight:700; font-size:15px; padding:8px 14px; cursor:pointer; color:var(--muted); border-bottom:3px solid transparent; margin-bottom:-2px; min-height:40px; }
   .eq-tabs button[aria-selected=true] { color:inherit; border-bottom-color:#0f766e; }
-  .eq-rango { display:flex; flex-wrap:wrap; gap:4px 14px; align-items:baseline; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:10px; padding:6px 12px; font-size:13px; margin-bottom:8px; }
+  .eq-rango { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:baseline; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:10px; padding:6px 12px; font-size:13px; margin-bottom:8px; }
   .eq-aviso { background:#fff7ed; border:1px solid #fdba74; color:#9a3412; border-radius:10px; padding:8px 12px; font-size:14px; margin-bottom:8px; }
   .eq-dash h3 { margin:10px 0 6px; font-size:15px; } .eq-dash .card { padding:10px 12px; margin-bottom:10px; }
   .eq-drop { border:2px dashed var(--line); border-radius:12px; padding:22px; text-align:center; background:var(--panel); cursor:pointer; display:block; }
@@ -868,9 +868,9 @@ export async function renderCarga(el, sid, ctx) {
   const cargas = cg.data || []; const sin = [...new Map((sl.data || []).map((r) => [r.mx_shop, r])).values()];
   el.innerHTML = `<div class="page">${C.headHtml('Carga de Maxneo · equipo de salones', 'Sube el archivo que se saca de Maxneo › Estadísticas › Análisis de salones: facturación por salón y profesional, familias de servicio y marcas de producto y, si lo trae, el detalle de cada estilista. También el de productos y margen del año anterior (maxneo-margen-2025.json).', '<button class="btn" id="eq-godash">Ver el equipo</button>')}
     <label class="eq-drop"><input type="file" id="eq-file" accept=".json" hidden><b>Elegir el archivo de Maxneo</b><br><span class="sub">Por ejemplo maxneo-propios-2026.json</span></label>
-    <div id="eq-msg" style="margin-top:14px"></div>
-    ${sin.length ? `<div class="card" style="margin-top:14px"><h3>Salones de Maxneo sin local (${sin.length})</h3><p class="sub">Añade en la ficha del local el código «Maxneo» con este número y se casará en la próxima carga.</p>${sin.map((r) => `<div class="sub">${esc(r.salon || '')} · Maxneo ${esc(r.mx_shop)}</div>`).join('')}</div>` : ''}
-    ${cargas.length ? `<div class="card" style="margin-top:14px"><h3>Cargas</h3>${cargas.map((c) => `<div class="sub">${C.fmtD(c.created_at.slice(0, 10))} · ${esc(c.archivo || '')} · ${c.desde ? esc(c.desde) + ' a ' + esc(c.hasta || '') : ''} · ${c.n_salones || 0} salones · ${c.sin_local || 0} sin local</div>`).join('')}</div>` : ''}
+    <div id="eq-msg" style="margin-top:10px"></div>
+    ${sin.length ? `<div class="card" style="margin-top:10px"><h3>Salones de Maxneo sin local (${sin.length})</h3><p class="sub">Añade en la ficha del local el código «Maxneo» con este número y se casará en la próxima carga.</p>${sin.map((r) => `<div class="sub">${esc(r.salon || '')} · Maxneo ${esc(r.mx_shop)}</div>`).join('')}</div>` : ''}
+    ${cargas.length ? `<div class="card" style="margin-top:10px"><h3>Cargas</h3>${cargas.map((c) => `<div class="sub">${C.fmtD(c.created_at.slice(0, 10))} · ${esc(c.archivo || '')} · ${c.desde ? esc(c.desde) + ' a ' + esc(c.hasta || '') : ''} · ${c.n_salones || 0} salones · ${c.sin_local || 0} sin local</div>`).join('')}</div>` : ''}
   </div>`;
   C.bindMenu?.(el);
   el.querySelector('#eq-godash').onclick = () => { location.hash = 'equipo-propios'; };

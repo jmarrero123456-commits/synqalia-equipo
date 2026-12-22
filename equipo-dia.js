@@ -12,7 +12,7 @@ function css() {
   if (document.getElementById('dia-css')) return;
   const s = document.createElement('style'); s.id = 'dia-css';
   s.textContent = `
-  .dia-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px 16px; align-items:start; } @media (max-width:1100px) { .dia-grid { grid-template-columns:minmax(0,1fr); } }
+  .dia-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px 12px; align-items:start; } @media (max-width:1100px) { .dia-grid { grid-template-columns:minmax(0,1fr); } }
   .dia-sel { display:inline-flex; gap:2px; align-items:baseline; font-size:14px; } .dia-sel button { font:inherit; background:none; border:0; border-bottom:2px solid transparent; padding:2px 4px; color:var(--muted); cursor:pointer; } .dia-sel i { color:var(--line); font-style:normal; } .dia-sel button.on { color:inherit; font-weight:700; border-bottom-color:currentColor; }
   table.eq-t tr.dia-tot td { font-weight:800; border-top:2px solid var(--line); }
   #eq-dia .eq-wrap { width:fit-content; max-width:100%; } #eq-dia .dia-grid .eq-wrap { width:auto; }

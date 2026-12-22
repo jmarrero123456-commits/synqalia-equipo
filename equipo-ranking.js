@@ -16,7 +16,7 @@ function css() {
   .rk-chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
   .rk-chips button { border:1px solid var(--line); background:var(--panel); color:inherit; border-radius:999px; padding:7px 13px; font:inherit; font-size:13px; font-weight:600; cursor:pointer; min-height:36px; }
   .rk-chips button[aria-pressed=true] { background:#0f766e; border-color:#0f766e; color:#fff; }
-  .rk-grid { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:12px 16px; align-items:start; margin-bottom:6px; } @media (max-width:900px) { .rk-grid { grid-template-columns:minmax(0,1fr); } }
+  .rk-grid { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:10px 12px; align-items:start; margin-bottom:6px; } @media (max-width:900px) { .rk-grid { grid-template-columns:minmax(0,1fr); } }
   table.rk-t td { padding:4px 8px; } table.rk-t td .c { display:inline; margin-left:6px; } table.rk-t td .bar { height:5px; background:var(--soft); border-radius:999px; margin-top:3px; min-width:120px; overflow:hidden; } table.rk-t td .bar i { display:block; height:5px; border-radius:999px; background:#2563eb; }
   .rk-srv table.rk-t td .bar i { background:#0f766e; }
   table.rk-t td.n { color:var(--muted); font-size:12px; width:2em; }
@@ -24,7 +24,7 @@ function css() {
   .rk-puente { display:flex; align-items:stretch; gap:4px; height:210px; margin:22px 0 62px; border-bottom:1px solid var(--line); }
   .rk-tw { width:fit-content; max-width:100%; } .rk-tw table.rk-t { width:auto; } table.rk-t td.l { min-width:200px; max-width:340px; }
   .rk-lst { max-width:520px; font-size:13px; } .rk-lst summary { cursor:pointer; color:var(--muted); font-size:12px; margin:2px 0 6px; }
-  .rk-pv > div > p.sub, .rk-pv p.sub { font-size:12.5px; margin:4px 0; } #rk-body .card { margin-bottom:12px; } #rk-body h3 { margin:6px 0 8px; } #rk-body .eq-k { margin-bottom:12px; } .rk-lst .eq-row { grid-template-columns:minmax(0,1fr) auto; }
+  .rk-pv > div > p.sub, .rk-pv p.sub { font-size:12.5px; margin:4px 0; } #rk-body .card { margin-bottom:8px; } #rk-body h3 { margin:6px 0 8px; } #rk-body .eq-k { margin-bottom:8px; } .rk-lst .eq-row { grid-template-columns:minmax(0,1fr) auto; }
   .rk-pb span em.pc { display:block; font-style:normal; font-weight:700; font-size:10.5px; }
   .rk-pvsel { float:right; font:inherit; font-size:14px; display:inline-flex; align-items:baseline; gap:2px; } .rk-pvsel i { color:var(--line); font-style:normal; padding:0 4px; }
   .rk-pvsel button { font:inherit; background:none; border:0; padding:2px 2px; color:var(--muted); cursor:pointer; border-bottom:2px solid transparent; } .rk-pvsel button:hover { color:inherit; } .rk-pvsel button.on { color:inherit; font-weight:700; border-bottom-color:currentColor; }
@@ -303,7 +303,7 @@ export async function render(el, x) {
       const crece = (g.filas || []).filter((f) => +f.vc > 0 && +f.v > 0).map((f) => ({ ...f, d: f.v / f.vc - 1 })).sort((p, q) => q.d - p.d);
       h = kpis(g.total, g.filas, [...kx, [G === 'Marca' ? 'Marcas vendidas' : 'Familias', nf(g.n), ''], ['Estilistas que venden', nf(pr.n), '']])
         + `<div class="rk-grid"><div>${puente(g.filas || [], +g.total?.vc || 0, +g.total?.v || 0, esP ? 'producto' : 'servicios', { los: gPl, soloEur: 1 })}</div>
-           <div>${await evo({})}${cmp && crece.length ? `<div class="card"><h3>Lo que más crece</h3>${crece.slice(0, 5).map((f) => `<div class="eq-row"><span>${esc(f.l)}</span><span class="eq-ok">${vs(f.v, f.vc)}</span><span class="v">${eur(+f.v)}</span></div>`).join('')}<h3 style="margin-top:12px">Lo que más cae</h3>${crece.slice(-5).reverse().filter((f) => f.d < 0).map((f) => `<div class="eq-row"><span>${esc(f.l)}</span><span class="eq-bad">${vs(f.v, f.vc)}</span><span class="v">${eur(+f.v)}</span></div>`).join('') || '<p class="sub">Nada cae.</p>'}</div>` : ''}</div></div>`
+           <div>${await evo({})}${cmp && crece.length ? `<div class="card"><h3>Lo que más crece</h3>${crece.slice(0, 5).map((f) => `<div class="eq-row"><span>${esc(f.l)}</span><span class="eq-ok">${vs(f.v, f.vc)}</span><span class="v">${eur(+f.v)}</span></div>`).join('')}<h3 style="margin-top:8px">Lo que más cae</h3>${crece.slice(-5).reverse().filter((f) => f.d < 0).map((f) => `<div class="eq-row"><span>${esc(f.l)}</span><span class="eq-bad">${vs(f.v, f.vc)}</span><span class="v">${eur(+f.v)}</span></div>`).join('') || '<p class="sub">Nada cae.</p>'}</div>` : ''}</div></div>`
         + `<div class="rk-grid"><div><h3>Ranking de ${gPl} <span class="sub">· pulsa una para profundizar</span></h3>${tabla(g.filas, G, (f) => [{ t: 'g', v: f.l }], { ns: true, tk: true })}</div><div>${estil(pr, esP ? 'producto' : 'servicios')}${salones(sa, esP ? 'producto' : 'servicios')}</div></div>`;
 
     } else if (nivel === 'g') {

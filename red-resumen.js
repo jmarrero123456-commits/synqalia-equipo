@@ -18,13 +18,13 @@ function css() {
   if (document.getElementById('rr-css')) return;
   const s = document.createElement('style'); s.id = 'rr-css';
   s.textContent = `
-  .rr-kpis { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:12px; margin-bottom:14px; }
-  .rr-k { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 14px; cursor:pointer; }
+  .rr-kpis { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px; margin-bottom:10px; }
+  .rr-k { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:9px 12px; cursor:pointer; }
   .rr-k:hover { border-color:var(--ink); }
   .rr-k span { display:block; font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
   .rr-k b { display:block; font-size:24px; margin-top:4px; } .rr-k small { color:var(--muted); font-size:12.5px; }
   .rr-k.bad b { color:var(--bad); }
-  .rr-two { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:14px; align-items:start; }
+  .rr-two { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:10px; align-items:start; }
   @media (max-width:900px) { .rr-two { grid-template-columns:1fr; } }
   table.rr-t { width:100%; border-collapse:collapse; font-size:13px; }
   table.rr-t th { text-align:left; font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); padding:6px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--panel); }
@@ -77,10 +77,10 @@ export async function renderResumenRed(el, sid, ctx) {
     </div>
     <div class="rr-two">
       <div class="card"><h3>${isAdmin() ? 'Salones' : 'Mis salones'}</h3>
-        <div style="max-height:calc(100vh - 330px);overflow:auto"><table class="rr-t"><thead><tr><th>Salón</th><th>Marca</th><th>Ciudad</th>${isAdmin() ? '<th>Lo lleva</th>' : ''}${verDeuda ? '<th class="n">Deuda vencida</th>' : ''}<th>Mensual ${esc(mesTxt.slice(0, 3))}</th><th class="n">Acciones</th></tr></thead><tbody>
+        <div style="max-height:calc(100vh - 270px);overflow:auto"><table class="rr-t"><thead><tr><th>Salón</th><th>Marca</th><th>Ciudad</th>${isAdmin() ? '<th>Lo lleva</th>' : ''}${verDeuda ? '<th class="n">Deuda vencida</th>' : ''}<th>Mensual ${esc(mesTxt.slice(0, 3))}</th><th class="n">Acciones</th></tr></thead><tbody>
         ${abiertos.map((l) => { const dv = deudaDe(l.id); const na = ac.filter((a) => a.local_id === l.id).length; return `<tr data-l="${l.id}"><td><b>${esc(l.nombre)}</b></td><td>${esc(l.marca || '')}</td><td>${esc(l.ciudad || l.provincia || '')}</td>${isAdmin() ? `<td>${esc(l.responsable || '')}</td>` : ''}${verDeuda ? `<td class="n ${dv > 0 ? 'bad' : ''}">${l.propio ? '' : dv ? eur(dv) : '—'}</td>` : ''}<td>${revisados.has(l.id) ? '✓' : '<span class="muted">pendiente</span>'}</td><td class="n">${na || ''}</td></tr>`; }).join('') || `<tr><td colspan="7"><div class="empty">${isAdmin() ? 'No hay salones abiertos en este grupo.' : 'No tienes salones asignados. Jaime los asigna en la ficha de cada local («Lo lleva»).'}</div></td></tr>`}
         </tbody></table></div></div>
-      <div style="display:grid;gap:14px">
+      <div style="display:grid;gap:10px">
         ${verDeuda ? `<div class="card"><h3>Deuda por franquiciado</h3>${top.length ? `<table class="rr-t"><tbody>${top.map(([t, v]) => `<tr><td>${esc(t)}</td><td class="n bad">${eur(v)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Sin deuda vencida.</div>'}<div style="margin-top:8px"><button class="btn sm" data-go="deuda">Abrir el tablero de deuda</button></div></div>` : ''}
         ${rt.length ? `<div class="card"><h3>Mis tareas de proyectos</h3><table class="rr-t"><tbody>${rt.slice(0, 8).map((t) => `<tr data-l="${t.local_id}" data-tab="retro"><td>${esc(t.tarea)}<div class="sub" style="font-size:12px">${esc((ls || []).find((l) => l.id === t.local_id)?.nombre || '')}</div></td><td class="n ${t.fecha_limite && t.fecha_limite < hoy() ? 'bad' : ''}">${esc(fd(t.fecha_limite))}</td></tr>`).join('')}</tbody></table></div>` : ''}
       </div>

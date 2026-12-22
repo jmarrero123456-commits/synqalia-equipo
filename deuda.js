@@ -4,7 +4,7 @@
    Vista mensual con una fila por local (ID de salón), su evolución y «En manos de» (Financiero, Legal, Franquicias, En plan de pago).
    La ficha del local muestra la deuda de ese salón. Quién ve qué lo decide el servidor (RLS). */
 
-import * as RL from './red-lista.js?v=1';
+import * as RL from './red-lista.js?v=20261222esp';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -21,8 +21,8 @@ function css() {
   if (document.getElementById('dd-css')) return;
   const s = document.createElement('style'); s.id = 'dd-css';
   s.textContent = `
-  .dd-kpis { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:10px; margin-bottom:14px; }
-  .dd-kpis > div { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; display:grid; gap:2px; }
+  .dd-kpis { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:10px; margin-bottom:10px; }
+  .dd-kpis > div { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:9px 12px; display:grid; gap:2px; }
   .dd-kpis span { font-size:12px; color:var(--muted); } .dd-kpis b { font-size:18px; }
   table.dd-t { width:100%; border-collapse:collapse; font-size:13px; }
   table.dd-may { font-size:12.5px; font-variant-numeric:tabular-nums; }
@@ -126,7 +126,7 @@ export async function renderDeuda(el, sid, ctx) {
       ${list.map((a) => { const l = L.get(a.local_id); const p = pv(a); const d = p == null ? null : a.deuda_vencida - p;
         return `<tr ${a.local_id ? `data-l="${a.local_id}"` : ''}>${RL.colsRow(C, l, ctxL, { codigo: a.codigo, nombre: a.salon, titular: a.franquiciado, am: a.am })}<td class="n sep ${a.deuda_vencida > 0 ? 'bad' : ''}"><b>${eur(a.deuda_vencida)}</b></td>${prev ? `<td class="n ${d > 0 ? 'bad' : d < 0 ? 'ok' : 'muted'}">${d ? (d > 0 ? '+' : '') + eur(d) : '—'}</td>` : ''}<td class="n">${eur(a.royalty)}</td><td class="n">${eur(a.producto)}</td><td class="n">${eur(a.plan_vencido)}</td><td class="n ${a.mas_180 > 0 ? 'bad' : ''}">${eur(a.mas_180)}</td><td class="n">${eur(a.no_vencido)}</td><td>${spark(a.k)}</td><td>${manos(a)}</td><td><div class="dd-al">${esc([...a.alertas, ...[...a.plan].map((x) => 'Plan: ' + x)].join(' · '))}</div></td></tr>`; }).join('') || `<tr><td colspan="${nI + 10}"><div class="empty">No hay locales con estos filtros.</div></td></tr>`}
       </tbody>${list.length ? `<tfoot><tr><td colspan="${nI}">Total (${list.length} locales)</td><td class="n sep">${eur(T('deuda_vencida'))}</td>${prev ? `<td class="n">${tPrev != null ? eur(T('deuda_vencida') - tPrev) : ''}</td>` : ''}<td class="n">${eur(T('royalty'))}</td><td class="n">${eur(T('producto'))}</td><td class="n">${eur(T('plan_vencido'))}</td><td class="n">${eur(T('mas_180'))}</td><td class="n">${eur(T('no_vencido'))}</td><td></td><td></td><td></td></tr></tfoot>` : ''}</table></div>` : `<div class="card"><h3>Carga el primer reporte</h3><p class="sub">Sube el «Reporte de deuda» que prepara contabilidad cada mes (Excel con la hoja «Deuda por Salón»). Cada corte queda guardado, así se ve la evolución mes a mes.</p></div>`}
-      ${isAdmin() ? '<details class="card" id="dd-acc" style="margin-top:14px"><summary style="cursor:pointer;font-weight:700">Quién ve qué deuda</summary><div id="dd-acc-b" class="sub" style="margin-top:8px">Cargando…</div></details>' : ''}
+      ${isAdmin() ? '<details class="card" id="dd-acc" style="margin-top:10px"><summary style="cursor:pointer;font-weight:700">Quién ve qué deuda</summary><div id="dd-acc-b" class="sub" style="margin-top:8px">Cargando…</div></details>' : ''}
     </div>`;
     const S = (id) => el.querySelector(id);
     RL.bindBarra(el, F, draw); RL.bindOrden(el, F, draw);
