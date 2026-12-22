@@ -585,7 +585,10 @@
     fillSecs();
     bookSel.onchange = () => { n.libreta = bookSel.value; fillSecs(); n.seccion = secSel.value; saveNote(n); renderNav(); };
     secSel.onchange = () => { n.seccion = secSel.value; saveNote(n); renderNav(); };
-    const meta = h('div', { class: 'lb-meta' }, bookSel, secSel, h('span', { text: 'Creada ' + fmtD.format(new Date(n.creada)) + (n.origen ? ' · ' + n.origen : '') }), h('span', { id: 'lb-status', class: 'lb-status', style: 'margin-left:auto' }));
+    // «Avisarme el»: ese día la nota sale en Alarmas (arriba) hasta que se quite o se cambie la fecha
+    const aviso = h('input', { type: 'date', value: n.aviso || '', 'aria-label': 'Avisarme el día' });
+    aviso.onchange = () => { if (aviso.value) n.aviso = aviso.value; else delete n.aviso; saveNote(n); };
+    const meta = h('div', { class: 'lb-meta' }, bookSel, secSel, h('label', { class: 'lb-aviso' }, h('span', { text: 'Avisarme el' }), aviso), h('span', { text: 'Creada ' + fmtD.format(new Date(n.creada)) + (n.origen ? ' · ' + n.origen : '') }), h('span', { id: 'lb-status', class: 'lb-status', style: 'margin-left:auto' }));
 
     // texto
     const body = h('textarea', { class: 'lb-body', placeholder: 'Escribe, dicta o pega aquí…', 'aria-label': 'Texto de la nota' }); body.value = n.cuerpo || '';
@@ -649,7 +652,7 @@
   function openNote(id, edit) { S.note = id; S.readMode = !edit; const n = S.notes.get(id); if (n && !n.archivada && S.book === 'arch') S.book = 'all'; renderAll(); if (innerWidth < 700) window.scrollTo(0, 0); }
   // La nota abierta se recuerda en este dispositivo (vuelves a ella al volver a Notas o a Mi trabajo)
   const NOTE_KEY = 'sq-lb-note:' + ((window.__sqVc && window.__sqVc.uid) || userId || '');
-  let notePend = (() => { try { return localStorage.getItem(NOTE_KEY) || null; } catch (e) { return null; } })();
+  let notePend = (() => { try { const p = sessionStorage.getItem('sq-abrir-nota'); if (p) { sessionStorage.removeItem('sq-abrir-nota'); return p; } return localStorage.getItem(NOTE_KEY) || null; } catch (e) { return null; } })();
   function renderAll() {
     if (notePend && S.notes.has(notePend)) { S.note = notePend; notePend = null; }
     else if (notePend && S.ready) notePend = null; // ya no existe

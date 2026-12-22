@@ -1,14 +1,14 @@
 /* Synqalia · Inicio: «Avisos»
-   - Decisiones sobre lo que has pedido (obra aprobada o rechazada, presupuesto devuelto, saldo de IA…)
-     y peticiones que te llegan para aprobar (desde el 15/12/2026; disparadores de 20261215100000_avisos_decisiones.sql).
-   - Actualizaciones del equipo en las que te han mencionado (@persona o @tablero) o han respondido a algo tuyo.
-   Pulsar te lleva a la ficha (o a la pantalla de la decisión). Los avisos los crea el servidor; aquí solo se
-   leen y se marcan como leídos. El sobre y la campana de arriba (campana.js) enseñan los mismos avisos, separados. */
+   Lo mismo que los tres iconos de arriba (campana.js, función mis_avisos), en una tarjeta:
+   - lo que te toca decidir (las obras de Works no: tienen al lado su tarjeta con los botones, obras-aprobar.js),
+   - los vencimientos (tus tareas no: ya están en Inicio),
+   - los mensajes: decisiones sobre lo que has pedido, comunicados, menciones y respuestas.
+   Pulsar te lleva a la ficha (o a la pantalla de la decisión). Los avisos los crea el servidor; aquí solo se leen y se marcan. */
 (function () {
   'use strict';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const TIPO = { mencion: 'te ha mencionado', tablero: 'ha avisado a todo el tablero', respuesta: 'ha respondido' };
-  let busy = false, timer = null, verTodo = false, members = null, boards = null, chan = null;
+  let busy = false, timer = null, verTodo = false, sinLeer = [], members = null, boards = null, chan = null;
 
   function css() {
     if (document.getElementById('av-css')) return;
@@ -47,31 +47,31 @@
     try {
       if (!members) { const r = await sb.from('members').select('email,name,color'); members = {}; (r.data || []).forEach((m) => { members[m.email.toLowerCase()] = m; }); }
       if (!boards) { const r = await sb.from('boards').select('id,name'); boards = {}; (r.data || []).forEach((b) => { boards[b.id] = b.name; }); }
-      let q = sb.from('avisos').select('id,tipo,titulo,texto,enlace,item_id,board_id,actor_email,created_at,read_at,comment:comments(body),item:items(name,parent_id)').order('created_at', { ascending: false }).limit(verTodo ? 60 : 30);
-      const A = window.SQAvisos; if (A) q = q.or(A.NO_SEG); // los de seguridad van en Seguridad y descargas (ver campana.js)
-      if (!verTodo) q = q.is('read_at', null);
-      const { data, error } = await q;
-      if (error) return;
-      let pend = []; try { const pr = await sb.rpc('mis_pendientes'); if (!pr.error && Array.isArray(pr.data)) pend = pr.data; } catch (e) {}
-      const lista = A ? A.sinRepetir(data || [], pend) : data || [];
-      let sinLeer = lista.filter((a) => !a.read_at).length;
-      if (verTodo) { let cq = sb.from('avisos').select('id', { count: 'exact', head: true }).is('read_at', null); if (A) cq = cq.or(A.NO_SEG); const r = await cq; sinLeer = r.count || 0; }
-      pintar(lista, sinLeer, pend);
+      const A = window.SQAvisos; if (!A) return;
+      const { data: d, error } = await A.leer(sb);
+      if (error || !d) return;
+      const venc = d.alarmas.filter((a) => a.tipo !== 'tareas' && a.tipo !== 'nota' && (verTodo || !a.leido));
+      sinLeer = d.sin_leer.concat(venc.filter((a) => a.tipo === 'aviso' && !a.leido).map((a) => a.id));
+      pintar(d.mensajes.filter((a) => verTodo || !a.read_at), d.peticiones.filter((p) => p.tipo !== 'obra'), venc);
       suscribir(sb);
     } finally { busy = false; }
   }
-  function pintar(list, sinLeer, pend = []) {
+  function pintar(list, pend, venc) {
     const card = slot(); if (!card) return;
     css();
-    card.hidden = !list.length && !pend.length && !verTodo;
+    card.hidden = !list.length && !pend.length && !venc.length && !verTodo;
     if (card.hidden) { card.replaceChildren(); return; }
-    card.innerHTML = `<div class="in-h"><h2>Avisos${sinLeer ? `<span class="av-n">${sinLeer}</span>` : ''}</h2>
-      <span class="av-tools"><button type="button" data-av="pend" class="${verTodo ? '' : 'on'}">Sin leer</button><button type="button" data-av="todo" class="${verTodo ? 'on' : ''}">Todas</button>${sinLeer ? '<button type="button" data-av="leer">Marcar todo leído</button>' : ''}</span></div>
+    card.innerHTML = `<div class="in-h"><h2>Avisos${sinLeer.length ? `<span class="av-n">${sinLeer.length}</span>` : ''}</h2>
+      <span class="av-tools"><button type="button" data-av="pend" class="${verTodo ? '' : 'on'}">Sin leer</button><button type="button" data-av="todo" class="${verTodo ? 'on' : ''}">Todas</button>${sinLeer.length ? '<button type="button" data-av="leer">Marcar todo leído</button>' : ''}</span></div>
       ${pend.length ? `<div class="av-list" style="margin-bottom:8px">${pend.map((p) => `<a class="av-r nl" href="${esc(p.enlace)}" style="background:rgba(226,68,92,.06)">
           <span class="ic" style="background:#e2445c;font-size:14px">!</span>
           <span><span class="h"><b>Te toca decidir:</b> ${esc(p.titulo)}</span>
           <span class="x" style="display:block">${esc(p.texto)}${p.de ? ' · pide ' + esc(p.de) : ''}</span></span>
           <span class="t">${ago(p.desde)}</span></a>`).join('')}</div>` : ''}
+      ${venc.length ? `<div class="av-list" style="margin-bottom:8px">${venc.map((a) => `<a class="av-r${a.leido ? '' : ' nl'}"${a.tipo === 'aviso' ? ` data-aid="${a.id}"` : ''} href="${esc(a.enlace || './?z=equipo')}">
+          <span class="ic" style="background:#fdab3d;font-size:14px">!</span>
+          <span><span class="h"><b>${esc(a.titulo)}</b></span><span class="x" style="display:block">${esc(a.texto || '')}</span></span>
+          <span class="t">${ago(a.desde)}</span></a>`).join('')}</div>` : ''}
       <div class="av-list">${list.map((a) => {
         if (a.titulo) {
           const A = window.SQAvisos; const c = A ? A.tono(a) : ['•', '#8891aa'];
@@ -85,9 +85,9 @@
         return `<a class="av-r${a.read_at ? '' : ' nl'}" data-aid="${a.id}" href="./?z=equipo&item=${a.item_id}&com=1#board-${a.board_id}">
           <span class="ic" style="background:${esc(m.color || '#8891aa')}">${esc(ini(nm))}</span>
           <span><span class="h"><b>${esc(nm.split(' ')[0])}</b> ${TIPO[a.tipo] || ''}</span>
-          <span class="w" style="display:block">${esc(boards[a.board_id] || '')} · ${a.item?.parent_id ? '↳ ' : ''}${esc(a.item?.name || '')}</span>
-          <span class="x" style="display:block">${esc(a.comment?.body || '')}</span></span>
-          <span class="t">${ago(a.created_at)}</span></a>`; }).join('') || '<p style="margin:4px 2px;font-size:13px;opacity:.7">No tienes avisos pendientes.</p>'}</div>`;
+          <span class="w" style="display:block">${esc(boards[a.board_id] || '')} · ${esc(a.ficha || '')}</span>
+          <span class="x" style="display:block">${esc(a.comentario || '')}</span></span>
+          <span class="t">${ago(a.created_at)}</span></a>`; }).join('') || (pend.length || venc.length ? '' : '<p style="margin:4px 2px;font-size:13px;opacity:.7">No tienes avisos pendientes.</p>')}</div>`;
   }
   function suscribir(sb) {
     if (chan) return;
@@ -97,7 +97,7 @@
     const t = e.target.closest('#av-card [data-av]');
     if (t) {
       e.preventDefault();
-      if (t.dataset.av === 'leer') { let u = window.__sb.from('avisos').update({ read_at: new Date().toISOString() }).is('read_at', null); if (window.SQAvisos) u = u.or(window.SQAvisos.NO_SEG); await u; leidos(); }
+      if (t.dataset.av === 'leer') { await window.SQAvisos.marcar(window.__sb, sinLeer); leidos(); }
       else verTodo = t.dataset.av === 'todo';
       cargar(); return;
     }
@@ -113,7 +113,7 @@
   function leidos() { try { window.dispatchEvent(new CustomEvent('sq-avisos-leidos')); } catch (e) {} }
   window.addEventListener('sq-avisos', () => { clearTimeout(timer && timer._t); if (timer) timer._t = setTimeout(cargar, 600); });
   function arranca() {
-    if (!window.__sb || !document.querySelector('.in-day')) { setTimeout(arranca, 1500); return; }
+    if (!window.__sb || !window.SQAvisos || !document.querySelector('.in-day')) { setTimeout(arranca, 1500); return; }
     timer = {};
     cargar();
     setInterval(cargar, 5 * 60 * 1000);
