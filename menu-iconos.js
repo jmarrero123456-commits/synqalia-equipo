@@ -97,7 +97,7 @@ export function decorar(nav) {
 }
 
 /* Con el menú recogido, al pasar el ratón por un icono sale al momento una burbuja con el nombre de la pestaña
-   (a la derecha del icono, fuera de la franja). Desplegado no hace falta. No usa el «title» del navegador, que tarda
+   (a la derecha del icono, fuera de la franja). Desplegado solo sale si el nombre no cabe entero. No usa el «title» del navegador, que tarda
    en salir. */
 let REC = false, BUR = null, ENGANCHADO = false;
 function burbuja() {
@@ -128,8 +128,9 @@ function mostrar(b) {
 function enganchar() {
   if (ENGANCHADO) return; ENGANCHADO = true;
   document.addEventListener('mouseover', (e) => {
-    const b = REC && innerWidth > 860 && e.target.closest?.('#side .nav > button');
-    if (b && b.querySelector(':scope > .ic')) mostrar(b); else ocultar();
+    const b = innerWidth > 860 && e.target.closest?.('#side .nav > button');
+    const l = b && b.querySelector(':scope > .ic') && b.querySelector(':scope > .lbl');
+    if (l && (REC || l.scrollWidth > l.clientWidth)) mostrar(b); else ocultar();
   });
   document.addEventListener('scroll', ocultar, true);
   document.addEventListener('mousedown', ocultar, true);

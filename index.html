@@ -114,7 +114,7 @@
   .btn:disabled { opacity:.5; cursor:default; }
 
   /* shell */
-  .shell { display:grid; grid-template-columns:224px 1fr; height:100vh; }
+  .shell { display:grid; grid-template-columns:188px 1fr; height:100vh; }
   .side { background:var(--panel); border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
   .side .brand { padding:16px 16px 10px; }
   .side .brand h1 { font-size:24px; }
@@ -180,7 +180,7 @@
   /* Espaciado compacto: la separación entre bloques de una pantalla la pone solo .page (gap). Los márgenes propios
      de cada bloque no se suman encima. */
   .page > :not(.band) { margin-top:0; margin-bottom:0; }
-  .shell { grid-template-columns:224px minmax(0,1fr); }
+  .shell { grid-template-columns:188px minmax(0,1fr); }
   .card, .kpi, .grid2 > *, .r > *, .bar > *, .kc, .feed .r > * { min-width:0; overflow-wrap:anywhere; }
   .grid2 { grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr)); }
   .r > .tag { align-self:start; justify-self:end; overflow-wrap:normal; }
@@ -447,7 +447,18 @@
   .nav > button[aria-current="true"] .ic { opacity:1; color:#5fe0cf; }
   .nav > button .lbl { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .nav > button:has(.ic) { justify-content:flex-start; min-width:0; }
+  /* desplegado mide lo mismo que en Mi trabajo y Xima (188 px): letra y huecos algo menores para que quepan los nombres */
   @media (min-width:861px) {
+    .shell:not(.collapsed) .side .nav { grid-template-columns:minmax(0,1fr); padding-left:6px; padding-right:6px; scrollbar-width:none; }
+    .shell:not(.collapsed) .side .nav::-webkit-scrollbar { display:none; }
+    .shell:not(.collapsed) .side .nav > button { padding:6px; gap:7px; font-size:12.5px; }
+    .shell:not(.collapsed) .side .nav > button .ic, .shell:not(.collapsed) .side .nav > button .ic svg { width:16px; height:16px; }
+    .shell:not(.collapsed) .side .nav > button .n { font-size:10.5px; min-width:0; padding:1px 5px; margin-left:-3px; }
+    .shell:not(.collapsed) .side .gsel { gap:4px; }
+    .shell:not(.collapsed) .side .gsel select { height:32px; font-size:13px; padding:0 4px 0 6px; }
+    .shell:not(.collapsed) .side .gsel button { width:28px; height:32px; font-size:17px; }
+    .shell:not(.collapsed) .side .me .who b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .shell:not(.collapsed) .side .me { padding:10px; gap:8px; }
     .shell.collapsed .side { overflow:hidden; }
     .shell.collapsed .side .brand, .sq-has-bar .shell.collapsed .side .brand { justify-content:center; padding:10px 0 4px; }
     .shell.collapsed .side-x { margin:0; }
@@ -753,7 +764,7 @@ import * as RT from './retro.js?v=3';
 import * as RR from './red-resumen.js?v=20261222frq';
 import * as AQ from './adquisiciones.js?v=20261222esp';
 import * as MO from './menu-orden.js?v=1';
-import * as MI from './menu-iconos.js?v=3';
+import * as MI from './menu-iconos.js?v=4';
 import * as ED from './educacion.js?v=20261222esp';
 import * as PR from './precarga.js?v=8';
 { const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
