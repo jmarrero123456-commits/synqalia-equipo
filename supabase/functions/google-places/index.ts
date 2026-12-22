@@ -18,6 +18,7 @@
 //   enlazar        (admin o AM del salón) { local_id, place_id }  enlaza esa ficha al salón y la lee al momento.
 //                  El AM solo si el salón aún no tiene ficha enlazada; corregir una ya enlazada es del administrador (Jaime 22/12).
 //   informe       (admin o AM del salón) datos del informe para el franquiciado; informe_anotar lo apunta en el historial
+//   cerrados      (admin) franquicias cerradas: busca su ficha y mira si Google la tiene abierta (también en el tick)
 //   competencia   (admin) lee ahora las peluquerías más cercanas de un lote de salones (o de uno: local_id)
 //
 // Portable: solo fetch y PostgreSQL. Secretos en variables de entorno: GOOGLE_PLACES_KEY (clave limitada a la Places API),
@@ -311,6 +312,64 @@ async function posiciones(companyId: string, limite = LOTE_POS, localId?: number
   }
   return out;
 }
+/* ---------- franquicias cerradas con la ficha abierta (Jaime 22/12/2026) ----------
+   Salón de franquicia cerrado en Synqalia: se busca su ficha (si al cerrarlo no se guardó) y una vez al mes se mira si
+   Google la tiene abierta. Abierta = el ex franquiciado incumple el acuerdo: aviso a los administradores y alarma en el
+   Resumen de Franquicias de su área manager. Solo el place_id se guarda sin límite; el resto, como mucho 30 días. */
+const LOTE_CERR = 25;
+async function cerrados(companyId: string, limite = LOTE_CERR) {
+  if (!PLACES_KEY) return { omitido: "sin GOOGLE_PLACES_KEY" };
+  const out = { buscados: 0, casados: 0, dudosos: 0, comprobados: 0, abiertas: 0, avisos: 0, errores: [] as string[] };
+  const hace = (d: number) => new Date(Date.now() - d * 864e5).toISOString();
+  // contenido de Google de más de 30 días: fuera
+  await db.from("google_cerrados").update({ titulo: null, direccion: null, candidatos: null, leida_at: null }).eq("company_id", companyId).lt("leida_at", hace(PLACES_CACHE_DIAS));
+  // fichas de salones abiertos de la red: nunca son «la del salón cerrado» (p. ej. un traspaso en el mismo sitio)
+  const { data: abiertas } = await db.from("google_fichas").select("place_id").eq("company_id", companyId).not("place_id", "is", null).not("local_id", "is", null);
+  const nuestras = new Set((abiertas || []).map((f: any) => f.place_id));
+  const { data: pend } = await db.from("google_cerrados").select("local_id").eq("company_id", companyId).eq("busqueda", "pendiente").is("resuelto", null).limit(limite);
+  if ((pend || []).length) {
+    const { data: locs } = await db.from("locales").select("id,nombre,marca,direccion,centro_comercial,cp,ciudad,provincia").eq("company_id", companyId).in("id", pend!.map((x: any) => x.local_id));
+    for (const l of locs || []) {
+      try {
+        const j = await places("places:searchText", "places.id,places.displayName,places.formattedAddress,places.googleMapsUri,places.businessStatus",
+          { textQuery: consulta(l), languageCode: "es", regionCode: "ES", pageSize: 5 });
+        const res = (j.places || []).filter((x: any) => !nuestras.has(x.id));
+        const { place, candidatos } = elegir(l, res);
+        const est = new Map(res.map((x: any) => [x.id, x.businessStatus || null]));
+        const cands = candidatos.map((c: any) => ({ ...c, estado: est.get(c.place_id) || null }));
+        const fila: any = place
+          ? { place_id: place.id, busqueda: "casada", titulo: place.displayName?.text || null, direccion: place.formattedAddress || null, estado_google: place.businessStatus || null, comprobado_at: iso(), leida_at: iso(), candidatos: cands }
+          : { busqueda: res.length ? "dudosa" : "sin_resultado", candidatos: cands, leida_at: iso() };
+        // dudosa sin ninguna candidata abierta: no hay nada que mover
+        if (!place && !cands.some((c: any) => c.estado === "OPERATIONAL" || c.estado === "CLOSED_TEMPORARILY")) fila.busqueda = "sin_resultado";
+        await db.from("google_cerrados").update({ ...fila, updated_at: iso() }).eq("company_id", companyId).eq("local_id", l.id);
+        out.buscados++; if (place) out.casados++; else if (fila.busqueda === "dudosa") out.dudosos++;
+      } catch (e) {
+        const m = String((e as Error).message || e); out.errores.push(`${l.id}: ${m}`);
+        if (/GOOGLE_PLACES_KEY|Places 40[03]/.test(m)) return out;
+      }
+    }
+  }
+  // comprobar el estado en Google una vez al mes (las recién buscadas ya traen el suyo); las descartadas («no es») no
+  const { data: rev } = await db.from("google_cerrados").select("local_id,place_id,resuelto,resuelto_at")
+    .eq("company_id", companyId).not("place_id", "is", null).or("resuelto.is.null,resuelto.eq.cerrada").or(`comprobado_at.is.null,comprobado_at.lt.${hace(28)}`).limit(limite * 2);
+  for (const r of rev || []) {
+    try {
+      const p = await places(`places/${encodeURIComponent(r.place_id)}?languageCode=es`, "id,displayName,formattedAddress,businessStatus");
+      const cambios: any = { estado_google: p.businessStatus || null, comprobado_at: iso(), titulo: p.displayName?.text || null, direccion: p.formattedAddress || null, leida_at: iso(), updated_at: iso() };
+      const abierta = p.businessStatus === "OPERATIONAL" || p.businessStatus === "CLOSED_TEMPORARILY";
+      // dijeron que ya estaba cerrada y una semana después Google la sigue teniendo abierta: vuelve a la alarma
+      if (abierta && r.resuelto === "cerrada" && r.resuelto_at && r.resuelto_at < hace(7)) Object.assign(cambios, { resuelto: null, resuelto_por: null, resuelto_at: null, aviso_at: null });
+      await db.from("google_cerrados").update(cambios).eq("company_id", companyId).eq("local_id", r.local_id);
+      out.comprobados++; if (abierta) out.abiertas++;
+    } catch (e) { out.errores.push(`${r.local_id}: ${String((e as Error).message || e)}`); }
+  }
+  // aviso a los administradores, una vez por salón
+  const { data: av } = await db.from("google_cerrados").select("local_id").eq("company_id", companyId).is("resuelto", null).is("aviso_at", null).in("estado_google", ["OPERATIONAL", "CLOSED_TEMPORARILY"]).limit(200);
+  for (const a of av || []) { const { error } = await db.rpc("google_cerrado_avisar", { p_company: companyId, p_local: a.local_id }); if (!error) out.avisos++; else out.errores.push(`aviso ${a.local_id}: ${error.message}`); }
+  return out;
+}
+
 async function pasadaPlaces(companyId: string | null, soloPosiciones = false) {
   if (!PLACES_KEY) return { omitido: "sin GOOGLE_PLACES_KEY" };
   let cos: string[] = [];
@@ -326,6 +385,7 @@ async function pasadaPlaces(companyId: string | null, soloPosiciones = false) {
     await posiciones(co).catch((e) => console.error("posiciones", e));
     try { out.push({ co, buscar: await buscarPlaces(co), leer: await leerPlaces(co), competencia: await competencia(co) }); }
     catch (e) { out.push({ co, error: String((e as Error).message || e) }); }
+    try { out.push({ co, cerrados: await cerrados(co) }); } catch (e) { out.push({ co, cerrados_error: String((e as Error).message || e) }); }
   }
   return out;
 }
@@ -446,6 +506,11 @@ Deno.serve(async (req) => {
     if (op === "places_buscar") {
       const r = await buscarPlaces(co, Math.min(60, Number(b.lote) || LOTE_BUSCAR));
       await audit(co, "google_places_buscar", { por: u.email, r });
+      return json(r);
+    }
+    if (op === "cerrados") {
+      const r = await cerrados(co, Math.min(60, Number(b.lote) || LOTE_CERR));
+      await audit(co, "google_cerrados_revisar", { por: u.email, r });
       return json(r);
     }
     if (op === "competencia") {

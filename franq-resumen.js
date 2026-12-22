@@ -102,7 +102,8 @@ export async function renderResumenFranquicias(el, sid, ctx) {
   C.S.cobAbre = false;   // Compras vuelve a abrirse por su lista, no por los objetivos
   const titulo = 'Franquicias · Resumen';
   if (!el.querySelector('#fr-pend')) el.innerHTML = `<div class="page">${C.headHtml(titulo, 'Cargando…')}</div>`;   // si ya se ve, se refresca sin parpadeo
-  const { data: D, error } = await C.sb.rpc('franq_resumen');
+  const [{ data: D, error }, GC] = await Promise.all([C.sb.rpc('franq_resumen'), C.sb.rpc('google_cerrados_lista').then((r) => r, () => ({ data: [] }))]);
+  const CERR = Array.isArray(GC?.data) ? GC.data : [];   // salones cerrados con la ficha de Google abierta (Jaime 22/12)
   if (C.S.view?.kind !== 'space' || C.S.view.id !== sid) return;   // se ha cambiado de pantalla mientras cargaba
   if (error || !D) { el.innerHTML = `<div class="page">${C.headHtml(titulo, '')}<div class="card"><h3>No se ha podido cargar el Resumen</h3><p class="sub">${esc(error?.message || 'Vuelve a abrir la pestaña.')}</p></div></div>`; C.bindMenu?.(el); return; }
   const F = (C.S.frF ||= { am: '', ver: {} });
@@ -140,6 +141,19 @@ export async function renderResumenFranquicias(el, sid, ctx) {
     const porAprobar = sinObj.length ? `<p class="sub" style="margin:8px 0 0">Sin objetivos aprobados todavía, así que no dan alarma: ${sinObj.map((c) => (isAdmin() ? `<a href="#compras-${sid}" data-obj="${c.proveedor}|${c.anio}|${c.trimestre}">${esc(PROV[c.proveedor])}, ${esc(trimTxt(c.anio, c.trimestre))}</a>` : esc(PROV[c.proveedor]))).join(' · ')}.</p>` : '';
     const con = corta('contratos', R.contratos).map((l) => fila(l.id, 'resumen', `${salon(l)}<td data-v="${l.fin}">${p(l.vencido ? 'bad' : 'warn', (l.vencido ? 'Venció el ' : '') + fd(l.fin))}</td><td>${l.marcha ? 'En marcha' : 'Sin empezar'}</td>`));
 
+    /* Franquicias cerradas con la ficha de Google abierta: incumple el acuerdo, hay que pedir al ex franquiciado que la cierre */
+    const mapa = (pid) => `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(pid)}`;
+    const cerr = CERR.filter((g) => !F.am || g.am_email === F.am);
+    const EST = { OPERATIONAL: ['bad', 'Abierta en Google'], CLOSED_TEMPORARILY: ['warn', 'Cerrada «temporalmente» en Google'] };
+    const cer = cerr.map((g) => {
+      const e = EST[g.estado_google];
+      const google = g.busqueda === 'dudosa'
+        ? `${p('warn', '¿Cuál es la suya?')}${(g.candidatos || []).filter((c) => c.estado === 'OPERATIONAL' || c.estado === 'CLOSED_TEMPORARILY').map((c) => `<small><a href="${esc(mapa(c.place_id))}" target="_blank" rel="noopener">${esc(c.nombre)}</a> · ${esc(c.direccion || '')} <button class="btn sm ghost" data-gc="es_esta" data-l="${g.local_id}" data-p="${esc(c.place_id)}">Es esta</button></small>`).join('')}`
+        : `${e ? p(e[0], e[1]) : ''}<small>${g.place_id ? `<a href="${esc(mapa(g.place_id))}" target="_blank" rel="noopener">${esc(g.titulo || 'Ver la ficha en Google Maps')}</a>` : ''}${g.comprobado_at ? ' · comprobado el ' + esc(fd(g.comprobado_at)) : ''}</small>`;
+      return `<tr><td><a href="#local-${g.local_id}" data-salon-c="${g.local_id}">${esc(g.nombre)}</a><small>${esc([g.dni, g.ciudad].filter(Boolean).join(' · '))}</small></td><td style="white-space:normal">${google}</td><td>${esc(g.franq || '')}</td>${varios ? `<td>${esc(g.am || 'Nadie')}</td>` : ''}
+        <td class="n" style="white-space:normal">${g.busqueda === 'dudosa' ? '' : '<button class="btn sm" data-gc="cerrada" data-l="' + g.local_id + '">Ya la ha cerrado</button> '}<button class="btn sm ghost" data-gc="no_es" data-l="${g.local_id}">No es la suya</button></td></tr>`;
+    });
+    const cardCerr = cer.length ? card('cerrados', 'Salones cerrados con la ficha de Google abierta', 'El salón está cerrado, pero su ficha sigue abierta en Google: incumple el acuerdo. Pide al ex franquiciado que la cierre (Perfil de Empresa › Editar perfil › Cerrar o quitar esta empresa). Se vuelve a comprobar cada mes.', tabla(cab('Salón', 'En Google', 'Ex franquiciado', ...(varios ? ['Lo lleva'] : []), ''), cer, ''), '', 'w') : '';
     const k = (id, t, v, s, bad) => `<button type="button" data-k="${id}"><span>${t}</span><b class="${bad ? 'bad' : ''}">${v}</b><small>${s}</small></button>`;
     const rojo = R.compras.filter((c) => c.p < COMPRAS_ROJO).length; const vencidos = R.contratos.filter((c) => c.vencido).length;
     el.innerHTML = `<div class="page">${C.headHtml(titulo, isAdmin() ? 'Lo que hay que mover en toda la red de franquicias' : 'Lo que tienes que mover con tus franquiciados', ams.length > 1 ? `<label class="rl-f fr-am" style="color:#fff"><span>Área manager</span><select class="input" id="fr-am"><option value="">Todos</option>${ams.map(([e, n]) => `<option value="${esc(e)}" ${e === F.am ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : '')}
@@ -151,6 +165,7 @@ export async function renderResumenFranquicias(el, sid, ctx) {
         ${k('contratos', 'Contratos que vencen', R.contratos.length, vencidos ? `${pl(vencidos, 'ya vencido', 'ya vencidos')}` : 'en los próximos 6 meses', vencidos)}
       </div>
       <div class="fr-g">
+        ${cardCerr}
         ${card('pend', 'Pendientes', deciden || tarde ? [deciden ? pl(deciden, 'espera tu decisión', 'esperan tu decisión') : '', tarde ? pl(tarde, 'pasado de fecha', 'pasados de fecha') : ''].filter(Boolean).join(' · ') : '', tabla(cab('Asunto', 'Quién', 'Para cuándo'), pend, 'Nada pendiente.'), mas('pend', R.pendientes))}
         ${card('deuda', 'Deuda por franquiciado', D.corte ? `Pulsa un franquiciado para abrir su deuda. Corte del ${fd(D.corte)}.` : '', tabla(cab('Franquiciado', ['Vencida'], ['Más de 180 días'], 'En manos de'), deu, D.corte ? 'Sin deuda vencida.' : 'Aún no hay ningún corte de deuda cargado.'), mas('deuda', R.franquiciados))}
         ${card('google', `Fichas de Google por debajo de ${nota1(NOTA_MIN)}`, 'Primero la nota más baja. Al registrar la gestión, la ficha sale de esta lista hasta el mes siguiente.', tabla(cab('Salón', ['Nota'], ['Reseñas', 'n mo'], ['Última gestión', 'mo'], ...(varios ? ['Lo lleva'] : []), ''), goo, R.gestionadas.length ? `Todas gestionadas en ${mes}.` : 'Ninguna ficha por debajo.') + (hechas.length ? `<div class="fr-h"><h4>Gestionadas en ${mes}</h4>${mas('hechas', R.gestionadas)}</div>${tabla(cab('Salón', ['Nota'], 'Qué se hizo', 'Vuelve a salir'), hechas, '')}` : '') + (R.sinNota ? `<p class="sub" style="margin:8px 0 0">${pl(R.sinNota, 'salón no tiene', 'salones no tienen')} todavía nota de Google leída y no ${R.sinNota === 1 ? 'sale' : 'salen'} aquí.</p>` : ''), mas('google', R.porGestionar), 'w')}
@@ -161,6 +176,16 @@ export async function renderResumenFranquicias(el, sid, ctx) {
 
     C.bindMenu?.(el);
     const sel = el.querySelector('#fr-am'); if (sel) sel.onchange = () => { F.am = sel.value; draw(); };
+    el.querySelectorAll('[data-gc]').forEach((b) => b.onclick = async () => {
+      const acc = b.dataset.gc; let nota = null;
+      if (acc === 'cerrada') { nota = prompt('¿Cómo ha quedado? (por ejemplo: «hablado con el ex franquiciado, la cierra esta semana»)', ''); if (nota === null) return; }
+      if (acc === 'no_es' && !(await C.confirmBox('No es la suya', 'Esta ficha deja de vigilarse para este salón.'))) return;
+      b.disabled = true;
+      const { error: e2 } = await C.sb.rpc('google_cerrado_resolver', { p_local: +b.dataset.l, p_accion: acc, p_nota: nota, p_place: b.dataset.p || null });
+      if (e2) { b.disabled = false; return C.err(e2); }
+      C.toast(acc === 'cerrada' ? 'Anotado: se vuelve a comprobar en Google el mes que viene' : acc === 'es_esta' ? 'Ficha elegida: se comprueba en la próxima pasada' : 'Quitada de la lista');
+      const i = CERR.findIndex((g) => g.local_id === +b.dataset.l); if (i >= 0) CERR.splice(i, 1); draw();
+    });
     el.querySelectorAll('[data-ver]').forEach((a) => a.onclick = (e) => { e.preventDefault(); const q = a.dataset.ver; F.ver[q] = !F.ver[q]; draw(); });
     el.querySelectorAll('[data-k]').forEach((b) => b.onclick = () => el.querySelector('#fr-' + b.dataset.k)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     el.querySelectorAll('[data-obj]').forEach((a) => a.onclick = (e) => { e.preventDefault(); const [prov, anio, trim] = a.dataset.obj.split('|'); abrirObjetivos(C, sid, prov ? { prov, anio: +anio, trim: +trim } : null); });
