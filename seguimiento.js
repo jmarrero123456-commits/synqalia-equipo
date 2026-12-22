@@ -83,7 +83,7 @@ export async function fichaSeguimiento(el, local, eventos, puede, ctx, again) {
   const vHtml = (x) => {
     const acs = acciones.filter((y) => y.visita_id === x.id); const cs = coms.filter((y) => y.visita_id === x.id); const ci = x.tipo === 'revision' ? C24.get(x.mes) : null;
     const mio = isAdmin() || (escribe && x.autor_email === yo()); const bor = x.estado === 'borrador';
-    return `<div class="sg-v"><div class="m"><b style="color:var(--ink)">${esc(nombreTipo(x))}${x.tipo === 'revision' ? ' de ' + esc(mesTxt(x.mes)) : ''}</b>${x.tema ? `<span style="color:var(--ink)">${esc(x.tema)}</span>` : ''}${chipNota(x.nota)}${bor ? '<span class="tag">Borrador</span>' : ''}<span>${fd(x.fecha)}</span><span>${esc(x.autor || quien(x.autor_email))}</span>${x.tipo === 'revision' && x.como ? `<span>${esc(x.como)}</span>` : ''}${mio ? `<button class="btn sm" data-ved="${x.id}">${bor ? 'Continuar' : 'Editar'}</button><button class="btn sm ghost" data-vdel="${x.id}">Borrar</button>` : ''}</div>
+    return `<div class="sg-v" data-ir="c${x.id}"><div class="m"><b style="color:var(--ink)">${esc(nombreTipo(x))}${x.tipo === 'revision' ? ' de ' + esc(mesTxt(x.mes)) : ''}</b>${x.tema ? `<span style="color:var(--ink)">${esc(x.tema)}</span>` : ''}${chipNota(x.nota)}${bor ? '<span class="tag">Borrador</span>' : ''}<span>${fd(x.fecha)}</span><span>${esc(x.autor || quien(x.autor_email))}</span>${x.tipo === 'revision' && x.como ? `<span>${esc(x.como)}</span>` : ''}${mio ? `<button class="btn sm" data-ved="${x.id}">${bor ? 'Continuar' : 'Editar'}</button><button class="btn sm ghost" data-vdel="${x.id}">Borrar</button>` : ''}</div>
       ${ci ? `<div class="m">Cierre: ventas ${eur(ci.ventas)}${C24.get(restaAnio(x.mes))?.ventas ? ` (${pct(ci.ventas / C24.get(restaAnio(x.mes)).ventas - 1)} vs año anterior)` : ''}${ci.clientes ? ` · ${Math.round(ci.clientes)} clientes` : ''}${ci.ticket_medio ? ` · ticket ${eur(ci.ticket_medio)}` : ''}</div>` : ''}
       ${x.resumen ? `<div class="x">${esc(x.resumen)}</div>` : ''}
       ${x.proximos_pasos ? `<div class="x"><b>Próximos pasos.</b> ${esc(x.proximos_pasos)}</div>` : ''}${x.objetivos ? `<div class="x"><b>Objetivos.</b> ${esc(x.objetivos)}</div>` : ''}
@@ -95,7 +95,9 @@ export async function fichaSeguimiento(el, local, eventos, puede, ctx, again) {
   };
   const eHtml = (e) => `<div class="sg-v"><div class="m"><b style="color:var(--ink)">${esc(EV_TXT[e.tipo] || e.tipo)}</b><span>${fd(e.fecha)}</span><span>${esc(e.autor || quien(e.autor_email))}</span></div><div class="x">${esc(e.texto || '')}</div></div>`;
   const lista = [...visitas.map((x) => ({ k: x.tipo === 'visita' ? 'conversacion' : x.tipo, f: x.fecha, c: x.created_at, h: () => vHtml(x) })),
-    ...(eventos || []).map((e) => ({ k: e.tipo === 'cambio' ? 'cambio' : 'conversacion', f: e.fecha, c: e.created_at, h: () => eHtml(e) }))]
+    ...(eventos || []).map((e) => ({ k: e.tipo === 'cambio' ? 'cambio' : 'conversacion', f: e.fecha, c: e.created_at, h: () => eHtml(e) })),
+    // notas sueltas (sin seguimiento): p. ej. las que anota Acuerdos al aprobar
+    ...coms.filter((y) => !y.visita_id).map((y) => ({ k: 'conversacion', f: String(y.created_at).slice(0, 10), c: y.created_at, h: () => `<div class="sg-v" data-ir="n${y.id}"><div class="m"><b style="color:var(--ink)">Nota</b><span>${fd(String(y.created_at).slice(0, 10))}</span><span>${esc(quien(y.autor_email))}</span></div><div class="x" style="white-space:pre-wrap">${esc(y.texto)}</div></div>` }))]
     .sort((x, y) => String(y.f).localeCompare(String(x.f)) || String(y.c).localeCompare(String(x.c)));
   const F = C.S.sgFil || '';
   const ver = lista.filter((x) => !F || x.k === F);
@@ -106,6 +108,9 @@ export async function fichaSeguimiento(el, local, eventos, puede, ctx, again) {
       ${cierres.map((c) => { const p = C24.get(restaAnio(c.mes)); const d = p?.ventas ? c.ventas / p.ventas - 1 : null;
         return `<tr><td class="l">${esc(mesTxt(c.mes))}</td><td>${eur(c.ventas)}</td><td class="${d == null ? '' : d < 0 ? 'bad' : 'ok'}">${pct(d)}</td><td>${eur(c.ventas_servicios)}</td><td>${eur(c.ventas_producto)}</td><td>${c.clientes == null ? '' : Math.round(c.clientes)}</td><td>${eur(c.ticket_medio)}</td><td class="l" style="white-space:normal;min-width:220px">${escribe ? `<textarea class="input" data-cie="${c.id}" rows="2" placeholder="Qué explica el mes y qué se va a hacer">${esc(c.comentario || '')}</textarea>` : esc(c.comentario || '')}${c.comentario_por ? `<div class="muted" style="font-size:11px">${esc(quien(c.comentario_por))} · ${fd(c.comentario_at)}</div>` : ''}</td></tr>`; }).join('')}
     </tbody></table></div></div>` : ''}`;
+  // si se llega desde un aviso, se va a esa conversación (si aún no está en la copia guardada, se busca al refrescar)
+  const ir = C.S.sgIr && el.querySelector(`[data-ir="${C.S.sgIr}"]`);
+  if (ir) { C.S.sgIr = null; ir.style.outline = '2px solid var(--accent)'; requestAnimationFrame(() => ir.scrollIntoView({ block: 'center' })); }
   const abre = (o) => abrirSeguimiento(C, { local, hecho: again, ...o }).catch((e) => C.err(e));
   el.querySelector('#sg-fil').onchange = (e) => { C.S.sgFil = e.target.value; again(); };
   const nv = el.querySelector('#sg-nuevo'); if (nv) nv.onclick = () => abre({});

@@ -326,8 +326,8 @@ export async function vFotos(P) {
   const det = loc ? fotos.filter((m) => m.local_id === loc).sort((a, b) => String(b.creada).localeCompare(String(a.creada))) : [];
   if (enSalon) { const r = filas.find((x) => x.f.local_id === loc); if (!r) return '<div class="card"><div class="empty">Sin ficha conectada.</div></div>';
     return `<div class="card"><div class="gr-row" style="justify-content:space-between"><div class="gr-row"><b>${r.n} fotos nuestras · ${r.c} de clientes</b>${r.avisos.length ? r.avisos.map((a) => `<span class="gr-tag warn">${a}</span>`).join(' ') : '<span class="gr-tag ok">Bien</span>'}</div>
-      ${H.gestor ? `<form class="gr-row" id="grg-up"><select class="input" name="cat">${Object.entries(CAT).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><input type="file" name="f" accept="image/jpeg,image/png" multiple required><button class="btn sm primary">Subir a Google</button></form>` : ''}</div>
-      <div class="grg-fotos" style="margin-top:12px">${det.map((m) => `<figure><img src="${esc(m.miniatura || m.url || '')}" alt="${esc(CAT[m.categoria] || 'Foto')}" loading="lazy" referrerpolicy="no-referrer"><figcaption><span>${m.origen === 'cliente' ? 'Cliente' : esc(CAT[m.categoria] || 'Nuestra')} · ${H.fecha(m.creada)}</span>${H.gestor && m.origen === 'propia' ? `<button class="btn sm ghost" data-fodel="${m.id}" aria-label="Borrar foto">✕</button>` : ''}</figcaption></figure>`).join('') || '<div class="empty">Sin fotos.</div>'}</div>
+      ${H.puede(loc) ? `<form class="gr-row" id="grg-up"><select class="input" name="cat">${Object.entries(CAT).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><input type="file" name="f" accept="image/jpeg,image/png" multiple required><button class="btn sm primary">Subir a Google</button></form>` : ''}</div>
+      <div class="grg-fotos" style="margin-top:12px">${det.map((m) => `<figure><img src="${esc(m.miniatura || m.url || '')}" alt="${esc(CAT[m.categoria] || 'Foto')}" loading="lazy" referrerpolicy="no-referrer"><figcaption><span>${m.origen === 'cliente' ? 'Cliente' : esc(CAT[m.categoria] || 'Nuestra')} · ${H.fecha(m.creada)}</span>${H.puede(loc) && m.origen === 'propia' ? `<button class="btn sm ghost" data-fodel="${m.id}" aria-label="Borrar foto">✕</button>` : ''}</figcaption></figure>`).join('') || '<div class="empty">Sin fotos.</div>'}</div>
       <p class="muted" style="font-size:12.5px;margin-bottom:0">Regla: al menos 10 fotos nuestras, con portada y logo, y una nueva cada 3 meses. Las de clientes no se borran desde aquí; si alguna no cumple las normas, se denuncia en Google.</p></div>`; }
   return `<div class="card" style="margin-bottom:16px"><div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Salón</th><th>Fotos nuestras</th><th>Fotos de clientes</th><th>Última nuestra</th><th class="l">Avisos</th></tr></thead><tbody>
     ${filas.map((r) => `<tr data-folo="${r.f.local_id}" style="cursor:pointer"><td class="l"><b>${esc(H.locs.get(r.f.local_id) || '')}</b></td><td>${r.n}</td><td>${r.c}</td><td data-v="${r.ult || ''}">${r.ult ? H.fecha(r.ult) : '—'}</td>
@@ -360,6 +360,8 @@ export async function vPosts() {
   const plantillas = (PL || []).filter((t) => !t.marca || marcas.includes(t.marca));
   POST_PL = plantillas; POST_F = F;
   const hace30 = Date.now() - 30 * 864e5;
+  const yo = String(C.S.me?.email || '').toLowerCase(), mia = (p) => String(p.created_by || '').toLowerCase() === yo;
+  const pend = (PO || []).filter((p) => p.estado === 'pendiente').length;
   const sinPublicar = F.filter((f) => !(PO || []).some((p) => p.estado === 'publicada' && Date.parse(p.publicada_at) > hace30 && (p.salones || []).includes(f.local_id)));
   return `<div class="card" style="margin-bottom:16px"><div class="grg-pub">
     <form class="grg-form" id="grg-post"><h3 style="margin:0">Nueva publicación</h3>
@@ -373,25 +375,28 @@ export async function vPosts() {
       <label>Publicar el<input class="input" type="datetime-local" name="cuando"></label>
       ${F.length > 1 ? `<label>Marcar<select class="input" id="grg-pmarca"><option value="">Elegir…</option><option value="*">Todos</option>${marcas.map((m) => `<option>${esc(m)}</option>`).join('')}</select></label>` : ''}
       <div class="grg-chk" ${F.length === 1 ? 'style="display:none"' : ''}>${F.map((x) => `<label><input type="checkbox" name="s" value="${x.local_id}" data-marca="${esc(H.locInfo.get(x.local_id)?.marca || '')}" ${F.length === 1 ? 'checked' : ''}>${esc(H.locs.get(x.local_id) || x.titulo)}</label>`).join('')}</div>
-      <div class="gr-row"><button class="btn primary">Programar</button><button type="button" class="btn ghost" data-plsave>Guardar como plantilla</button></div></form>
+      ${H.gestor ? '' : '<p class="muted" style="font-size:12.5px;margin:0">Marketing la revisa antes de que salga en Google; te avisamos al aprobarla.</p>'}
+      <div class="gr-row"><button class="btn primary">${H.gestor ? 'Programar' : 'Enviar a marketing'}</button>${H.gestor ? '<button type="button" class="btn ghost" data-plsave>Guardar como plantilla</button>' : ''}</div></form>
     <div><div class="grg-lbl">Así se verá en Google Maps</div>
       <div class="grg-prev" id="grg-prev"><div class="h"><div class="av"></div><div><b data-pv="salon"></b><div class="m">Hace un momento</div></div></div>
         <div class="img" data-pv="img">Sin foto</div><div class="tt" data-pv="titulo"></div><div class="fe" data-pv="fechas"></div><div class="tx" data-pv="texto"></div>
         <div class="cu" data-pv="cupon"></div><div class="bt"><span data-pv="boton"></span></div></div>
       <p class="muted" style="font-size:12px">Google puede recortar la foto a 4:3. Las novedades duran 7 días; las ofertas y eventos, hasta su fecha de fin.</p></div>
   </div></div>
-  <div class="card"><h3 style="margin-top:0">Publicaciones</h3>
+  <div class="card"><h3 style="margin-top:0">Publicaciones${pend ? ` <span class="gr-tag warn">${pend} pendiente${pend > 1 ? 's' : ''} de aprobar</span>` : ''}</h3>
       ${sinPublicar.length && F.length > 1 ? `<div class="gr-note">Sin publicar en el último mes: ${sinPublicar.map((f) => esc(H.locs.get(f.local_id) || '')).join(', ')}</div>` : ''}
       <div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Fecha</th><th class="l">Publicación</th><th>Salones</th><th class="l">Estado</th><th class="l"></th></tr></thead><tbody>
-      ${(PO || []).filter((p) => F.length > 1 || (p.salones || []).includes(F[0].local_id)).map((p) => `<tr><td class="l" data-v="${p.publicar_at}">${H.fecha(p.publicar_at)} ${String(p.publicar_at).slice(11, 16)}</td><td class="l"><b>${esc(p.titulo || '')}</b> ${esc(String(p.texto).slice(0, 90))}</td><td>${(p.salones || []).length}</td>
-        <td class="l"><span class="gr-tag ${p.estado === 'publicada' ? 'ok' : p.estado === 'con_errores' ? 'bad' : ''}" title="${esc(ok(p.resultado))}">${p.estado.replace('_', ' ')}</span></td>
-        <td class="l">${['programada', 'con_errores'].includes(p.estado) ? `<div class="gr-row"><button class="btn sm" data-pya="${p.id}">Publicar ya</button>${p.estado === 'programada' ? `<button class="btn sm ghost" data-pdel="${p.id}">Anular</button>` : ''}</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="5"><div class="empty">Aún no hay publicaciones.</div></td></tr>'}
+      ${(PO || []).filter((p) => F.length > 1 || (p.salones || []).includes(F[0].local_id)).sort((a, b) => (b.estado === 'pendiente') - (a.estado === 'pendiente')).map((p) => `<tr><td class="l" data-v="${p.publicar_at}">${H.fecha(p.publicar_at)} ${String(p.publicar_at).slice(11, 16)}</td><td class="l"><b>${esc(p.titulo || '')}</b> ${esc(String(p.texto).slice(0, 90))}</td><td>${(p.salones || []).length}</td>
+        <td class="l"><span class="gr-tag ${p.estado === 'publicada' ? 'ok' : p.estado === 'con_errores' ? 'bad' : p.estado === 'pendiente' ? 'warn' : ''}" title="${esc(ok(p.resultado))}">${p.estado === 'pendiente' ? 'pendiente de aprobar' : p.estado.replace('_', ' ')}</span>${p.estado === 'pendiente' && p.created_by ? `<div class="muted" style="font-size:12px">Propuesta por ${esc(p.created_by)}</div>` : ''}</td>
+        <td class="l">${p.estado === 'pendiente' ? (H.gestor ? `<div class="gr-row"><button class="btn sm primary" data-pok="${p.id}">Aprobar</button><button class="btn sm ghost" data-pno="${p.id}">No aprobar</button></div>` : mia(p) ? `<button class="btn sm ghost" data-pdel="${p.id}">Retirar</button>` : '')
+          : H.gestor && ['programada', 'con_errores'].includes(p.estado) ? `<div class="gr-row"><button class="btn sm" data-pya="${p.id}">Publicar ya</button>${p.estado === 'programada' ? `<button class="btn sm ghost" data-pdel="${p.id}">Anular</button>` : ''}</div>`
+          : p.estado === 'programada' && mia(p) ? `<button class="btn sm ghost" data-pdel="${p.id}">Anular</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5"><div class="empty">Aún no hay publicaciones.</div></td></tr>'}
       </tbody></table></div>
       <h3>Plantillas (${H.nf(plantillas.length)})</h3>
       ${plantillas.length ? `<div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Marca</th><th class="l">Plantilla</th><th class="l">Tipo</th><th class="l">Texto</th><th class="l"></th></tr></thead><tbody>
         ${plantillas.map((t) => `<tr><td class="l">${esc(t.marca || 'Todas')}</td><td class="l"><b>${esc(t.nombre)}</b></td><td class="l">${{ STANDARD: 'Novedad', OFFER: 'Oferta', EVENT: 'Evento' }[t.tipo]}</td><td class="l">${esc(String(t.texto).slice(0, 80))}</td>
-          <td class="l"><div class="gr-row"><button class="btn sm" data-pluse="${t.id}">Usar</button><button class="btn sm ghost" data-pldel="${t.id}">Borrar</button></div></td></tr>`).join('')}</tbody></table></div>`
-        : '<p class="muted" style="font-size:13px">Escribe una publicación y pulsa «Guardar como plantilla» para reutilizarla en todos los salones de la marca.</p>'}
+          <td class="l"><div class="gr-row"><button class="btn sm" data-pluse="${t.id}">Usar</button>${H.gestor ? `<button class="btn sm ghost" data-pldel="${t.id}">Borrar</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>`
+        : `<p class="muted" style="font-size:13px">${H.gestor ? 'Escribe una publicación y pulsa «Guardar como plantilla» para reutilizarla en todos los salones de la marca.' : 'Marketing prepara las plantillas de cada marca.'}</p>`}
   </div>`;
 }
 let POST_PL = [], POST_F = [];
@@ -400,6 +405,10 @@ function bindPosts(el, again) {
   const fm = el.querySelector('#grg-pmarca');
   if (fm) fm.onchange = () => { el.querySelectorAll('#grg-post [name=s]').forEach((c) => { c.checked = fm.value === '*' || (fm.value && c.dataset.marca === fm.value); }); prev(); };
   el.querySelectorAll('[data-pya]').forEach((b) => b.onclick = async () => { b.disabled = true; try { const r = await fn('post', { id: +b.dataset.pya }); const m = ok(r.res); C.toast(m ? 'Con errores: ' + m : 'Publicada'); again(); } catch (e) { C.err(e); b.disabled = false; } });
+  const decidir = async (b, tipo, nota) => { b.disabled = true; const { error } = await C.sb.rpc('google_gestion_guardar', { p: { tipo, id: +(b.dataset.pok || b.dataset.pno), nota } });
+    if (error) { b.disabled = false; return C.err(error); } C.toast(tipo === 'post_aprobar' ? 'Aprobada: sale en los próximos minutos' : 'Devuelta a quien la propuso'); again(); };
+  el.querySelectorAll('[data-pok]').forEach((b) => b.onclick = () => decidir(b, 'post_aprobar', ''));
+  el.querySelectorAll('[data-pno]').forEach((b) => b.onclick = () => { const nota = prompt('¿Por qué no se aprueba? (lo verá quien la propuso)', ''); if (nota === null) return; decidir(b, 'post_rechazar', nota); });
   el.querySelectorAll('[data-pdel]').forEach((b) => b.onclick = async () => { const { error } = await C.sb.rpc('google_gestion_guardar', { p: { tipo: 'post', borrar: true, id: +b.dataset.pdel } }); if (error) return C.err(error); again(); });
   let fotoRef = '', fotoUrl = '';
   const pv = (k) => f.parentElement.parentElement.querySelector(`[data-pv="${k}"]`);
@@ -433,7 +442,8 @@ function bindPosts(el, again) {
     if (!(await C.confirmBox('Borrar plantilla', 'Las publicaciones ya hechas no cambian.'))) return;
     const { error } = await C.sb.rpc('google_gestion_guardar', { p: { tipo: 'plantilla', borrar: true, id: +b.dataset.pldel } }); if (error) return C.err(error); again(); });
   const subirFoto = async () => (f.foto.files[0] ? googleStorage(C.sb).upload(H.empresa(), f.foto.files[0]) : fotoRef);
-  el.querySelector('[data-plsave]').onclick = async (e) => {
+  const plsave = el.querySelector('[data-plsave]');
+  if (plsave) plsave.onclick = async (e) => {
     if (!f.texto.value.trim()) return C.toast('Escribe el texto');
     const marcas = [...new Set(marcados().map((id) => H.locInfo.get(id)?.marca).filter(Boolean))];
     const nombre = prompt('Nombre de la plantilla', f.titulo.value || f.texto.value.slice(0, 40)); if (!nombre) return;
@@ -452,7 +462,7 @@ function bindPosts(el, again) {
     try {
       const { error } = await C.sb.rpc('google_gestion_guardar', { p: { tipo: 'post', tipo_post: f.tipo.value, titulo: f.titulo.value, texto: f.texto.value, boton: f.boton.value, boton_url: f.url.value,
         foto_ref: await subirFoto(), inicio: f.inicio.value, fin: f.fin.value, cupon: f.cupon.value, salones, publicar_at: f.cuando.value ? new Date(f.cuando.value).toISOString() : '' } });
-      if (error) throw error; C.toast(f.cuando.value ? 'Programada' : 'Se publica en los próximos minutos'); again();
+      if (error) throw error; C.toast(!H.gestor ? 'Enviada a marketing para aprobar' : f.cuando.value ? 'Programada' : 'Se publica en los próximos minutos'); again();
     } catch (er) { C.err(er); b.disabled = false; } };
   prev();
 }

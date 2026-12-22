@@ -9,7 +9,7 @@
    Quién ve qué: el administrador toda la red; cada área manager sus salones (RLS con pyg_locales()).
    Fase 2 (resenas-gestion.js, función google-gestion): Casos (1-3★: marketing → AM → publicar), Bandeja con respuesta en bloque,
    Ficha (datos, horario, festivos, cambios de Google), Fotos, Publicaciones, Estadísticas, QR y Ajustes. Marketing = google_gestores. */
-import * as GG from './resenas-gestion.js?v=20261222x';
+import * as GG from './resenas-gestion.js?v=20261222am';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -210,7 +210,7 @@ export async function render(el, sid, ctx) {
   let body = '', gestor = isAdmin(), amPublica = isAdmin(), L = [];
   try {
     const [{ data: L0 }, eg, rg, mg] = await Promise.all([
-      C.sb.from('locales').select('id,nombre,marca,propio,responsable,responsable_email,estado,ciudad').eq('company_id', EMPRESA()).limit(5000),
+      C.sb.from('locales').select('id,dni,nombre,marca,propio,responsable,responsable_email,estado,ciudad').eq('company_id', EMPRESA()).limit(5000),
       isAdmin() ? Promise.resolve({ data: true }) : C.sb.rpc('google_es_gestor'),
       C.sb.from('google_reglas').select('am_publica').eq('company_id', EMPRESA()).maybeSingle(),
       C.sb.from('google_gestores').select('rol').eq('company_id', EMPRESA()).eq('email', String(C.S.me?.email || '').toLowerCase()),
@@ -231,7 +231,7 @@ export async function render(el, sid, ctx) {
     const enZona = (id) => { if (!enAmbito0(id)) return false; const l = locInfo.get(id);
       return (!P.sTipo || (P.sTipo === 'propio') === !!l.propio) && (!P.sMarca || l.marca === P.sMarca) && (!P.sAm || l.responsable === P.sAm) && (!q || ((l.nombre || '') + ' ' + (l.ciudad || '')).toLowerCase().includes(q)); };
     const enAmbito = P.v === 'salon' ? (id) => id === +P.loc && enAmbito0(id) : P.v && !['retos', 'ajustes', 'conexion'].includes(P.v) ? enZona : enAmbito0;
-    C.S.grH = { C, locs, locInfo, enAmbito, gestor, amPublica, isAdmin, empresa: EMPRESA, esc, nf, fecha, estrellas, haceDias, menciones, revHtml, todas, fn, P };
+    C.S.grH = { C, locs, locInfo, enAmbito, gestor, amPublica, puede: (id) => gestor || !!(mios && mios.has(+id)), isAdmin, empresa: EMPRESA, esc, nf, fecha, estrellas, haceDias, menciones, revHtml, todas, fn, P };
     if (P.v === '') body = await vSalones(locInfo, enAmbito0, P, gestor);
     else if (P.v === 'salon') body = await vSalon(P, locInfo, enAmbito0, gestor);
     else {
@@ -365,7 +365,7 @@ async function vSalon(P, locInfo, enAmbito, gestor) {
   if (error) throw error;
   const f = (F || []).reduce((a, x) => (!a || pesoF(x) > pesoF(a) ? x : a), null);
   const est = estF(f), adm = est === 'con';
-  const tabs = adm ? ['res', ...(gestor ? ['hor'] : []), 'fot', ...(gestor ? ['pub'] : []), 'est', 'tem', 'com', 'qr'] : f?.place_id ? ['res', 'com', 'qr'] : ['res'];
+  const tabs = adm ? ['res', 'hor', 'fot', 'pub', 'est', 'tem', 'com', 'qr'] /* el AM gestiona horario y fotos de sus salones y propone publicaciones (Jaime 22/12) */ : f?.place_id ? ['res', 'com', 'qr'] : ['res'];
   if (!tabs.includes(P.stab)) P.stab = 'res';
   let body = '';
   if (P.stab === 'res') {
@@ -395,8 +395,26 @@ async function vSalon(P, locInfo, enAmbito, gestor) {
         <a href="#" data-gr-local="${id}" style="font-size:13px;margin-left:8px">Ficha del local ›</a></div></div>
       ${k('Nota', f?.nota != null ? nf(f.nota, 1) + ' ' + estrellas(Math.round(f.nota)) : '—')}${k('Reseñas', nf(f?.total))}${k('En Google', g)}
       ${f?.maps_uri ? `<a href="${esc(f.maps_uri)}" target="_blank" rel="noopener" style="font-weight:700">Ver en Maps ↗</a>` : ''}</div>
+    ${!l.propio && (isAdmin() || String(l.responsable_email || '').toLowerCase() === String(C.S.me?.email || '').toLowerCase()) ? await gestionFranq(l, est) : ''}
     <div class="gr-tabs" role="tablist">${tabs.map((t) => `<button data-grst="${t}" aria-selected="${t === P.stab}">${PESTANAS[t]}</button>`).join('')}</div>
     ${!adm && P.stab === 'res' && isAdmin() && est !== 'lec' ? '<p class="sub"><button class="btn sm" data-gr-conx>Enlazar su ficha en Conexión</button></p>' : ''}${body}`;
+}
+
+// Franquicias (22/12, Jaime): gestionamos la ficha de Google del franquiciado solo con su autorización firmada
+// (acuerdo «Gestión de la ficha de Google», GG-AAAA-NNNN, en Acuerdos). Aquí se inicia y se ve en qué punto está.
+async function gestionFranq(l, est) {
+  const { data } = await C.sb.from('acuerdos').select('numero,estado,datos,firmado_at').eq('company_id', EMPRESA()).eq('tipo', 'gestion_google').eq('local_id', l.id).neq('estado', 'anulado').order('created_at', { ascending: false }).limit(1);
+  const a = (data || [])[0];
+  const alta = `acuerdos.html?nuevo=gestion_google&local=${encodeURIComponent(l.dni || '')}`;
+  const cuota = a?.datos?.cuota_mes != null ? ` · ${nf(a.datos.cuota_mes, 2)} €/mes` : '';
+  let paso, txt, btn = '';
+  if (!a || ['rechazado', 'caducado'].includes(a.estado)) { paso = 0; txt = 'Sin autorización del franquiciado para gestionar su ficha.'; btn = l.dni ? `<a class="btn sm primary" href="${alta}">Acordar la gestión de la ficha de Google</a>` : '<span class="muted">Falta el ID de salón en la ficha del local.</span>'; }
+  else if (a.estado !== 'firmado') { paso = 1; txt = `Acuerdo ${esc(a.numero || '')} ${['borrador', 'pendiente', 'devuelto'].includes(a.estado) ? 'pendiente de aprobación' : 'pendiente de firma'}${cuota}.`; btn = `<a class="btn sm" href="acuerdos.html">Ver en Acuerdos</a>`; }
+  else if (est !== 'con') { paso = 2; txt = `Firmado ${a.firmado_at ? 'el ' + fecha(a.firmado_at) : ''} (${esc(a.numero || '')}${cuota}). Falta que el franquiciado añada nuestra cuenta como Administrador en su Perfil de Empresa › Personas y acceso.`; }
+  else { paso = 3; txt = `Gestionada por nosotros · ${esc(a.numero || '')}${cuota}.`; }
+  const pasos = ['Acordar', 'Firma', 'Conectar la ficha', 'Gestionada'].map((t, i) => `<span class="gr-tag ${i < paso ? 'ok' : i === paso ? 'warn' : ''}">${i + 1}. ${t}</span>`).join(' ');
+  return `<div class="card" style="margin:0 0 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:260px"><b>Gestión de la ficha de Google</b> <span style="margin-left:6px">${pasos}</span>
+    <div class="muted" style="font-size:13px;margin-top:4px">${txt}</div></div>${btn}</div>`;
 }
 
 async function vEquipo(locs, enAmbito, P) {
