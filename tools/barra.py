@@ -28,7 +28,7 @@ logo_css = '<style id="sq-logo-css">\n' + '\n'.join(l.replace('.sq-logo', '.sq-l
     '\n.sq-logo.sq-logo span b { font-size: inherit; }\n</style>'
 marca = re.search(r'<a class="sq-logo"[^>]*>(.*?)</a>', (raiz / 'index.html').read_text(), re.S).group(1)
 CON_ENLACE = ('ver.html',)
-SIN_ENLACE = ('firmar.html', 'proveedores.html', 'formacion.html', 'aprobacion.html', 'condiciones.html', 'privacidad.html')  # las ve gente de fuera
+SIN_ENLACE = ('firmar.html', 'proveedores.html', 'portal-franquiciado-provalliance.html', 'formacion.html', 'aprobacion.html', 'condiciones.html', 'privacidad.html')  # las ve gente de fuera
 for nombre in CON_ENLACE + SIN_ENLACE:
     p = raiz / nombre; t = p.read_text()
     abre, cierra = ('<a class="sq-logo" href="mi.html" aria-label="Synqalia">', '</a>') if nombre in CON_ENLACE else ('<span class="sq-logo" role="img" aria-label="Synqalia">', '</span>')
@@ -41,7 +41,7 @@ for nombre in CON_ENLACE + SIN_ENLACE:
     p.write_text(t); print('ok', nombre)
 
 # Franja entera en las pantallas internas sueltas
-CON_FRANJA = {'acuerdos.html': 'Equipo', 'obra-aprobar.html': '', 'seguridad.html': ''}  # módulo que sale marcado
+CON_FRANJA = {'acuerdos.html': 'Equipo', 'peticiones.html': 'Equipo', 'obra-aprobar.html': '', 'seguridad.html': ''}  # módulo que sale marcado
 indice = (raiz / 'index.html').read_text()
 cabeza = [re.search(r'<script>/\* ' + ini + r'.*?</script>', indice, re.S).group(0) for ini in ('Tablets', 'Permisos por módulo')]
 franja = re.search(r'<header class="sq-bar">.*?</header>', indice, re.S).group(0).replace(' aria-current="page"', '')
