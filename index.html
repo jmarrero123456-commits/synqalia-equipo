@@ -727,14 +727,14 @@ import * as CM from './comunicaciones.js?v=20261222t';
 import * as OB from './obras.js?v=20261222t';
 import * as UP from './actualizaciones.js?v=1';
 import * as ORD from './ordenar.js?v=3';
-import * as LC from './locales.js?v=20261222w';
+import * as LC from './locales.js?v=20261222x';
 import * as MS from './maestro.js?v=2';
 import * as PG from './pyg.js?v=9';
 import * as SK from './stock.js?v=10';
 import * as DD from './deuda.js?v=5';
 import * as EQ from './equipo.js?v=20261222t';
 import * as TR from './trabajadores.js?v=20261222w';
-import * as GR from './resenas.js?v=20261222w';
+import * as GR from './resenas.js?v=20261222x';
 import * as CP from './compras.js?v=7';
 import * as SG from './seguimiento.js?v=20261222t';
 import * as RT from './retro.js?v=2';
@@ -1133,7 +1133,7 @@ function overdueOf(b, it, cols) {
 function go(v) { S.view = v; S.sideOpen = false; location.hash = v.kind === 'board' ? `board-${v.id}` : v.kind; route(); }
 /* Pantalla desde la que se abre la ficha de un local: la ficha muestra «← Volver a …» y vuelve con los mismos
    filtros, orden y posición (también con el botón atrás del navegador). */
-const VUELTA = { deuda: 'Deuda', compras: 'Compras y objetivos', seguimiento: 'Seguimiento mensual', maestro: 'Maestro de salones', locales: 'Locales', pyg: 'Dashboard de salones', equipo: 'Equipo de salones', stock: 'Stock', retro: 'Retroplanning', adquisiciones: 'Adquisiciones', resenas: 'Reseñas de Google', edu: 'Educación', space: 'Resumen', board: 'el tablero', com: 'Comunicaciones', presupuesto: 'Presupuesto', pagos: 'Pagos', peticiones: 'Peticiones' };
+const VUELTA = { deuda: 'Deuda', compras: 'Compras y objetivos', seguimiento: 'Seguimiento mensual', maestro: 'Maestro de salones', locales: 'Locales', pyg: 'Dashboard de salones', equipo: 'Equipo de salones', stock: 'Stock', retro: 'Retroplanning', adquisiciones: 'Adquisiciones', resenas: 'Synqalia Local', edu: 'Educación', space: 'Resumen', board: 'el tablero', com: 'Comunicaciones', presupuesto: 'Presupuesto', pagos: 'Pagos', peticiones: 'Peticiones' };
 function route() {
   const h = location.hash.slice(1);
   const prev = S.curHash; S.curHash = h;
@@ -1184,6 +1184,8 @@ function renderSide() {
     if (red) h += LC.sideButtons(curG.id, cur, CTX()) + CM.sideButton(curG.id, cur, CTX()) + (enRed ? MS.sideButton(curG.id, cur) : '') + (bs.length ? '<div class="sec">Agenda</div>' + boardBtns : '');
     // Educación (planning de formación): sus pantallas primero, después Comunicaciones y los tableros
     else if (ED.esEdu(curG.id)) h += ED.sideButtons(curG.id, cur) + CM.sideButton(curG.id, cur, CTX()) + boardBtns;
+    // Marketing (22/12): Synqalia Local (presencia de cada salón: Google, reseñas, publicaciones, competencia) primero
+    else if (curG.id === 'marketing') h += `<button data-lcv="resenas" aria-current="${cur('resenas', curG.id)}">Synqalia Local</button>` + CM.sideButton(curG.id, cur, CTX()) + boardBtns;
     else h += CM.sideButton(curG.id, cur, CTX()) + boardBtns + LC.sideButtons(curG.id, cur, CTX()) + AQ.sideButton(curG.id, cur, CTX());
     h += OB.sideButtons(curG.id, cur);
     if (!enRed) h += MS.sideButton(curG.id, cur);
@@ -1260,7 +1262,7 @@ function renderMain() {
   else if (v.kind === 'equipo') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } EQ.renderDashboard(el, v.id, CTX()); }
   else if (v.kind === 'equipocarga') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } EQ.renderCarga(el, v.id, CTX()); }
   else if (v.kind === 'trabajadores') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } TR.renderLista(el, v.id, CTX()); }
-  else if (v.kind === 'resenas') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } GR.render(el, v.id, CTX()); }
+  else if (v.kind === 'resenas') { if (!space(v.id) || !(LC.isRed(v.id) || v.id === 'marketing')) { go({ kind: 'home' }); return; } GR.render(el, v.id, CTX()); }
   else if (v.kind === 'nominascarga') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } TR.renderCarga(el, v.id, CTX()); }
   else if (v.kind === 'deuda') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } DD.renderDeuda(el, v.id, CTX()); }
   else if (v.kind === 'locales' || v.kind === 'redpermisos') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } S.lcBack = 'locales-' + v.id; if (v.kind === 'locales') LC.renderLista(el, v.id, CTX()); else LC.renderPermisos(el, v.id, CTX()); }

@@ -6,6 +6,7 @@
    si se le permite, publica). */
 import { googleStorage } from './storage.js?v=20261222t';
 import qrcode from './vendor/qrcode.js';
+import * as AN from './resenas-analisis.js?v=1';
 
 let C, H;
 const esc = (s) => C.esc(s);
@@ -38,8 +39,19 @@ export function css() {
   .grg-qr { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; }
   .grg-qr .p { border:1px solid var(--line); border-radius:14px; padding:14px; text-align:center; display:grid; gap:6px; justify-items:center; background:#fff; color:#1f2430; }
   .grg-qr svg { width:160px; height:160px; }
+  .grg-qrprev { display:flex; align-items:center; justify-content:center; background:var(--soft,#eef0f3); border-radius:12px; min-height:420px; padding:12px; }
   .grg-chk { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:4px 12px; max-height:220px; overflow:auto; border:1px solid var(--line); border-radius:10px; padding:8px; font-size:13px; }
   .grg-chk label { display:flex; gap:6px; align-items:center; }
+  .grg-pub { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:24px; align-items:start; } @media (max-width:900px) { .grg-pub { grid-template-columns:1fr; } }
+  .grg-lbl { font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin-bottom:8px; }
+  .grg-prev { border:1px solid #dadce0; border-radius:12px; overflow:hidden; font-family:Arial,sans-serif; background:#fff; color:#202124; }
+  .grg-prev .h { padding:10px 12px; display:flex; gap:10px; align-items:center; font-size:14px; } .grg-prev .av { width:32px; height:32px; border-radius:50%; background:#e8eaed; flex:none; }
+  .grg-prev .m { font-size:12px; color:#5f6368; } .grg-prev .img { aspect-ratio:4/3; background:#e8eaed; display:flex; align-items:center; justify-content:center; color:#5f6368; font-size:13px; }
+  .grg-prev .img img { width:100%; height:100%; object-fit:cover; display:block; }
+  .grg-prev .tt { padding:10px 12px 0; font-size:16px; font-weight:700; } .grg-prev .tt:empty, .grg-prev .fe:empty, .grg-prev .cu:empty { display:none; }
+  .grg-prev .fe { padding:2px 12px 0; font-size:12px; color:#5f6368; } .grg-prev .tx { padding:10px 12px; font-size:14px; line-height:1.45; white-space:pre-wrap; }
+  .grg-prev .cu { margin:0 12px 10px; padding:8px; border:1px dashed #5f6368; border-radius:8px; font-size:13px; text-align:center; }
+  .grg-prev .bt { padding:0 12px 12px; } .grg-prev .bt span { display:inline-block; border:1px solid #dadce0; border-radius:18px; padding:7px 16px; color:#1a73e8; font-size:14px; font-weight:700; }
   @media print { body * { visibility:hidden; } #grg-print, #grg-print * { visibility:visible; } #grg-print { position:absolute; inset:0; }
     #grg-print .p { break-inside:avoid; page-break-inside:avoid; border:1px solid #999; margin:0 0 12mm; padding:12mm; } #grg-print svg { width:60mm; height:60mm; } }
   `;
@@ -195,6 +207,24 @@ function bindBandeja(el, again) {
 }
 
 /* ===================== Ficha: datos, horario, festivos y cambios ===================== */
+// Horario especial por fecha de un salón (22/12/2026): lo que hay hoy en Google (datos.specialHours) y añadir o quitar fechas.
+const fG = (x) => `${x.year}-${String(x.month).padStart(2, '0')}-${String(x.day).padStart(2, '0')}`;
+function especiales(f, FE) {
+  const hoyS = new Date().toISOString().slice(0, 10);
+  const per = (f.datos?.specialHours?.specialHourPeriods || []).map((p) => ({ dia: fG(p.startDate), cerrado: !!p.closed, abre: hm(p.openTime), cierra: hm(p.closeTime) }))
+    .filter((p) => p.dia >= hoyS).sort((a, b) => a.dia.localeCompare(b.dia));
+  // motivo: el último festivo nuestro que cubre ese día en este salón
+  const motivo = (d) => (FE || []).filter((x) => !x.quitar && (x.salones || []).includes(f.local_id) && x.dia <= d && (x.fin || x.dia) >= d).slice(-1)[0]?.nombre || '';
+  return `<div class="card side"><h3 style="margin-top:0">Horario especial por fecha</h3>
+    <p class="sub" style="margin-top:0">El horario de cada día de la semana no cambia. Aquí, solo los días con horario distinto en este salón (para muchos salones a la vez, «Festivos en bloque»).</p>
+    <form class="grg-form" id="grg-esp"><div class="two"><label>Desde<input class="input" type="date" name="dia" min="${hoyS}" required></label><label>Hasta<input class="input" type="date" name="fin" min="${hoyS}"></label></div>
+      <div class="two"><label>Horario<select class="input" name="cerrado"><option value="0">Abierto con otro horario</option><option value="1">Cerrado</option></select></label><label>Motivo<input class="input" name="nombre" placeholder="Nochebuena, obras…" maxlength="80"></label></div>
+      <div class="two" data-esph><label>Abre<input class="input" type="time" name="abre"></label><label>Cierra<input class="input" type="time" name="cierra"></label></div>
+      <button class="btn primary">Añadir y enviar a Google</button></form>
+    <div class="gr-wrap" style="margin-top:12px"><table class="gr-t"><thead><tr><th class="l">Fecha</th><th class="l">Motivo</th><th class="l">Horario</th><th class="l"></th></tr></thead><tbody>
+      ${per.map((p) => `<tr><td class="l" data-v="${p.dia}">${H.fecha(p.dia)}</td><td class="l">${esc(motivo(p.dia))}</td><td class="l">${p.cerrado ? 'Cerrado' : `${p.abre} a ${p.cierra}`}</td><td class="l"><button class="btn sm ghost" data-espq="${p.dia}">Quitar</button></td></tr>`).join('')
+        || `<tr><td colspan="4"><div class="empty">Sin fechas especiales${f.datos_at ? '' : ' (pulsa «Leer ahora de Google»)'}.</div></td></tr>`}</tbody></table></div></div>`;
+}
 export async function vFicha(P) {
   const F = await conectadas(); if (!F.length) return sinConectadas();
   const loc = +P.fiLoc || F[0].local_id; const f = F.find((x) => x.local_id === loc) || F[0];
@@ -227,6 +257,7 @@ export async function vFicha(P) {
         ${hr.map((h) => `<div class="grg-hr"><span>${DIAS[h.i]}</span><input class="input" type="time" name="a${h.i}" value="${h.abre}" aria-label="${DIAS[h.i]} abre"><input class="input" type="time" name="c${h.i}" value="${h.cierra}" aria-label="${DIAS[h.i]} cierra"></div>`).join('')}
         <div class="gr-row" style="justify-content:flex-end"><button class="btn primary">Guardar y enviar a Google</button></div></form>` : '<div class="empty">Aún no se han leído los datos de esta ficha. Pulsa «Leer ahora de Google».</div>'}
     </div>` : ''}
+    ${parte === 'salon' ? especiales(f, FE) : ''}
     ${verFest ? `<div class="card ${parte === 'festivos' ? '' : 'side'}" style="${parte === 'festivos' ? 'max-width:760px' : ''}"><h3 style="margin-top:0">Festivos en bloque</h3><p class="sub" style="margin-top:0">Un horario especial para muchos salones a la vez.</p>
       <form class="grg-form" id="grg-fest"><div class="two"><label>Día<input class="input" type="date" name="dia" required></label><label>Nombre<input class="input" name="nombre" placeholder="Reyes"></label></div>
         <label>Horario<select class="input" name="cerrado"><option value="1">Cerrado</option><option value="0">Abierto con horario</option></select></label>
@@ -234,7 +265,7 @@ export async function vFicha(P) {
         <label>Marcar<select class="input" id="grg-fmarca"><option value="">Elegir…</option><option value="*">Todos</option>${marcas.map((m) => `<option>${esc(m)}</option>`).join('')}</select></label>
         <div class="grg-chk">${F.map((x) => `<label><input type="checkbox" name="s" value="${x.local_id}" data-marca="${esc(H.locInfo.get(x.local_id)?.marca || '')}">${esc(H.locs.get(x.local_id) || x.titulo)}</label>`).join('')}</div>
         <button class="btn primary">Aplicar en Google</button></form>
-      ${(FE || []).length ? `<div style="margin-top:12px;display:grid;gap:4px;font-size:13px"><b>Festivos cargados</b>${FE.map((x) => `<span>${H.fecha(x.dia)} ${esc(x.nombre || '')} · ${x.cerrado ? 'cerrado' : `${x.abre}-${x.cierra}`} · ${x.salones.length} salones · <span class="${x.estado === 'aplicado' ? 'pg-ok' : x.estado === 'con_errores' ? 'pg-bad' : ''}">${x.estado.replace('_', ' ')}</span></span>`).join('')}</div>` : ''}
+      ${(FE || []).length ? `<div style="margin-top:12px;display:grid;gap:4px;font-size:13px"><b>Festivos cargados</b>${FE.filter((x) => !x.quitar).map((x) => `<span>${H.fecha(x.dia)}${x.fin ? ' a ' + H.fecha(x.fin) : ''} ${esc(x.nombre || '')} · ${x.cerrado ? 'cerrado' : `${x.abre}-${x.cierra}`} · ${x.salones.length} salones · <span class="${x.estado === 'aplicado' ? 'pg-ok' : x.estado === 'con_errores' ? 'pg-bad' : ''}">${x.estado.replace('_', ' ')}</span></span>`).join('')}</div>` : ''}
     </div>` : ''}</div>`;
 }
 function bindFicha(el, again, P) {
@@ -246,6 +277,27 @@ function bindFicha(el, again, P) {
     if (!(await C.confirmBox('Enviar a Google', 'Se cambian los datos públicos de la ficha del salón.'))) return;
     try { await fn('datos_guardar', { local_id: +P.fiLoc || +el.querySelector('[data-grd="fiLoc"]').value, campos: { title: fd.title.value, telefono: fd.telefono.value, web: fd.web.value, descripcion: fd.descripcion.value, horario } }); C.toast('Guardado en Google'); again(); }
     catch (er) { C.err(er); } };
+  const fe = el.querySelector('#grg-esp');
+  if (fe) {
+    const loc = +P.fiLoc;
+    const ver = () => { fe.querySelector('[data-esph]').style.display = fe.cerrado.value === '1' ? 'none' : ''; };
+    fe.cerrado.onchange = ver; ver();
+    fe.dia.onchange = () => { if (!fe.fin.value || fe.fin.value < fe.dia.value) fe.fin.value = fe.dia.value; fe.fin.min = fe.dia.value; };
+    const aplicar = async (p, msg) => {
+      const { data: id, error } = await C.sb.rpc('google_gestion_guardar', { p: { tipo: 'festivo', salones: [loc], ...p } });
+      if (error) return C.err(error);
+      try { const r = await fn('festivo', { id }); const m = ok(r.res); C.toast(m ? 'Con errores: ' + m : msg); } catch (er) { C.err(er); } again();
+    };
+    fe.onsubmit = async (e) => { e.preventDefault();
+      const cerrado = fe.cerrado.value === '1'; if (!cerrado && !(fe.abre.value && fe.cierra.value)) return C.toast('Pon la hora de abrir y cerrar');
+      const fin = fe.fin.value && fe.fin.value !== fe.dia.value ? fe.fin.value : '';
+      if (fin && (Date.parse(fin) - Date.parse(fe.dia.value)) / 864e5 > 30) return C.toast('Como mucho 31 días seguidos');
+      fe.querySelector('button.primary').disabled = true;
+      await aplicar({ dia: fe.dia.value, fin, nombre: fe.nombre.value, cerrado, abre: fe.abre.value, cierra: fe.cierra.value }, 'Enviado a Google'); };
+    el.querySelectorAll('[data-espq]').forEach((b) => b.onclick = async () => {
+      if (!(await C.confirmBox('Quitar fecha', `El ${H.fecha(b.dataset.espq)} vuelve al horario de siempre en Google.`))) return;
+      b.disabled = true; await aplicar({ dia: b.dataset.espq, quitar: true, nombre: 'Quitar' }, 'Quitado en Google'); });
+  }
   const fm = el.querySelector('#grg-fmarca');
   if (fm) fm.onchange = () => el.querySelectorAll('#grg-fest [name=s]').forEach((c) => { c.checked = fm.value === '*' || (fm.value && c.dataset.marca === fm.value); });
   const ff = el.querySelector('#grg-fest');
@@ -299,48 +351,110 @@ function bindFotos(el, again, P) {
 /* ===================== Publicaciones ===================== */
 export async function vPosts() {
   const F = await conectadas(); if (!F.length) return sinConectadas();
-  const { data: PO, error } = await C.sb.from('google_posts').select('*').eq('company_id', H.empresa()).neq('estado', 'borrada').order('publicar_at', { ascending: false }).limit(100);
+  const [{ data: PO, error }, { data: PL }] = await Promise.all([
+    C.sb.from('google_posts').select('*').eq('company_id', H.empresa()).neq('estado', 'borrada').order('publicar_at', { ascending: false }).limit(100),
+    C.sb.from('google_plantillas').select('*').eq('company_id', H.empresa()).order('nombre'),
+  ]);
   if (error) throw error;
   const marcas = [...new Set(F.map((x) => H.locInfo.get(x.local_id)?.marca).filter(Boolean))].sort();
+  const plantillas = (PL || []).filter((t) => !t.marca || marcas.includes(t.marca));
+  POST_PL = plantillas; POST_F = F;
   const hace30 = Date.now() - 30 * 864e5;
   const sinPublicar = F.filter((f) => !(PO || []).some((p) => p.estado === 'publicada' && Date.parse(p.publicada_at) > hace30 && (p.salones || []).includes(f.local_id)));
-  return `<div class="grg-cols"><div class="card side"><h3 style="margin-top:0">Nueva publicación</h3>
-    <form class="grg-form" id="grg-post"><div class="two"><label>Tipo<select class="input" name="tipo"><option value="STANDARD">Novedad</option><option value="OFFER">Oferta</option><option value="EVENT">Evento</option></select></label>
+  return `<div class="card" style="margin-bottom:16px"><div class="grg-pub">
+    <form class="grg-form" id="grg-post"><h3 style="margin:0">Nueva publicación</h3>
+      <label>Plantilla<select class="input" name="pl"><option value="">En blanco</option>${plantillas.map((t) => `<option value="${t.id}">${esc((t.marca ? t.marca + ' · ' : '') + t.nombre)}</option>`).join('')}</select></label>
+      <div class="two"><label>Tipo<select class="input" name="tipo"><option value="STANDARD">Novedad</option><option value="OFFER">Oferta</option><option value="EVENT">Evento</option></select></label>
       <label>Título (oferta y evento)<input class="input" name="titulo" maxlength="58"></label></div>
-      <label>Texto (máx. 1.500)<textarea class="input" name="texto" maxlength="1500" rows="5" required></textarea></label>
+      <label>Texto (máx. 1.500; {salon} pone el nombre de cada salón)<textarea class="input" name="texto" maxlength="1500" rows="5" required></textarea></label>
       <div class="two"><label>Desde<input class="input" type="date" name="inicio"></label><label>Hasta<input class="input" type="date" name="fin"></label></div>
       <div class="two"><label>Botón<select class="input" name="boton">${Object.entries(BOTON).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label><label>Enlace del botón<input class="input" name="url" placeholder="https://"></label></div>
       <div class="two"><label>Código de cupón (oferta)<input class="input" name="cupon"></label><label>Foto (JPG o PNG)<input type="file" name="foto" accept="image/jpeg,image/png"></label></div>
       <label>Publicar el<input class="input" type="datetime-local" name="cuando"></label>
-      <label>Marcar<select class="input" id="grg-pmarca"><option value="">Elegir…</option><option value="*">Todos</option>${marcas.map((m) => `<option>${esc(m)}</option>`).join('')}</select></label>
-      <div class="grg-chk">${F.map((x) => `<label><input type="checkbox" name="s" value="${x.local_id}" data-marca="${esc(H.locInfo.get(x.local_id)?.marca || '')}" ${F.length === 1 ? 'checked' : ''}>${esc(H.locs.get(x.local_id) || x.titulo)}</label>`).join('')}</div>
-      <button class="btn primary">Programar</button></form></div>
-    <div class="card"><h3 style="margin-top:0">Publicaciones</h3>
-      ${sinPublicar.length ? `<div class="gr-note">Sin publicar en el último mes: ${sinPublicar.map((f) => esc(H.locs.get(f.local_id) || '')).join(', ')}</div>` : ''}
+      ${F.length > 1 ? `<label>Marcar<select class="input" id="grg-pmarca"><option value="">Elegir…</option><option value="*">Todos</option>${marcas.map((m) => `<option>${esc(m)}</option>`).join('')}</select></label>` : ''}
+      <div class="grg-chk" ${F.length === 1 ? 'style="display:none"' : ''}>${F.map((x) => `<label><input type="checkbox" name="s" value="${x.local_id}" data-marca="${esc(H.locInfo.get(x.local_id)?.marca || '')}" ${F.length === 1 ? 'checked' : ''}>${esc(H.locs.get(x.local_id) || x.titulo)}</label>`).join('')}</div>
+      <div class="gr-row"><button class="btn primary">Programar</button><button type="button" class="btn ghost" data-plsave>Guardar como plantilla</button></div></form>
+    <div><div class="grg-lbl">Así se verá en Google Maps</div>
+      <div class="grg-prev" id="grg-prev"><div class="h"><div class="av"></div><div><b data-pv="salon"></b><div class="m">Hace un momento</div></div></div>
+        <div class="img" data-pv="img">Sin foto</div><div class="tt" data-pv="titulo"></div><div class="fe" data-pv="fechas"></div><div class="tx" data-pv="texto"></div>
+        <div class="cu" data-pv="cupon"></div><div class="bt"><span data-pv="boton"></span></div></div>
+      <p class="muted" style="font-size:12px">Google puede recortar la foto a 4:3. Las novedades duran 7 días; las ofertas y eventos, hasta su fecha de fin.</p></div>
+  </div></div>
+  <div class="card"><h3 style="margin-top:0">Publicaciones</h3>
+      ${sinPublicar.length && F.length > 1 ? `<div class="gr-note">Sin publicar en el último mes: ${sinPublicar.map((f) => esc(H.locs.get(f.local_id) || '')).join(', ')}</div>` : ''}
       <div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Fecha</th><th class="l">Publicación</th><th>Salones</th><th class="l">Estado</th><th class="l"></th></tr></thead><tbody>
-      ${(PO || []).map((p) => `<tr><td class="l" data-v="${p.publicar_at}">${H.fecha(p.publicar_at)} ${String(p.publicar_at).slice(11, 16)}</td><td class="l"><b>${esc(p.titulo || '')}</b> ${esc(String(p.texto).slice(0, 90))}</td><td>${(p.salones || []).length}</td>
+      ${(PO || []).filter((p) => F.length > 1 || (p.salones || []).includes(F[0].local_id)).map((p) => `<tr><td class="l" data-v="${p.publicar_at}">${H.fecha(p.publicar_at)} ${String(p.publicar_at).slice(11, 16)}</td><td class="l"><b>${esc(p.titulo || '')}</b> ${esc(String(p.texto).slice(0, 90))}</td><td>${(p.salones || []).length}</td>
         <td class="l"><span class="gr-tag ${p.estado === 'publicada' ? 'ok' : p.estado === 'con_errores' ? 'bad' : ''}" title="${esc(ok(p.resultado))}">${p.estado.replace('_', ' ')}</span></td>
         <td class="l">${['programada', 'con_errores'].includes(p.estado) ? `<div class="gr-row"><button class="btn sm" data-pya="${p.id}">Publicar ya</button>${p.estado === 'programada' ? `<button class="btn sm ghost" data-pdel="${p.id}">Anular</button>` : ''}</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="5"><div class="empty">Aún no hay publicaciones.</div></td></tr>'}
-      </tbody></table></div><p class="muted" style="font-size:12.5px;margin-bottom:0">Las novedades duran 7 días en Google; las ofertas y eventos, hasta su fecha de fin.</p></div></div>`;
+      </tbody></table></div>
+      <h3>Plantillas (${H.nf(plantillas.length)})</h3>
+      ${plantillas.length ? `<div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Marca</th><th class="l">Plantilla</th><th class="l">Tipo</th><th class="l">Texto</th><th class="l"></th></tr></thead><tbody>
+        ${plantillas.map((t) => `<tr><td class="l">${esc(t.marca || 'Todas')}</td><td class="l"><b>${esc(t.nombre)}</b></td><td class="l">${{ STANDARD: 'Novedad', OFFER: 'Oferta', EVENT: 'Evento' }[t.tipo]}</td><td class="l">${esc(String(t.texto).slice(0, 80))}</td>
+          <td class="l"><div class="gr-row"><button class="btn sm" data-pluse="${t.id}">Usar</button><button class="btn sm ghost" data-pldel="${t.id}">Borrar</button></div></td></tr>`).join('')}</tbody></table></div>`
+        : '<p class="muted" style="font-size:13px">Escribe una publicación y pulsa «Guardar como plantilla» para reutilizarla en todos los salones de la marca.</p>'}
+  </div>`;
 }
+let POST_PL = [], POST_F = [];
 function bindPosts(el, again) {
+  const f = el.querySelector('#grg-post'); if (!f) return;
   const fm = el.querySelector('#grg-pmarca');
-  if (fm) fm.onchange = () => el.querySelectorAll('#grg-post [name=s]').forEach((c) => { c.checked = fm.value === '*' || (fm.value && c.dataset.marca === fm.value); });
+  if (fm) fm.onchange = () => { el.querySelectorAll('#grg-post [name=s]').forEach((c) => { c.checked = fm.value === '*' || (fm.value && c.dataset.marca === fm.value); }); prev(); };
   el.querySelectorAll('[data-pya]').forEach((b) => b.onclick = async () => { b.disabled = true; try { const r = await fn('post', { id: +b.dataset.pya }); const m = ok(r.res); C.toast(m ? 'Con errores: ' + m : 'Publicada'); again(); } catch (e) { C.err(e); b.disabled = false; } });
   el.querySelectorAll('[data-pdel]').forEach((b) => b.onclick = async () => { const { error } = await C.sb.rpc('google_gestion_guardar', { p: { tipo: 'post', borrar: true, id: +b.dataset.pdel } }); if (error) return C.err(error); again(); });
-  const f = el.querySelector('#grg-post');
-  if (f) f.onsubmit = async (e) => { e.preventDefault();
-    const salones = [...f.querySelectorAll('[name=s]:checked')].map((c) => +c.value);
+  let fotoRef = '', fotoUrl = '';
+  const pv = (k) => f.parentElement.parentElement.querySelector(`[data-pv="${k}"]`);
+  const marcados = () => [...f.querySelectorAll('[name=s]:checked')].map((c) => +c.value);
+  function prev() {
+    const ids = marcados(), fi = POST_F.find((x) => x.local_id === ids[0]);
+    const nom = fi ? (fi.datos?.title || fi.titulo || H.locs.get(fi.local_id) || '') : 'Tu salón';
+    const pon = (t) => String(t || '').replaceAll('{salon}', nom);
+    pv('salon').textContent = nom + (ids.length > 1 ? ` (y ${ids.length - 1} más)` : '');
+    const tipo = f.tipo.value;
+    pv('titulo').textContent = tipo !== 'STANDARD' ? pon(f.titulo.value) : '';
+    pv('fechas').textContent = tipo !== 'STANDARD' && f.inicio.value ? `${H.fecha(f.inicio.value)}${f.fin.value ? ' – ' + H.fecha(f.fin.value) : ''}` : '';
+    pv('texto').textContent = pon(f.texto.value) || 'El texto de la publicación aparece aquí.';
+    pv('cupon').textContent = tipo === 'OFFER' && f.cupon.value ? 'Código: ' + f.cupon.value : '';
+    pv('boton').textContent = f.boton.value ? BOTON[f.boton.value] : ''; pv('boton').style.display = f.boton.value ? '' : 'none';
+    const file = f.foto.files[0]; const src = file ? URL.createObjectURL(file) : fotoUrl;
+    pv('img').innerHTML = src ? `<img src="${esc(src)}" alt="Foto de la publicación">` : 'Sin foto';
+  }
+  f.addEventListener('input', prev); f.addEventListener('change', (e) => { if (e.target.name === 'foto' && f.foto.files[0]) { fotoRef = ''; fotoUrl = ''; } prev(); });
+  async function usar(id) {
+    const t = POST_PL.find((x) => x.id === +id); if (!t) return;
+    f.pl.value = t.id; f.tipo.value = t.tipo; f.titulo.value = t.titulo || ''; f.texto.value = t.texto || ''; f.boton.value = t.boton || ''; f.url.value = t.boton_url || '';
+    f.foto.value = ''; fotoRef = t.foto_ref || ''; fotoUrl = '';
+    if (fotoRef) { try { fotoUrl = await googleStorage(C.sb).url(fotoRef, 3600); } catch { fotoUrl = ''; } }
+    if (fm && t.marca) { fm.value = t.marca; fm.onchange(); } else prev();
+    f.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  f.pl.onchange = () => { if (f.pl.value) usar(f.pl.value); else { fotoRef = ''; fotoUrl = ''; prev(); } };
+  el.querySelectorAll('[data-pluse]').forEach((b) => b.onclick = () => usar(b.dataset.pluse));
+  el.querySelectorAll('[data-pldel]').forEach((b) => b.onclick = async () => {
+    if (!(await C.confirmBox('Borrar plantilla', 'Las publicaciones ya hechas no cambian.'))) return;
+    const { error } = await C.sb.rpc('google_gestion_guardar', { p: { tipo: 'plantilla', borrar: true, id: +b.dataset.pldel } }); if (error) return C.err(error); again(); });
+  const subirFoto = async () => (f.foto.files[0] ? googleStorage(C.sb).upload(H.empresa(), f.foto.files[0]) : fotoRef);
+  el.querySelector('[data-plsave]').onclick = async (e) => {
+    if (!f.texto.value.trim()) return C.toast('Escribe el texto');
+    const marcas = [...new Set(marcados().map((id) => H.locInfo.get(id)?.marca).filter(Boolean))];
+    const nombre = prompt('Nombre de la plantilla', f.titulo.value || f.texto.value.slice(0, 40)); if (!nombre) return;
+    const b = e.currentTarget; b.disabled = true;
+    try {
+      const { error } = await C.sb.rpc('google_gestion_guardar', { p: { tipo: 'plantilla', id: f.pl.value || '', nombre, marca: marcas.length === 1 ? marcas[0] : '', tipo_post: f.tipo.value, titulo: f.titulo.value, texto: f.texto.value,
+        boton: f.boton.value, boton_url: f.url.value, foto_ref: await subirFoto() } });
+      if (error) throw error; C.toast(f.pl.value ? 'Plantilla actualizada' : 'Plantilla guardada' + (marcas.length === 1 ? ' para ' + marcas[0] : '')); again();
+    } catch (er) { C.err(er); b.disabled = false; } };
+  f.onsubmit = async (e) => { e.preventDefault();
+    const salones = marcados();
     if (!salones.length) return C.toast('Marca algún salón');
     if (f.tipo.value !== 'STANDARD' && (!f.titulo.value.trim() || !f.inicio.value)) return C.toast('Una oferta o evento necesita título y fechas');
     if (f.boton.value && f.boton.value !== 'CALL' && !/^https:\/\//.test(f.url.value)) return C.toast('El botón necesita un enlace https://');
     const b = f.querySelector('button.primary'); b.disabled = true;
     try {
-      const foto = f.foto.files[0] ? await googleStorage(C.sb).upload(H.empresa(), f.foto.files[0]) : '';
       const { error } = await C.sb.rpc('google_gestion_guardar', { p: { tipo: 'post', tipo_post: f.tipo.value, titulo: f.titulo.value, texto: f.texto.value, boton: f.boton.value, boton_url: f.url.value,
-        foto_ref: foto, inicio: f.inicio.value, fin: f.fin.value, cupon: f.cupon.value, salones, publicar_at: f.cuando.value ? new Date(f.cuando.value).toISOString() : '' } });
+        foto_ref: await subirFoto(), inicio: f.inicio.value, fin: f.fin.value, cupon: f.cupon.value, salones, publicar_at: f.cuando.value ? new Date(f.cuando.value).toISOString() : '' } });
       if (error) throw error; C.toast(f.cuando.value ? 'Programada' : 'Se publica en los próximos minutos'); again();
     } catch (er) { C.err(er); b.disabled = false; } };
+  prev();
 }
 
 /* ===================== Estadísticas ===================== */
@@ -374,6 +488,12 @@ function qrSvg(url) {
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) p += `M${c + 4},${r + 4}h1v1h-1z`;
   return `<svg viewBox="0 0 ${n + 8} ${n + 8}" role="img" aria-label="Código QR para dejar una reseña" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${p}" fill="#111"/></svg>`;
 }
+// Diseñador de carteles (22/12/2026, Jaime): tamaño en cm, fondo de color o imagen propia, textos y PDF a tamaño real
+// con 3 mm de sangrado (un salón por página). La imagen se queda en el navegador: no se sube a ningún sitio.
+const TAM = { a5: ['A5 (14,8 × 21 cm)', 14.8, 21, 7], a4: ['A4 (21 × 29,7 cm)', 21, 29.7, 10], a6: ['A6 (10,5 × 14,8 cm)', 10.5, 14.8, 5], mesa: ['Cartel de mesa (10 × 15 cm)', 10, 15, 5],
+  peg: ['Pegatina (10 × 10 cm)', 10, 10, 5.5], otro: ['Otro tamaño', 0, 0, 0] };
+const QD = { tam: 'a5', w: 14.8, h: 21, q: 7, fondo: '#14171f', tinta: '#ffffff', acento: '#c9a86a', marca: '', titulo: '¿Qué tal te hemos dejado?', pie: 'Escanea y cuéntalo en Google. Si te ha atendido alguien en especial, nómbralo.', img: null, imgUrl: '', velo: 35, salones: 'uno' };
+let QR_F = [];
 export async function vQr() {
   const { data, error } = await C.sb.from('google_fichas').select('local_id,origen,resena_uri,place_id').eq('company_id', H.empresa()).not('local_id', 'is', null);
   if (error) throw error;
@@ -381,16 +501,102 @@ export async function vQr() {
   for (const f of data || []) if (H.enAmbito(f.local_id) && enlaceResena(f) && (!porLocal.has(f.local_id) || f.origen === 'gbp')) porLocal.set(f.local_id, f);
   const F = [...porLocal.values()].filter((f) => H.locInfo.get(f.local_id)?.estado === 'explotacion').sort((a, b) => (H.locs.get(a.local_id) || '').localeCompare(H.locs.get(b.local_id) || ''));
   if (!F.length) return `<div class="card"><div class="empty">Ningún salón tiene aún su ficha de Google localizada.</div></div>`;
-  const cartel = (f) => `<div class="p"><b>${esc(H.locs.get(f.local_id) || '')}</b>${qrSvg(enlaceResena(f))}<div style="font-size:17px;font-weight:700">¿Qué tal te hemos dejado?</div>
-    <div style="font-size:12.5px">Escanea y cuéntalo en Google. Si te ha atendido alguien en especial, nómbralo.</div></div>`;
-  return `<div class="gr-row" style="justify-content:space-between;margin-bottom:12px"><p class="sub" style="margin:0">Cada QR abre «Escribir una reseña» de la ficha del salón. Normas de Google: se pide a todos los clientes, no solo a los contentos, y nunca a cambio de un premio o descuento.</p>
-    <button class="btn primary" data-qrprint>Imprimir carteles (${F.length})</button></div>
-    <div class="grg-qr">${F.map((f) => `${cartel(f)}`).join('')}</div>
-    <div id="grg-print" style="display:none">${F.map(cartel).join('')}</div>
-    <div class="card" style="margin-top:12px"><b>Enlaces para WhatsApp o el ticket</b><div class="gr-wrap"><table class="gr-t"><tbody>${F.map((f) => `<tr><td class="l">${esc(H.locs.get(f.local_id) || '')}</td><td class="l"><a href="${esc(enlaceResena(f))}" target="_blank" rel="noopener">${esc(enlaceResena(f))}</a></td></tr>`).join('')}</tbody></table></div></div>`;
+  QR_F = F;
+  const marcas = [...new Set(F.map((f) => H.locInfo.get(f.local_id)?.marca).filter(Boolean))];
+  if (!QD.marca || !QD._auto) { QD.marca = marcas.length === 1 ? marcas[0].toUpperCase() : QD.marca; QD._auto = true; }
+  const uno = F.length === 1;
+  const inp = (k, lbl, v, extra = '') => `<label>${lbl}<input class="input" data-qd="${k}" value="${esc(v)}" ${extra}></label>`;
+  return `<div class="card" style="margin-bottom:16px"><div class="grg-pub" style="grid-template-columns:minmax(0,1fr) 420px">
+    <div class="grg-form"><h3 style="margin:0">Diseñador de cartel</h3>
+      <label>Tamaño<select class="input" data-qd="tam">${Object.entries(TAM).map(([k, t]) => `<option value="${k}" ${k === QD.tam ? 'selected' : ''}>${t[0]}</option>`).join('')}</select></label>
+      <div class="two" style="grid-template-columns:repeat(3,minmax(0,1fr))">${inp('w', 'Ancho (cm)', QD.w, 'type="number" step="0.1" min="4" max="100"')}${inp('h', 'Alto (cm)', QD.h, 'type="number" step="0.1" min="4" max="150"')}${inp('q', 'QR (cm)', QD.q, 'type="number" step="0.1" min="2" max="40"')}</div>
+      <div class="two" style="grid-template-columns:repeat(3,minmax(0,1fr))"><label>Fondo<input class="input" type="color" data-qd="fondo" value="${QD.fondo}"></label><label>Texto<input class="input" type="color" data-qd="tinta" value="${QD.tinta}"></label><label>Marca<input class="input" type="color" data-qd="acento" value="${QD.acento}"></label></div>
+      <div class="two"><label>Imagen de fondo (JPG o PNG)<input type="file" data-qd="img" accept="image/jpeg,image/png"></label><label>Oscurecer la imagen (%)<input class="input" type="number" min="0" max="90" data-qd="velo" value="${QD.velo}"></label></div>
+      ${inp('marca', 'Marca (arriba)', QD.marca)}${inp('titulo', 'Texto principal', QD.titulo)}${inp('pie', 'Texto pequeño', QD.pie)}
+      ${uno ? '' : `<label>Salones<select class="input" data-qd="salones"><option value="uno" ${QD.salones === 'uno' ? 'selected' : ''}>Uno</option><option value="todos" ${QD.salones === 'todos' ? 'selected' : ''}>Todos los de la lista (${H.nf(F.length)} páginas)</option></select></label>
+        <label data-qduno>Salón<select class="input" data-qd="loc">${F.map((f) => `<option value="${f.local_id}">${esc(H.locs.get(f.local_id) || '')}</option>`).join('')}</select></label>`}
+      <div class="gr-row"><button class="btn primary" data-qrpdf>Descargar PDF para imprenta</button><button class="btn ghost" data-qrprint>Imprimir carteles sencillos</button></div>
+      <p class="muted" style="font-size:12.5px;margin:0">PDF a tamaño real con 3 mm de sangrado por lado. Cada QR abre «Escribir una reseña» de la ficha de su salón. Normas de Google: se pide a todos los clientes, no solo a los contentos, y nunca a cambio de un premio o descuento.</p>
+    </div>
+    <div class="grg-qrprev"><div id="grg-qrcart"></div></div></div></div>
+    <div id="grg-print" style="display:none">${F.map((f) => `<div class="p"><b>${esc(H.locs.get(f.local_id) || '')}</b>${qrSvg(enlaceResena(f))}<div style="font-size:17px;font-weight:700">${esc(QD.titulo)}</div><div style="font-size:12.5px">${esc(QD.pie)}</div></div>`).join('')}</div>
+    <div class="card"><b>Enlaces para WhatsApp o el ticket</b><div class="gr-wrap"><table class="gr-t"><tbody>${F.map((f) => `<tr><td class="l">${esc(H.locs.get(f.local_id) || '')}</td><td class="l"><a href="${esc(enlaceResena(f))}" target="_blank" rel="noopener">${esc(enlaceResena(f))}</a></td></tr>`).join('')}</tbody></table></div></div>`;
+}
+const num = (v, d) => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) && n > 0 ? n : d; };
+function qrPrevia(el) {
+  const box = el.querySelector('#grg-qrcart'); if (!box) return;
+  const f = QR_F.find((x) => x.local_id === +(el.querySelector('[data-qd="loc"]')?.value || 0)) || QR_F[0];
+  const esc2 = 380 / Math.max(QD.w, QD.h), cm = (x) => Math.round(x * esc2);
+  const W = cm(QD.w), Hh = cm(QD.h), base = Math.min(QD.w, QD.h);
+  box.style.cssText = `width:${W}px;height:${Hh}px;background:${QD.fondo} ${QD.imgUrl ? `url("${QD.imgUrl}") center/cover` : ''};color:${QD.tinta};position:relative;overflow:hidden;border-radius:4px;box-shadow:0 6px 20px rgba(0,0,0,.18)`;
+  box.innerHTML = `${QD.imgUrl ? `<div style="position:absolute;inset:0;background:#000;opacity:${QD.velo / 100}"></div>` : ''}
+    <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;text-align:center;padding:${cm(base * 0.07)}px;box-sizing:border-box">
+      <div style="font:700 ${cm(base * 0.045)}px Arial,sans-serif;letter-spacing:.2em;color:${QD.acento}">${esc(QD.marca)}</div>
+      <div style="font:800 ${cm(base * 0.085)}px/1.15 Arial,sans-serif">${esc(QD.titulo)}</div>
+      <div style="width:${cm(QD.q)}px;height:${cm(QD.q)}px;background:#fff;padding:${cm(QD.q * 0.04)}px;box-sizing:border-box;border-radius:4px">${qrSvg(enlaceResena(f)).replace('<svg ', '<svg style="width:100%;height:100%" ')}</div>
+      <div style="font:400 ${cm(base * 0.042)}px/1.35 Arial,sans-serif;max-width:85%">${esc(QD.pie)}</div>
+      <div style="font:700 ${cm(base * 0.04)}px Arial,sans-serif;opacity:.85">${esc(H.locs.get(f.local_id) || '')}</div></div>`;
+}
+async function qrPdf() {
+  const { PDFDocument, StandardFonts, rgb } = await import('./vendor/pdf-lib.esm.min.js');
+  const pdf = await PDFDocument.create(); pdf.setTitle('Carteles QR de reseñas');
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold), reg = await pdf.embedFont(StandardFonts.Helvetica);
+  const PT = 72 / 2.54, SANG = 0.3 * PT;
+  const col = (h) => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
+  let img = null;
+  if (QD.img) { const b = new Uint8Array(await QD.img.arrayBuffer()); img = QD.img.type === 'image/png' ? await pdf.embedPng(b) : await pdf.embedJpg(b); }
+  const sel = document.querySelector('[data-qd="loc"]');
+  const lista = QD.salones === 'todos' || QR_F.length === 1 ? QR_F : QR_F.filter((f) => f.local_id === +(sel?.value || QR_F[0].local_id));
+  const W = QD.w * PT, Hh = QD.h * PT, base = Math.min(W, Hh);
+  // texto sin caracteres que Helvetica estándar no sabe pintar
+  const t = (s) => String(s || '').replace(/[^\x20-\x7E\u00A0-\u00FF€]/g, '');
+  const lineas = (txt, font, size, max) => { const out = []; let cur = ''; for (const w of t(txt).split(/\s+/)) { const p = cur ? cur + ' ' + w : w; if (font.widthOfTextAtSize(p, size) > max && cur) { out.push(cur); cur = w; } else cur = p; } if (cur) out.push(cur); return out; };
+  for (const f of lista) {
+    const pg = pdf.addPage([W + 2 * SANG, Hh + 2 * SANG]);
+    pg.setTrimBox(SANG, SANG, W, Hh); pg.setBleedBox(0, 0, W + 2 * SANG, Hh + 2 * SANG);
+    pg.drawRectangle({ x: 0, y: 0, width: W + 2 * SANG, height: Hh + 2 * SANG, color: col(QD.fondo) });
+    if (img) {
+      const s = Math.max((W + 2 * SANG) / img.width, (Hh + 2 * SANG) / img.height), iw = img.width * s, ih = img.height * s;
+      pg.drawImage(img, { x: (W + 2 * SANG - iw) / 2, y: (Hh + 2 * SANG - ih) / 2, width: iw, height: ih });
+      if (QD.velo > 0) pg.drawRectangle({ x: 0, y: 0, width: W + 2 * SANG, height: Hh + 2 * SANG, color: rgb(0, 0, 0), opacity: QD.velo / 100 });
+    }
+    const cx = SANG + W / 2, maxW = W * 0.84;
+    const centro = (txt, font, size, y, color) => { const w = font.widthOfTextAtSize(txt, size); pg.drawText(txt, { x: cx - w / 2, y, size, font, color }); };
+    // bloques de arriba abajo, repartidos como en la vista previa
+    const q = QD.q * PT, sM = base * 0.045, sT = base * 0.085, sP = base * 0.042, sS = base * 0.04;
+    const lT = lineas(QD.titulo, bold, sT, maxW), lP = lineas(QD.pie, reg, sP, maxW);
+    const alturas = [QD.marca ? sM : 0, lT.length * sT * 1.15, q, lP.length * sP * 1.35, sS];
+    const libre = Hh * 0.86 - alturas.reduce((a, b) => a + b, 0), hueco = Math.max(4, libre / 6);
+    let y = SANG + Hh - Hh * 0.07 - hueco;
+    if (QD.marca) { y -= sM; centro(t(QD.marca), bold, sM, y, col(QD.acento)); }
+    y -= hueco; lT.forEach((l) => { y -= sT; centro(l, bold, sT, y, col(QD.tinta)); y -= sT * 0.15; });
+    y -= hueco; y -= q;
+    const qr = qrcode(0, 'M'); qr.addData(enlaceResena(f)); qr.make();
+    const n = qr.getModuleCount(), pad = q * 0.04, mod = (q - 2 * pad) / n, x0 = cx - q / 2;
+    pg.drawRectangle({ x: x0, y, width: q, height: q, color: rgb(1, 1, 1) });
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) pg.drawRectangle({ x: x0 + pad + c * mod, y: y + q - pad - (r + 1) * mod, width: mod + 0.05, height: mod + 0.05, color: rgb(0.07, 0.07, 0.07) });
+    y -= hueco; lP.forEach((l) => { y -= sP; centro(l, reg, sP, y, col(QD.tinta)); y -= sP * 0.35; });
+    y -= hueco; centro(t(H.locs.get(f.local_id) || ''), bold, sS, Math.max(SANG + Hh * 0.04, y - sS), col(QD.tinta));
+  }
+  const bytes = await pdf.save();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  a.download = lista.length === 1 ? `cartel-resenas-${(H.locs.get(lista[0].local_id) || 'salon').replace(/[^\w]+/g, '-').toLowerCase()}.pdf` : 'carteles-resenas.pdf';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 function bindQr(el) {
   el.querySelector('[data-qrprint]')?.addEventListener('click', () => { const p = el.querySelector('#grg-print'); p.style.display = 'block'; window.print(); p.style.display = 'none'; });
+  const uno = () => { const u = el.querySelector('[data-qduno]'); if (u) u.style.display = QD.salones === 'todos' ? 'none' : ''; };
+  el.querySelectorAll('[data-qd]').forEach((i) => i.addEventListener(i.type === 'file' || i.tagName === 'SELECT' ? 'change' : 'input', () => {
+    const k = i.dataset.qd;
+    if (k === 'img') { const f = i.files[0]; if (QD.imgUrl) URL.revokeObjectURL(QD.imgUrl); QD.img = f || null; QD.imgUrl = f ? URL.createObjectURL(f) : ''; }
+    else if (k === 'tam') { QD.tam = i.value; const t = TAM[i.value]; if (t[1]) { QD.w = t[1]; QD.h = t[2]; QD.q = t[3]; ['w', 'h', 'q'].forEach((x) => { el.querySelector(`[data-qd="${x}"]`).value = QD[x]; }); } }
+    else if (['w', 'h', 'q'].includes(k)) { QD[k] = num(i.value, QD[k]); QD.q = Math.min(QD.q, Math.min(QD.w, QD.h) * 0.8); if (k !== 'q') { QD.tam = 'otro'; el.querySelector('[data-qd="tam"]').value = 'otro'; } }
+    else if (k === 'velo') QD.velo = Math.min(90, Math.max(0, +i.value || 0));
+    else if (k !== 'loc') QD[k] = i.value;
+    uno(); qrPrevia(el);
+  }));
+  el.querySelector('[data-qrpdf]')?.addEventListener('click', async (e) => { const b = e.currentTarget; b.disabled = true; try { await qrPdf(); } catch (er) { C.err(er); } b.disabled = false; });
+  uno(); qrPrevia(el);
 }
 
 /* ===================== Ajustes ===================== */
@@ -448,6 +654,8 @@ export async function vista(tab, h, P) {
   if (tab === 'stats') return vStats(P);
   if (tab === 'qr') return vQr(P);
   if (tab === 'ajustes') return vAjustes(P);
+  if (tab === 'temas') return AN.vTemas(h, P);
+  if (tab === 'comp') return AN.vComp(h, P);
   return '';
 }
 export function bind(tab, el, again, P) {
@@ -458,4 +666,5 @@ export function bind(tab, el, again, P) {
   if (tab === 'posts') bindPosts(el, again);
   if (tab === 'qr') bindQr(el);
   if (tab === 'ajustes') bindAjustes(el, again);
+  if (tab === 'comp') AN.bindComp(el, again, P);
 }
