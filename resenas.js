@@ -222,8 +222,9 @@ export async function render(el, sid, ctx) {
     <div class="gr-tabs" role="tablist">${tabs.map(([k, t]) => `<button data-grt="${k}" aria-selected="${k === P.tab}">${esc(t)}</button>`).join('')}</div>${body}</div>`;
   C.bindMenu?.(el);
   el.querySelectorAll('[data-grt]').forEach((b) => b.onclick = () => { P.tab = b.dataset.grt; again(); });
-  el.querySelectorAll('tr[data-l]').forEach((r) => r.onclick = () => { C.S.lcTab = 'google'; C.S.lcBack = 'resenas-' + sid; C.S.lcBackTxt = 'Reseñas de Google'; location.hash = 'local-' + r.dataset.l; });
+  el.querySelectorAll('tr[data-l], span[data-l]').forEach((r) => r.onclick = () => { C.S.lcTab = 'google'; C.S.lcBack = 'resenas-' + sid; C.S.lcBackTxt = 'Reseñas de Google'; location.hash = 'local-' + r.dataset.l; });
   el.querySelectorAll('[data-grd]').forEach((s) => s.onchange = () => { P[s.dataset.grd] = s.value; again(); });
+  el.querySelector('[data-gr-adm]')?.addEventListener('click', () => { P.sEst = P.sEst === 'con' ? '' : 'con'; again(); });
   el.querySelectorAll('[data-gkt]').forEach((k) => k.onclick = () => { P.sTipo = k.dataset.gkt; P.sEst = 'falta'; again(); });
   el.querySelector('[data-gr-limpia]')?.addEventListener('click', () => { P.sTipo = P.sMarca = P.sAm = P.sEst = P.sNota = P.sQ = ''; again(); });
   el.querySelectorAll('[data-gr-conx]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); P.tab = 'conexion'; again(); });
@@ -235,9 +236,27 @@ export async function render(el, sid, ctx) {
 }
 let L_cache = [];
 
+// ficha conectada (Business Profile) a la que Google no da permiso: está en la cuenta pero sin verificar o sin ser administrador
+const gbpMal = (f) => f.origen === 'gbp' && !!f.last_error && /403|permission|permiso/i.test(f.last_error);
+
+// resumen de las fichas que administramos de verdad desde Synqalia (conectadas con permiso de Google)
+function kAdm(base, F, enAmbito, locInfo) {
+  const adm = base.filter((r) => r.est === 'con');
+  const sinp = F.filter((f) => f.origen === 'gbp' && f.local_id && enAmbito(f.local_id) && gbpMal(f));
+  const sinLeer = adm.filter((r) => r.total == null).length;
+  const pp = adm.filter((r) => r.tipo === 'propio').length, pf = adm.length - pp;
+  return `<div class="card" style="margin:0 0 12px;padding:12px 14px"><div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap">
+    <div class="gr-kc" data-gr-adm style="min-width:200px;cursor:pointer" title="Ver solo las administradas"><div class="t">Fichas que administras</div>
+      <div class="v">${nf(adm.length)}</div><div class="s">${nf(pp)} propios · ${nf(pf)} franquicias${sinLeer ? ` · ${nf(sinLeer)} sin leer aún` : ''}</div></div>
+    <div style="flex:1;min-width:260px"><div class="muted" style="font-size:12.5px;margin-bottom:4px">Conectadas con permiso de Google: Synqalia lee todas sus reseñas cada mañana y puede responderlas, cambiar horarios, fotos y publicaciones. El resto solo se lee por encima (nota y 5 reseñas).</div>
+      ${adm.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px">${adm.sort((a, b) => a.nombre.localeCompare(b.nombre)).map((r) => `<span class="gr-tag ok" data-l="${r.id}" style="cursor:pointer">${esc(r.nombre)}${r.nota != null ? ` · ${nf(r.nota, 1)}★ · ${nf(r.total)}` : ''}</span>`).join('')}</div>` : '<div class="muted">Ninguna todavía: conecta la cuenta de Google en Conexión.</div>'}
+      ${sinp.length ? `<div class="muted" style="font-size:12.5px;margin-top:8px"><span class="gr-tag warn">${nf(sinp.length)} conectadas sin permiso</span> ${sinp.map((f) => esc(f.titulo || locInfo.get(f.local_id)?.nombre || '')).join(', ')}: están en tu cuenta de Google pero sin verificar; la buena la administra otra cuenta.</div>` : ''}
+    </div></div></div>`;
+}
+
 async function vSalones(locInfo, enAmbito, P) {
   const [F, N, R, A] = await Promise.all([
-    todas(() => C.sb.from('google_fichas').select('id,local_id,origen,place_id,nota,total,leida_at,busqueda').eq('company_id', EMPRESA()).not('local_id', 'is', null)),
+    todas(() => C.sb.from('google_fichas').select('id,local_id,origen,place_id,nota,total,leida_at,busqueda,last_error,titulo').eq('company_id', EMPRESA()).not('local_id', 'is', null)),
     todas(() => C.sb.from('google_nota_dia').select('local_id,dia,nota').eq('company_id', EMPRESA()).gte('dia', haceDias(92)).lte('dia', haceDias(88))),
     todas(() => C.sb.from('google_resenas').select('local_id,estrellas,respuesta,creada').eq('company_id', EMPRESA()).gte('creada', haceDias(30)).is('borrada_at', null)),
     todas(() => C.sb.from('google_alarmas').select('local_id').eq('company_id', EMPRESA()).eq('estado', 'abierta')),
@@ -247,17 +266,18 @@ async function vSalones(locInfo, enAmbito, P) {
   for (const f of F) {
     if (!enAmbito(f.local_id)) continue;
     const y = porLocal.get(f.local_id);
-    const peso = (x) => (x.origen === 'gbp' ? 3 : x.place_id ? 2 : 1);
+    // conectada y leída con permiso de Google > encontrada por Places > conectada pero Google no da permiso
+    const peso = (x) => (x.origen === 'gbp' ? (gbpMal(x) ? 1.5 : 3) : x.place_id ? 2 : 1);
     if (!y || peso(f) > peso(y)) porLocal.set(f.local_id, f);
   }
   // todos los salones abiertos (y los que tengan ficha aunque no lo estén)
   const ids = new Set([...locInfo.values()].filter((l) => l.estado === 'explotacion' && enAmbito(l.id)).map((l) => l.id));
   porLocal.forEach((_, id) => ids.add(id));
   const n90 = new Map(); N.forEach((p) => n90.set(p.local_id, p.nota));
-  const ESTADO = { con: 'Conectada', lec: 'Solo lectura', eleg: 'Por elegir', sin: 'Sin ficha en Google', nob: 'Sin buscar aún' };
+  const ESTADO = { con: 'Administrada', sinp: 'Conectada sin permiso', lec: 'Solo lectura', eleg: 'Por elegir', sin: 'Sin ficha en Google', nob: 'Sin buscar aún' };
   const all = [...ids].map((id) => {
     const f = porLocal.get(id), l = locInfo.get(id) || {};
-    const est = !f ? 'nob' : f.origen === 'gbp' ? 'con' : f.place_id ? 'lec' : f.busqueda === 'descartada' ? 'sin' : 'eleg';
+    const est = !f ? 'nob' : f.origen === 'gbp' ? (gbpMal(f) ? 'sinp' : 'con') : f.place_id ? 'lec' : f.busqueda === 'descartada' ? 'sin' : 'eleg';
     const rs = f ? R.filter((r) => r.local_id === id) : [];
     return { id, nombre: l.nombre || '', marca: l.marca || '', am: l.responsable || '', ciudad: l.ciudad || '', tipo: l.propio ? 'propio' : 'franq', est, con: est === 'con',
       nota: f?.nota ?? null, total: f?.total ?? null, d90: f?.nota != null && n90.has(id) ? f.nota - n90.get(id) : null,
@@ -291,6 +311,7 @@ async function vSalones(locInfo, enAmbito, P) {
       <label>Buscar<input class="input" data-grd="sQ" value="${esc(P.sQ || '')}" placeholder="Salón o ciudad" style="width:160px"></label>
       ${tipo || marca || am || est || nota || q ? '<button class="btn sm ghost" data-gr-limpia>Quitar filtros</button>' : ''}
     </div>
+    ${kAdm(base, F, enAmbito, locInfo)}
     <div class="gr-k">
       <div><div class="t">Nota media (ponderada)</div><div class="v">${nf(media, 2)}</div><div class="s">${nf(conNota.length)} salones con nota · ${nf(conNota.reduce((s, r) => s + (r.total || 0), 0))} reseñas</div></div>
       ${cp.n ? kCob('Propios con ficha', cp, 'propio') : ''}
@@ -300,7 +321,7 @@ async function vSalones(locInfo, enAmbito, P) {
     <div class="muted" style="font-size:12.5px;margin:-4px 0 10px">${porEst.map(([k, n]) => `${ESTADO[k]}: <b>${nf(n)}</b>`).join(' · ')} · <b>${nf(rows.length)}</b> en la lista</div>
     <div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Salón</th><th class="l">Tipo</th><th class="l">Marca</th><th class="l">Lo lleva</th><th class="l">Ficha</th><th>Nota</th><th>Variación 90 días</th><th>Reseñas totales</th><th>Reseñas 30 días</th><th>Negativas 30 días</th><th>Sin responder</th><th>Alarmas</th></tr></thead><tbody>
     ${rows.map((r) => `<tr data-l="${r.id}"><td class="l">${esc(r.nombre)}${r.ciudad ? ` <span class="muted" style="font-size:12px">${esc(r.ciudad)}</span>` : ''}</td><td class="l">${r.tipo === 'propio' ? 'Propio' : 'Franquicia'}</td><td class="l">${esc(r.marca)}</td><td class="l">${esc(r.am)}</td>
-      <td class="l">${r.est === 'con' ? '<span class="gr-tag ok">Conectada</span>' : r.est === 'lec' ? '<span class="gr-tag" title="Solo nota y 5 reseñas destacadas, leídas por Places">Solo lectura</span>'
+      <td class="l">${r.est === 'con' ? '<span class="gr-tag ok" title="Conectada con permiso de Google: Synqalia lee todas las reseñas y puede responder">Administrada</span>' : r.est === 'lec' ? '<span class="gr-tag" title="Solo nota y 5 reseñas destacadas, leídas por Places">Solo lectura</span>'
         : `<span class="gr-tag ${r.est === 'sin' ? '' : 'warn'}">${ESTADO[r.est]}</span>${isAdmin() && r.est !== 'con' ? ' <button class="btn sm ghost" data-gr-conx title="Elegir o buscar su ficha en Conexión">Elegir</button>' : ''}`}</td>
       <td data-v="${r.nota ?? ''}"><b>${nf(r.nota, 1)}</b></td>
       <td data-v="${r.d90 ?? ''}" class="${r.d90 > 0 ? 'pg-ok' : r.d90 < 0 ? 'pg-bad' : ''}">${r.d90 == null ? '—' : (r.d90 > 0 ? '+' : '') + nf(r.d90, 2)}</td><td data-v="${r.total ?? ''}">${r.total == null ? '—' : nf(r.total)}</td>${r.con ? `<td>${r.r30}</td>
