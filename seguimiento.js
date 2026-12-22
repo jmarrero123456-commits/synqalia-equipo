@@ -95,7 +95,9 @@ export async function fichaSeguimiento(el, local, eventos, puede, ctx, again) {
   };
   const eHtml = (e) => `<div class="sg-v"><div class="m"><b style="color:var(--ink)">${esc(EV_TXT[e.tipo] || e.tipo)}</b><span>${fd(e.fecha)}</span><span>${esc(e.autor || quien(e.autor_email))}</span></div><div class="x">${esc(e.texto || '')}</div></div>`;
   const lista = [...visitas.map((x) => ({ k: x.tipo === 'visita' ? 'conversacion' : x.tipo, f: x.fecha, c: x.created_at, h: () => vHtml(x) })),
-    ...(eventos || []).map((e) => ({ k: e.tipo === 'cambio' ? 'cambio' : 'conversacion', f: e.fecha, c: e.created_at, h: () => eHtml(e) }))]
+    ...(eventos || []).map((e) => ({ k: e.tipo === 'cambio' ? 'cambio' : 'conversacion', f: e.fecha, c: e.created_at, h: () => eHtml(e) })),
+    // notas sueltas (sin seguimiento): p. ej. las que anota Acuerdos al aprobar
+    ...coms.filter((y) => !y.visita_id).map((y) => ({ k: 'conversacion', f: String(y.created_at).slice(0, 10), c: y.created_at, h: () => `<div class="sg-v"><div class="m"><b style="color:var(--ink)">Nota</b><span>${fd(String(y.created_at).slice(0, 10))}</span><span>${esc(quien(y.autor_email))}</span></div><div class="x" style="white-space:pre-wrap">${esc(y.texto)}</div></div>` }))]
     .sort((x, y) => String(y.f).localeCompare(String(x.f)) || String(y.c).localeCompare(String(x.c)));
   const F = C.S.sgFil || '';
   const ver = lista.filter((x) => !F || x.k === F);
