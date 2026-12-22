@@ -10,6 +10,7 @@ import * as GR from './resenas.js?v=20261222a4m';
 import * as RL from './red-lista.js?v=20261222esp';
 import * as LX from './locales-exportar.js?v=1';
 import * as CT from './contratos.js?v=20261222esp';
+import * as FQ from './franquiciado.js?v=20261222fq';
 /* Synqalia · Red · Ficha única del local
    Cada local físico tiene un ID de salón fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
    titular y quién lo lleva), códigos en otros sistemas, interacciones y fichas enlazadas (obras, Expansión).
@@ -243,11 +244,11 @@ async function nuevoLocal(modelo) {
 
 /* ---------- ficha ---------- */
 export async function renderFicha(el, id, ctx) {
-  C = ctx || C; css();
+  C = ctx || C; css(); FQ.css();
   id = +id;
   el.innerHTML = `<div class="page">${C.headHtml('Local', 'Cargando…')}</div>`;
   const sb = C.sb;
-  const [lo, et, co, ev, pu, xr, gs, ct] = await Promise.all([
+  const [lo, et, co, ev, pu, xr, gs, ct, fqd] = await Promise.all([
     sb.from('locales').select('*').eq('company_id', EMPRESA()).eq('id', id).maybeSingle(),
     sb.from('local_etapas').select('*').eq('company_id', EMPRESA()).eq('local_id', id).order('desde', { ascending: false, nullsFirst: false }),
     sb.from('local_codigos').select('*').eq('company_id', EMPRESA()).eq('local_id', id).order('sistema'),
@@ -256,6 +257,7 @@ export async function renderFicha(el, id, ctx) {
     sb.from('xima_docs').select('id, nombre:data->>nombre, modo:data->>modo, estado:data->>estado').eq('company_id', EMPRESA()).eq('col', 'projects').eq('data->>local_id', String(id)),
     sb.from('grupo_sociedades').select('codigo,nombre').eq('company_id', EMPRESA()).eq('activa', true).order('nombre'),
     CT.datosFicha(id, C).catch((e) => { C.err(e); return { contratos: [], nivel: null }; }),
+    FQ.datosFranquiciado(id, C).catch(() => null), // sin acceso al local, lo dice la propia ficha
   ]);
   const SOCS = gs.data || [];
   const socNom = (c) => SOCS.find((x) => x.codigo === c)?.nombre || c || '';
@@ -271,6 +273,7 @@ export async function renderFicha(el, id, ctx) {
   // Pestañas en el orden que pidió Jaime: ficha, cuentas, historial y seguimiento, expedientes, deuda (solo franquicias), compras, fotos, códigos.
   const meL = C.S.me.email.toLowerCase();
   const tabs = [['resumen', 'Ficha del local']];
+  if (!l.propio && actual?.modelo === 'franquicia') tabs.push(['franquiciado', 'Franquiciado']);
   if (l.propio && (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL))) tabs.push(['cuenta', 'Dashboard']);
   if (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL)) tabs.push(['google', 'Google']);
   tabs.push(['historial', 'Historial'], ['expedientes', `Expedientes (${items.length + xima.length})`]);
@@ -355,6 +358,8 @@ export async function renderFicha(el, id, ctx) {
     </div>${l.datos?.nota ? `<p class="sub" style="margin-top:10px;white-space:pre-wrap">${esc(l.datos.nota)}</p>` : ''}
     <p class="sub" style="margin-top:10px">Para cambiar marca, modelo, titular o quién lo lleva, se abre una etapa nueva en Historial: así el local guarda todo su recorrido.</p></div>
     ${royHtml}`;
+  } else if (tab === 'franquiciado') {
+    body = FQ.fichaHtml(fqd, { edita: isAdmin() || puede.has('datos'), enlaza: isAdmin() || puede.has('etapas') }, C);
   } else if (tab === 'historial') {
     const etForm = puede.has('etapas') ? `<details class="card"><summary style="cursor:pointer;font-weight:700">Nueva etapa (cambio de marca, de modelo, de titular o de quién lo lleva)</summary><form class="lc-form" id="lc-etf" style="margin-top:10px">
       <label class="field"><span>Desde</span><input class="input" type="date" name="desde" value="${hoy()}" required></label>
@@ -421,7 +426,7 @@ export async function renderFicha(el, id, ctx) {
   }
   const back = C.S.lcBack || 'locales-agenda';
   const backTxt = C.S.lcBack ? C.S.lcBackTxt || 'Locales' : 'Locales';
-  const cab = `<span class="lc-head"><span class="lc-dni" style="font-size:13px">${esc(l.dni || '')}</span><span class="lc-st"><i style="background:${et_c}"></i>${esc(et_t)}</span><span>${esc(l.marca || '')}</span><span>${l.propio ? 'Propio' : 'Franquicia'}</span>${l.ciudad ? `<span>${esc(l.ciudad)}</span>` : ''}${l.responsable ? `<span>Lo lleva ${esc(l.responsable)}</span>` : ''}</span>`;
+  const cab = `<span class="lc-head"><span class="lc-dni" style="font-size:13px">${esc(l.dni || '')}</span><span class="lc-st"><i style="background:${et_c}"></i>${esc(et_t)}</span><span>${esc(l.marca || '')}</span><span>${l.propio ? 'Propio' : 'Franquicia'}</span>${l.ciudad ? `<span>${esc(l.ciudad)}</span>` : ''}${l.responsable ? `<span>Lo lleva ${esc(l.responsable)}</span>` : ''}${l.propio ? '' : FQ.cabHtml(fqd, C)}</span>`;
   // Si se llega estudiando un acuerdo (acuerdos.html lo apunta), barra fija para volver a decidirlo
   let ac = null; try { ac = JSON.parse(sessionStorage.getItem('sq-acuerdo') || 'null'); } catch { /* sin almacenamiento */ }
   if (ac && (+ac.local !== id || Date.now() - ac.t > 4 * 3600e3)) ac = null;
@@ -460,6 +465,7 @@ export async function renderFicha(el, id, ctx) {
   if (tab === 'contratos') CT.bindFicha(el, ct, C, again);
   const sgEl = el.querySelector('#lc-seg'); if (sgEl) SG.fichaSeguimiento(sgEl, l, eventos, puede, C, again).catch((e) => { sgEl.innerHTML = '<div class="card"><div class="empty">No se ha podido cargar el historial. Vuelve a abrir la pestaña.</div></div>'; C.err(e); });
   const rtEl = el.querySelector('#lc-retro'); if (rtEl) RT.fichaRetro(rtEl, id, puede, C, again).catch((e) => C.err(e));
+  if (tab === 'franquiciado') FQ.bind(el, id, C, again);
   C.bindMenu?.(el);
   el.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { C.S.lcTab = b.dataset.tab; again(); });
   el.querySelectorAll('[data-open]').forEach((r) => r.onclick = () => C.openItem(+r.dataset.open));
@@ -506,6 +512,8 @@ export async function renderFicha(el, id, ctx) {
   if (etf) etf.onsubmit = async (e) => {
     e.preventDefault(); const f = new FormData(etf); const re = f.get('resp'); const mm = (C.S.members || []).find((x) => x.email === re);
     const row = { company_id: EMPRESA(), local_id: id, desde: f.get('desde'), marca: f.get('marca') || null, modelo: f.get('modelo'), titular: f.get('titular') || null, tercero_x3: f.get('tercero_x3') || null, franquiciador: f.get('modelo') === 'franquicia' ? (f.get('franquiciador') || null) : null, responsable: mm?.name || null, responsable_email: re ? re.toLowerCase() : null, renta: f.get('renta') ? +String(f.get('renta')).replace(',', '.') : null, notas: f.get('notas') || null, origen: 'synqalia', updated_by: C.S.me.email };
+    // mismo titular (cambia la marca o quién lo lleva): sigue el mismo franquiciado
+    if (row.modelo === 'franquicia' && actual?.modelo === 'franquicia' && (row.titular || '') === (actual.titular || '')) { row.franq_persona_id = actual.franq_persona_id; row.franq_empresa_id = actual.franq_empresa_id; }
     if (!(await C.confirmBox('Abrir etapa', 'La etapa actual se cerrará con esta fecha y el local pasará a mostrar estos datos.'))) return;
     const { error } = await sb.from('local_etapas').insert(row); if (error) return C.err(error); again();
   };
