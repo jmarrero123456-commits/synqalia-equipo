@@ -105,7 +105,8 @@
     var g = {}, orden = [];
     D.peticiones.forEach(function (p) { var k = p.grupo || 'Otras'; if (!g[k]) { g[k] = []; orden.push(k); } g[k].push(p); });
     return orden.map(function (k) {
-      var l = g[k], ver = todas[k] || l.length <= AHI + 1 ? l : l.slice(0, AHI);
+      // lo más reciente arriba
+      var l = g[k].sort(function (a, b) { return new Date(b.desde) - new Date(a.desde); }), ver = todas[k] || l.length <= AHI + 1 ? l : l.slice(0, AHI);
       return '<div class="sq-bell-g">' + esc(k) + ' · ' + l.length + '</div>' + ver.map(function (p) {
         return fila({ href: p.enlace, titulo: p.titulo, texto: (p.texto || '') + (p.de ? ' · pide ' + p.de : ''), tono: ['!', '#e2445c'], cuando: ago(p.desde) });
       }).join('') + (ver.length < l.length ? '<button type="button" class="sq-bell-mas" data-mas="' + esc(k) + '">Ver las ' + (l.length - ver.length) + ' restantes</button>' : '');
