@@ -215,16 +215,18 @@ button:disabled{opacity:.5;cursor:default}
 .adj{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.adj a,.adj button{font:inherit;font-size:13px;border:1px solid #C9D0D8;background:#fff;border-radius:8px;padding:5px 10px;text-decoration:none;color:var(--okd);cursor:pointer}
 label.k{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:600;min-height:38px}main label.k input{width:18px;height:18px}
 details>summary{cursor:pointer;font-weight:700;font-size:14.5px;padding:8px 0}details .col{padding-top:8px}
+main.ancho{max-width:1500px;padding-bottom:16px}.vc{display:flex;gap:10px 16px;flex-wrap:wrap;align-items:end;padding:14px 18px}.vc label{flex:1 1 260px;max-width:460px}.vc .msg{margin:0;flex:1 1 100%}
+#vm iframe{display:block;width:100%;height:calc(100dvh - 190px);min-height:560px;border:1px solid var(--line);border-radius:14px;background:#fff}#vm.movil iframe{width:390px;max-width:100%;margin:0 auto}
 .tw{overflow-x:auto}@media (max-width:860px){.dos{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body class="sq-has-bar">
 <!--franja--><header class="sq-bar"><a class="sq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></a><nav class="sq-switch sq-switch-bar" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav></header><!--/franja-->
-<div class="pag"><button id="volver" type="button" class="vuelve">← Volver</button><b>Portal del franquiciado</b><nav id="nav" aria-label="Portal del franquiciado"><button data-v="bandeja">Peticiones</button><button data-v="publicar" hidden>Publicar</button><button data-v="accesos" hidden>Accesos</button><button data-v="ajustes" hidden>Ajustes</button></nav></div>
+<div class="pag"><button id="volver" type="button" class="vuelve">← Volver</button><b>Portal del franquiciado</b><nav id="nav" aria-label="Portal del franquiciado"><button data-v="bandeja">Peticiones</button><button data-v="publicar" hidden>Publicar</button><button data-v="ver" hidden>Ver como franquiciado</button><button data-v="accesos" hidden>Accesos</button><button data-v="ajustes" hidden>Ajustes</button></nav></div>
 <main id="main"><div class="card"><p class="msg">Cargando…</p></div></main>
 <script src="sesion.js"></script>
 <script src="acceso.js?v=3"></script>
-<script type="module" src="peticiones.js?v=1"></script>
+<script type="module" src="peticiones.js?v=2"></script>
 <!--franja-guiones--><script src="sq-vercomo.js?v=20261222a" defer></script>
 <script src="campana.js?v=20261222v" defer></script>
 <script src="mejoras.js?v=20261222a" defer></script><!--/franja-guiones-->

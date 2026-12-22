@@ -77,8 +77,10 @@ const FUNC = SB + '/functions/v1/portal-franquiciado', KEY = 'sb_publishable_u7Z
 const app = document.getElementById('app'), LOGO = document.getElementById('logo').innerHTML;
 const $ = (s, r = app) => r.querySelector(s), $$ = (s, r = app) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// «Ver como franquiciado»: el administrador lo abre dentro de peticiones.html, que da los datos con su propia sesión (solo lectura)
+const VER = (() => { try { return new URLSearchParams(location.search).has('ver') && parent !== window && parent.location.origin === location.origin ? parent.__pfVer : null; } catch { return null; } })();
 const lee = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-const pon = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } };
+const pon = (k, v) => { if (VER) return; try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } };
 const F = (d, o) => new Date(d).toLocaleDateString('es-ES', { timeZone: 'Europe/Madrid', ...o });
 const fd = (d) => F(d, { day: 'numeric', month: 'short', ...(new Date(d).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
 const fh = (d) => fd(d) + ', ' + new Date(d).toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit' });
@@ -86,9 +88,10 @@ const mesDe = (d) => F(d + 'T12:00:00Z', { month: 'long', year: 'numeric' }).rep
 const EST = { nueva: ['Recibida', ''], en_curso: ['La estamos mirando', ''], espera_autor: ['Te han respondido', 'esp'], espera_tercero: ['Con el equipo técnico', ''], resuelta: ['Resuelta', 'fin'] };
 const pill = (e) => `<span class="pill ${EST[e][1]}">${EST[e][0]}</span>`;
 const CAT = { financiero: 'Financiero', laboral: 'Laboral', negocio: 'Negocio' };
-let ses = lee('pf-ses'), D = null, salon = 0, marca = '', cat = '', leida = null;
+let ses = VER ? 'ver' : lee('pf-ses'), D = null, salon = 0, marca = '', cat = '', leida = null;
 
 async function api(action, body = {}) {
+  if (VER) return VER(action, body);
   let r;
   try { r = await fetch(FUNC, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY, 'x-portal-sesion': ses || '' }, body: JSON.stringify({ action, ...body }) }); }
   catch { throw new Error('No hay conexión. Inténtalo de nuevo.'); }
@@ -243,6 +246,7 @@ async function peticion(id) {
   $$('[data-ar]').forEach((b) => b.onclick = () => { const [mensaje, i] = b.dataset.ar.split('/').map(Number); abrir({ mensaje, i }); });
 }
 async function abrir(q) {
+  if (VER) return VER('archivo', q).catch((e) => $('main .col')?.insertAdjacentHTML('afterbegin', `<div class="mal" role="alert">${esc(e.message)}</div>`));
   const w = window.open('', '_blank'); if (w) w.opener = null;
   try { const { url } = await api('archivo', q); if (w) w.location.replace(url); else location.href = url; }
   catch (e) { w?.close(); $('main .col')?.insertAdjacentHTML('afterbegin', `<div class="mal" role="alert">${esc(e.message)}</div>`); }
