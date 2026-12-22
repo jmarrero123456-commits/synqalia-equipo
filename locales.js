@@ -293,7 +293,26 @@ export async function renderFicha(el, id, ctx) {
         <div style="overflow-x:auto;margin-top:8px"><table class="lc-t" data-nosort style="font-size:12.5px"><thead><tr>${ra.map((x) => `<th style="text-align:right">${esc(mlab(x.mes))}</th>`).join('')}</tr></thead><tbody><tr>${ra.map((x) => `<td style="text-align:right">${Math.round(+x.importe).toLocaleString('es-ES', { useGrouping: 'always' })}</td>`).join('')}</tr></tbody></table></div></div>`;
     })();
     const V = (k, t, v) => `<label>${esc(t)}${puede.has('datos') && k ? `<input class="input" data-k="${k}" value="${esc(l[k] ?? '')}">` : `<span class="v">${esc(v ?? l[k] ?? '')}</span>`}</label>`;
-    body = `${petHtml}<div class="card"><h3>Datos del local</h3><div class="lc-grid">
+    // Servicios contratados por el franquiciado (Jaime 22/12): hoy, la gestión de la ficha de Google (acuerdo GG firmado),
+    // con enlace al acuerdo, desde cuándo, cuota y fin. Lo ve quien puede ver el acuerdo (admin, su AM, aprobador; RLS acuerdo_ve).
+    let servHtml = '';
+    if (!l.propio) {
+      const [{ data: gg }, { data: et }] = await Promise.all([
+        sb.from('acuerdos').select('id,numero,estado,importe,desde,hasta,datos,firmado_at').eq('company_id', EMPRESA()).eq('local_id', id).eq('tipo', 'gestion_google').in('estado', ['firmado', 'aprobado', 'en_firma']).order('created_at', { ascending: false }).limit(1),
+        sb.from('local_etapas').select('fin_contrato').eq('local_id', id).is('hasta', null).limit(1),
+      ]);
+      const a = (gg || [])[0];
+      if (a) {
+        const firm = a.estado === 'firmado', cuota = +(a.datos?.cuota_mes ?? a.importe) || 0, finFr = (et || [])[0]?.fin_contrato;
+        const fin = a.hasta ? fd(a.hasta) : `Indefinido${finFr ? ` (como mucho, hasta el fin del contrato de franquicia: ${fd(finFr)})` : ''}`;
+        servHtml = `<div class="card"><h3>Servicios contratados</h3><table class="lc-t"><thead><tr><th>Servicio</th><th>Acuerdo</th><th>Desde</th><th>Firmado</th><th>Cuota</th><th>Fin</th></tr></thead><tbody>
+          <tr><td><b>Gestión de la ficha de Google</b>${firm ? '' : ' <span class="tag muted">pendiente de firma</span>'}</td><td class="lc-dni"><a href="acuerdos.html?id=${a.id}">${esc(a.numero || 'Ver')}</a></td>
+          <td>${esc(fd(a.datos?.inicio || a.desde))}</td><td>${esc(firm ? fd(a.firmado_at) : '—')}</td>
+          <td class="n">${cuota.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' })} €/mes + IVA</td><td>${esc(fin)}</td></tr></tbody></table>
+          <p class="sub" style="margin:8px 0 0">Se da de baja por escrito con 15 días de preaviso, y termina sola si acaba la franquicia o el salón deja de estar en explotación.</p></div>`;
+      }
+    }
+    body = `${petHtml}${servHtml}<div class="card"><h3>Datos del local</h3><div class="lc-grid">
       ${V('nombre', 'Nombre comercial')}
       <label>Situación${isAdmin() ? `<select class="input" data-k="estado">${Object.entries(ESTADO).map(([k, [t]]) => `<option value="${k}" ${k === l.estado ? 'selected' : ''}>${t}</option>`).join('')}</select>` : `<span class="v">${esc(et_t)}</span>`}</label>
       <label>Ubicación${puede.has('datos') ? `<select class="input" data-k="ubicacion"><option value="">— Sin indicar —</option><option value="centro_comercial" ${esCC ? 'selected' : ''}>Centro comercial</option><option value="calle" ${l.ubicacion === 'calle' ? 'selected' : ''}>Calle</option></select>` : `<span class="v">${esCC ? 'Centro comercial' : l.ubicacion === 'calle' ? 'Calle' : ''}</span>`}</label>
@@ -363,13 +382,15 @@ export async function renderFicha(el, id, ctx) {
     const { data: acs } = await sb.from('acuerdos').select('id,tipo,numero,estado,importe,desde,hasta,datos,propuesto_por,propuesto_at,created_at')
       .eq('company_id', EMPRESA()).eq('local_id', id).order('created_at', { ascending: false });
     const EST = { borrador: 'Borrador', pendiente: 'Pendiente de aprobar', devuelto: 'Devuelto para cambios', rechazado: 'Rechazado', aprobado: 'Aprobado', en_firma: 'En firma', firmado: 'Firmado', anulado: 'Anulado', caducado: 'Caducado' };
-    const que = (a) => a.tipo === 'plan_pago'
+    const que = (a) => a.tipo === 'gestion_google'
+      ? `Gestión de la ficha de Google · ${(+(a.datos?.cuota_mes ?? a.importe) || 0).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €/mes + IVA · desde ${fd(a.datos?.inicio || a.desde)}`
+      : a.tipo === 'plan_pago'
       ? `Plan de pago · ${Math.round(+a.importe || 0).toLocaleString('es-ES', { useGrouping: 'always' })} € en ${(a.datos?.calendario || []).length} cuotas`
       : `Bonificación de royalty · ${a.datos?.porcentaje ? a.datos.porcentaje + ' %' : a.datos?.importe_mes ? Math.round(+a.datos.importe_mes).toLocaleString('es-ES', { useGrouping: 'always' }) + ' €/mes' : ''} · ${fd(a.desde)} – ${fd(a.hasta)}`;
     const dni = encodeURIComponent(l.dni || '');
     body = `<div class="card"><h3>Acuerdos con el franquiciado</h3>
-      <p class="sub">Pide aquí una bonificación de royalty o un plan de pago. Lo aprueba tu responsable; si necesita documento, después se firma con Synqalia.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px"><a class="btn primary" href="acuerdos.html?nuevo=bonificacion&local=${dni}">Pedir bonificación</a><a class="btn" href="acuerdos.html?nuevo=plan_pago&local=${dni}">Pedir plan de pago</a></div>
+      <p class="sub">Pide aquí una bonificación de royalty, un plan de pago o la gestión de su ficha de Google. Lo aprueba tu responsable; si necesita documento, después se firma con Synqalia.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px"><a class="btn primary" href="acuerdos.html?nuevo=bonificacion&local=${dni}">Pedir bonificación</a><a class="btn" href="acuerdos.html?nuevo=plan_pago&local=${dni}">Pedir plan de pago</a><a class="btn" href="acuerdos.html?nuevo=gestion_google&local=${dni}">Acordar la gestión de la ficha de Google</a></div>
       ${(acs || []).length ? `<table class="lc-t"><thead><tr><th>Número</th><th>Qué</th><th>Estado</th><th>Pedido</th></tr></thead><tbody>
       ${acs.map((a) => `<tr><td class="lc-dni"><a href="acuerdos.html?id=${a.id}">${esc(a.numero || 'Ver')}</a></td><td>${esc(que(a))}${a.datos?.sin_firma ? ' <span class="muted">· sin firma</span>' : ''}</td><td>${esc(EST[a.estado] || a.estado)}</td><td>${esc(fd(a.propuesto_at || a.created_at))}</td></tr>`).join('')}
       </tbody></table>` : '<div class="empty">Aún no hay acuerdos de este salón en Synqalia.</div>'}</div>`;
