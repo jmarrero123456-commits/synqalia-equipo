@@ -23,7 +23,7 @@ const LEEN = new Set(('admin_members adq_resumen com_detalle com_lista com_perso
   + 'mis_burbujas obra_aprobadores prov_reclamaciones_abiertas pyg_locales pyg_red red_maestro retro_locales '
   + 'stock_movs_resumen ver_como_info').split(' '));
 // Escrituras que solo cambian marcas de leído o registros: qué lecturas dejan de valer
-const LEVES = { com_leer: /rpc\/com_/, com_entendido: /rpc\/com_/, marcar_leido: /rpc\/mis_burbujas/, com_apuntar_exportacion: /^$/, audit_ver_como: /^$/, nomina_abrir: /^$/, equipo_margen_py: /^$/ };
+const LEVES = { com_leer: /rpc\/com_/, com_entendido: /rpc\/com_/, marcar_leido: /rpc\/mis_burbujas/, com_apuntar_exportacion: /^$/, exportar_registrar: /^$/, audit_ver_como: /^$/, nomina_abrir: /^$/, equipo_margen_py: /^$/ };
 
 const memoria = new Map();        // clave → { t, estado, cab, texto, req }
 const enCurso = new Map();        // clave → { p, t }
