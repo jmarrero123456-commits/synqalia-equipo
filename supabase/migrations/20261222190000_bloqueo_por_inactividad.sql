@@ -66,7 +66,7 @@ begin
   perform pg_advisory_xact_lock(hashtextextended(p_user::text, 13));
   if not p_codigo and exists (select 1 from seguridad_llaves where user_id = p_user) and not llave_pase(p_user, p_sesion) then
     raise exception 'Confirma antes con una huella o llave que ya tengas' using errcode = '42501'; end if;
-  if not bloqueo_abierto(p_sesion) then raise exception 'Synqalia está bloqueada. Desbloquéala y vuelve a intentarlo.' using errcode = '42501'; end if;
+  if not sesion_abierta(p_sesion) then raise exception 'Synqalia está bloqueada. Desbloquéala y vuelve a intentarlo.' using errcode = '42501'; end if;
   insert into seguridad_llaves(id, user_id, company_id, email, clave, contador, transportes, nombre) values (p_id, p_user, p_company, lower(p_email), p_clave, p_contador, coalesce(p_transportes, '{}'), nom);
   insert into seguridad_pases(sesion, user_id, hasta) values (p_sesion, p_user, now() + interval '10 minutes') on conflict (sesion) do update set hasta = excluded.hasta, user_id = excluded.user_id;
   perform bloqueo_abrir(p_user, p_sesion);
