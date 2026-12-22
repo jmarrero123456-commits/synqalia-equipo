@@ -54,7 +54,7 @@ export async function renderResumenRed(el, sid, ctx) {
   const { data: corte } = verDeuda ? await sb.from('deuda_cortes').select('id,fecha_corte').eq('company_id', co).order('fecha_corte', { ascending: false }).limit(1).maybeSingle() : { data: null };
   const [de, rev, ac, rt] = ids.length ? await Promise.all([
     corte ? sel('deuda_salon', 'local_id,razon_social,franquiciado,deuda_vencida,total_pendiente', (q) => q.eq('corte_id', corte.id)) : [],
-    sel('local_visitas', 'local_id,fecha', (q) => q.eq('tipo', 'revision').eq('mes', mes)),
+    sel('local_visitas', 'local_id,fecha', (q) => q.eq('tipo', 'revision').eq('estado', 'cerrada').eq('mes', mes)),
     sel('local_acciones', 'local_id,fecha_limite', (q) => q.eq('estado', 'pendiente')),
     sb.from('retro_tareas').select('id,local_id,tarea,fecha_limite,estado').eq('company_id', co).eq('responsable_email', yo()).in('estado', ['pendiente', 'en_curso']).order('fecha_limite').then((r) => r.data || []),
   ]) : [[], [], [], []];
@@ -72,12 +72,12 @@ export async function renderResumenRed(el, sid, ctx) {
     <div class="rr-kpis">
       ${k('', isAdmin() ? 'Salones abiertos' : 'Mis salones', abiertos.length, `${abiertos.filter((l) => l.propio).length} propios · ${abiertos.filter((l) => !l.propio).length} franquicias`, 'locales')}
       ${verDeuda ? k(totDeuda > 0 ? 'bad' : '', 'Deuda vencida', eur(totDeuda), corte ? `${conDeuda} salones con deuda · corte ${fd(corte.fecha_corte)}` : 'Aún no hay ningún corte cargado', 'deuda') : ''}
-      ${k(revisados.size < abiertos.length ? '' : '', `Revisión de ${mesTxt}`, `${revisados.size}/${abiertos.length}`, `${abiertos.length - revisados.size} por hacer`, 'seguimiento')}
+      ${k(revisados.size < abiertos.length ? '' : '', `Mensual de ${mesTxt}`, `${revisados.size}/${abiertos.length}`, `${abiertos.length - revisados.size} por hacer`, 'seguimiento')}
       ${k(vencidas ? 'bad' : '', 'Acciones abiertas', ac.length, vencidas ? `${vencidas} vencidas` : 'ninguna vencida', 'seguimiento')}
     </div>
     <div class="rr-two">
       <div class="card"><h3>${isAdmin() ? 'Salones' : 'Mis salones'}</h3>
-        <div style="max-height:calc(100vh - 330px);overflow:auto"><table class="rr-t"><thead><tr><th>Salón</th><th>Marca</th><th>Ciudad</th>${isAdmin() ? '<th>Lo lleva</th>' : ''}${verDeuda ? '<th class="n">Deuda vencida</th>' : ''}<th>Revisión ${esc(mesTxt.slice(0, 3))}</th><th class="n">Acciones</th></tr></thead><tbody>
+        <div style="max-height:calc(100vh - 330px);overflow:auto"><table class="rr-t"><thead><tr><th>Salón</th><th>Marca</th><th>Ciudad</th>${isAdmin() ? '<th>Lo lleva</th>' : ''}${verDeuda ? '<th class="n">Deuda vencida</th>' : ''}<th>Mensual ${esc(mesTxt.slice(0, 3))}</th><th class="n">Acciones</th></tr></thead><tbody>
         ${abiertos.map((l) => { const dv = deudaDe(l.id); const na = ac.filter((a) => a.local_id === l.id).length; return `<tr data-l="${l.id}"><td><b>${esc(l.nombre)}</b></td><td>${esc(l.marca || '')}</td><td>${esc(l.ciudad || l.provincia || '')}</td>${isAdmin() ? `<td>${esc(l.responsable || '')}</td>` : ''}${verDeuda ? `<td class="n ${dv > 0 ? 'bad' : ''}">${l.propio ? '' : dv ? eur(dv) : '—'}</td>` : ''}<td>${revisados.has(l.id) ? '✓' : '<span class="muted">pendiente</span>'}</td><td class="n">${na || ''}</td></tr>`; }).join('') || `<tr><td colspan="7"><div class="empty">${isAdmin() ? 'No hay salones abiertos en este grupo.' : 'No tienes salones asignados. Jaime los asigna en la ficha de cada local («Lo lleva»).'}</div></td></tr>`}
         </tbody></table></div></div>
       <div style="display:grid;gap:14px">
