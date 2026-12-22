@@ -134,7 +134,7 @@ export async function renderLista(el, sid, ctx) {
     el.querySelector('#tr-n').textContent = vis.length === filas.length ? `${filas.length} trabajadores` : `${vis.length} de ${filas.length} trabajadores`;
     el.querySelectorAll('tr[data-t]').forEach((tr) => tr.onclick = () => { F.sel = +tr.dataset.t; renderLista(el, sid, C); el.scrollTop = 0; });
   };
-  el.innerHTML = `<div class="page">${C.headHtml('Trabajadores', 'Ficha de cada trabajador con sus nóminas. Hoy: Provalliance Canarias, 2026. Solo lo ves tú.', '<button class="btn" id="tr-pre">Prenómina</button> <button class="btn" id="tr-sis">Sistemas de comisión</button> <button class="btn" id="tr-irpf">Nóminas para IRPF (Zottelo)</button> <button class="btn" id="tr-carga">Cargar nóminas</button>')}
+  el.innerHTML = `<div class="page">${C.headHtml('Trabajadores', 'Ficha de cada trabajador con sus nóminas. Hoy: Provalliance Canarias, 2026. Solo lo ves tú.', '<button class="btn" id="tr-pre">Comisiones</button> <button class="btn" id="tr-sis">Sistemas de comisión</button> <button class="btn" id="tr-irpf">Nóminas para IRPF (Zottelo)</button> <button class="btn" id="tr-carga">Cargar nóminas</button>')}
     ${T.length ? `<div class="tr-k"><div><div class="t">Trabajadores</div><div class="v">${nf(T.length, 0)}</div></div><div><div class="t">Nóminas</div><div class="v">${nf(fin.length, 0)}</div></div><div><div class="t">Comisiones en nómina</div><div class="v">${eur(totCom)}</div></div><div><div class="t">Sustituidas por un correo posterior</div><div class="v">${nf(N.length - fin.length, 0)}</div></div></div>
     <div class="tr-bar"><input class="input" id="tr-q" placeholder="Buscar por nombre, DNI o salón…" value="${esc(F.q || '')}" style="min-width:280px"><span class="sub" id="tr-n"></span></div>
     <div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Trabajador</th><th class="l">DNI</th><th class="l">Centro en la nómina</th><th class="l">Salón</th><th>Nóminas</th><th class="l">Última</th><th>Comisiones 2026</th><th>Sustituidas</th><th class="l">Sistema</th><th>Incidencias</th><th>Nóminas por confirmar</th></tr></thead><tbody id="tr-body"></tbody></table></div>`
@@ -571,7 +571,9 @@ function renderPrenomina(el, sid, D, X) {
   const F = C.S.trF;
   // Meses de nómina posibles: el siguiente a cada mes con ventas cargadas.
   const meses = [...new Set(X.CM.map((c) => mesSig(c.mes)))].sort().reverse().slice(0, 6);
-  if (!F.preMes || !meses.includes(F.preMes)) F.preMes = meses[0];
+  // Por defecto, la última nómina cuyo mes de venta ya está cerrado (hoy: comisión de noviembre, nómina de diciembre).
+  const hoyMes = new Date().toISOString().slice(0, 7);
+  if (!F.preMes || !meses.includes(F.preMes)) F.preMes = meses.find((m) => mesAnt(m).slice(0, 7) < hoyMes) || meses[0];
   const todasF = F.preMes ? filasPrenomina(D, X, F.preMes) : [];
   const socs = [...new Set(todasF.map((f) => f.empresa || ''))].sort((a, b) => socTxt(a).localeCompare(socTxt(b), 'es'));
   if (F.preSoc != null && !socs.includes(F.preSoc)) F.preSoc = null;
@@ -604,9 +606,9 @@ function renderPrenomina(el, sid, D, X) {
   const pie = vis.length ? `<tfoot><tr><td class="l"><b>Total · ${nf(vis.length, 0)} trabajadores</b></td>${conSalon ? '<td></td>' : ''}<td><b>${eur(totV.serv)}</b></td><td><b>${eur(totV.prod)}</b></td><td><b>${eur(tot.cs)}</b></td><td><b>${eur(tot.cp)}</b></td><td><b>${eur(tot.inc + tot.ajI)}</b></td><td><b>${eur(tot.total)}</b></td><td><b>${eur(totRR)}</b></td><td></td><td></td></tr></tfoot>` : '';
   const opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(t)}</option>`;
   const nA3 = (cif) => (D.A3 || []).filter((p) => p.empresa_cif === cif).length;
-  el.innerHTML = `<div class="page">${C.headHtml('Prenómina para RRHH', 'Propuesta para revisar. No se envía a nadie desde aquí.', '<button class="btn" id="pn-csv">Descargar para Excel</button> <button class="btn" id="pn-back">‹ Volver</button>')}
+  el.innerHTML = `<div class="page">${C.headHtml(F.preMes ? `Comisiones de ${mesTxt(venta).toLowerCase()} · nómina de ${mesTxt(F.preMes).toLowerCase()}` : 'Comisiones', 'Cálculo de Synqalia comparado con el archivo de variables de RRHH. Solo lo ves tú; no se envía a nadie desde aquí.', '<button class="btn" id="pn-csv">Descargar para Excel</button> <button class="btn" id="pn-back">‹ Volver</button>')}
     ${F.preMes ? `<div class="pn-bar">
-      <label>Nómina<select id="pn-mes">${meses.map((m) => opt(m, `${mesTxt(m)} (ventas de ${mesTxt(mesAnt(m)).toLowerCase()})`, F.preMes)).join('')}</select></label>
+      <label>Mes de las comisiones<select id="pn-mes">${meses.map((m) => opt(m, `${mesTxt(mesAnt(m))}${mesAnt(m).slice(0, 7) < hoyMes ? '' : ' (en curso)'} · nómina de ${mesTxt(m).toLowerCase()}`, F.preMes)).join('')}</select></label>
       <label>Sociedad<select id="pn-soc">${opt('*', 'Todas', F.preSoc == null ? '*' : '')}${socs.map((c) => opt(c, socTxt(c), F.preSoc)).join('')}</select></label>
       <label>Salón<select id="pn-sal">${opt('', `Todos (${salones.length})`, F.preSalon || '')}${[...salones].sort((x, y) => x.localeCompare(y, 'es')).map((x) => opt(x, x, F.preSalon)).join('')}</select></label>
       <label>Comparación con RRHH<select id="pn-ver">${opt('', 'Todos', F.preVer || '')}${[['ok', 'Coinciden'], ['dif', 'No coinciden'], ['pend', 'RRHH paga sin cálculo'], ['na', 'Sin comisión'], ['sin', 'Falta el archivo de RRHH']].map(([k, t]) => opt(k, `${t} (${nVer(k, filas)})`, F.preVer || '')).join('')}</select></label>
@@ -620,7 +622,7 @@ function renderPrenomina(el, sid, D, X) {
     </tbody></table></div></details>
     <div class="tr-wrap"><table class="tr-t pn-t"><thead><tr><th class="l">Trabajador</th>${conSalon ? '<th class="l">Salón</th>' : ''}<th>Servicios sin IVA</th><th>Productos sin IVA</th><th>Com. servicios</th><th>Com. productos</th><th>Incentivos y ajustes</th><th>Total</th><th>RRHH</th><th class="l">Comparación</th><th class="l">Notas</th></tr></thead><tbody>${body}</tbody>${pie}</table></div>
     <p class="sub" style="margin-top:8px">Sin sistema comprobado la comisión queda «Pendiente»: no se calcula con una tabla supuesta. Pulsa un trabajador para abrir su ficha; ✓ lo marca como verificado a mano.</p>`
-    : '<div class="card"><div class="empty">Aún no hay ventas cargadas para preparar una prenómina.</div></div>'}
+    : '<div class="card"><div class="empty">Aún no hay ventas cargadas para calcular comisiones.</div></div>'}
   </div>`;
   C.bindMenu?.(el);
   el.querySelector('#pn-back').onclick = () => { F.vista = null; D.refrescar(); };
