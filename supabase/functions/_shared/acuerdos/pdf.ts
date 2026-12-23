@@ -59,6 +59,9 @@ export const eurosEnLetras = (x: unknown) => {
   return `${ap(enLetras(e))} euro${e === 1 ? '' : 's'}${c ? ` con ${ap(enLetras(c))} céntimo${c === 1 ? '' : 's'}` : ''}`;
 };
 
+// «DNI», «NIE» o, si es extranjero (pasaporte, cédula…), «documento de identidad»
+export const docDe = (n?: string) => { const k = String(n || '').toUpperCase().replace(/[\s./-]/g, ''); return !k || /^[\dKLM]\d{7}[A-Z]$/.test(k) ? 'DNI' : /^[XYZ]\d{7}[A-Z]$/.test(k) ? 'NIE' : 'documento de identidad'; };
+
 // Valores que la plantilla puede usar: {{franquiciado.sociedad}}, {{importe}}, {{tabla_cuotas}}…
 export function valores(a: Acuerdo, c: Compania): Record<string, string> {
   const d = a.datos || {};
@@ -78,12 +81,13 @@ export function valores(a: Acuerdo, c: Compania): Record<string, string> {
     objetivos_texto: objetivosTexto(d),
   };
   for (const k of ['sociedad', 'cif', 'domicilio', 'representante', 'dni']) v['franquiciado.' + k] = f[k] || `[${k.toUpperCase()}]`;
+  v['franquiciado.rep_domicilio'] = f.rep_domicilio || '[DOMICILIO DEL REPRESENTANTE]';
   // Partes, contrato y calendario con la redacción de los planes de pago ya firmados
   const fis = f.tipo === 'fisica';
   v['franquiciado.corto'] = fis ? (f.sociedad || f.representante || 'el Franquiciado') : 'el Franquiciado';
   v['franquiciado.intro'] = fis
     ? `${f.sociedad || f.representante || '[NOMBRE]'}, mayor de edad, con domicilio en ${f.domicilio || '[DOMICILIO]'}, provisto de NIF ${f.dni || f.cif || '[NIF]'}, actuando en su propio nombre y derecho`
-    : `${f.sociedad || '[SOCIEDAD]'}, con CIF ${f.cif || '[CIF]'} y domicilio social en ${f.domicilio || '[DOMICILIO]'}, representada por ${f.representante || '[REPRESENTANTE]'}, con DNI ${f.dni || '[DNI]'}`;
+    : `${f.sociedad || '[SOCIEDAD]'}, con CIF ${f.cif || '[CIF]'} y domicilio social en ${f.domicilio || '[DOMICILIO]'}, representada por ${f.representante || '[REPRESENTANTE]'}, con ${docDe(f.dni)} ${f.dni || '[DNI]'}${f.rep_domicilio ? ' y domicilio en ' + f.rep_domicilio : ''}`;
   v['compania.intro'] = `${c.nombre || '[COMPAÑÍA]'}, con CIF ${c.cif || '[CIF]'} y domicilio social en ${c.domicilio || '[DOMICILIO]'}, representada por ${v['compania.firmante']}${c.firmante_cargo ? ', en calidad de ' + c.firmante_cargo : ''}`;
   v['contrato.fecha'] = d.contrato_fecha ? fecha(d.contrato_fecha) : '[FECHA DEL CONTRATO]';
   v['contrato.situacion'] = d.contrato_fin
@@ -224,11 +228,12 @@ function bloqueFirmas(m: Maqueta, a: Acuerdo, c: Compania, v: Record<string, str
   const fis = f.tipo === 'fisica';
   const partes: { parte: CajaFirma['parte']; titulo: string; lineas: string[] }[] = [
     { parte: 'compania', titulo: 'Por la Compañía', lineas: [v['compania.firmante'], c.firmante_cargo || '', c.nombre || ''] },
-    { parte: 'franquiciado', titulo: 'Por el Franquiciado', lineas: fis ? [f.sociedad || f.representante || '', '', ''] : [f.representante || '', '', f.sociedad || ''] },
+    { parte: 'franquiciado', titulo: 'Por el Franquiciado', lineas: [fis ? f.sociedad || f.representante || '' : f.representante || '', f.dni ? `${docDe(f.dni)} ${f.dni}` : '', (fis ? f.domicilio : f.rep_domicilio) || '', fis ? '' : f.sociedad || ''] },
   ];
   m.y -= 14;
-  m.sitio(ALTO_CAJA + 70);
+  m.sitio(ALTO_CAJA + 100);
   const col = (ANCHO - 30) / 2, y0 = m.y;
+  let fondo = y0 - 16 - ALTO_CAJA - 50;
   partes.forEach((p, i) => {
     const x = M + i * (col + 30);
     m.pag.drawText(ansi(p.titulo), { x, y: y0 - 9, size: 9, font: m.neg, color: tinta });
@@ -240,9 +245,10 @@ function bloqueFirmas(m: Maqueta, a: Acuerdo, c: Compania, v: Record<string, str
         m.pag.drawText(t, { x, y, size: 8.5, font: k ? m.reg : m.neg, color: k ? gris : tinta }); y -= 11;
       }
     });
+    fondo = Math.min(fondo, y - 6);
     sobre?.cajas.push({ parte: p.parte, pag: m.pdf.getPageCount() - 1, x, y: base + 2, w: col, h: ALTO_CAJA });
   });
-  m.y = y0 - 16 - ALTO_CAJA - 50;
+  m.y = fondo;
 }
 
 // anexo: plantilla que va en página aparte después de las firmas (p. ej. la guía de alta en Google)
