@@ -233,7 +233,7 @@ const eur = (n) => (n == null || n === '' ? '—' : new Intl.NumberFormat('es-ES
 const fd = (d) => (d ? new Date(String(d).length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('es-ES') : '');
 const fh = (d) => (d ? new Date(d).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '');
 const primeroMesSig = () => { const x = new Date(); x.setMonth(x.getMonth() + 1, 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-01`; };
-const TIPO = { plan_pago: 'Plan de pago', bonificacion: 'Bonificación de royalty', gestion_google: 'Gestión de la ficha de Google', renovacion: 'Renovación de contrato' };
+const TIPO = { plan_pago: 'Plan de pago', bonificacion: 'Bonificación de royalty', gestion_google: 'Gestión de la ficha de Google', renovacion: 'Renovación de contrato', conjunto: 'Acuerdo conjunto' };
 const EST = {
   borrador: ['Borrador', '#5B6675', '#EEF1F5'], pendiente: ['Pendiente de aprobar', '#8A4B08', '#FFF1DC'], devuelto: ['Devuelto para cambios', '#8A4B08', '#FFF1DC'],
   rechazado: ['Rechazado', '#B4233A', '#FCE8EC'], aprobado: ['Aprobado', '#0F5F58', '#E6F4F1'], en_firma: ['En firma', '#1D4ED8', '#E7EEFE'],
@@ -247,7 +247,7 @@ const ERRS = {
   firmante_no_valido: 'Revisa el nombre y el correo de los firmantes.', ya_decidido: 'Este acuerdo ya está decidido.', no_listo: 'El documento aún se está generando. Espera unos segundos.',
   falta_legal: 'Antes de enviarla a firmar, Legal tiene que dar el visto bueno a la renovación.', falta_duracion: 'Falta la duración de la renovación.',
   falta_inicio: 'Falta la fecha de inicio de la renovación.', falta_royalty: 'Falta el royalty de la renovación.', falta_local: 'Elige el salón de la lista.',
-  falta_nota: 'Escribe qué hay que cambiar.', no_editable: 'Ya se ha enviado a firmar: no se puede cambiar.', texto_largo: 'El texto es demasiado largo.',
+  falta_nota: 'Escribe qué hay que cambiar.', falta_periodo: 'Falta el periodo de la bonificación de royalty.', falta_importe: 'Falta la deuda reconocida.', no_editable: 'Ya se ha enviado a firmar: no se puede cambiar.', texto_largo: 'El texto es demasiado largo.',
 };
 const errTxt = (e) => { const m = String(e?.message || e); const k = Object.keys(ERRS).find((x) => m.includes(x)); return k ? ERRS[k] : m; };
 const main = $('#main');
@@ -316,7 +316,7 @@ async function init() {
   };
   const qs = new URLSearchParams(location.search), id = +qs.get('id');
   // Desde la ficha del salón: acuerdos.html?nuevo=bonificacion&local=LC-01190
-  if (!id && qs.get('nuevo')) { $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === 'nuevo')); return formulario(null, { tipo: ['plan_pago', 'gestion_google', 'renovacion'].includes(qs.get('nuevo')) ? qs.get('nuevo') : 'bonificacion', dni: qs.get('local') || '' }); }
+  if (!id && qs.get('nuevo')) { $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === 'nuevo')); return formulario(null, { tipo: ['plan_pago', 'gestion_google', 'renovacion', 'conjunto'].includes(qs.get('nuevo')) ? qs.get('nuevo') : 'bonificacion', dni: qs.get('local') || '' }); }
   id ? ver(id) : ir('lista');
 }
 let DENTRO = false, VISTA = '';
@@ -342,7 +342,7 @@ async function lista() {
     ${porDecidir.length ? `<div class="card" style="overflow-x:auto"><h2>Te toca decidir · ${porDecidir.length}</h2><table><thead><tr><th>Tipo</th><th>Franquiciado · salón</th><th>Propuesto</th><th></th></tr></thead><tbody>${porDecidir.map((a) => `<tr class="click" data-id="${a.id}"><td><b>${TIPO[a.tipo]}</b></td><td>${esc(a.franquiciado?.sociedad || '')}<div class="msg">${salon(a)}</div></td><td>${esc(nombreDe(a.propuesto_por))}<div class="msg">${fd(a.created_at)}</div></td><td class="n"><button class="b ok">Estudiar y decidir</button></td></tr>`).join('')}</tbody></table></div>` : ''}
     <div class="card" style="overflow-x:auto">${porDecidir.length ? '<h2>Todos los acuerdos</h2>' : ''}${data.length ? `<table><thead><tr><th>Número</th><th>Tipo</th><th>Franquiciado · salón</th><th class="n">Importe</th><th>Estado</th><th>Propuesto</th></tr></thead><tbody>
     ${data.map((a) => `<tr class="click" data-id="${a.id}"><td><b>${esc(a.numero || '—')}</b></td><td>${TIPO[a.tipo]}</td><td>${esc(a.franquiciado?.sociedad || '')}<div class="msg">${salon(a)}</div></td>
-      <td class="n">${a.tipo === 'plan_pago' ? eur(a.importe) : a.tipo === 'gestion_google' ? eur(a.importe) + '/mes' : a.tipo === 'renovacion' ? (+a.importe ? eur(a.importe) : '—') : esc(fd(a.desde) + ' – ' + fd(a.hasta))}</td><td>${pill(a.estado)}</td><td>${esc(nombreDe(a.propuesto_por))}<div class="msg">${fd(a.created_at)}</div></td></tr>`).join('')}
+      <td class="n">${a.tipo === 'plan_pago' ? eur(a.importe) : a.tipo === 'gestion_google' ? eur(a.importe) + '/mes' : a.tipo === 'renovacion' ? (+a.importe ? eur(a.importe) : '—') : a.tipo === 'conjunto' ? eur(a.importe) : esc(fd(a.desde) + ' – ' + fd(a.hasta))}</td><td>${pill(a.estado)}</td><td>${esc(nombreDe(a.propuesto_por))}<div class="msg">${fd(a.created_at)}</div></td></tr>`).join('')}
     </tbody></table>` : '<p class="msg">Aún no hay acuerdos. Pulsa «Nuevo acuerdo» para proponer un plan de pago o una bonificación.</p>'}</div>`;
   $('#nuevo').onclick = () => { DENTRO = true; ir('nuevo'); };
   $$('tr[data-id]').forEach((r) => r.onclick = (e) => { if (e.target.closest('a')) return; DENTRO = true; ver(+r.dataset.id); });
@@ -401,7 +401,8 @@ function formulario(a, pre = {}) {
     <div class="tabs" style="margin-top:14px"><label><input type="radio" name="tipo" value="plan_pago" ${tipo0 === 'plan_pago' ? 'checked' : ''}>Plan de pago de deuda</label>
     <label><input type="radio" name="tipo" value="bonificacion" ${tipo0 === 'bonificacion' ? 'checked' : ''}>Bonificación de royalty</label>
     <label><input type="radio" name="tipo" value="gestion_google" ${tipo0 === 'gestion_google' ? 'checked' : ''}>Gestión de la ficha de Google</label>
-    <label><input type="radio" name="tipo" value="renovacion" ${tipo0 === 'renovacion' ? 'checked' : ''}>Renovación de contrato de franquicia</label></div></div>
+    <label><input type="radio" name="tipo" value="renovacion" ${tipo0 === 'renovacion' ? 'checked' : ''}>Renovación de contrato de franquicia</label>
+    <label><input type="radio" name="tipo" value="conjunto" ${tipo0 === 'conjunto' ? 'checked' : ''}>Acuerdo conjunto (deuda, plan y bonificación)</label></div></div>
     <div class="card"><h2>Franquiciado y salón</h2><div class="grid">
       <label class="f">Firma como<select id="ftipo"><option value="sociedad" ${f.tipo !== 'fisica' ? 'selected' : ''}>Sociedad</option><option value="fisica" ${f.tipo === 'fisica' ? 'selected' : ''}>Persona física (en su propio nombre)</option></select></label>
       <label class="f">Sociedad (o nombre, si es persona física)<input id="sociedad" value="${esc(f.sociedad)}"></label>
@@ -418,6 +419,13 @@ function formulario(a, pre = {}) {
       <label class="f">Contrato resuelto el (vacío si sigue vigente)<input id="cfin" type="date" value="${esc(d.contrato_fin || '')}"></label>
       <label class="f" style="grid-column:1/-1" ${ADMIN ? '' : 'hidden'}>Empresa del grupo con la que tiene el contrato (firma el acuerdo)<select id="franq"><option value="">— Elige la sociedad —</option>${SOCS.map((x) => `<option value="${esc(x.codigo)}" ${x.codigo === d.franquiciador ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></label></div></div>
       <p class="msg" id="faltan" style="margin:8px 0 0;color:var(--warn)"></p>
+    <div class="card" id="acj" hidden><h2>Acuerdo conjunto</h2>
+      <p class="msg" style="margin-top:0">Un solo acuerdo con tres partes: la deuda reconocida con su bonificación (quita), el plan de pago de lo que queda y, si la hay, la bonificación del royalty (más abajo; déjala vacía si no aplica).</p>
+      <div class="grid"><label class="f">Bonificación de la deuda (%)<input id="qpct" type="number" step="0.5" min="0" max="100" placeholder="%"></label>
+      <div class="f">Deuda que paga<b id="apagar" style="font-size:18px;color:var(--ink)">—</b></div></div>
+      <label style="display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:14.5px"><input type="checkbox" id="vq" ${d.vinc_quita === false ? '' : 'checked'} style="width:20px;height:20px;margin-top:1px"><span><b>Si incumple una cuota, pierde la bonificación de la deuda</b><br><span class="msg">Vuelve a deber la deuda entera, menos lo que ya haya pagado.</span></span></label>
+      <label style="display:flex;gap:10px;align-items:flex-start;margin-top:8px;font-size:14.5px"><input type="checkbox" id="vr" ${d.vinc_royalty === false ? '' : 'checked'} style="width:20px;height:20px;margin-top:1px"><span><b>Si incumple una cuota, pierde la bonificación del royalty</b><br><span class="msg">Desde el mes del incumplimiento.</span></span></label>
+      <div class="kp" id="acjk" style="margin-top:12px"></div></div>
     <div class="card" id="pp"><h2>Deuda y calendario</h2><div class="grid">
       <label class="f">Deuda reconocida (€)<input id="importe" type="number" step="0.01" min="0" value="${esc(a?.importe ?? '')}"></label>
       <label class="f">Pago inicial (€)<input id="entrada" type="number" step="0.01" min="0" value="${esc(d.entrada ?? 0)}"></label>
@@ -532,9 +540,10 @@ function formulario(a, pre = {}) {
     $('#faltan').innerHTML = faltan.length || enFicha ? `${esc(enFicha)} ${faltan.length ? 'Falta: ' + esc(faltan.join(', ')) + '. ' : ''}<a href="${fichaUrl(id, 'franquiciado')}" target="_blank" rel="noopener">Completar en la ficha del franquiciado</a>. El DNI${auto ? ' y el NIF' : ''} no se guardan en la ficha: escríbelos aquí y se recordarán para el siguiente acuerdo.` : '';
   }
   const tipo = () => $('input[name=tipo]:checked').value;
-  const cambiaTipo = () => { $('#pp').hidden = tipo() !== 'plan_pago'; $('#br').hidden = tipo() !== 'bonificacion'; $('#gg').hidden = tipo() !== 'gestion_google'; $('#infG').hidden = tipo() !== 'gestion_google';
+  const cambiaTipo = () => { const cj = tipo() === 'conjunto'; $('#pp').hidden = tipo() !== 'plan_pago' && !cj; $('#br').hidden = tipo() !== 'bonificacion' && !cj; $('#acj').hidden = !cj;
+    $('#quita').closest('label').firstChild.textContent = cj ? 'Bonificación de la deuda (quita, €)' : 'Descuento si lo paga (quita, €)'; if (cj) setTimeout(regen); $('#gg').hidden = tipo() !== 'gestion_google'; $('#infG').hidden = tipo() !== 'gestion_google';
     $('#rc').hidden = tipo() !== 'renovacion'; $('#cfin').closest('label').hidden = tipo() === 'renovacion';
-    $('#confirma').closest('label').hidden = ['gestion_google', 'renovacion'].includes(tipo()); if (['gestion_google', 'renovacion'].includes(tipo())) $('#confirma').checked = true;
+    $('#confirma').closest('label').hidden = ['gestion_google', 'renovacion', 'conjunto'].includes(tipo()); if (['gestion_google', 'renovacion', 'conjunto'].includes(tipo())) $('#confirma').checked = true;
     if (tipo() === 'gestion_google') fichaGoogle(); if (tipo() === 'renovacion') contratoActual(); };
   // Renovación: fecha de fin = inicio + años − 1 día; y el contrato vigente del salón para comparar
   const finRc = () => { const n = +$('#rcdur').value, i = $('#rcini').value; if (!(n > 0) || !i) { $('#rcfin').value = ''; return; }
@@ -580,7 +589,7 @@ function formulario(a, pre = {}) {
     const suma = cal.reduce((s, c) => s + +c.importe, 0) + +($('#entrada').value || 0);
     box.innerHTML = `<table><thead><tr><th>Cuota</th><th>Vence</th><th class="n">Importe (€)</th></tr></thead><tbody>
       ${cal.map((c, i) => `<tr><td>${i + 1}</td><td><input type="date" data-i="${i}" data-k="vence" value="${c.vence}" style="max-width:170px"></td><td class="n"><input type="number" step="0.01" data-i="${i}" data-k="importe" value="${c.importe}" style="max-width:130px;text-align:right"></td></tr>`).join('')}
-      <tr><td colspan="2"><b>Entrada + cuotas</b></td><td class="n"><b style="color:${Math.abs(suma - +$('#importe').value) > 0.05 ? 'var(--bad)' : 'inherit'}">${eur(suma)}</b></td></tr></tbody></table>`;
+      <tr><td colspan="2"><b>Entrada + cuotas</b></td><td class="n"><b style="color:${Math.abs(suma - aPagar()) > 0.05 ? 'var(--bad)' : 'inherit'}">${eur(suma)}</b></td></tr></tbody></table>`;
     $$('input[data-i]', box).forEach((x) => x.onchange = () => { cal[+x.dataset.i][x.dataset.k] = x.dataset.k === 'importe' ? +x.value : x.value; pintaCal(); });
   };
   let fac = (d.facturas || []).map((x) => ({ ...x }));
@@ -596,16 +605,30 @@ function formulario(a, pre = {}) {
     const fs = $('#facsum'); if (fs) fs.onclick = () => { $('#importe').value = tot.toFixed(2); regen(); };
   };
   pintaFac();
-  const regen = () => { cal = calendario($('#importe').value, $('#entrada').value, +$('#ncuotas').value, $('#primera').value); pintaCal(); };
+  // Conjunto: el plan es de la deuda menos la quita
+  const aPagar = () => Math.max(0, (+$('#importe').value || 0) - (tipo() === 'conjunto' ? +$('#quita').value || 0 : 0));
+  const regen = () => { cal = calendario(aPagar(), $('#entrada').value, +$('#ncuotas').value, $('#primera').value); pintaCal(); resumenCj(); };
+  function resumenCj() {
+    if (tipo() !== 'conjunto') return;
+    const tot = +$('#importe').value || 0, q = +$('#quita').value || 0;
+    $('#apagar').textContent = eur(aPagar());
+    $('#acjk').innerHTML = `<div>Deuda reconocida<b>${eur(tot)}</b></div><div>Bonificación de la deuda<b>${eur(q)}</b><span>${tot ? (q / tot * 100).toFixed(1).replace('.', ',') + ' %' : ''}</span></div><div>Cobramos<b>${eur(aPagar())}</b><span>${cal.length ? (+$('#entrada').value ? 'entrada + ' : '') + cal.length + ' cuotas' : ''}</span></div>`;
+  }
+  $('#qpct').onchange = () => { const pc = +$('#qpct').value; if (pc >= 0 && +$('#importe').value) { $('#quita').value = (Math.round(+$('#importe').value * pc) / 100).toFixed(2); regen(); } };
+  $('#quita').onchange = () => { $('#qpct').value = ''; regen(); };
   ['#importe', '#entrada', '#ncuotas', '#primera'].forEach((s) => $(s).onchange = () => { if (s === '#entrada' || s === '#importe') $('#entpct').value = ''; regen(); });
-  $('#entpct').onchange = () => { const pc = +$('#entpct').value; if (pc >= 0 && +$('#importe').value) { $('#entrada').value = (Math.round(+$('#importe').value * pc) / 100).toFixed(2); regen(); } };
+  $('#entpct').onchange = () => { const pc = +$('#entpct').value; if (pc >= 0 && aPagar()) { $('#entrada').value = (Math.round(aPagar() * pc) / 100).toFixed(2); regen(); } };
   pintaCal();
   const recoger = (borrador) => {
     const t = tipo(), v = (s) => $(s).value.trim();
     const p = { id: a?.id || null, tipo: t, borrador, local_id: localId, local_nombre: v('#local'), tercero_x3: v('#x3'),
       franquiciado: { tipo: $('#ftipo').value, sociedad: v('#sociedad'), cif: v('#cif'), domicilio: v('#domicilio'), representante: v('#representante'), dni: v('#dni'), email: v('#email').toLowerCase(), movil: v('#movil') },
       datos: { texto: $('#texto').hidden ? null : ($('#texto').value.trim() || null), condiciones: v('#condiciones'), salon_direccion: v('#sdir'), contrato_fecha: v('#cfecha') || null, contrato_fin: v('#cfin') || null, franquiciador: $('#franq').value || null, sin_firma: !$('#confirma').checked } };
-    if (t === 'plan_pago') Object.assign(p, { importe: +v('#importe') || null }), Object.assign(p.datos, { entrada: +v('#entrada') || 0, calendario: cal, detalle_deuda: v('#detalle'), forma_pago: v('#forma'), quita: +v('#quita') || 0,
+    if (t === 'conjunto') Object.assign(p, { importe: +v('#importe') || null, desde: v('#desde') || null, hasta: v('#hasta') || null }), Object.assign(p.datos, { sin_firma: false,
+      entrada: +v('#entrada') || 0, calendario: cal, detalle_deuda: v('#detalle'), forma_pago: v('#forma'), quita: +v('#quita') || 0,
+      facturas: fac.filter((x) => x.numero || x.importe), iban: v('#iban'), jurisdiccion: v('#juris'),
+      porcentaje: +v('#pct') || null, importe_mes: +v('#imes') || null, motivo: v('#motivo'), vinc_quita: $('#vq').checked, vinc_royalty: $('#vr').checked });
+    else if (t === 'plan_pago') Object.assign(p, { importe: +v('#importe') || null }), Object.assign(p.datos, { entrada: +v('#entrada') || 0, calendario: cal, detalle_deuda: v('#detalle'), forma_pago: v('#forma'), quita: +v('#quita') || 0,
       facturas: fac.filter((x) => x.numero || x.importe), iban: v('#iban'), jurisdiccion: v('#juris') });
     else if (t === 'gestion_google') Object.assign(p, { importe: +v('#ggcuota') || null, desde: v('#gginicio') || null, hasta: null }), Object.assign(p.datos, { sin_firma: false, cuota_mes: +v('#ggcuota') || null, inicio: v('#gginicio') || null,
       dia_pago: +v('#ggdia') || 15, iban: v('#ggiban'), ficha_nombre: v('#ggficha'), ficha_enlace: v('#ggenlace'), cuenta_gestion: v('#ggcuenta'), jurisdiccion: v('#ggjuris'), respuestas_auto: $('#ggauto').checked });
@@ -618,7 +641,9 @@ function formulario(a, pre = {}) {
   const valida = (p) => {
     if (!p.franquiciado.sociedad) return 'Falta la sociedad del franquiciado.';
     if (ADMIN && SOCS.length && !p.datos.franquiciador && !p.datos.sin_firma) return 'Elige la empresa del grupo con la que el franquiciado tiene el contrato.';
-    if (p.tipo === 'plan_pago' && (!p.importe || !p.datos.calendario.length)) return 'Falta el importe o el calendario.';
+    if (['plan_pago', 'conjunto'].includes(p.tipo) && (!p.importe || !p.datos.calendario.length)) return 'Falta el importe o el calendario.';
+    if (p.tipo === 'conjunto' && p.datos.quita > p.importe) return 'La bonificación de la deuda no puede ser mayor que la deuda.';
+    if (p.tipo === 'conjunto' && (p.datos.porcentaje || p.datos.importe_mes) && (!p.desde || !p.hasta || p.desde > p.hasta)) return 'Revisa el periodo de la bonificación del royalty.';
     if (['gestion_google', 'renovacion'].includes(p.tipo) && !p.local_id) return 'Elige el salón de la lista.';
     if (p.tipo === 'renovacion' && (p.datos.royalty == null || !p.datos.duracion || !p.datos.inicio)) return 'Falta el royalty, la duración o la fecha de inicio.';
     if (p.tipo === 'renovacion' && p.datos.bonif_pct && !p.datos.bonif_hasta) return 'Pon hasta cuándo dura la bonificación.';
@@ -700,7 +725,9 @@ async function ver(id) {
   const nomF = new Map((fs || []).map((x) => [x.id, x.nombre]));
   let h = `<div class="card"><div class="row" style="justify-content:space-between"><div><p class="sub">${TIPO[a.tipo]}${a.numero ? ' · ' + esc(a.numero) : ''}</p>
     <h1>${esc(f.sociedad || 'Sin franquiciado')}</h1><p class="sub">${esc(a.local_nombre || '')}${a.tercero_x3 ? ' · X3 ' + esc(a.tercero_x3) : ''}${d.franquiciador && EDITOR ? ' · firma con ' + esc(socDe(d.franquiciador)?.nombre || d.franquiciador) : ''}</p></div>${pill(a.estado)}</div>
-    <div class="kp" style="margin-top:14px">${a.tipo === 'plan_pago'
+    <div class="kp" style="margin-top:14px">${a.tipo === 'conjunto'
+      ? `<div>Deuda reconocida<b>${eur(a.importe)}</b></div><div>Bonificación de la deuda<b>${eur(d.quita || 0)}</b></div><div>Cobramos<b>${eur((+a.importe || 0) - (+d.quita || 0))}</b><span>${+d.entrada ? 'entrada + ' : ''}${(d.calendario || []).length} cuotas desde ${fd(d.calendario?.[0]?.vence)}</span></div><div>Bonificación de royalty<b>${d.porcentaje ? d.porcentaje + ' %' : d.importe_mes ? eur(d.importe_mes) + '/mes' : 'No'}</b>${a.desde ? `<span>${fd(a.desde)} – ${fd(a.hasta)}</span>` : ''}</div><div>Si incumple una cuota<b style="font-size:13.5px">${[d.vinc_quita !== false && +d.quita ? 'pierde la quita' : '', d.vinc_royalty !== false && (d.porcentaje || d.importe_mes) ? 'pierde la bonificación' : ''].filter(Boolean).join(' y ') || 'solo vence el plan'}</b></div>`
+      : a.tipo === 'plan_pago'
       ? `<div>Deuda reconocida<b>${eur(a.importe)}</b></div><div>Entrada<b>${eur(d.entrada || 0)}</b></div><div>Cuotas<b>${(d.calendario || []).length}</b></div><div>Primera cuota<b>${fd(d.calendario?.[0]?.vence)}</b></div>`
       : a.tipo === 'gestion_google'
       ? `<div>Cuota<b>${eur(d.cuota_mes)}/mes + IVA</b></div><div>Desde<b>${fd(d.inicio)}</b></div><div>Respuestas 4-5★<b>${d.respuestas_auto === false ? 'Manuales' : 'Automáticas'}</b></div><div>Ficha<b>${d.ficha_enlace ? `<a href="${esc(d.ficha_enlace)}" target="_blank" rel="noopener">${esc(d.ficha_nombre || 'Ver')}</a>` : esc(d.ficha_nombre || '—')}</b></div>`

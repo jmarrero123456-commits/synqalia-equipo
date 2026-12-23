@@ -1,4 +1,4 @@
-import * as DD from './deuda.js?v=20261223rsm';
+import * as DD from './deuda.js?v=20261223acj';
 import * as CP from './compras.js?v=20261223grp';
 import * as SG from './seguimiento.js?v=20261223avc';
 import * as RT from './retro.js?v=3';
@@ -406,13 +406,17 @@ export async function renderFicha(el, id, ctx) {
     const EST = { borrador: 'Borrador', pendiente: 'Pendiente de aprobar', devuelto: 'Devuelto para cambios', rechazado: 'Rechazado', aprobado: 'Aprobado', en_firma: 'En firma', firmado: 'Firmado', anulado: 'Anulado', caducado: 'Caducado' };
     const que = (a) => a.tipo === 'gestion_google'
       ? `Gestión de la ficha de Google · ${(+(a.datos?.cuota_mes ?? a.importe) || 0).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €/mes + IVA · desde ${fd(a.datos?.inicio || a.desde)}`
+      : a.tipo === 'renovacion'
+      ? `Renovación del contrato · ${a.datos?.duracion || '?'} años desde ${fd(a.datos?.inicio)}`
+      : a.tipo === 'conjunto'
+      ? `Acuerdo conjunto · deuda ${Math.round(+a.importe || 0).toLocaleString('es-ES', { useGrouping: 'always' })} €${+a.datos?.quita ? ', quita ' + Math.round(+a.datos.quita).toLocaleString('es-ES', { useGrouping: 'always' }) + ' €' : ''}, ${(a.datos?.calendario || []).length} cuotas${a.datos?.porcentaje ? ', royalty −' + a.datos.porcentaje + ' %' : ''}`
       : a.tipo === 'plan_pago'
       ? `Plan de pago · ${Math.round(+a.importe || 0).toLocaleString('es-ES', { useGrouping: 'always' })} € en ${(a.datos?.calendario || []).length} cuotas`
       : `Bonificación de royalty · ${a.datos?.porcentaje ? a.datos.porcentaje + ' %' : a.datos?.importe_mes ? Math.round(+a.datos.importe_mes).toLocaleString('es-ES', { useGrouping: 'always' }) + ' €/mes' : ''} · ${fd(a.desde)} – ${fd(a.hasta)}`;
     const dni = encodeURIComponent(l.dni || '');
     body = `<div class="card"><h3>Acuerdos con el franquiciado</h3>
       <p class="sub">Pide aquí una bonificación de royalty, un plan de pago o la gestión de su ficha de Google. Lo aprueba tu responsable; si necesita documento, después se firma con Synqalia.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px"><a class="btn primary" href="acuerdos.html?nuevo=bonificacion&local=${dni}">Pedir bonificación</a><a class="btn" href="acuerdos.html?nuevo=plan_pago&local=${dni}">Pedir plan de pago</a><a class="btn" href="acuerdos.html?nuevo=gestion_google&local=${dni}">Acordar la gestión de la ficha de Google</a><a class="btn" href="acuerdos.html?nuevo=renovacion&local=${dni}">Renovar el contrato</a></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px"><a class="btn primary" href="acuerdos.html?nuevo=bonificacion&local=${dni}">Pedir bonificación</a><a class="btn" href="acuerdos.html?nuevo=plan_pago&local=${dni}">Pedir plan de pago</a><a class="btn" href="acuerdos.html?nuevo=gestion_google&local=${dni}">Acordar la gestión de la ficha de Google</a><a class="btn" href="acuerdos.html?nuevo=renovacion&local=${dni}">Renovar el contrato</a><a class="btn" href="acuerdos.html?nuevo=conjunto&local=${dni}">Acuerdo conjunto</a></div>
       ${(acs || []).length ? `<table class="lc-t"><thead><tr><th>Número</th><th>Qué</th><th>Estado</th><th>Pedido</th></tr></thead><tbody>
       ${acs.map((a) => `<tr><td class="lc-dni"><a href="acuerdos.html?id=${a.id}">${esc(a.numero || 'Ver')}</a></td><td>${esc(que(a))}${a.datos?.sin_firma ? ' <span class="muted">· sin firma</span>' : ''}</td><td>${esc(EST[a.estado] || a.estado)}</td><td>${esc(fd(a.propuesto_at || a.created_at))}</td></tr>`).join('')}
       </tbody></table>` : '<div class="empty">Aún no hay acuerdos de este salón en Synqalia.</div>'}</div>`;

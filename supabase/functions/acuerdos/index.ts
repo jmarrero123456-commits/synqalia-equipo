@@ -22,7 +22,7 @@ const cors = {
 };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, 'Content-Type': 'application/json' } });
 const db = () => clienteServicio();
-const TIPO = { plan_pago: 'Plan de pago', bonificacion: 'Bonificación de royalty', gestion_google: 'Gestión de la ficha de Google', renovacion: 'Renovación del contrato de franquicia' } as const;
+const TIPO = { plan_pago: 'Plan de pago', bonificacion: 'Bonificación de royalty', gestion_google: 'Gestión de la ficha de Google', renovacion: 'Renovación del contrato de franquicia', conjunto: 'Acuerdo conjunto de deuda, plan de pago y bonificación' } as const;
 const DIAS_ENLACE = 30, MIN_CODIGO = 10, MAX_INTENTOS = 5;
 
 const rnd = (n: number) => { const b = new Uint8Array(n); crypto.getRandomValues(b); return b; };

@@ -389,7 +389,7 @@ export function sinPlanFirmado(u) {
 export async function planesDe(ctx, localId) {
   C = ctx || C;
   const { data } = await C.sb.from('acuerdos').select('id,numero,estado,importe,datos,firmado_at,decidido_at,local_id,locales,acuerdo_cuotas(n,vence,importe,pagada)')
-    .eq('company_id', EMPRESA()).eq('tipo', 'plan_pago').in('estado', ['firmado', 'aprobado']).or(`local_id.eq.${+localId},locales.cs.{${+localId}}`);
+    .eq('company_id', EMPRESA()).in('tipo', ['plan_pago', 'conjunto']).in('estado', ['firmado', 'aprobado']).or(`local_id.eq.${+localId},locales.cs.{${+localId}}`);
   return (data || []).filter(VIVO).map((a) => ({ ...a, cuotas: (a.acuerdo_cuotas || []).sort((x, y) => x.n - y.n) })).filter((a) => !a.cuotas.length || a.cuotas.some((q) => !q.pagada));
 }
 export const enPlan = (u) => (+u.plan_vencido || 0) + (+u.plan_no_vencido || 0) + (+u.plan_firmado || 0);
