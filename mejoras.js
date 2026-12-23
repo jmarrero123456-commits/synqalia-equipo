@@ -61,6 +61,8 @@ dialog.sqm[open]{display:grid;grid-template-rows:auto 1fr}dialog.sqm::backdrop{b
 .sqm-ac{border:1px solid #dfe3ee;border-radius:14px;padding:16px;align-self:start}.sqm-ac h4:first-child{margin-top:0}.sqm-bs{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .sqm-fo{display:grid;gap:16px;max-width:680px}.sqm-fo label,.sqm-ac label{display:grid;gap:5px;font-weight:650;font-size:14px}.sqm-ac form{display:grid;gap:12px}.sqm label small{font-weight:400;color:#5d6680}.sqm label input,.sqm label textarea,.sqm label select{font-weight:400}
 .sqm fieldset{border:0;padding:0;margin:0;display:flex;gap:8px;flex-wrap:wrap}.sqm legend{font-weight:650;font-size:14px;margin-bottom:6px;padding:0}.sqm-op{position:relative;display:block!important}.sqm-op input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}.sqm-op span{display:block;border:1px solid #cdd4de;border-radius:9px;padding:9px 13px}.sqm-op input:checked+span{border-color:#0b6b62;background:#e3f8f5;color:#0b4f48}.sqm-op input:focus-visible+span{outline:2px solid #0b8f82;outline-offset:2px}
+.sqm-ad{display:grid;gap:8px;font-size:14px}.sqm-ad>b{font-weight:650}.sqm-ad>small{color:#5d6680}.sqm-fs{display:flex;gap:8px;flex-wrap:wrap}.sqm-fs:empty{display:none}
+.sqm-fs>div{display:flex;align-items:center;gap:8px;max-width:100%;border:1px solid #dfe3ee;border-radius:10px;padding:6px}.sqm-fs img{width:72px;height:52px;object-fit:cover;border-radius:6px}.sqm-fs span{min-width:0;overflow-wrap:anywhere;font-size:13px}.sqm-fs button{padding:0;width:40px;flex:none}
 .sqm-ab{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;background:#fff1d6;color:#5f3e00;border-radius:10px;padding:10px 14px;margin:0 0 14px}
 .sqm-er{color:#a3202f;font-weight:600;margin:0}.sqm-er:empty{display:none}.sqm-ok{background:#dcf5e6;color:#0b4f2c;border-radius:10px;padding:10px 14px;margin:0 0 14px}
 @media (max-width:820px){.sqm-d.dos{grid-template-columns:minmax(0,1fr)}}
@@ -246,17 +248,16 @@ dialog.sqm{width:100vw;height:100dvh;border-radius:0}.sqm-h{padding:10px 12px}.s
       + '<label><span data-lp></span><textarea name="problema" rows="4" required minlength="3" maxlength="4000">' + esc(v.problema || '') + '</textarea></label>'
       + '<label data-solo>Qué te gustaría que hiciera<textarea name="deseo" rows="4" minlength="3" maxlength="4000">' + esc(v.deseo || '') + '</textarea></label>'
       + '<label data-solo>Con qué frecuencia te pasa y cuánto tiempo te quita<small>Opcional</small><input name="impacto" maxlength="500" value="' + esc(v.impacto || '') + '"></label>'
-      + '<label>Capturas o PDF<small>Opcional. Hasta 5 archivos de 10 MB</small><input type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,application/pdf"></label>'
+      + '<div class="sqm-ad" role="group" aria-label="Capturas o PDF"><b>Capturas o PDF</b><small>Opcional. Copia una imagen y pégala aquí con Ctrl+V, o elige archivos. Hasta 5, de 10 MB cada uno</small><div class="sqm-fs" data-fs></div>'
+      + '<div><button type="button" class="sqm-bt" data-elegir>Elegir archivos</button><input type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif,application/pdf"></div><p class="sqm-er" role="alert" data-era></p></div>'
       + '<p class="me" style="margin:0">También se envía desde qué pantalla lo escribes: ' + esc(MODULO) + '.</p><p class="sqm-er" role="alert"></p><div><button class="sqm-bt p"' + (soloVer() ? ' disabled' : '') + '>Enviar</button></div></form>', true);
-    var f = dlg.querySelector('form'), er = f.querySelector('.sqm-er'), fi = f.querySelector('[type=file]');
+    var f = dlg.querySelector('form'), er = f.querySelector('.sqm-er:not([data-era])'), fi = f.querySelector('[type=file]');
     var ajusta = function () { var c = f.tipo.value === 'comentario'; f.querySelectorAll('[data-solo]').forEach(function (l) { l.style.display = c ? 'none' : ''; }); f.deseo.required = !c; f.querySelector('[data-lp]').textContent = c ? 'Tu comentario' : 'Qué te pasa hoy'; };
     ajusta();
     f.oninput = function () { ['tipo', 'titulo', 'problema', 'deseo', 'impacto'].forEach(function (k) { v[k] = f[k].value; }); ajusta(); };
+    adjuntos(f, fi, v);
     f.onsubmit = async function (e) {
-      e.preventDefault(); var b = f.querySelector('button.p'), F = Array.from(fi.files); if (b.disabled) return; er.textContent = '';
-      if (F.length > 5) { er.textContent = 'Como máximo, 5 archivos.'; return; }
-      if (F.some(function (x) { return x.size > 10485760; })) { er.textContent = 'Hay un archivo de más de 10 MB.'; return; }
-      if (F.some(function (x) { return !/^(image\/(png|jpeg|webp|gif)|application\/pdf)$/.test(x.type); })) { er.textContent = 'Solo se pueden adjuntar imágenes o PDF.'; return; }
+      e.preventDefault(); var b = f.querySelector('button.p'), F = v.archivos.slice(); if (b.disabled) return; er.textContent = '';
       b.disabled = true; b.textContent = 'Enviando…';
       try {
         var refs = [];
@@ -266,6 +267,50 @@ dialog.sqm{width:100vw;height:100dvh;border-radius:0}.sqm-h{padding:10px 12px}.s
         borrador = null; st.tab = datos.dev ? 'toca' : 'pend'; lista('Enviada. Te avisaremos en esta campana cuando responda el Desarrollador.');
       } catch (x2) { er.textContent = x2.message || 'No se ha podido enviar'; b.disabled = false; b.textContent = 'Enviar'; }
     };
+  }
+
+  /* Adjuntos de la propuesta: elegidos o pegados con Ctrl+V. Se guardan en el borrador (v.archivos) y se suben al enviar. */
+  var pegaEn = null;
+  function adjuntos(f, fi, v) {
+    var c = f.querySelector('[data-fs]'), er = f.querySelector('[data-era]'), enviando = function () { return f.querySelector('button.p').textContent !== 'Enviar'; };
+    var pinta = function () {
+      c.textContent = '';
+      v.archivos.forEach(function (x, i) {
+        var d = document.createElement('div'), n = document.createElement('span'), q = document.createElement('button');
+        if (/^image\//.test(x.type)) { var m = document.createElement('img'); m.alt = ''; m.onload = m.onerror = function () { URL.revokeObjectURL(m.src); }; m.src = URL.createObjectURL(x); d.appendChild(m); }
+        n.textContent = x.name; q.type = 'button'; q.className = 'sqm-bt'; q.textContent = '✕'; q.setAttribute('aria-label', 'Quitar ' + x.name);
+        q.onclick = function () { if (enviando()) return; v.archivos.splice(i, 1); er.textContent = ''; pinta(); f.querySelector('[data-elegir]').focus(); };
+        d.append(n, q); c.appendChild(d);
+      });
+    };
+    var suma = function (L) {
+      if (enviando()) return; er.textContent = '';
+      L.forEach(function (x) {
+        if (!/^(image\/(png|jpeg|webp|gif)|application\/pdf)$/.test(x.type)) er.textContent = 'Solo se pueden adjuntar imágenes o PDF.';
+        else if (x.size > 10485760) er.textContent = 'Hay un archivo de más de 10 MB.';
+        else if (v.archivos.length >= 5) er.textContent = 'Como máximo, 5 archivos.';
+        else v.archivos.push(x);
+      });
+      pinta();
+    };
+    f.querySelector('[data-elegir]').onclick = function () { fi.click(); };
+    fi.onchange = function () { var L = Array.from(fi.files); fi.value = ''; suma(L); };
+    // Se escucha en toda la página porque al pegar puede no haber ningún campo activo; va antes que los otros «pegar» (correo, mensajes)
+    if (pegaEn) document.removeEventListener('paste', pegaEn, true);
+    pegaEn = function (e) {
+      if (!f.isConnected) { document.removeEventListener('paste', pegaEn, true); pegaEn = null; return; }
+      var cd = e.clipboardData, L = Array.from((cd && cd.files) || []); if (!dlg.open || !L.length) return;
+      // Excel y Word copian texto e imagen a la vez: dentro de un campo se pega el texto
+      if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'radio' && cd.getData('text/plain')) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      suma(L.map(function (x) {
+        if (!/^image\.\w+$/i.test(x.name)) return x;
+        v.pegadas = (v.pegadas || 0) + 1; return new File([x], 'Imagen pegada ' + v.pegadas + '.' + x.name.split('.').pop(), { type: x.type });
+      }));
+      c.scrollIntoView({ block: 'nearest' });
+    };
+    document.addEventListener('paste', pegaEn, true);
+    pinta();
   }
 
   /* ---------- arranque ---------- */
