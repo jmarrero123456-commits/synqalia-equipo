@@ -755,7 +755,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import * as RS from './resumen.js?v=20261222esp';
 import * as FS from './storage.js?v=20261222t';
-import * as CM from './comunicaciones.js?v=20261223b';
+import * as CM from './comunicaciones.js?v=20261223c';
 import * as OB from './obras.js?v=20261222esp';
 import * as UP from './actualizaciones.js?v=1';
 import * as ORD from './ordenar.js?v=3';
@@ -773,9 +773,10 @@ import * as RT from './retro.js?v=3';
 import * as RR from './red-resumen.js?v=20261223acj';
 import * as AQ from './adquisiciones.js?v=20261222esp';
 import * as MO from './menu-orden.js?v=1';
-import * as MI from './menu-iconos.js?v=5';
+import * as MI from './menu-iconos.js?v=6';
 import * as ED from './educacion.js?v=20261223am';
-import * as PR from './precarga.js?v=11';
+import * as AU from './automatizaciones.js?v=1';
+import * as PR from './precarga.js?v=12';
 { const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
 LC.css();         // estilos comunes de las listas de locales: hacen falta aunque se entre directo a otra pantalla
 ORD.instalar();   // toda tabla se ordena pulsando su cabecera
@@ -1191,6 +1192,7 @@ function route() {
   else if (/^(presupuesto|pagos|peticiones|locales|local|redpermisos|deuda|compras|seguimiento|retro|pyg|pygcarga|equipo|equipocarga|stock|stockcarga|trabajadores|nominascarga|resenas|adquisiciones|maestro|edu)-/.test(h)) { const i = h.indexOf('-'); S.view = { kind: h.slice(0, i), id: h.slice(i + 1) }; }
   else if (h.startsWith('com-')) S.view = CM.parseHash(h);
   else if (h === 'team' && S.me.role === 'admin') S.view = { kind: 'team' };
+  else if (h === 'automatizaciones' && S.me.role === 'admin') S.view = { kind: 'automatizaciones' };
   else S.view = { kind: 'home' };
   // Va después de la cadena de arriba, nunca en medio: la partiría y todas las pestañas acabarían en la portada.
   // aviso de una conversación: «local-1056-c5» (o «-n9», nota suelta) abre el Historial de la ficha en esa conversación
@@ -1249,7 +1251,7 @@ function renderSide() {
     if (/franquic/i.test(curG.name || '')) h += `<button data-href="acuerdos.html"><span>Acuerdos y firmas</span></button><button data-href="peticiones.html"><span>Portal del franquiciado</span></button>${S.me.role === 'admin' ? '<button data-href="peticiones.html?ver"><span>Ver como franquiciado</span></button>' : ''}`;
     h += `<button class="nb" data-newboard="${esc(curG.id)}">+ Nuevo tablero</button>`;
   }
-  if (S.me.role === 'admin') h += `<div class="sec">Administración</div><button data-go="team" aria-current="${cur('team')}">Equipo y accesos</button><button data-href="acuerdos.html">Acuerdos de franquicia</button>`;
+  if (S.me.role === 'admin') h += `<div class="sec">Administración</div><button data-go="team" aria-current="${cur('team')}">Equipo y accesos</button><button data-go="automatizaciones" aria-current="${cur('automatizaciones')}">Automatizaciones</button><button data-href="acuerdos.html">Acuerdos de franquicia</button>`;
   h += `</nav><button type="button" class="sq-inst sq-inst-side" title="Instalar Synqalia en este equipo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15"/></svg><span>Instalar Synqalia</span></button><div class="me">${avatar(S.me.email)}<div class="who"><b>${esc(S.me.name)}</b><span>${esc(S.me.email)}</span></div><button class="btn ghost sm" id="logout" title="Salir">Salir</button></div>`;
   el.innerHTML = h;
   el.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => go({ kind: b.dataset.go }));
@@ -1305,6 +1307,7 @@ function renderMain() {
   S.lastVK = vk;
   if (v.kind === 'board') renderBoard(el, board(v.id));
   else if (v.kind === 'team') renderTeam(el);
+  else if (v.kind === 'automatizaciones') AU.render(el, CTX());
   else if (v.kind === 'retro') { if (!space(v.id) || S.me.role !== 'admin') { go({ kind: 'home' }); return; } RT.renderRetro(el, v.id, CTX()); }
   else if (v.kind === 'adquisiciones') { if (!space(v.id)) { go({ kind: 'home' }); return; } AQ.renderLista(el, v.id, CTX()); }
   else if (v.kind === 'seguimiento') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } SG.renderSeguimiento(el, v.id, CTX()); }
