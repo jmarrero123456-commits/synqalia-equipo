@@ -221,7 +221,7 @@ button:disabled{opacity:.5;cursor:default}
 <div class="pag"><button id="volver" type="button" class="vuelve">← Volver</button><b>Acuerdos y firmas</b><nav id="nav" aria-label="Acuerdos"><button data-v="lista">Acuerdos</button><button data-v="renov">Renovaciones</button><button data-v="nuevo">Nuevo acuerdo</button><button data-v="ajustes" id="navAj" hidden>Ajustes y plantillas</button></nav></div>
 <main id="main"><div class="card"><p class="msg">Cargando…</p></div></main>
 <script src="sesion.js"></script>
-<script src="acceso.js?v=3"></script>
+<script src="acceso.js?v=4"></script>
 <script type="module">
 import { instalar as ordenarTablas } from './ordenar.js?v=3'; ordenarTablas();
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
@@ -733,6 +733,7 @@ async function ver(id) {
   if (error || !a) { main.innerHTML = `<div class="card"><p class="msg">${esc(error?.message || 'No existe o no te corresponde.')}</p></div>`; return; }
   const yo = YO.email.toLowerCase(), d = a.datos || {}, f = a.franquiciado || {};
   const soyAprob = a.aprobador?.toLowerCase() === yo || ADMIN, soyProp = a.propuesto_por?.toLowerCase() === yo;
+  const decido = a.aprobador?.toLowerCase() === yo || (ADMIN && !soyProp); // lo que propone un administrador con supervisor lo decide su supervisor
   const lector = ADMIN || (AJ && [...AJ.juridico, ...AJ.financiero].includes(yo));
   const { data: lr } = a.local_id ? await sb.from('locales').select('responsable_email').eq('id', a.local_id).maybeSingle() : { data: null };
   const llevo = String(lr?.responsable_email || '').toLowerCase() === yo; // lleva el salón: lo envía al franquiciado
@@ -768,7 +769,7 @@ async function ver(id) {
     <div id="salonK"><p class="msg" style="margin:0">Cargando los datos del salón…</p></div>
     <div class="row" style="margin-top:12px">${[['deuda', 'Deuda'], ['compras', 'Compras'], ['historial', 'Historial'], ['contratos', 'Contratos'], ['acuerdos', 'Acuerdos'], ['google', 'Google']].map(([k, t]) => `<a class="b enl s" href="${fichaUrl(a.local_id, k)}">${t}</a>`).join('')}</div><div id="salonO"></div></div>`;
   // Acciones según el estado
-  if (a.estado === 'pendiente' && soyAprob) {
+  if (a.estado === 'pendiente' && decido) {
     h += `<div class="card"><h2>Tu decisión</h2><label class="f">Comentario (le llega a ${esc(nombreDe(a.propuesto_por))})<textarea id="nota" rows="2"></textarea></label>
       <div class="row" style="margin-top:10px">${d.sin_firma ? '' : '<button class="b" id="previa">Ver el borrador del documento</button>'}${a.tipo === 'gestion_google' && a.local_id ? '<button class="b" id="infG">Ver el informe de la ficha</button>' : ''}<button class="b ok" data-d="aprobado">Aprobar</button><button class="b" data-d="devuelto">Devolver para cambios</button><button class="b bad" data-d="rechazado">Rechazar</button></div><p class="err" id="err"></p></div>`;
   } else if (a.estado === 'pendiente') {
@@ -1072,7 +1073,7 @@ async function ajustes() {
 init();
 </script>
 <!--franja-guiones--><script src="sq-vercomo.js?v=20261222a" defer></script>
-<script src="campana.js?v=20261223z" defer></script>
+<script src="campana.js?v=20261223zb" defer></script>
 <script src="mejoras.js?v=20261223m" defer></script><!--/franja-guiones-->
 </body>
 </html>
