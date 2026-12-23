@@ -784,7 +784,8 @@ async function ver(id) {
   if (['en_firma', 'firmado', 'caducado', 'aprobado'].includes(a.estado) && (fs || []).length) {
     h += `<div class="card"><h2>Firmas</h2><table><tbody>${fs.map((x) => `<tr><td><b>${esc(x.nombre)}</b><div class="msg">${x.parte === 'compania' ? 'Compañía' : 'Franquiciado'} · ${esc(x.email)}${x.movil ? ' · ' + esc(x.movil) : ''}</div></td>
       <td>${x.estado === 'firmado' ? '<b style="color:var(--okd)">Firmado</b> ' + fh(x.firmado_at) : x.estado === 'rechazado' ? '<b style="color:var(--bad)">No firma</b>: «' + esc(x.motivo_rechazo) + '»' : x.estado === 'abierto' ? 'Lo ha abierto ' + fh(x.abierto_at) : x.estado === 'enviado' ? 'Enviado ' + fh(x.enviado_at) : 'Espera su turno'}</td></tr>`).join('')}</tbody></table>
-      ${a.estado === 'en_firma' && (soyProp || soyAprob) ? '<div class="row" style="margin-top:10px"><button class="b bad" id="anular">Anular el envío</button></div>' : ''}</div>`;
+      ${a.estado === 'en_firma' && (soyProp || soyAprob || llevo) ? `<div class="row" style="margin-top:10px"><button class="b" id="retirar">Retirar el envío</button>${soyProp || soyAprob ? '<button class="b bad" id="anular">Anular el acuerdo</button>' : ''}</div>
+      <p class="msg" style="margin:6px 0 0">«Retirar el envío» cancela los enlaces de firma y deja el acuerdo otra vez listo para enviar.</p>` : ''}</div>`;
   }
   if (a.pdf_ref || a.firmado_ref) {
     if (soyAprob || soyProp || llevo || lector || EDITOR) h += `<div class="card"><h2>Documentos</h2><div class="row">${a.pdf_ref ? '<button class="b" data-pdf="documento">Documento para firmar</button>' : ''}${a.firmado_ref ? '<button class="b ok" data-pdf="firmado">Documento firmado con evidencias</button>' : ''}</div>
@@ -797,6 +798,10 @@ async function ver(id) {
   }
   h += `<div class="card"><h2>Registro</h2>${(evs || []).map((e) => `<div class="ev"><time>${fh(e.at)}</time><span>${esc(EVT[e.tipo] || e.tipo)}${e.firmante_id ? ' · ' + esc(nomF.get(e.firmante_id) || '') : e.actor && e.actor !== 'synqalia' ? ' · ' + esc(nombreDe(e.actor)) : ''}${e.detalle?.nota ? ' · «' + esc(e.detalle.nota) + '»' : ''}${e.detalle?.motivo ? ' · «' + esc(e.detalle.motivo) + '»' : ''}</span></div>`).join('') || '<p class="msg">Sin pasos todavía.</p>'}</div>`;
   main.innerHTML = h;
+  $('#retirar') && ($('#retirar').onclick = async () => {
+    if (!confirm('Se cancelan los enlaces de firma enviados y el acuerdo vuelve a quedar listo para enviar. ¿Seguir?')) return;
+    const { error: e } = await sb.rpc('acuerdo_retirar_envio', { p_id: id }); if (e) return alert(errTxt(e)); ver(id);
+  });
   $('#finPrueba') && ($('#finPrueba').onclick = async () => {
     if (!confirm('Se anula la copia de prueba y se cancelan los enlaces de firma que queden. ¿Seguir?')) return;
     const { error: e } = await sb.rpc('acuerdo_prueba_terminar', { p_id: id }); if (e) return alert(errTxt(e));
@@ -876,7 +881,7 @@ const EVT = {
   enviado_firma: 'Enviado a firmar', enviado: 'Enlace de firma enviado', abierto: 'Abrió el documento', codigo_enviado: 'Código enviado por correo',
   codigo_ok: 'Código por correo correcto', codigo_mal: 'Código por correo incorrecto', sms_enviado: 'Código enviado por SMS', sms_ok: 'Código por SMS correcto',
   sms_mal: 'Código por SMS incorrecto', firmado: 'Firmó', firma_rechazada: 'No firma', firmado_completo: 'Firmado por todos y enviado a jurídico y financiero',
-  recordatorio: 'Recordatorio enviado', texto_editado: 'Texto del documento ajustado', legal_ok: 'Visto bueno de Legal', legal_devuelve: 'Legal lo devuelve para cambios', caducado: 'Caducado sin firmar', anulado: 'Anulado', descargado: 'Descargado', cuota_pagada: 'Cuota pagada', cuota_pendiente: 'Cuota marcada pendiente', datos_actualizados: 'Datos del franquiciado traídos de su ficha', motivo_editado: 'Motivo u objetivos del acuerdo cambiados', prueba_creada: 'Copia de prueba creada',
+  recordatorio: 'Recordatorio enviado', texto_editado: 'Texto del documento ajustado', legal_ok: 'Visto bueno de Legal', legal_devuelve: 'Legal lo devuelve para cambios', caducado: 'Caducado sin firmar', anulado: 'Anulado', descargado: 'Descargado', cuota_pagada: 'Cuota pagada', cuota_pendiente: 'Cuota marcada pendiente', datos_actualizados: 'Datos del franquiciado traídos de su ficha', motivo_editado: 'Motivo u objetivos del acuerdo cambiados', prueba_creada: 'Copia de prueba creada', envio_retirado: 'Envío retirado: vuelve a estar listo para enviar', reabierto: 'Vuelve a estar listo para enviar',
 };
 
 /* ---------- enviar a firmar (y, la primera vez, elegir jurídico y financiero) ---------- */
