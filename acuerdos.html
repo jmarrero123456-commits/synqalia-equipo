@@ -911,6 +911,7 @@ function formFirma(a, f) {
     ${prueba ? '<p class="msg" style="margin:12px 0 0">Es una prueba: el firmado no va a jurídico ni a financiero.</p>' : `<div class="aviso" style="margin-top:14px"><b>Cuando firmen todos, el firmado irá también a:</b> (opcional; busca a la persona o escribe su correo y pulsa Intro; puedes poner varias personas o ninguna)
       <div class="grid" style="margin-top:10px"><label class="f">Jurídico<span id="sj"></span></label><label class="f">Financiero<span id="sf"></span></label></div>
       ${ADMIN ? '<label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:600"><input type="checkbox" id="guardaDest" style="width:auto">Guardar para siguientes ocasiones</label>' : ''}</div>`}
+    ${prueba ? '' : '<div class="aviso" id="msAviso" style="margin-top:14px;display:none"></div>'}
     <p class="err" id="errf"></p><div class="row"><button class="b" data-pdf="documento">Revisar el PDF</button><button class="b ok" id="enviarF">${prueba ? 'Enviar la prueba' : 'Enviar a firmar'}</button>${prueba ? '' : '<button class="b" id="probarF">Probar antes con mi correo</button>'}</div></div>`;
 }
 // Firmante del franquiciado: si el acuerdo no lo trae (aprobado antes de que se rellenara solo), sale de su ficha
@@ -929,6 +930,26 @@ async function firmanteDeFicha(a) {
     if (ok) { await procesar(); ver(a.id); }
   }
 }
+// Jaime 23/12: el correo al franquiciado sale del Microsoft 365 de quien envía a firmar. Si no lo tiene conectado,
+// se le avisa aquí con el botón para conectarlo (el de Mi trabajo no lo ve quien no tiene el módulo de correo).
+async function graphFn(action) {
+  const r = await fetch(Ses.urlFuncion('graph'), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: Ses.clave(), Authorization: 'Bearer ' + await Ses.token() }, body: JSON.stringify({ action }) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Error ' + r.status); return j;
+}
+async function avisoMicrosoft(a) {
+  const box = $('#msAviso'); if (!box || window.__sqVc) return;
+  let st; try { st = await graphFn('status'); } catch { return; }
+  if (st.connected || !st.configured) return;
+  const otro = [a.propuesto_por, a.decidido_por].map((x) => (x || '').toLowerCase()).find((x) => x && x !== YO.email.toLowerCase());
+  box.innerHTML = `<b>Este correo saldrá ${otro ? 'desde el correo de ' + esc(nombreDe(otro)) : 'desde otro correo'}</b>, porque aún no has conectado tu Microsoft 365 a Synqalia. Para que le llegue al franquiciado desde el tuyo, conéctalo una vez (entras con tu cuenta de la empresa y aceptas).
+    <div class="row" style="margin-top:8px"><button class="b s ok" id="msConectar">Conectar mi Microsoft 365</button></div>`;
+  box.style.display = '';
+  $('#msConectar').onclick = async () => {
+    $('#msConectar').disabled = true;
+    try { const { url } = await graphFn('start'); location.href = url; }
+    catch (e) { $('#msConectar').disabled = false; alert(errTxt(e)); }
+  };
+}
 function engancharFirma(a) {
   if (!a.prueba_de) firmanteDeFicha(a);
   // Copia de prueba (Jaime 23/12): mismo documento con marca PRUEBA, oculta en todo; el acuerdo real no cambia
@@ -945,7 +966,7 @@ function engancharFirma(a) {
     $('#sj').innerHTML = selectorContactos('j', J); $('#sf').innerHTML = selectorContactos('f', F);
     engancharSelector($('#sj'), J, pinta, true); engancharSelector($('#sf'), F, pinta, true);
   };
-  if (!a.prueba_de) pinta();
+  if (!a.prueba_de) { pinta(); avisoMicrosoft(a); }
   $('#enviarF').onclick = async () => {
     $('#errf').textContent = '';
     const e2 = $('#f2').value;
