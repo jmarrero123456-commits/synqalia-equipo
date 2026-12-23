@@ -10,7 +10,8 @@
 import { env } from './env.ts';
 import { enviarCorreo as enviarGraph } from './correo-graph.ts';
 
-export interface Correo { para: string; asunto: string; texto: string; responderA?: string | null; nombre?: string; desde?: string | null }
+// html: opcional; si no va, se monta uno sencillo a partir del texto.
+export interface Correo { para: string; asunto: string; texto: string; html?: string; responderA?: string | null; nombre?: string; desde?: string | null }
 
 const adaptador = () => env('CORREO_ADAPTADOR') || (env('SMTP_HOST') ? 'smtp' : undefined);
 const remitente = () => env('CORREO_REMITENTE') || (adaptador() === 'smtp' ? env('SMTP_USER') : undefined);
@@ -49,7 +50,7 @@ export async function enviarCorreo(c: Correo): Promise<void> {
   if (!correoSistema()) {
     if (!c.desde) throw new Error('El correo de salida no está configurado');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.para)) throw new Error('Destinatario no válido');
-    await enviarGraph(c.desde, { para: [c.para], asunto: c.asunto, html: html(c.texto) });
+    await enviarGraph(c.desde, { para: [c.para], asunto: c.asunto, html: (c.html || html(c.texto)) });
     return;
   }
   const de = remitente()!, nombre = env('CORREO_NOMBRE') || c.nombre || 'Synqalia';
@@ -57,7 +58,7 @@ export async function enviarCorreo(c: Correo): Promise<void> {
   if (a === 'smtp') {
     const t = await smtp();
     await t.sendMail({ from: { name: nombre, address: de }, to: c.para, replyTo: c.responderA || undefined,
-      subject: c.asunto, text: c.texto, html: html(c.texto) });
+      subject: c.asunto, text: c.texto, html: (c.html || html(c.texto)) });
     return;
   }
   if (a === 'scaleway') {
@@ -66,7 +67,7 @@ export async function enviarCorreo(c: Correo): Promise<void> {
       method: 'POST',
       headers: { 'X-Auth-Token': env('SCW_SECRET_KEY')!, 'Content-Type': 'application/json' },
       body: JSON.stringify({ from: { email: de, name: nombre }, to: [{ email: c.para }], subject: c.asunto, text: c.texto,
-        html: html(c.texto), project_id: env('SCW_PROJECT_ID'),
+        html: (c.html || html(c.texto)), project_id: env('SCW_PROJECT_ID'),
         additional_headers: c.responderA ? [{ key: 'Reply-To', value: c.responderA }] : [] }),
     });
     if (!r.ok) throw new Error('Scaleway ' + r.status + ' ' + (await r.text()).slice(0, 200));

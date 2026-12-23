@@ -350,6 +350,9 @@
   .nav button[aria-current="true"] { background:rgba(255,255,255,.09); color:#fff; font-weight:700; }
   .nav button[aria-current="true"]::before { content:""; position:absolute; left:0; top:8px; bottom:8px; width:3px; border-radius:3px; background:linear-gradient(180deg, var(--gold-2), #6f8cff); }
   .nav .n { font-size:11px; font-weight:700; min-width:22px; text-align:center; padding:1px 7px; border-radius:999px; background:rgba(255,255,255,.1); color:#fff; }
+  .nav .n.cm-nuevo { background:#5fe0cf; color:#121821; }
+  .side .gsel { position:relative; }
+  .side .gsel .cm-nuevo { position:absolute; left:-4px; top:-7px; min-width:16px; padding:0 4px; font-size:10px; line-height:16px; pointer-events:none; }
   .me { border-top:1px solid rgba(255,255,255,.1); color:#fff; }
   .me .who span { color:rgba(255,255,255,.55); }
   .me .btn.ghost { color:rgba(255,255,255,.7); } .me .btn.ghost:hover { color:#fff; }
@@ -625,9 +628,9 @@
   .nav .mylink { display:grid; text-decoration:none; color:#fff; font-weight:700; font-size:14px; padding:9px 10px; margin:4px 0 6px; border-radius:10px; border:1px solid rgba(95,224,207,.35); background:rgba(95,224,207,.08); }
   .nav .mylink span { font-size:11.5px; font-weight:500; color:rgba(255,255,255,.55); }
   .nav .mylink:hover { background:rgba(95,224,207,.16); }
-  .ttl-ok .band .head h2 { cursor:text; border-radius:6px; padding:0 4px; margin-left:-4px; }
-  .ttl-ok .band .head h2:hover { box-shadow:inset 0 0 0 1px rgba(255,255,255,.35); }
-  .band .head h2[contenteditable="true"] { box-shadow:inset 0 0 0 2px #5fe0cf; outline:0; }
+  .ttl-ok .band .head h2 .ttl { cursor:text; border-radius:6px; padding:0 4px; margin-left:-4px; }
+  .ttl-ok .band .head h2 .ttl:hover { box-shadow:inset 0 0 0 1px rgba(255,255,255,.35); }
+  .band .head h2 .ttl[contenteditable="true"] { box-shadow:inset 0 0 0 2px #5fe0cf; outline:0; }
 </style>
 <style id="sq-bar-css">
 /* (Se copia dentro de cada página con tools/barra.py; no se enlaza.)
@@ -721,17 +724,23 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 .sq-vc-n { margin: 6px 4px 4px; padding: 8px 8px 4px; border-top: 1px solid #eef0f4; font: 500 12px/1.4 "Manrope", system-ui, sans-serif; color: #6b7385; }
 @media (max-width: 699px) { .sq-vc-b span { display: none; } .sq-vc-b { padding: 0 9px; } .sq-vc.on .sq-vc-b span { display: inline; max-width: 90px; overflow: hidden; text-overflow: ellipsis; } }
 @media print { .sq-vc { display: none; } }
+/* Tablet y ventana estrecha: la franja se compacta para que todos los iconos y las tres zonas quepan enteros */
+@media (min-width: 700px) and (max-width: 899px) {
+  .sq-bar:has(.sq-vc) { gap: 8px; } .sq-vc:not(.on) .sq-vc-b span { display: none; }
+}
 /* Móvil estrecho (Z Fold cerrado): mejoras, sobre, campana y «Ver como» caben junto a las tres zonas */
 @media (max-width: 420px) {
   .sq-bar:has(.sq-vc) { gap: 5px; padding-left: 9px; padding-right: 6px; }
   .sq-bar:has(.sq-vc) > .sq-mej .sq-mej-b, .sq-bar:has(.sq-vc) > .sq-bell .sq-bell-b { width: 28px; }
+  .sq-vc-m { position: fixed; right: 8px; top: calc(var(--sq-bar) + env(safe-area-inset-top, 0px) + 6px); }
   .sq-bar .sq-vc:not(.on) .sq-vc-b { padding: 0 5px; } .sq-bar .sq-vc:not(.on) .sq-vc-b i { display: none; }
   .sq-bar .sq-vc.on .sq-vc-b span { display: none; } .sq-bar .sq-vc.on .sq-vc-b { padding: 0 6px; gap: 3px; }
   .sq-bar:has(.sq-vc) .sq-switch-bar { padding: 2px; gap: 0; } .sq-bar:has(.sq-vc) .sq-switch-bar a { padding: 6px 4px; font-size: 11px; letter-spacing: -.02em; }
 }
 </style>
-<link rel="stylesheet" href="synqalia.css?v=20261222esp">
+<link rel="stylesheet" href="synqalia.css?v=20261223b">
 <link rel="manifest" href="/manifest.webmanifest">
+<script src="instalar.js?v=1"></script>
 <meta name="theme-color" content="#121821">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192-r.png">
@@ -741,32 +750,35 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <header class="sq-bar"><a class="sq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></a><nav class="sq-switch sq-switch-bar" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav></header>
 <div id="app"><div class="loading">Cargando…</div></div>
 
-<script src="acceso.js?v=3"></script>
+<script src="acceso.js?v=4"></script>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import * as RS from './resumen.js?v=20261222esp';
 import * as FS from './storage.js?v=20261222t';
-import * as CM from './comunicaciones.js?v=20261222esp';
+import * as CM from './comunicaciones.js?v=20261223mf';
 import * as OB from './obras.js?v=20261222esp';
+import * as AC from './accesos.js?v=20261223';
 import * as UP from './actualizaciones.js?v=1';
 import * as ORD from './ordenar.js?v=3';
-import * as LC from './locales.js?v=20261223bon';
+import * as LC from './locales.js?v=20261223leg';
 import * as MS from './maestro.js?v=20261222rep';
-import * as PG from './pyg.js?v=20261222esp';
-import * as SK from './stock.js?v=20261222esp';
-import * as DD from './deuda.js?v=20261223bon';
-import * as EQ from './equipo.js?v=20261223cmp';
-import * as TR from './trabajadores.js?v=20261222esp';
-import * as GR from './resenas.js?v=20261222am';
-import * as CP from './compras.js?v=20261223am';
-import * as SG from './seguimiento.js?v=20261223deu';
+import * as PG from './pyg.js?v=20261223mf';
+import * as SK from './stock.js?v=20261223mf';
+import * as DD from './deuda.js?v=20261223leg';
+import * as EQ from './equipo.js?v=20261223mf';
+import * as TR from './trabajadores.js?v=20261223mf';
+import * as GR from './resenas.js?v=20261223est';
+import * as CP from './compras.js?v=20261223mf';
+import * as SG from './seguimiento.js?v=20261223mf';
 import * as RT from './retro.js?v=3';
-import * as RR from './red-resumen.js?v=20261223res';
+import * as RR from './red-resumen.js?v=20261223mf';
 import * as AQ from './adquisiciones.js?v=20261222esp';
 import * as MO from './menu-orden.js?v=1';
-import * as MI from './menu-iconos.js?v=5';
+import * as MI from './menu-iconos.js?v=6';
 import * as ED from './educacion.js?v=20261223am';
-import * as PR from './precarga.js?v=10';
+import * as CF from './cabecera-fija.js?v=20261223au';
+import * as AU from './automatizaciones.js?v=2';
+import * as PR from './precarga.js?v=12';
 { const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
 LC.css();         // estilos comunes de las listas de locales: hacen falta aunque se entre directo a otra pantalla
 ORD.instalar();   // toda tabla se ordena pulsando su cabecera
@@ -811,6 +823,8 @@ async function boot() {
   S.user = data.session?.user || null;
   if (S.user && window.__sqVc) S.user = { ...S.user, email: window.__sqVc.email }; // «Ver como» (solo lectura)
   if (S.user && /[?&]code=/.test(location.search)) history.replaceState(null, '', location.pathname + (nextUrl() ? '?next=' + nextUrl() : wantEquipo() ? '?z=equipo' : ''));
+  // El enlace del correo manda si no hay sesión, si es de otra persona o si es para cambiar la contraseña
+  if (ACTIVA && (!S.user || ACTIVA.nueva || S.user.email.toLowerCase() !== ACTIVA.email.toLowerCase())) return renderLogin('activate');
   if (!S.user) return renderLogin();
   await window.__sqAcceso(sb);
   if (nextUrl()) return location.replace(nextUrl());
@@ -827,6 +841,9 @@ async function signInMicrosoft() {
   const { error } = await sb.auth.signInWithOAuth({ provider: 'azure', options: { scopes: 'email openid profile offline_access', redirectTo: back, queryParams: { prompt: 'select_account' } } });
   if (error) err(error);
 }
+// Enlace del correo de acceso: «#activar=CÓDIGO&correo=…». Se quita de la barra de direcciones en cuanto se lee
+const ACTIVA = (() => { const q = new URLSearchParams(location.hash.slice(1)); const code = q.get('activar'), email = q.get('correo'); if (!code || !email) return null;
+  history.replaceState(null, '', location.pathname + location.search); return { code, email, nueva: q.get('nueva') === '1' }; })();
 function renderLogin(mode = 'ms', msg = '', cls = '') {
   const oauthErr = new URLSearchParams(location.hash.slice(1) || location.search).get('error_description');
   if (oauthErr && !msg) { msg = 'No se pudo entrar con Microsoft: ' + oauthErr; cls = 'err'; }
@@ -843,17 +860,17 @@ function renderLogin(mode = 'ms', msg = '', cls = '') {
     ` : `
     <div class="seg" role="tablist">
       <button type="button" data-mode="login" aria-selected="${mode==='login'}">Entrar</button>
-      <button type="button" data-mode="activate" aria-selected="${mode==='activate'}">Activar mi cuenta</button>
+      <button type="button" data-mode="activate" aria-selected="${mode==='activate'}">${ACTIVA?.nueva ? 'Contraseña nueva' : 'Activar mi cuenta'}</button>
     </div>
-    <label class="field"><span>Email corporativo</span><input name="email" type="email" autocomplete="username" required></label>
+    <label class="field"><span>Email corporativo</span><input name="email" type="email" autocomplete="username" value="${esc(ACTIVA?.email || '')}" required></label>
     ${mode === 'activate' ? `
-      <label class="field"><span>Código de invitación</span><input name="code" required autocomplete="one-time-code" placeholder="Te lo envía Jaime"></label>
+      ${ACTIVA ? `<input type="hidden" name="code" value="${esc(ACTIVA.code)}">` : '<label class="field"><span>Código de invitación</span><input name="code" required autocomplete="one-time-code" placeholder="Está en el correo de invitación"></label>'}
       <label class="field"><span>Elige tu contraseña (mín. 12 caracteres)</span><input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
       <label class="field"><span>Repite la contraseña</span><input name="password2" type="password" autocomplete="new-password" minlength="12" required></label>
     ` : `
       <label class="field"><span>Contraseña</span><input name="password" type="password" autocomplete="current-password" required></label>
     `}
-    <button class="btn primary" type="submit" style="justify-content:center">${mode === 'activate' ? 'Activar y entrar' : 'Entrar'}</button>
+    <button class="btn primary" type="submit" style="justify-content:center">${mode === 'activate' ? (ACTIVA?.nueva ? 'Guardar y entrar' : 'Activar y entrar') : 'Entrar'}</button>
     <div class="msg ${cls}" id="lmsg">${esc(msg)}</div>
     <button class="linkbtn" type="button" data-mode="ms">← Volver a «Entrar con Microsoft»</button>
     `}
@@ -1172,6 +1189,14 @@ function go(v) { S.view = v; S.sideOpen = false; location.hash = v.kind === 'boa
 /* Pantalla desde la que se abre la ficha de un local: la ficha muestra «← Volver a …» y vuelve con los mismos
    filtros, orden y posición (también con el botón atrás del navegador). */
 const VUELTA = { deuda: 'Deuda', compras: 'Compras y objetivos', seguimiento: 'Seguimiento', maestro: 'Maestro de salones', locales: 'Locales', pyg: 'Dashboard de salones', equipo: 'Equipo de salones', stock: 'Stock', retro: 'Plantillas de retroplanning', adquisiciones: 'Adquisiciones', resenas: 'Locations', edu: 'Educación', space: 'Resumen', board: 'el tablero', com: 'Comunicaciones', presupuesto: 'Presupuesto', pagos: 'Pagos', peticiones: 'Peticiones' };
+/* Módulo desde el que se abrió la ficha de un local. Entrando con un enlace, la lista de locales de su grupo. */
+function origenLocal() {
+  const defecto = { kind: 'locales', id: esAM() ? grupoAM() : 'agenda' };
+  const b = S.lcBack || ''; const i = b.indexOf('-'); if (i < 0) return defecto;
+  const o = b.startsWith('com-') ? CM.parseHash(b) : { kind: b.slice(0, i), id: b.slice(i + 1) };
+  if (o.kind === 'edu') return o;
+  return o.kind === 'board' ? (board(+o.id) ? { kind: 'board', id: +o.id } : defecto) : space(o.id) ? o : defecto;
+}
 function route() {
   const h = location.hash.slice(1);
   const prev = S.curHash; S.curHash = h;
@@ -1182,6 +1207,7 @@ function route() {
   else if (/^(presupuesto|pagos|peticiones|locales|local|redpermisos|deuda|compras|seguimiento|retro|pyg|pygcarga|equipo|equipocarga|stock|stockcarga|trabajadores|nominascarga|resenas|adquisiciones|maestro|edu)-/.test(h)) { const i = h.indexOf('-'); S.view = { kind: h.slice(0, i), id: h.slice(i + 1) }; }
   else if (h.startsWith('com-')) S.view = CM.parseHash(h);
   else if (h === 'team' && S.me.role === 'admin') S.view = { kind: 'team' };
+  else if (h === 'automatizaciones' && S.me.role === 'admin') S.view = { kind: 'automatizaciones' };
   else S.view = { kind: 'home' };
   // Va después de la cadena de arriba, nunca en medio: la partiría y todas las pestañas acabarían en la portada.
   // aviso de una conversación: «local-1056-c5» (o «-n9», nota suelta) abre el Historial de la ficha en esa conversación
@@ -1205,12 +1231,14 @@ function renderShell() {
 function renderSide() {
   const el = document.getElementById('side'); if (!el) return;
   const v = S.view;
-  const cur = (k, id) => v.kind === k && (id == null || v.id === id);
+  // en la ficha de un local sigue marcado el módulo desde el que se abrió (Jaime 23/12)
+  const orig = v.kind === 'local' ? origenLocal() : null;
+  const cur = (k, id) => (orig || v).kind === k && (id == null || String((orig || v).id) === String(id));
   let h = `<div class="brand">${logo(36)}<div class="wordmark"><h1>Synq<span class="alia">alia</span></h1><div class="tagline">Una sola inteligencia</div></div><button class="side-x" id="sidex" title="${S.sideCollapsed ? 'Ensanchar el menú' : 'Recoger el menú (solo iconos)'}" aria-label="${S.sideCollapsed ? 'Ensanchar el menú' : 'Recoger el menú'}">${S.sideCollapsed ? '»' : '«'}</button></div><nav class="nav">
     <div class="sq-switch" role="navigation" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></div>
     ${esAM() ? '' : `<button data-go="home" aria-current="${cur('home')}">Grupos de trabajo</button>`}`;
   // selector de grupo de trabajo: el que estás viendo, o el último elegido
-  const here = ['space', 'presupuesto', 'pagos', 'peticiones', 'locales', 'redpermisos', 'deuda', 'compras', 'seguimiento', 'retro', 'pyg', 'pygcarga', 'equipo', 'equipocarga', 'stock', 'stockcarga', 'trabajadores', 'nominascarga', 'resenas', 'adquisiciones', 'maestro', 'com'].includes(v.kind) ? v.id : v.kind === 'edu' ? ED.ES : v.kind === 'local' ? (esAM() ? grupoAM() : 'agenda') : v.kind === 'board' ? board(v.id)?.space_id : null;
+  const here = ['space', 'presupuesto', 'pagos', 'peticiones', 'locales', 'redpermisos', 'deuda', 'compras', 'seguimiento', 'retro', 'pyg', 'pygcarga', 'equipo', 'equipocarga', 'stock', 'stockcarga', 'trabajadores', 'nominascarga', 'resenas', 'adquisiciones', 'maestro', 'com'].includes(v.kind) ? v.id : v.kind === 'edu' ? ED.ES : orig ? (orig.kind === 'board' ? board(orig.id)?.space_id : orig.kind === 'edu' ? ED.ES : orig.id) : v.kind === 'board' ? board(v.id)?.space_id : null;
   let last = null; try { last = localStorage.getItem('sq-cur-grp'); } catch {}
   const curG = S.spaces.find((x) => x.id === here) || (esAM() ? space(grupoAM()) : S.spaces.find((x) => x.id === last)) || S.spaces[0];
   if (here) { try { localStorage.setItem('sq-cur-grp', here); } catch {} }
@@ -1240,8 +1268,8 @@ function renderSide() {
     if (/franquic/i.test(curG.name || '')) h += `<button data-href="acuerdos.html"><span>Acuerdos y firmas</span></button><button data-href="peticiones.html"><span>Portal del franquiciado</span></button>${S.me.role === 'admin' ? '<button data-href="peticiones.html?ver"><span>Ver como franquiciado</span></button>' : ''}`;
     h += `<button class="nb" data-newboard="${esc(curG.id)}">+ Nuevo tablero</button>`;
   }
-  if (S.me.role === 'admin') h += `<div class="sec">Administración</div><button data-go="team" aria-current="${cur('team')}">Equipo y accesos</button><button data-href="acuerdos.html">Acuerdos de franquicia</button>`;
-  h += `</nav><div class="me">${avatar(S.me.email)}<div class="who"><b>${esc(S.me.name)}</b><span>${esc(S.me.email)}</span></div><button class="btn ghost sm" id="logout" title="Salir">Salir</button></div>`;
+  if (S.me.role === 'admin') h += `<div class="sec">Administración</div><button data-go="team" aria-current="${cur('team')}">Equipo y accesos</button><button data-go="automatizaciones" aria-current="${cur('automatizaciones')}">Automatizaciones</button><button data-href="acuerdos.html">Acuerdos de franquicia</button>`;
+  h += `</nav><button type="button" class="sq-inst sq-inst-side" title="Instalar Synqalia en este equipo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15"/></svg><span>Instalar Synqalia</span></button><div class="me">${avatar(S.me.email)}<div class="who"><b>${esc(S.me.name)}</b><span>${esc(S.me.email)}</span></div><button class="btn ghost sm" id="logout" title="Salir">Salir</button></div>`;
   el.innerHTML = h;
   el.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => go({ kind: b.dataset.go }));
   el.querySelectorAll('[data-href]').forEach((b) => b.onclick = () => { location.href = b.dataset.href; });
@@ -1264,7 +1292,7 @@ function renderSide() {
   if (curG) MO.aplicar(el.querySelector('.nav'), curG.id, { S, sb, err, renderSide });
 }
 function headHtml(title, sub, right = '') {
-  return `<div class="band"><a class="mi-switch" href="mi.html" title="Volver a Mi trabajo (correo, reuniones, tareas)">← Mi trabajo</a><div class="head"><button class="btn menu-btn" id="menu" aria-label="Menú">☰</button><div class="grow"><h2>${esc(title)}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${right}</div></div>`;
+  return `<div class="band"><a class="mi-switch" href="mi.html" title="Volver a Mi trabajo (correo, reuniones, tareas)">← Mi trabajo</a><div class="head"><button class="btn menu-btn" id="menu" aria-label="Menú">☰</button><div class="grow"><h2>${S.view?.kind === 'home' ? `<span class="ttl">${esc(title)}</span>` : CF.titulo(title, esc, S.view?.kind === 'local')}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${right}</div></div>`;
 }
 function toggleSide() {
   if (innerWidth <= 860) { S.sideOpen = !S.sideOpen; document.getElementById('side').classList.toggle('open', S.sideOpen); const bd = document.getElementById('side-bd'); if (bd) { bd.classList.toggle('open', S.sideOpen); bd.onclick = () => { if (S.sideOpen) toggleSide(); }; } return; }
@@ -1289,6 +1317,7 @@ function renderMain() {
     if (!S._eqPre) S._eqPre = setInterval(() => { if (document.visibilityState === 'visible') { try { EQ.precargar?.(CTX(), 240000); } catch { /* opcional */ } } }, 240000);
   }
   const el = document.getElementById('main'); if (!el) return;
+  CF.fija(el);
   const v = S.view; const vk = viewKey(v);
   if (S.lastVK && S.lastVK !== vk) { (S.scrolls ||= {})[S.lastVK] = el.scrollTop; (S.wscrolls ||= {})[S.lastVK] = [...el.querySelectorAll('.lc-wrap, .tablewrap')].map((x) => [x.scrollTop, x.scrollLeft]); }
   const volviendo = S.lastVK && S.lastVK !== vk && (S.scrolls?.[vk] || S.wscrolls?.[vk]?.some(([t, l]) => t || l));
@@ -1296,6 +1325,7 @@ function renderMain() {
   S.lastVK = vk;
   if (v.kind === 'board') renderBoard(el, board(v.id));
   else if (v.kind === 'team') renderTeam(el);
+  else if (v.kind === 'automatizaciones') AU.render(el, CTX());
   else if (v.kind === 'retro') { if (!space(v.id) || S.me.role !== 'admin') { go({ kind: 'home' }); return; } RT.renderRetro(el, v.id, CTX()); }
   else if (v.kind === 'adquisiciones') { if (!space(v.id)) { go({ kind: 'home' }); return; } AQ.renderLista(el, v.id, CTX()); }
   else if (v.kind === 'seguimiento') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } SG.renderSeguimiento(el, v.id, CTX()); }
@@ -1346,7 +1376,7 @@ function tituloEditable(el, v) {
   el.classList.toggle('ttl-ok', !!saver(v));
   if (el.dataset.ttlBound) return; el.dataset.ttlBound = '1';
   el.addEventListener('click', (e) => {
-    const h = e.target.closest('.band .head h2'); if (!h || h.isContentEditable) return;
+    const h = e.target.closest('.band .head h2')?.querySelector('.ttl'); if (!h || h.isContentEditable) return;
     const save = saver(S.view); if (!save) return;
     const old = h.textContent; S.cellEdit = true;
     h.contentEditable = 'true'; h.focus();
@@ -2489,74 +2519,14 @@ async function loadHist(it) {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.open && !document.getElementById('modal-root')?.innerHTML) closeDrawer(); });
 
 /* ---------------- team admin ---------------- */
-async function renderTeam(el) {
-  el.innerHTML = `<div class="page">${headHtml('Equipo y accesos', 'Quién entra, a qué grupo de trabajo, y sus códigos de activación.', '<a class="btn" href="seguridad.html">Seguridad y descargas</a> <button class="btn primary" id="addm">+ Añadir persona</button>')}<div class="card" id="tm"><div class="empty">Cargando…</div></div>
-  <div class="card" id="tmods"><div class="empty">Cargando…</div></div>
-  <div class="card"><h3>Cómo dar acceso</h3><p class="sub">1. Da de alta a la persona aquí con el mismo email de su cuenta de Microsoft de Provalliance y asígnale sus grupos de trabajo. 2. Marca qué puede usar en «Qué puede usar cada persona». 3. Compruébalo con «Ver como» en la franja de arriba. 4. Envíale el enlace app.synqalia.com: entra con «Entrar con Microsoft». Si Microsoft le pide la aprobación de un administrador, que use «Entrar con contraseña» → «Activar mi cuenta» con su código de la tabla. Solo pueden entrar cuentas dadas de alta aquí.</p></div></div>`;
-  bindMenu(el);
-  el.querySelector('#addm').onclick = addMember;
-  const { data, error } = await sb.rpc('admin_members');
-  if (error) return err(error);
-  const box = el.querySelector('#tm');
-  box.innerHTML = `<div class="tablewrap" style="border:0"><table class="grid"><thead><tr><th>Persona</th><th>Email</th><th>Rol</th>${S.spaces.map((s) => `<th>${esc(s.name)}</th>`).join('')}<th>Acceso</th><th></th></tr></thead><tbody>
-  ${data.map((m) => `<tr><td><span style="display:flex;gap:8px;align-items:center">${avatar(m.email)} <b>${esc(m.name)}</b></span></td><td class="txt">${esc(m.email)}</td><td>${m.role === 'admin' ? 'Administrador' : 'Miembro'}</td>
-    ${S.spaces.map((s) => `<td>${m.role === 'admin' ? 'Todo' : `<input type="checkbox" data-sp="${esc(s.id)}" data-em="${esc(m.email)}" ${S.spaceMembers.some((x) => x.space_id === s.id && x.email.toLowerCase() === m.email.toLowerCase()) ? 'checked' : ''}>`}</td>`).join('')}
-    <td>${m.activated ? '<span class="tag" style="background:var(--ok);color:#fff">Activa</span>' : `Código: <span class="code">${esc(m.invite_code || '—')}</span>${m.invite_expira ? `<br><small>${new Date(m.invite_expira) < new Date() ? 'Caducado: reinicia el acceso para dar otro' : 'Vale hasta el ' + new Date(m.invite_expira).toLocaleDateString('es-ES')}</small>` : ''}`}</td>
-    <td>${m.email.toLowerCase() !== S.me.email.toLowerCase() ? `<button class="btn sm" data-reset="${esc(m.email)}">Reiniciar acceso</button>` : ''}</td></tr>`).join('')}
-  </tbody></table></div>`;
-  box.querySelectorAll('[data-sp]').forEach((c) => c.onchange = async () => {
-    const row = { space_id: c.dataset.sp, email: c.dataset.em };
-    const { error } = c.checked ? await sb.from('space_members').insert(row) : await sb.from('space_members').delete().match(row);
-    if (error) { c.checked = !c.checked; return err(error); }
-    const sm = await sb.from('space_members').select('*'); S.spaceMembers = sm.data || []; toast('Acceso actualizado');
-  });
-  renderModulos(el.querySelector('#tmods'), data);
-  box.querySelectorAll('[data-reset]').forEach((bt) => bt.onclick = async () => {
-    if (!(await confirmBox('¿Reiniciar el acceso?', `${bt.dataset.reset} dejará de poder entrar con su contraseña actual y tendrá que activar la cuenta otra vez con un código nuevo.`))) return;
-    const { data, error } = await sb.functions.invoke('account', { body: { action: 'reset', email: bt.dataset.reset } });
-    if (error || data?.error) return err(error || data.error);
-    toast('Nuevo código: ' + data.code); renderTeam(el);
-  });
-}
-/* Permisos por módulo (members.modulos). Se comprueban también en el servidor (Xima y Asistente). */
-const MODS_MI = [['tareas', 'Tareas'], ['notas', 'Notas'], ['lista', 'Listas'], ['mensajes', 'Mensajes'], ['asistente', 'Asistente'],
-  ['correo', 'Correo', 1], ['reuniones', 'Agenda', 1], ['catchups', 'Reuniones', 1], ['grabaciones', 'Grabaciones', 1]];
-const MODS_DEF = ['tareas', 'notas', 'lista', 'mensajes'];
-function modsDe(m) { const x = m.modulos || {}; return { mi: Array.isArray(x.mi) ? x.mi.slice() : MODS_DEF.slice(), xima: !!x.xima }; }
-function renderModulos(box, data) {
-  if (!box) return;
-  const gente = data.filter((m) => m.role !== 'admin');
-  box.innerHTML = `<h3>Qué puede usar cada persona</h3>
-  <p class="sub">Mi trabajo y Xima. Los grupos de trabajo de Equipo se marcan en la tabla de arriba. Correo, Agenda, Reuniones y Grabaciones necesitan conectar Microsoft 365 (ampliación). Los administradores lo tienen todo.</p>
-  <div class="tablewrap" style="border:0"><table class="grid" style="white-space:nowrap"><thead><tr><th>Persona</th>${MODS_MI.map(([, n, up]) => `<th${up ? ' title="Necesita Microsoft 365"' : ''}>${n}${up ? ' <span class="muted">★</span>' : ''}</th>`).join('')}<th>Xima</th><th title="A quién se piden por defecto sus aprobaciones de obra">Supervisor</th></tr></thead><tbody>
-  ${gente.map((m) => { const md = modsDe(m); return `<tr><td><span style="display:flex;gap:8px;align-items:center">${avatar(m.email)} <b>${esc(m.name)}</b></span></td>
-    ${MODS_MI.map(([k]) => `<td><input type="checkbox" data-mod="${k}" data-em="${esc(m.email)}" ${md.mi.includes(k) ? 'checked' : ''}></td>`).join('')}
-    <td><input type="checkbox" data-mod="xima" data-em="${esc(m.email)}" ${md.xima ? 'checked' : ''}></td>
-    <td><select class="input" data-sup="${esc(m.email)}" style="width:auto;padding:3px 6px;font-size:12.5px" title="Recibe por defecto sus peticiones de aprobación (obras en Xima)"><option value="">—</option>${data.filter((x) => x.email !== m.email).map((x) => `<option value="${esc(x.email)}" ${String(m.supervisor || '').toLowerCase() === x.email.toLowerCase() ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></td></tr>`; }).join('')}
-  </tbody></table></div><p class="sub" style="margin-top:8px">★ Ampliación: necesita Microsoft 365 conectado.</p>`;
-  box.querySelectorAll('[data-mod]').forEach((c) => c.onchange = async () => {
-    const m = gente.find((x) => x.email === c.dataset.em); if (!m) return;
-    const md = modsDe(m);
-    if (c.dataset.mod === 'xima') md.xima = c.checked;
-    else md.mi = c.checked ? [...new Set([...md.mi, c.dataset.mod])] : md.mi.filter((k) => k !== c.dataset.mod);
-    const { error } = await sb.from('members').update({ modulos: md }).eq('email', m.email);
-    if (error) { c.checked = !c.checked; return err(error); }
-    m.modulos = md; toast('Permisos de ' + m.name.split(' ')[0] + ' actualizados');
-  });
-  box.querySelectorAll('[data-sup]').forEach((c) => c.onchange = async () => {
-    const m = gente.find((x) => x.email === c.dataset.sup); if (!m) return;
-    const { error } = await sb.from('members').update({ supervisor: c.value || null }).eq('email', m.email);
-    if (error) return err(error);
-    m.supervisor = c.value || null; toast(c.value ? 'Supervisor de ' + m.name.split(' ')[0] + ' guardado' : 'Supervisor quitado');
-  });
-}
+const renderTeam = (el) => AC.render(el, { ...CTX(), headHtml, bindMenu, avatar, addMember, confirmBox });
 async function addMember() {
   const name = await ask('Añadir persona', 'Nombre y apellido'); if (!name) return;
   const email = await ask('Añadir persona', 'Email corporativo'); if (!email) return;
   const { error } = await sb.from('members').insert({ email: email.trim().toLowerCase(), name, role: 'member', color: ['#c2410c', '#0f766e', '#9333ea', '#be185d', '#4d7c0f', '#0369a1'][S.members.length % 6] });
   if (error) return err(error);
   const mem = await sb.from('members').select('email,name,role,color,activated,company_id'); S.members = mem.data;
-  toast('Persona añadida. Marca a qué grupos de trabajo tiene acceso.'); renderMain();
+  toast('Persona añadida. Cuando quieras, pulsa «Enviar invitación de acceso».'); renderMain();
 }
 
 /* ---------------- tabla: edición en la celda, etiquetas, menú de fila, deshacer ---------------- */
@@ -2802,7 +2772,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* ---------------- grupos de trabajo ---------------- */
-function CTX() { return { S, sb, esc, bindMenu, salonName: OB.salonName, fmtE, fmtD, ago, board, space, member, topItems, groupOf, optColor, pill, avatar, headHtml, go, openItem, toast, err, saveBoard, renderMain, renderHomeInto, updateItem, setField, createItem, ask, confirmBox, renderDrawer }; }
+function CTX() { return { S, sb, esc, bindMenu, salonName: OB.salonName, fmtE, fmtD, ago, board, space, member, topItems, groupOf, optColor, pill, avatar, headHtml, modulo: CF.modulo, espera: CF.espera, remide: CF.remide, go, openItem, toast, err, saveBoard, renderMain, renderHomeInto, updateItem, setField, createItem, ask, confirmBox, renderDrawer }; }
 const MARCAS = [{ label: 'OMC', color: '#ff007f' }, { label: 'JLD', color: '#ffcb00' }, { label: 'LLONGUERAS', color: '#037f4c' }, { label: 'FP', color: '#007eb5' }, { label: 'TBC', color: '#cab641' }];
 const SPACE_TEMPLATES = {
   expansion: { label: 'Expansión (leads + proyectos con canon y objetivo)', boards: [
@@ -2864,7 +2834,8 @@ boot();
 </script>
 <script src="xima-nav.js?v=20261130b" defer></script>
 <script src="sq-vercomo.js?v=20261222a" defer></script>
-<script src="campana.js?v=20261223x" defer></script>
-<script src="mejoras.js?v=20261222a" defer></script>
+<script src="campana.js?v=20261223zb" defer></script>
+<script src="estrella.js?v=1" defer></script>
+<script src="mejoras.js?v=20261223m" defer></script>
 </body>
 </html>

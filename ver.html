@@ -35,7 +35,7 @@ main{padding:16px;display:grid;gap:14px;justify-items:center}
 <body>
 <header><!--logo--><a class="sq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></a><!--/logo--><span id="n"></span><button id="d" hidden>Descargar</button></header>
 <main id="m" aria-live="polite"><div class="msg">Abriendo el documento…</div></main>
-<script src="acceso.js?v=3"></script>
+<script src="acceso.js?v=4"></script>
 <script type="module">
 import { cliente, traer, bajar, nombreDe } from './archivos.js?v=2';
 const q = new URLSearchParams(location.search), ref = q.get('ref') || '', nombre = q.get('n') || nombreDe(ref);

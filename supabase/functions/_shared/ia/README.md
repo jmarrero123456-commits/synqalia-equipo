@@ -33,3 +33,9 @@ Dar de alta las variables de AWS y `IA_BEDROCK_MODELO_*` y poner `IA_PROVEEDOR=b
 - `peticion.busqueda_web = { max_usos }` pide que la IA pueda buscar en internet. Con Anthropic se traduce a la herramienta de servidor `web_search` (`IA_BUSQUEDA_WEB_TIPO`, por defecto `web_search_20250305`; `IA_BUSQUEDA_WEB=no` la apaga). Cada búsqueda se cobra aparte en `ia_liquidar` (`p_busquedas`, tarifa `ia_tarifas.usd_por_busqueda_web`, por defecto 0,01 $) y queda en `ia_consumo.busquedas_web`.
 - **Bedrock no tiene búsqueda en internet**: el motor la quita y la IA responde sin buscar. Para tenerla en AWS habría que añadir al Asistente una herramienta propia que llame a un buscador (API de búsqueda externa) con la misma forma; el resto no cambia.
 - `alEvento` en `preguntar()` recibe el texto según se escribe (y las búsquedas). Con Anthropic usa SSE (`llamarEnDirecto`); con un proveedor sin directo, llega todo de una vez al final. Si falla a mitad de respuesta no se reintenta (ya se ha enseñado texto).
+
+## Bolsa de las fichas de Google (23/12/2026)
+- `preguntar(..., { contexto: { bolsa: 'locations', local_id, accion, origen, protegida } })` anota la consulta en su ficha (`ia_consumo.local_id`, franquiciado, acción y origen) y **no toca el saldo de la empresa**. Sin `contexto`, todo sigue igual.
+- Siempre modelo básico. Puede usarla quien tenga IA general o esté en `ia_locations_config.personas`; lo automático no mira el nivel.
+- Al pasar `aviso_eur` / `tope_eur` se crea un aviso por ficha y mes. El tope solo para lo pedido a mano (`tope_ficha`, 402); lo automático y lo `protegida` (1-3 estrellas) siguen.
+- `ia_locations_informe(empresa, mes)` da el informe; `ia_locations_cerrar()` congela el mes anterior el día 1 (`ia_locations_cierres`). Todo en SQL estándar; solo lo lee el propietario a través de `ia-saldo`.

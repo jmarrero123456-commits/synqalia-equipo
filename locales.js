@@ -1,16 +1,16 @@
-import * as DD from './deuda.js?v=20261223bon';
-import * as CP from './compras.js?v=20261223am';
-import * as SG from './seguimiento.js?v=20261223deu';
+import * as DD from './deuda.js?v=20261223leg';
+import * as CP from './compras.js?v=20261223mf';
+import * as SG from './seguimiento.js?v=20261223mf';
 import * as RT from './retro.js?v=3';
-import * as PG from './pyg.js?v=20261222esp';
+import * as PG from './pyg.js?v=20261223mf';
 import { redStorage, isRedRef } from './storage.js?v=20261222t';
 import * as MS from './maestro.js?v=20261222rep';
 import { abrirSeguimiento } from './seguimiento-form.js?v=20261223deu';
-import * as GR from './resenas.js?v=20261222am';
+import * as GR from './resenas.js?v=20261223est';
 import * as RL from './red-lista.js?v=20261223am';
 import * as LX from './locales-exportar.js?v=1';
 import * as CT from './contratos.js?v=20261222esp';
-import * as FQ from './franquiciado.js?v=20261222fc';
+import * as FQ from './franquiciado.js?v=20261223dni';
 /* Synqalia · Red · Ficha única del local
    Cada local físico tiene un ID de salón fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
    titular y quién lo lleva), códigos en otros sistemas, interacciones y fichas enlazadas (obras, Expansión).
@@ -60,7 +60,7 @@ export function css() {
   .lc-head { display:flex; gap:2px 12px; flex-wrap:wrap; align-items:center; font-size:13px; } .lc-head .lc-dni { color:inherit; } .band .head p:has(.lc-head) { white-space:normal; }
   .lc-nav { display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between; } .lc-nav .lc-tabs { margin-bottom:0; } .lc-nav .acts { display:flex; gap:8px; flex-wrap:wrap; }
   @media (max-width:860px) { .lc-bt { display:none; } .lc-tabs button { padding:5px 9px; } }
-  .lc-ac { position:sticky; top:0; z-index:20; display:flex; gap:8px 12px; flex-wrap:wrap; align-items:center; background:#e3f8f5; color:#0b3d38; border:1px solid #9fdcd3; border-radius:12px; padding:8px 12px; font-size:14px; } .lc-ac span { flex:1 1 240px; }
+  .lc-ac { display:flex; gap:8px 12px; flex-wrap:wrap; align-items:center; background:#e3f8f5; color:#0b3d38; border:1px solid #9fdcd3; border-radius:12px; padding:8px 12px; font-size:14px; } .lc-ac span { flex:1 1 240px; }
   .lc-fila { display:flex; gap:8px 14px; flex-wrap:wrap; align-items:center; } .lc-fila > div { flex:1 1 280px; } .lc-fila h3 { margin:0; }
   .lc-fotos { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:10px; }
   .lc-fotos figure { margin:0; } .lc-fotos img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:8px; background:var(--soft); cursor:zoom-in; display:block; }
@@ -150,7 +150,7 @@ async function loadLocales() {
 export async function renderLista(el, sid, ctx) {
   C = ctx || C; css(); RL.css();
   const sp = C.space(sid);
-  el.innerHTML = `<div class="page">${C.headHtml(sid === 'agenda' ? 'Locales' : 'Mis salones', 'Cargando…')}</div>`;
+  el.innerHTML = `<div class="page">${C.headHtml('', 'Cargando…')}</div>`;
   const [all, exporta, ui, cto] = await Promise.all([loadLocales(), LX.puede(C), C.sb.rpc('locales_ultima_interaccion'), C.sb.from('local_etapas').select('local_id,fin_contrato,contrato_nota').eq('company_id', EMPRESA()).is('hasta', null).not('fin_contrato', 'is', null)]);
   const contrato = new Map((cto.data || []).map((r) => [r.local_id, r]));
   const ultima = new Map((ui.data || []).map((r) => [r.local_id, r.fecha]));
@@ -186,7 +186,7 @@ export async function renderLista(el, sid, ctx) {
     const estados = [['vivos', `Abiertos (${cnt((l) => ['explotacion', 'apertura'].includes(l.estado))})`], ...(depto ? [['estudio', `En estudio (${cnt((l) => l.estado === 'estudio')})`]] : []), ['cerrado', `Cerrados (${cnt((l) => l.estado === 'cerrado')})`], ...(depto ? [['revisar', `Por revisar (${cnt((l) => l.revisar)})`]] : []), ['todos', 'Todos']];
     const modelos = [['todos', 'Propios y franquicias'], ['propio', 'Propios'], ['franquicia', 'Franquicias']];
     const sub = `${list.length} de ${all.length} locales que puedes ver · cada uno con su ID de salón y su historial`;
-    el.innerHTML = `<div class="page">${C.headHtml(sid === 'agenda' ? 'Locales' : (sp?.name || '') + ' · Mis salones', esc(sub), isAdmin() || C.S.spaceMembers?.some((m) => ['works', 'expansion'].includes(m.space_id) && m.email.toLowerCase() === me) ? '<button class="btn primary" id="lc-new">+ Nuevo local</button>' : '')}
+    el.innerHTML = `<div class="page">${C.headHtml('', esc(sub), isAdmin() || C.S.spaceMembers?.some((m) => ['works', 'expansion'].includes(m.space_id) && m.email.toLowerCase() === me) ? '<button class="btn primary" id="lc-new">+ Nuevo local</button>' : '')}
       <div class="rl-bar">
         <label class="rl-f rl-q"><span>Buscar</span><input class="input" id="lc-q" placeholder="Nombre, ID de salón, ciudad…" value="${esc(F.q || '')}"></label>
         ${fijo || !dosModelos ? '' : RL.sel(C, 'lc-modelo', 'Tipo', modelo, modelos)}
@@ -243,10 +243,32 @@ async function nuevoLocal(modelo) {
 }
 
 /* ---------- ficha ---------- */
+/* Segunda fila de la ficha: las opciones de cada pestaña. Cada bloque del cuerpo lleva data-sec con su opción; las que no
+   tienen nada que enseñar no salen. Google y Compras ponen las suyas (GR.fichaOpciones, CP.PROVEEDORES). */
+const SUBS = {
+  resumen: [['datos', 'Datos del local'], ['plano', 'Plano'], ['serv', 'Royalty y servicios']],
+  franquiciado: [['persona', 'Persona'], ['empresa', 'Empresa'], ['otros', 'Sus otros locales']],
+  historial: [['conv', 'Conversaciones'], ['acc', 'Acciones abiertas'], ['cie', 'Cierres mensuales'], ['etapas', 'Etapas del local']],
+  deuda: [['sit', 'Situación'], ['evo', 'Evolución'], ['fac', 'Facturas pendientes'], ['mayor', 'Mayor']],
+};
+function pintaSub(el, tab, subs) {
+  const fila = el.querySelector('.sub2'); if (!fila) return;
+  const hay = tab === 'google' ? subs : subs.filter(([k]) => el.querySelector(`[data-sec="${k}"]`));
+  const act = hay.some(([k]) => k === C.S.lcSub[tab]) ? C.S.lcSub[tab] : hay[0]?.[0];
+  fila.hidden = hay.length < 2;
+  fila.innerHTML = hay.map(([k, t]) => `<button role="tab" data-sub="${k}" aria-selected="${k === act}">${esc(t)}</button>`).join('');
+  if (tab !== 'google') el.querySelectorAll('[data-sec]').forEach((x) => { x.hidden = x.dataset.sec !== act; });
+  C.remide();
+}
 export async function renderFicha(el, id, ctx) {
   C = ctx || C; css(); FQ.css();
   id = +id;
-  el.innerHTML = `<div class="page">${C.headHtml('Local', 'Cargando…')}</div>`;
+  // Al cambiar de pestaña no se quita nada de arriba: se atenúa lo de debajo hasta que llegan los datos (Jaime 23/12)
+  const misma = C.S.lcVista === id && !!el.querySelector('.lc-nav');
+  if (misma) C.espera(el, ''); else el.innerHTML = `<div class="page">${C.headHtml('', 'Cargando…')}</div>`;
+  if (C.S.lcVista !== id) { C.S.lcSub = {}; C.S.lcVista = id; }
+  if (C.S.sgIr) C.S.lcSub.historial = 'conv'; // desde un aviso se abre esa conversación
+  const turno = (C.S.lcTurno = (C.S.lcTurno || 0) + 1);
   const sb = C.sb;
   const [lo, et, co, ev, pu, xr, gs, ct, fqd] = await Promise.all([
     sb.from('locales').select('*').eq('company_id', EMPRESA()).eq('id', id).maybeSingle(),
@@ -263,7 +285,7 @@ export async function renderFicha(el, id, ctx) {
   const socNom = (c) => SOCS.find((x) => x.codigo === c)?.nombre || c || '';
   const xima = (xr.data || []);
   const l = lo.data;
-  if (!l) { el.innerHTML = `<div class="page">${C.headHtml('Local', '')}<div class="card"><h3>No puedes ver este local</h3><p class="sub">O no existe, o no está entre los locales que llevas. Si crees que deberías verlo, díselo a Jaime.</p></div></div>`; return; }
+  if (!l) { el.innerHTML = `<div class="page">${C.headHtml('', '')}<div class="card"><h3>No puedes ver este local</h3><p class="sub">O no existe, o no está entre los locales que llevas. Si crees que deberías verlo, díselo a Jaime.</p></div></div>`; return; }
   const puede = new Set(pu.data || []);
   const etapas = (et.data || []).sort((a, z) => (a.hasta ? 1 : 0) - (z.hasta ? 1 : 0) || String(z.desde || '').localeCompare(String(a.desde || '')));
   const codigos = co.data || []; const eventos = ev.data || [];
@@ -287,14 +309,15 @@ export async function renderFicha(el, id, ctx) {
   const tab = tabs.some(([k]) => k === (C.S.lcTab || 'resumen')) ? (C.S.lcTab || 'resumen') : 'resumen';
   const st = redStorage(sb);
   const editaArch = isAdmin() || puede.has('datos') || puede.has('historial');
-  let body = '', petHtml = '', accHtml = '';
+  let body = '', petHtml = '', accHtml = '', gOp = null;
+  let subs = SUBS[tab] || (tab === 'compras' ? [['todos', 'Todos'], ...Object.entries(CP.PROVEEDORES)] : []); // opciones de la segunda fila
   // Lo que espera decisión se ve en cualquier pestaña: quien llega desde el aviso no tiene que buscarlo
   const { data: pets } = await sb.from('local_peticiones').select('*').eq('company_id', EMPRESA()).eq('local_id', id).eq('estado', 'pendiente');
   petHtml = ((pets || []).length ? `<div class="lc-note" style="display:block">${MS.peticionesHtml(pets, new Map([[id, l]]), C)}</div>` : '');
   if (tab === 'resumen') {
     const pidePuede = isAdmin() || puede.has('datos') || puede.has('historial');
     const pendTipos = new Set((pets || []).map((p) => p.tipo));
-    accHtml = (pidePuede ? `<div class="acts">${['estudio', 'apertura'].includes(l.estado) && !pendTipos.has('apertura') ? `<button class="btn" data-pedir="apertura">${isAdmin() ? 'Abrir el salón' : 'Pedir apertura'}</button>` : ''}${['explotacion', 'apertura'].includes(l.estado) && !pendTipos.has('cierre') ? `<button class="btn" data-pedir="cierre">${isAdmin() ? 'Cerrar el salón' : 'Pedir cierre'}</button>` : ''}</div>` : '');
+    accHtml = (pidePuede ? `<div class="acts" data-sec="datos">${['estudio', 'apertura'].includes(l.estado) && !pendTipos.has('apertura') ? `<button class="btn" data-pedir="apertura">${isAdmin() ? 'Abrir el salón' : 'Pedir apertura'}</button>` : ''}${['explotacion', 'apertura'].includes(l.estado) && !pendTipos.has('cierre') ? `<button class="btn" data-pedir="cierre">${isAdmin() ? 'Cerrar el salón' : 'Pedir cierre'}</button>` : ''}</div>` : '');
     const { data: planos } = await sb.from('local_archivos').select('*').eq('company_id', EMPRESA()).eq('local_id', id).eq('tipo', 'plano').order('created_at', { ascending: false });
     const plano = (planos || [])[0];
     const esCC = l.ubicacion === 'centro_comercial';
@@ -307,7 +330,7 @@ export async function renderFicha(el, id, ctx) {
       const anio = r[r.length - 1].mes.slice(0, 4); const ra = r.filter((x) => x.mes.startsWith(anio));
       const tot = ra.reduce((s, x) => s + +x.importe, 0); const u = r[r.length - 1];
       const mlab = (m) => MS3[+m.slice(5, 7) - 1] + ' ' + m.slice(2, 4);
-      return `<div class="card"><h3>Royalty</h3><p class="sub">Solo información. Fuente: ${esc(u.fuente || 'Finanzas')}.</p><div class="lc-grid">
+      return `<div class="card" data-sec="serv"><h3>Royalty</h3><p class="sub">Solo información. Fuente: ${esc(u.fuente || 'Finanzas')}.</p><div class="lc-grid">
         <label>Último mes (${esc(mlab(u.mes))})<span class="v">${n(u.importe)}</span></label>
         <label>Media mensual ${anio}<span class="v">${n(tot / ra.length)}</span></label>
         <label>Total ${anio} (${ra.length} meses)<span class="v">${n(tot)}</span></label></div>
@@ -326,14 +349,14 @@ export async function renderFicha(el, id, ctx) {
       if (a) {
         const firm = a.estado === 'firmado', cuota = +(a.datos?.cuota_mes ?? a.importe) || 0, finFr = (et || [])[0]?.fin_contrato;
         const fin = a.hasta ? fd(a.hasta) : `Indefinido${finFr ? ` (como mucho, hasta el fin del contrato de franquicia: ${fd(finFr)})` : ''}`;
-        servHtml = `<div class="card"><h3>Servicios contratados</h3><table class="lc-t"><thead><tr><th>Servicio</th><th>Acuerdo</th><th>Desde</th><th>Firmado</th><th>Cuota</th><th>Fin</th></tr></thead><tbody>
+        servHtml = `<div class="card" data-sec="serv"><h3>Servicios contratados</h3><table class="lc-t"><thead><tr><th>Servicio</th><th>Acuerdo</th><th>Desde</th><th>Firmado</th><th>Cuota</th><th>Fin</th></tr></thead><tbody>
           <tr><td><b>Gestión de la ficha de Google</b>${firm ? '' : ' <span class="tag muted">pendiente de firma</span>'}</td><td class="lc-dni"><a href="acuerdos.html?id=${a.id}">${esc(a.numero || 'Ver')}</a></td>
           <td>${esc(fd(a.datos?.inicio || a.desde))}</td><td>${esc(firm ? fd(a.firmado_at) : '—')}</td>
           <td class="n">${cuota.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' })} €/mes + IVA</td><td>${esc(fin)}</td></tr></tbody></table>
           <p class="sub" style="margin:8px 0 0">Se da de baja por escrito con 15 días de preaviso, y termina sola si acaba la franquicia o el salón deja de estar en explotación.</p></div>`;
       }
     }
-    body = `${servHtml}<div class="card"><h3>Datos del local</h3><div class="lc-grid">
+    body = `${servHtml}<div class="card" data-sec="datos"><h3>Datos del local</h3><div class="lc-grid">
       ${V('nombre', 'Nombre comercial')}
       <label>Situación${isAdmin() ? `<select class="input" data-k="estado">${Object.entries(ESTADO).map(([k, [t]]) => `<option value="${k}" ${k === l.estado ? 'selected' : ''}>${t}</option>`).join('')}</select>` : `<span class="v">${esc(et_t)}</span>`}</label>
       <label>Ubicación${puede.has('datos') ? `<select class="input" data-k="ubicacion"><option value="">— Sin indicar —</option><option value="centro_comercial" ${esCC ? 'selected' : ''}>Centro comercial</option><option value="calle" ${l.ubicacion === 'calle' ? 'selected' : ''}>Calle</option></select>` : `<span class="v">${esCC ? 'Centro comercial' : l.ubicacion === 'calle' ? 'Calle' : ''}</span>`}</label>
@@ -342,11 +365,11 @@ export async function renderFicha(el, id, ctx) {
       ${l.datos?.direccion_fuente ? `<p class="sub" style="grid-column:1/-1;margin:0">Dirección tomada de ${esc(l.datos.direccion_fuente)}. Corrígela si no es la del salón.</p>` : ''}
       <label>Carpeta de SharePoint${puede.has('datos') ? `<input class="input" data-k="carpeta" value="${esc(l.carpeta ?? '')}" placeholder="Pega aquí el enlace de la carpeta">` : ''}${carpetaOk ? `<a href="${esc(l.carpeta)}" target="_blank" rel="noopener" style="font-size:13px">Abrir la carpeta</a>` : puede.has('datos') ? '' : '<span class="v"></span>'}</label>
     </div></div>
-    <div class="card lc-fila"><div><h3>Plano base del local</h3><p class="sub">El PDF acotado de la planta, el que siempre se pide. Se guarda el último que se sube.</p></div>
+    <div class="card lc-fila" data-sec="plano"><div><h3>Plano base del local</h3><p class="sub">El PDF acotado de la planta, el que siempre se pide. Se guarda el último que se sube.</p></div>
       ${plano ? `<button class="btn" data-arch="${esc(plano.ref)}">Abrir ${esc(plano.nombre || 'plano')}</button><span class="sub">Subido el ${esc(fd(plano.created_at))}${plano.subido_por ? ' por ' + esc(C.member(plano.subido_por)?.name || plano.subido_por) : ''}</span>` : '<span class="sub">Todavía no hay plano.</span>'}
       ${editaArch ? `<button class="btn ${plano ? 'ghost' : 'primary'}" id="lc-plano-up">${plano ? 'Sustituir plano' : 'Subir plano (PDF)'}</button><input type="file" id="lc-plano-f" accept="application/pdf,.pdf" hidden>` : ''}
       </div>
-    <div class="card"><h3>Hoy</h3><div class="lc-grid">
+    <div class="card" data-sec="datos"><h3>Hoy</h3><div class="lc-grid">
       <label>Marca<span class="v">${esc(l.marca || '')}</span></label>
       <label>Modelo<span class="v">${l.propio ? 'Propio' : 'Franquicia'}</span></label>
       <label>${l.propio ? 'Sociedad' : 'Franquiciado'}<span class="v">${esc((l.propio ? l.sociedad : l.franquiciado) || actual?.titular || '')}</span></label>
@@ -354,13 +377,14 @@ export async function renderFicha(el, id, ctx) {
       ${!l.propio && actual ? `<label>Franquiciador (empresa del grupo del contrato)${puede.has('etapas') || isAdmin() ? `<select class="input" id="lc-franq"><option value="">— Sin indicar —</option>${SOCS.map((x) => `<option value="${esc(x.codigo)}" ${x.codigo === actual.franquiciador ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select>` : `<span class="v">${esc(socNom(actual.franquiciador))}</span>`}</label>` : ''}
       ${!l.propio && actual ? `<label>Fin del contrato de franquicia${puede.has('etapas') || isAdmin() ? `<input class="input" type="date" id="lc-fincto" value="${esc(actual.fin_contrato || '')}">` : `<span class="v">${actual.fin_contrato ? esc(fd(actual.fin_contrato)) : ''}</span>`}${venceTag(actual.fin_contrato, actual.contrato_nota) ? `<span>${venceTag(actual.fin_contrato, actual.contrato_nota)}</span>` : ''}${actual.inicio_contrato ? `<small>Firmado el ${esc(fd(actual.inicio_contrato))}</small>` : ''}</label>` : ''}
       ${actual?.tercero_x3 ? `<label>Tercero X3 facturado (cliente)<span class="v">${esc(actual.tercero_x3)}</span></label>` : ''}
-      ${actual?.cif ? `<label>CIF<span class="v">${esc(actual.cif)}</span></label>` : ''}
+      ${actual?.cif ? `<label>CIF / NIF / NIE<span class="v">${esc(actual.cif)}</span></label>` : ''}
       ${l.datos?.lfl ? `<label>LFL / CL / OP<span class="v">${esc(l.datos.lfl)}</span></label>` : ''}
     </div>${l.datos?.nota ? `<p class="sub" style="margin-top:10px;white-space:pre-wrap">${esc(l.datos.nota)}</p>` : ''}
     <p class="sub" style="margin-top:10px">Para cambiar marca, modelo, titular o quién lo lleva, se abre una etapa nueva en Historial: así el local guarda todo su recorrido.</p></div>
     ${royHtml}`;
   } else if (tab === 'franquiciado') {
-    body = await DD.planFranquiciado(id, C) + FQ.fichaHtml(fqd, l, { edita: isAdmin() || puede.has('datos'), enlaza: isAdmin() || puede.has('etapas') }, C);
+    const plan = await DD.planFranquiciado(id, C);
+    body = (plan ? `<div data-sec="persona" style="display:grid;gap:12px">${plan}</div>` : '') + FQ.fichaHtml(fqd, l, { edita: isAdmin() || puede.has('datos'), enlaza: isAdmin() || puede.has('etapas') }, C);
   } else if (tab === 'historial') {
     const etForm = puede.has('etapas') ? `<details class="card"><summary style="cursor:pointer;font-weight:700">Nueva etapa (cambio de marca, de modelo, de titular o de quién lo lleva)</summary><form class="lc-form" id="lc-etf" style="margin-top:10px">
       <label class="field"><span>Desde</span><input class="input" type="date" name="desde" value="${hoy()}" required></label>
@@ -373,9 +397,9 @@ export async function renderFicha(el, id, ctx) {
       <label class="field"><span>Renta €/mes</span><input class="input" name="renta" inputmode="decimal" value="${esc(actual?.renta ?? '')}"></label>
       <textarea class="input" name="notas" placeholder="Notas de esta etapa (motivo del cambio, condiciones…)"></textarea>
       <div><button class="btn primary">Abrir etapa</button></div></form></details>` : '';
-    body = `<div class="ob-lay" style="display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:10px;align-items:start">
+    body = `<div style="display:grid;gap:10px">
       <div style="display:grid;gap:10px"><div id="lc-seg" style="display:grid;gap:10px"><div class="card"><div class="empty">Cargando seguimiento…</div></div></div></div>
-      <div style="display:grid;gap:10px"><div class="card"><h3>Etapas del local</h3><div class="lc-tl">${etapas.map((e) => `<div class="e ${e.hasta ? '' : 'on'}"><b>${esc([e.marca, e.modelo === 'propio' ? 'Propio' : e.modelo === 'franquicia' ? 'Franquicia' : ''].filter(Boolean).join(' · '))}</b><span>${e.desde ? 'Desde ' + esc(fd(e.desde)) : 'Desde (sin fecha)'}${e.hasta ? ' hasta ' + esc(fd(e.hasta)) : ' · actual'}</span>${e.titular ? `<span style="display:block">${esc(e.titular)}</span>` : ''}${e.responsable ? `<span style="display:block">Lo lleva ${esc(e.responsable)}</span>` : ''}${e.notas ? `<span style="display:block">${esc(e.notas)}</span>` : ''}</div>`).join('') || '<div class="empty" style="padding-left:16px">Sin etapas.</div>'}</div></div>${etForm}</div></div>`;
+      <div data-sec="etapas" style="display:grid;gap:10px"><div class="card"><h3>Etapas del local</h3><div class="lc-tl">${etapas.map((e) => `<div class="e ${e.hasta ? '' : 'on'}"><b>${esc([e.marca, e.modelo === 'propio' ? 'Propio' : e.modelo === 'franquicia' ? 'Franquicia' : ''].filter(Boolean).join(' · '))}</b><span>${e.desde ? 'Desde ' + esc(fd(e.desde)) : 'Desde (sin fecha)'}${e.hasta ? ' hasta ' + esc(fd(e.hasta)) : ' · actual'}</span>${e.titular ? `<span style="display:block">${esc(e.titular)}</span>` : ''}${e.responsable ? `<span style="display:block">Lo lleva ${esc(e.responsable)}</span>` : ''}${e.notas ? `<span style="display:block">${esc(e.notas)}</span>` : ''}</div>`).join('') || '<div class="empty" style="padding-left:16px">Sin etapas.</div>'}</div></div>${etForm}</div></div>`;
   } else if (tab === 'expedientes') {
     const xl = xima.map((x) => `<div class="r" data-xima="${esc(x.id)}"><span class="t">${esc(x.nombre || x.id)}</span><span class="tag muted">Xima · ${x.modo === 'inversion' ? 'Sólo obra' : 'Estudio'}</span><span class="d">${esc(x.estado || '')}</span></div>`).join('');
     body = `<div class="card"><h3>Fichas enlazadas</h3><p class="sub">Obras de Works, fichas de Expansión y estudios de Xima de este local.</p><div class="rows">${items.map((it) => { const b = C.board(it.board_id); return `<div class="r" data-open="${it.id}"><span class="t">${esc(it.name)}</span><span class="tag muted">${esc((C.space(b?.space_id)?.name || '') + ' · ' + (b?.name || ''))}</span><span class="d">${esc(C.groupOf(b, it.group_id)?.title || '')}</span></div>`; }).join('')}${xl}${items.length + xima.length ? '' : '<div class="empty">No hay fichas enlazadas que puedas ver.</div>'}</div>
@@ -394,7 +418,11 @@ export async function renderFicha(el, id, ctx) {
   } else if (tab === 'cuenta') {
     body = await PG.fichaCuenta(id, l, puede.has('datos'), C);
   } else if (tab === 'google') {
-    body = (l.propio ? '' : await gestionGoogle(id)) + await GR.fichaGoogle(id, C);
+    gOp = await GR.fichaOpciones(id, C);
+    subs = gOp.opciones;
+    const s = C.S.lcSub.google;
+    body = subs.some(([k]) => k === s) && s !== 'resumen' ? await GR.fichaOpcion(gOp, s, C)
+      : (l.propio ? '' : await gestionGoogle(id)) + await GR.fichaGoogle(id, C);
   } else if (tab === 'compras') {
     body = await CP.fichaCompras(id, C);
   } else if (tab === 'deuda') {
@@ -406,13 +434,17 @@ export async function renderFicha(el, id, ctx) {
     const EST = { borrador: 'Borrador', pendiente: 'Pendiente de aprobar', devuelto: 'Devuelto para cambios', rechazado: 'Rechazado', aprobado: 'Aprobado', en_firma: 'En firma', firmado: 'Firmado', anulado: 'Anulado', caducado: 'Caducado' };
     const que = (a) => a.tipo === 'gestion_google'
       ? `Gestión de la ficha de Google · ${(+(a.datos?.cuota_mes ?? a.importe) || 0).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €/mes + IVA · desde ${fd(a.datos?.inicio || a.desde)}`
+      : a.tipo === 'renovacion'
+      ? `Renovación del contrato · ${a.datos?.duracion || '?'} años desde ${fd(a.datos?.inicio)}`
+      : a.tipo === 'conjunto'
+      ? `Acuerdo conjunto · deuda ${Math.round(+a.importe || 0).toLocaleString('es-ES', { useGrouping: 'always' })} €${+a.datos?.quita ? ', quita ' + Math.round(+a.datos.quita).toLocaleString('es-ES', { useGrouping: 'always' }) + ' €' : ''}, ${(a.datos?.calendario || []).length} cuotas${a.datos?.porcentaje ? ', royalty −' + a.datos.porcentaje + ' %' : ''}`
       : a.tipo === 'plan_pago'
       ? `Plan de pago · ${Math.round(+a.importe || 0).toLocaleString('es-ES', { useGrouping: 'always' })} € en ${(a.datos?.calendario || []).length} cuotas`
       : `Bonificación de royalty · ${a.datos?.porcentaje ? a.datos.porcentaje + ' %' : a.datos?.importe_mes ? Math.round(+a.datos.importe_mes).toLocaleString('es-ES', { useGrouping: 'always' }) + ' €/mes' : ''} · ${fd(a.desde)} – ${fd(a.hasta)}`;
     const dni = encodeURIComponent(l.dni || '');
     body = `<div class="card"><h3>Acuerdos con el franquiciado</h3>
       <p class="sub">Pide aquí una bonificación de royalty, un plan de pago o la gestión de su ficha de Google. Lo aprueba tu responsable; si necesita documento, después se firma con Synqalia.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px"><a class="btn primary" href="acuerdos.html?nuevo=bonificacion&local=${dni}">Pedir bonificación</a><a class="btn" href="acuerdos.html?nuevo=plan_pago&local=${dni}">Pedir plan de pago</a><a class="btn" href="acuerdos.html?nuevo=gestion_google&local=${dni}">Acordar la gestión de la ficha de Google</a></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px"><a class="btn primary" href="acuerdos.html?nuevo=bonificacion&local=${dni}">Pedir bonificación</a><a class="btn" href="acuerdos.html?nuevo=plan_pago&local=${dni}">Pedir plan de pago</a><a class="btn" href="acuerdos.html?nuevo=gestion_google&local=${dni}">Acordar la gestión de la ficha de Google</a><a class="btn" href="acuerdos.html?nuevo=renovacion&local=${dni}">Renovar el contrato</a><a class="btn" href="acuerdos.html?nuevo=conjunto&local=${dni}">Acuerdo conjunto</a></div>
       ${(acs || []).length ? `<table class="lc-t"><thead><tr><th>Número</th><th>Qué</th><th>Estado</th><th>Pedido</th></tr></thead><tbody>
       ${acs.map((a) => `<tr><td class="lc-dni"><a href="acuerdos.html?id=${a.id}">${esc(a.numero || 'Ver')}</a></td><td>${esc(que(a))}${a.datos?.sin_firma ? ' <span class="muted">· sin firma</span>' : ''}</td><td>${esc(EST[a.estado] || a.estado)}</td><td>${esc(fd(a.propuesto_at || a.created_at))}</td></tr>`).join('')}
       </tbody></table>` : '<div class="empty">Aún no hay acuerdos de este salón en Synqalia.</div>'}</div>`;
@@ -425,18 +457,24 @@ export async function renderFicha(el, id, ctx) {
       </tbody></table>
       ${puede.has('codigos') ? `<form class="lc-form" id="lc-cof" style="margin-top:8px"><label class="field"><span>Sistema</span><select class="input" name="sistema">${Object.entries(SISTEMA).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select></label><label class="field"><span>Código</span><input class="input" name="codigo" required></label><label class="field"><span>Nombre en ese sistema</span><input class="input" name="nombre"></label><div><button class="btn primary">Añadir código</button></div></form>` : ''}</div>`;
   }
-  const back = C.S.lcBack || 'locales-agenda';
-  const backTxt = C.S.lcBack ? C.S.lcBackTxt || 'Locales' : 'Locales';
+  const back = C.S.lcBack || (C.space('agenda') ? 'locales-agenda' : 'locales-' + (C.space('franquicias') ? 'franquicias' : 'propios'));
+  const backTxt = C.modulo() || C.S.lcBackTxt || 'Locales'; // el módulo marcado en el menú
   const cab = `<span class="lc-head"><span class="lc-dni" style="font-size:13px">${esc(l.dni || '')}</span><span class="lc-st"><i style="background:${et_c}"></i>${esc(et_t)}</span><span>${esc(l.marca || '')}</span><span>${l.propio ? 'Propio' : 'Franquicia'}</span>${l.ciudad ? `<span>${esc(l.ciudad)}</span>` : ''}${l.responsable ? `<span>Lo lleva ${esc(l.responsable)}</span>` : ''}${l.propio ? '' : FQ.cabHtml(fqd, l, C)}</span>`;
   // Si se llega estudiando un acuerdo (acuerdos.html lo apunta), barra fija para volver a decidirlo
   let ac = null; try { ac = JSON.parse(sessionStorage.getItem('sq-acuerdo') || 'null'); } catch { /* sin almacenamiento */ }
   if (ac && (+ac.local !== id || Date.now() - ac.t > 4 * 3600e3)) ac = null;
   const acHtml = ac ? `<div class="lc-ac"><span>${ac.pendiente ? 'Estás estudiando un acuerdo pendiente' : 'Vienes de un acuerdo'}: <b>${esc(ac.tipo)}</b> · ${esc(ac.quien)}</span><a class="btn primary" href="acuerdos.html?id=${+ac.id}">← Volver al acuerdo${ac.pendiente ? ' para decidir' : ''}</a><button class="btn ghost sm" id="lc-acx" aria-label="Quitar este aviso" title="Quitar este aviso">✕</button></div>` : '';
+  if (turno !== C.S.lcTurno || !el.isConnected) return; // ya se ha pulsado otra pestaña
+  const arriba = C.S.lcArriba; C.S.lcArriba = false;
   el.innerHTML = `<div class="page">${C.headHtml(l.nombre || 'Local', cab, `<a class="btn" id="lc-back" aria-label="Volver a ${esc(backTxt)}" href="#${esc(back)}">←<span class="lc-bt"> Volver a ${esc(backTxt)}</span></a>`)}
+    <div class="lc-nav"><div class="lc-tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${esc(t)}</button>`).join('')}</div></div><div class="sub2" role="tablist" aria-label="Opciones de la pestaña" hidden></div>
     ${acHtml}
     ${l.revisar ? `<div class="lc-note"><span><b>Por revisar.</b> ${esc(l.revisar_nota || '')}</span>${puede.has('datos') ? '<button class="btn sm" id="lc-revok">Ya está revisado</button>' : ''}</div>` : ''}
     <div id="fq-av"></div>
-    <div class="lc-nav"><div class="lc-tabs" role="tablist">${tabs.map(([k, t]) => `<button data-tab="${k}" aria-selected="${k === tab}">${esc(t)}</button>`).join('')}</div>${accHtml}</div>${petHtml}${body}</div>`;
+    ${accHtml}${petHtml}${body}</div>`;
+  if (arriba) el.scrollTop = 0;
+  pintaSub(el, tab, subs);
+  const md = el.querySelector('.band .mod'); if (md) md.onclick = () => el.querySelector('#lc-back').click();
   // volver con el historial del navegador (mantiene filtros, orden y posición de la pantalla anterior)
   const bk = el.querySelector('#lc-back'); if (bk) bk.onclick = (e) => { if (C.S.lcBackHist && history.length > 1) { e.preventDefault(); history.back(); } };
   const again = () => renderFicha(el, id, C);
@@ -462,17 +500,20 @@ export async function renderFicha(el, id, ctx) {
   if (ff) { el.querySelector('#lc-foto-up').onclick = () => ff.click(); ff.onchange = () => ff.files.length && subir([...ff.files], 'foto'); }
   el.querySelectorAll('[data-fdel]').forEach((b) => b.onclick = async (ev) => { ev.stopPropagation(); if (!confirm('¿Quitar esta foto de la ficha?')) return; const { error } = await sb.from('local_archivos').delete().eq('company_id', EMPRESA()).eq('id', +b.dataset.fdel); if (error) return C.err(error); again(); });
   if (tab === 'cuenta') PG.bindFicha(el, id, l, C);
-  if (tab === 'google') GR.bindFichaGoogle(el, id, C, again);
+  if (tab === 'google') { if (subs.length && (C.S.lcSub.google || 'resumen') !== 'resumen') GR.bindOpcion(el, C, again); else GR.bindFichaGoogle(el, id, C, again); }
   const gg = el.querySelector('#lc-gest'); if (gg) gg.onclick = () => abrirSeguimiento(C, { local: l, locales: [l], tipo: 'conversacion', tema: TEMA_GOOGLE, hecho: again }).catch((e) => C.err(e));
   if (tab === 'contratos') CT.bindFicha(el, ct, C, again);
-  const sgEl = el.querySelector('#lc-seg'); if (sgEl) SG.fichaSeguimiento(sgEl, l, eventos, puede, C, again).catch((e) => { sgEl.innerHTML = '<div class="card"><div class="empty">No se ha podido cargar el historial. Vuelve a abrir la pestaña.</div></div>'; C.err(e); });
+  const sgEl = el.querySelector('#lc-seg'); if (sgEl) SG.fichaSeguimiento(sgEl, l, eventos, puede, C, again).then(() => { if (sgEl.isConnected) pintaSub(el, tab, subs); }).catch((e) => { sgEl.innerHTML = '<div class="card"><div class="empty">No se ha podido cargar el historial. Vuelve a abrir la pestaña.</div></div>'; C.err(e); });
   const rtEl = el.querySelector('#lc-retro'); if (rtEl) RT.fichaRetro(rtEl, id, puede, C, again).catch((e) => C.err(e));
   if (tab === 'franquiciado') FQ.bind(el, id, C, again);
   // Aviso de datos que faltan en la ficha, para quien la abra (Jaime 22/12)
-  const avisaFalta = () => FQ.repintaAviso(el, FQ.faltan(fqd, l, !l.propio && actual?.modelo === 'franquicia'), tab, isAdmin() || puede.has('datos'), C, (t) => { C.S.lcTab = t; again(); });
+  const avisaFalta = () => FQ.repintaAviso(el, FQ.faltan(fqd, l, !l.propio && actual?.modelo === 'franquicia'), tab, el.querySelector('.sub2 [aria-selected="true"]')?.dataset.sub || SUBS[tab]?.[0][0], isAdmin() || puede.has('datos'), C, (t, s) => { C.S.lcTab = t; C.S.lcSub[t] = s; C.S.lcArriba = true; again(); });
   avisaFalta();
   C.bindMenu?.(el);
-  el.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { C.S.lcTab = b.dataset.tab; again(); });
+  el.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { C.S.lcTab = b.dataset.tab; C.S.lcArriba = true; again(); });
+  el.querySelector('.sub2').onclick = (e) => { const b = e.target.closest('[data-sub]'); if (!b) return;
+    C.S.lcSub[tab] = b.dataset.sub; pintaSub(el, tab, subs); avisaFalta(); el.scrollTop = 0; el.querySelector(`.sub2 [data-sub="${b.dataset.sub}"]`)?.focus({ preventScroll: true });
+    if (tab === 'google') { C.S.lcArriba = true; again(); } };
   el.querySelectorAll('[data-open]').forEach((r) => r.onclick = () => C.openItem(+r.dataset.open));
   el.querySelectorAll('[data-xima]').forEach((r) => r.onclick = () => { location.href = 'xima.html#proyecto-' + encodeURIComponent(r.dataset.xima); });
   const xsel = el.querySelector('#lc-xsel');
@@ -535,7 +576,7 @@ export async function renderPermisos(el, sid, ctx) {
   if (error) return C.err(error);
   const has = (p, s) => (data || []).some((r) => r.perfil === p && r.seccion === s && r.editar);
   const PERF = [['am', 'Área manager (sus locales)'], ['works', 'Works'], ['expansion', 'Expansión']];
-  el.innerHTML = `<div class="page">${C.headHtml('Permisos de la ficha del local', 'Qué sección puede cambiar cada perfil. Ver, lo ven todos los que tienen acceso al local.')}
+  el.innerHTML = `<div class="page">${C.headHtml('', 'Qué sección puede cambiar cada perfil. Ver, lo ven todos los que tienen acceso al local.')}
     <div class="card"><table class="lc-t lc-perm"><thead><tr><th>Sección</th>${PERF.map(([, t]) => `<th>${esc(t)}</th>`).join('')}</tr></thead><tbody>
     ${SECCIONES.map((s) => `<tr><td>${esc(SEC_TXT[s])}</td>${PERF.map(([p]) => `<td><input type="checkbox" data-p="${p}" data-s="${s}" ${has(p, s) ? 'checked' : ''}></td>`).join('')}</tr>`).join('')}
     </tbody></table><p class="sub" style="margin-top:10px">Quién ve cada local: tú todos; cada área manager los que lleva hoy; Works todos los propios y los franquiciados con obra; Expansión los que estudia o abre y, después de la firma, los que tienen su ficha enlazada (en lectura).</p></div><div id="ct-perm" style="display:grid;gap:10px;margin-top:10px"></div></div>`;

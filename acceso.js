@@ -83,9 +83,11 @@
     f.append(h, parrafo(texto(e)), b); f.onsubmit = (ev) => { ev.preventDefault(); location.reload(); };
     document.body.appendChild(d);
   }
+  // Deja constancia de que la persona ha entrado (Equipo y accesos lo enseña). Si falla, no impide entrar. Con «Ver como» no se registra.
+  const registra = (sb) => { if (!window.__sqVc) Promise.resolve(sb.rpc('acceso_registrar')).then((r) => { if (r && r.error) console.warn('acceso_registrar', r.error.message); }, () => {}); };
   let en;
   // Sin conexión se deja abrir la copia del dispositivo: sin red no se puede pedir ningún dato nuevo.
   // Después, el bloqueo por inactividad (bloqueo.js): vuelve cuando la sesión está abierta.
-  const entrar = async (sb) => { let red = true; try { await comprobar(sb); } catch (e) { if (!deRed(e)) throw e; red = false; } await (await import('./bloqueo.js?v=1')).vigilar(sb, { proveedor: proveedor(sb), red }); };
+  const entrar = async (sb) => { let red = true; try { await comprobar(sb); } catch (e) { if (!deRed(e)) throw e; red = false; } if (red) registra(sb); await (await import('./bloqueo.js?v=1')).vigilar(sb, { proveedor: proveedor(sb), red }); };
   window.__sqAcceso = (sb) => (en = en || entrar(sb).catch((e) => { en = null; if (deRed(e)) return; fallo(e); throw e; }));
 })();

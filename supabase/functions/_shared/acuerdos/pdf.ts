@@ -24,7 +24,7 @@ export const fecha = (d: unknown) => {
 export const fechaHora = (d: unknown) => d ? new Date(String(d)).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
 
 export interface Acuerdo {
-  id: number; tipo: 'plan_pago' | 'bonificacion' | 'gestion_google'; numero?: string | null; local_nombre?: string | null;
+  id: number; tipo: 'plan_pago' | 'bonificacion' | 'gestion_google' | 'renovacion' | 'conjunto'; numero?: string | null; local_nombre?: string | null;
   franquiciado: Record<string, string>; datos: Record<string, any>; importe?: number | null; desde?: string | null; hasta?: string | null;
 }
 export interface Plantilla { titulo: string; cuerpo: string; version: number }
@@ -59,6 +59,9 @@ export const eurosEnLetras = (x: unknown) => {
   return `${ap(enLetras(e))} euro${e === 1 ? '' : 's'}${c ? ` con ${ap(enLetras(c))} céntimo${c === 1 ? '' : 's'}` : ''}`;
 };
 
+// «DNI», «NIE» o, si es extranjero (pasaporte, cédula…), «documento de identidad»
+export const docDe = (n?: string) => { const k = String(n || '').toUpperCase().replace(/[\s./-]/g, ''); return !k || /^[\dKLM]\d{7}[A-Z]$/.test(k) ? 'DNI' : /^[XYZ]\d{7}[A-Z]$/.test(k) ? 'NIE' : 'documento de identidad'; };
+
 // Valores que la plantilla puede usar: {{franquiciado.sociedad}}, {{importe}}, {{tabla_cuotas}}…
 export function valores(a: Acuerdo, c: Compania): Record<string, string> {
   const d = a.datos || {};
@@ -72,15 +75,19 @@ export function valores(a: Acuerdo, c: Compania): Record<string, string> {
     intereses: d.intereses || 'El aplazamiento no devenga intereses, salvo los de demora en caso de impago.',
     condiciones: d.condiciones || 'ninguna adicional',
     motivo: d.motivo || '', desde: fecha(a.desde), hasta: fecha(a.hasta),
+    // Lo que figura en el documento (el «motivo» del formulario es la justificación interna del área manager)
+    motivo_doc: motivoDoc(d.motivo_doc) || 'apoyar la actividad del Salón durante este periodo',
     bonificacion: d.porcentaje ? `un ${String(d.porcentaje).replace('.', ',')} %` : d.importe_mes ? `${eur(d.importe_mes)} al mes` : '',
+    objetivos_texto: objetivosTexto(d),
   };
   for (const k of ['sociedad', 'cif', 'domicilio', 'representante', 'dni']) v['franquiciado.' + k] = f[k] || `[${k.toUpperCase()}]`;
+  v['franquiciado.rep_domicilio'] = f.rep_domicilio || '[DOMICILIO DEL REPRESENTANTE]';
   // Partes, contrato y calendario con la redacción de los planes de pago ya firmados
   const fis = f.tipo === 'fisica';
   v['franquiciado.corto'] = fis ? (f.sociedad || f.representante || 'el Franquiciado') : 'el Franquiciado';
   v['franquiciado.intro'] = fis
     ? `${f.sociedad || f.representante || '[NOMBRE]'}, mayor de edad, con domicilio en ${f.domicilio || '[DOMICILIO]'}, provisto de NIF ${f.dni || f.cif || '[NIF]'}, actuando en su propio nombre y derecho`
-    : `${f.sociedad || '[SOCIEDAD]'}, con CIF ${f.cif || '[CIF]'} y domicilio social en ${f.domicilio || '[DOMICILIO]'}, representada por ${f.representante || '[REPRESENTANTE]'}, con DNI ${f.dni || '[DNI]'}`;
+    : `${f.sociedad || '[SOCIEDAD]'}, con CIF ${f.cif || '[CIF]'} y domicilio social en ${f.domicilio || '[DOMICILIO]'}, representada por ${f.representante || '[REPRESENTANTE]'}, con ${docDe(f.dni)} ${f.dni || '[DNI]'}${f.rep_domicilio ? ' y domicilio en ' + f.rep_domicilio : ''}`;
   v['compania.intro'] = `${c.nombre || '[COMPAÑÍA]'}, con CIF ${c.cif || '[CIF]'} y domicilio social en ${c.domicilio || '[DOMICILIO]'}, representada por ${v['compania.firmante']}${c.firmante_cargo ? ', en calidad de ' + c.firmante_cargo : ''}`;
   v['contrato.fecha'] = d.contrato_fecha ? fecha(d.contrato_fecha) : '[FECHA DEL CONTRATO]';
   v['contrato.situacion'] = d.contrato_fin
@@ -103,6 +110,44 @@ export function valores(a: Acuerdo, c: Compania): Record<string, string> {
   v.entrada_texto = +d.entrada ? `un primer pago de ${eurosEnLetras(d.entrada)} (${eur(d.entrada)}) a la firma de este Acuerdo y el resto ` : '';
   v['franquiciado.iban'] = d.iban || '[IBAN]';
   v.jurisdiccion = d.jurisdiccion || c.ciudad || '[CIUDAD]';
+  if (a.tipo === 'conjunto') {
+    // Acuerdo conjunto: deuda reconocida (importe), quita, plan de lo que queda, bonificación de royalty y vinculación
+    const total = +a.importe || 0, quita = Math.min(+d.quita || 0, total), pagar = Math.round((total - quita) * 100) / 100;
+    const pq = total ? Math.round(quita / total * 10000) / 100 : 0;
+    v.importe_pagar = eur(pagar); v.importe_pagar_letras = eurosEnLetras(pagar);
+    v.quita_texto = quita > 0
+      ? `La Compañía condona al Franquiciado ${eurosEnLetras(quita)} (${eur(quita)}), equivalente al ${String(pq).replace('.', ',')} % de la deuda reconocida, de forma que el importe a abonar queda en ${eurosEnLetras(pagar)} (${eur(pagar)}).${d.vinc_quita === false ? '' : ' Esta condonación queda condicionada al cumplimiento íntegro del Pacto Segundo.'}`
+      : `No se aplica condonación alguna sobre la deuda reconocida, que se abonará íntegramente en los términos del Pacto Segundo.`;
+    const hayB = +d.porcentaje > 0 || +d.importe_mes > 0;
+    v.bonif_texto = hayB
+      ? `La Compañía bonifica al Franquiciado ${v.bonificacion} del royalty del Salón durante el periodo del ${fecha(a.desde)} al ${fecha(a.hasta)}, ambos incluidos${motivoDoc(d.motivo_doc) ? ', con el fin de ' + motivoDoc(d.motivo_doc) : ''}. Esta bonificación es excepcional y temporal, no modifica el royalty pactado en el Contrato de Franquicia, que se aplicará en su integridad al terminar el periodo, ni crea derecho a bonificaciones futuras.`
+      : 'No se aplica bonificación sobre el royalty.';
+    const pierde: string[] = [];
+    if (quita > 0 && d.vinc_quita !== false) pierde.push('quedará sin efecto la condonación del Pacto Primero, siendo exigible la totalidad de la deuda reconocida en el Manifiesto Segundo, minorada en lo ya pagado');
+    if (hayB && d.vinc_royalty !== false) pierde.push('quedará sin efecto la bonificación del Pacto Cuarto desde el mes en que se produzca el incumplimiento');
+    v.vinculacion_texto = pierde.length
+      ? `Las PARTES acuerdan que las condiciones de este Acuerdo forman un todo. En caso de que el Franquiciado incumpla el pago de cualquiera de las cuotas del Pacto Segundo en su vencimiento, ${pierde.join(', y ')}, sin perjuicio de lo previsto en el Pacto Sexto.`
+      : 'El incumplimiento del Pacto Segundo se regirá por lo previsto en el Pacto Sexto.';
+  }
+  if (a.tipo === 'renovacion') {
+    // Anexo de renovación del contrato de franquicia
+    const n = Math.max(1, Math.round(+d.duracion || 0));
+    const ini = d.inicio ? new Date(d.inicio + 'T12:00:00Z') : null;
+    const fin = d.fin || (ini ? new Date(Date.UTC(ini.getUTCFullYear() + n, ini.getUTCMonth(), ini.getUTCDate() - 1)).toISOString().slice(0, 10) : '');
+    const pct = (x: any) => `${String(x).replace('.', ',')} %`;
+    v.duracion = `${enLetras(n)} (${n}) ${n === 1 ? 'año' : 'años'}`;
+    v.inicio = d.inicio ? fecha(d.inicio) : '[FECHA DE INICIO]';
+    v.fin = fin ? fecha(fin) : '[FECHA DE FIN]';
+    v.royalty = d.royalty != null && d.royalty !== '' ? pct(d.royalty) : '[ROYALTY] %';
+    v.publicidad_texto = d.publicidad != null && d.publicidad !== '' ? `, y un canon de publicidad del ${pct(d.publicidad)}` : '';
+    const cuota = +d.cuota_renovacion || 0;
+    v.cuota_texto = cuota > 0
+      ? `El Franquiciado abonará al Franquiciador, en concepto de cuota de renovación, ${eurosEnLetras(cuota)} (${eur(cuota)}) más el IVA correspondiente, que se facturará a la firma de este Anexo.`
+      : 'La renovación no devenga cuota de renovación.';
+    v.bonificacion_texto = d.bonif_pct
+      ? `El Franquiciador concede al Franquiciado una bonificación del ${pct(d.bonif_pct)} sobre el canon de explotación${d.bonif_hasta ? ` hasta el ${fecha(d.bonif_hasta)}` : ''}. Finalizado ese periodo, se aplicará el canon del Pacto Segundo sin necesidad de aviso.`
+      : 'No se aplica ninguna bonificación sobre el canon de explotación.';
+  }
   if (a.tipo === 'gestion_google') {
     // Autorización de gestión de la ficha de Google
     const cuota = +d.cuota_mes || 0;
@@ -183,11 +228,12 @@ function bloqueFirmas(m: Maqueta, a: Acuerdo, c: Compania, v: Record<string, str
   const fis = f.tipo === 'fisica';
   const partes: { parte: CajaFirma['parte']; titulo: string; lineas: string[] }[] = [
     { parte: 'compania', titulo: 'Por la Compañía', lineas: [v['compania.firmante'], c.firmante_cargo || '', c.nombre || ''] },
-    { parte: 'franquiciado', titulo: 'Por el Franquiciado', lineas: fis ? [f.sociedad || f.representante || '', '', ''] : [f.representante || '', '', f.sociedad || ''] },
+    { parte: 'franquiciado', titulo: 'Por el Franquiciado', lineas: [fis ? f.sociedad || f.representante || '' : f.representante || '', f.dni ? `${docDe(f.dni)} ${f.dni}` : '', (fis ? f.domicilio : f.rep_domicilio) || '', fis ? '' : f.sociedad || ''] },
   ];
   m.y -= 14;
-  m.sitio(ALTO_CAJA + 70);
+  m.sitio(ALTO_CAJA + 100);
   const col = (ANCHO - 30) / 2, y0 = m.y;
+  let fondo = y0 - 16 - ALTO_CAJA - 50;
   partes.forEach((p, i) => {
     const x = M + i * (col + 30);
     m.pag.drawText(ansi(p.titulo), { x, y: y0 - 9, size: 9, font: m.neg, color: tinta });
@@ -199,9 +245,10 @@ function bloqueFirmas(m: Maqueta, a: Acuerdo, c: Compania, v: Record<string, str
         m.pag.drawText(t, { x, y, size: 8.5, font: k ? m.reg : m.neg, color: k ? gris : tinta }); y -= 11;
       }
     });
+    fondo = Math.min(fondo, y - 6);
     sobre?.cajas.push({ parte: p.parte, pag: m.pdf.getPageCount() - 1, x, y: base + 2, w: col, h: ALTO_CAJA });
   });
-  m.y = y0 - 16 - ALTO_CAJA - 50;
+  m.y = fondo;
 }
 
 // anexo: plantilla que va en página aparte después de las firmas (p. ej. la guía de alta en Google)
@@ -235,15 +282,24 @@ export async function documento(a: Acuerdo, pl: Plantilla, c: Compania, sobre?: 
     else if (t.startsWith('## ')) m.texto(t.slice(3), { negrita: true, tam: 10.5, antes: 8 });
     else m.texto(t, { antes: 5 });
   } };
-  pintar(pl.cuerpo);
+  // Texto ajustado a mano para este acuerdo (Jaime 23/12): sustituye al de la plantilla
+  pintar(String(a.datos?.texto || '').trim() ? a.datos.texto : pl.cuerpo);
   bloqueFirmas(m, a, c, v, sobre);
   if (anexo?.cuerpo?.trim()) { m.nueva(); pintar(anexo.cuerpo); }
   if (sobre?.id) for (const p of pdf.getPages()) p.drawText(ansi(`Synqalia · ID del documento: ${sobre.id}`), { x: M, y: A4[1] - 34, size: 7.5, font: m.reg, color: gris });
+  // Envío de prueba (Jaime 23/12): copia oculta del acuerdo, marcada en cada página
+  if (a.datos?.prueba) for (const p of pdf.getPages()) p.drawText('PRUEBA - SIN VALIDEZ', { x: 70, y: 330, size: 60, font: m.neg, color: rgb(0.85, 0.2, 0.2), opacity: 0.25, rotate: { type: 'degrees', angle: 35 } as any });
   if (!a.numero) {
     for (const p of pdf.getPages()) p.drawText('BORRADOR', { x: 150, y: 400, size: 90, font: m.neg, color: rgb(0.85, 0.85, 0.85), opacity: 0.35, rotate: { type: 'degrees', angle: 35 } as any });
   }
   m.pies();
   return pdf.save();
+}
+
+// Texto del documento con los datos ya puestos, para ajustarlo a mano. Las tablas se dejan como marcas.
+export function textoResuelto(a: Acuerdo, pl: Plantilla, c: Compania): string {
+  const v = valores(a, c);
+  return String(pl.cuerpo || '').replace(/\r/g, '').replace(/\{\{\s*([\w.]+)\s*\}\}/g, (x, k) => k.startsWith('tabla_') ? x : (v[k] ?? `[${k}]`));
 }
 
 export interface Evento { at: string; tipo: string; actor?: string | null; ip?: string | null; user_agent?: string | null; detalle?: any; hash: string; firmante?: string }
@@ -316,4 +372,22 @@ export async function conEvidencias(original: Uint8Array, a: { numero: string; t
   const ps = pdf.getPages(); const ult = ps[ps.length - 1];
   ult.drawText(ansi(`${a.numero} · Hoja de evidencias · generada por Synqalia (servidores en la UE)`), { x: M, y: 30, size: 8, font: m.reg, color: verde });
   return pdf.save();
+}
+
+// El motivo sale tal cual lo escribe quien pide el acuerdo; solo se quita el punto final (va en mitad de la frase)
+function motivoDoc(m: unknown): string {
+  return String(m || '').trim().replace(/\s+/g, ' ').replace(/[.\s]+$/, '');
+}
+
+// Objetivos de compra de una bonificación (Jaime 23/12): si no se cumplen, lo bonificado pasa a deuda.
+// Por defecto se devuelve la parte proporcional a lo no alcanzado; en cada acuerdo se puede pedir la devolución total.
+function objetivosTexto(d: any): string {
+  const obj = String(d.objetivos || '').trim().replace(/\s+/g, ' ').replace(/[.\s]+$/, '');
+  if (!obj) return 'Esta bonificación no está sujeta a objetivos de compra.';
+  const total = d.devolucion === 'total';
+  return `Como contrapartida de la bonificación, el Franquiciado se compromete a alcanzar durante el periodo bonificado los siguientes objetivos de compra: ${obj}. `
+    + 'Al terminar el periodo, la Compañía comprobará su cumplimiento con los datos de compra facilitados por los proveedores y comunicará el resultado al Franquiciado. '
+    + `Si no se alcanzan, el Franquiciado deberá abonar a la Compañía ${total ? 'la totalidad del importe bonificado'
+      : 'la parte del importe bonificado proporcional al objetivo no alcanzado (por ejemplo, si alcanza el 80 % del objetivo, abonará el 20 % de lo bonificado)'}, `
+    + 'cantidad que tendrá la consideración de deuda líquida, vencida y exigible y se facturará dentro de los treinta (30) días siguientes a dicha comunicación.';
 }

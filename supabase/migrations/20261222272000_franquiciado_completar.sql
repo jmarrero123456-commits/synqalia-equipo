@@ -65,7 +65,7 @@ begin
   if v_nom = '' then raise exception 'Escribe el nombre'; end if;
   select * into e from local_etapas where local_id = p_local and company_id = app_empresa_actual() and hasta is null and modelo = 'franquicia' order by id desc limit 1 for update;
   if e.id is null then raise exception 'Este local no tiene una etapa de franquicia abierta'; end if;
-  if case p_tablero when 'Personas' then e.franq_persona_id else e.franq_empresa_id end is not null then raise exception 'Este local ya la tiene'; end if;
+  if (case p_tablero when 'Personas' then e.franq_persona_id else e.franq_empresa_id end) is not null then raise exception 'Este local ya la tiene'; end if;
   select x.* into b from boards x join spaces s on s.id = x.space_id where x.space_id = 'agenda' and x.name = p_tablero and s.company_id = e.company_id limit 1;
   if b.id is null then raise exception 'No se encuentra el tablero'; end if;
   insert into items(board_id, group_id, name, data, position, updated_by) values (b.id, 'franquiciado', v_nom,

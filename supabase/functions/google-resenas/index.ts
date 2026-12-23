@@ -302,10 +302,16 @@ async function analizar(companyId: string, iaEmail: string | null) {
     .eq("company_id", companyId).is("analizada_at", null).not("local_id", "is", null).is("borrada_at", null)
     .order("creada", { ascending: false }).limit(LOTE_IA);
   if (!pend?.length) return { leidas: 0 };
-  const porLocal = new Map<number, any[]>();
-  for (const r of pend) { if (!porLocal.has(r.local_id)) porLocal.set(r.local_id, []); porLocal.get(r.local_id)!.push(r); }
+  // Un lote por salón, y aparte las reseñas antiguas: la lectura inicial del histórico no cuenta para el aviso de la ficha
+  const viejo = Date.now() - 30 * 864e5;
+  const porLocal = new Map<string, { localId: number; historico: boolean; rs: any[] }>();
+  for (const r of pend) {
+    const historico = !!r.creada && new Date(r.creada).getTime() < viejo, k = `${r.local_id}|${historico}`;
+    if (!porLocal.has(k)) porLocal.set(k, { localId: r.local_id, historico, rs: [] });
+    porLocal.get(k)!.rs.push(r);
+  }
   let leidas = 0;
-  for (const [localId, rs] of porLocal) {
+  for (const { localId, historico, rs } of porLocal.values()) {
     const equipo = await plantilla(companyId, localId);
     const conTexto = rs.filter((r) => (r.texto || "").trim().length > 2);
     let res: Record<string, any> = {};
@@ -319,7 +325,7 @@ Para cada reseña devuelve SOLO un array JSON con un objeto por reseña:
 Reseñas:
 ${JSON.stringify(conTexto.map((r) => ({ k: r.id, estrellas: r.estrellas, texto: String(r.texto).slice(0, 1500) })))}`;
       try {
-        const r = await preguntar({ db: baseDatosSupabase(db), email: iaEmail, companyId }, { funcion: "resenas", peticion: { max_tokens: 4000, messages: [{ role: "user", content: prompt }] } });
+        const r = await preguntar({ db: baseDatosSupabase(db), email: iaEmail, companyId }, { funcion: "resenas", contexto: { bolsa: "locations", local_id: localId, accion: historico ? "historico" : "leer", origen: "automatico" }, peticion: { max_tokens: 4000, messages: [{ role: "user", content: prompt }] } });
         const t = textoDe(r.respuesta);
         const m = t.match(/\[[\s\S]*\]/);
         for (const x of (m ? JSON.parse(m[0]) : [])) res[String(x.k)] = x;

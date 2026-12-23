@@ -391,12 +391,13 @@ const localesBono = (a) => [...new Set([a.local_id, ...(a.locales || [])].filter
 /* Bonificaciones en vigor, por empezar o en trámite; las terminadas no salen. El servidor (RLS) decide cuáles ve cada uno. */
 export async function bonosDe(ctx, localId) {
   C = ctx || C;
-  let q = C.sb.from('acuerdos').select('id,numero,estado,desde,hasta,datos,local_id,locales')
-    .eq('company_id', EMPRESA()).eq('tipo', 'bonificacion').in('estado', ['firmado', ...Object.keys(EN_TRAMITE)]);
+  let q = C.sb.from('acuerdos').select('id,tipo,numero,estado,desde,hasta,datos,local_id,locales')
+    .eq('company_id', EMPRESA()).in('tipo', ['bonificacion', 'conjunto']).in('estado', ['firmado', ...Object.keys(EN_TRAMITE)]);
   if (localId) q = q.or(`local_id.eq.${+localId},locales.cs.{${+localId}}`);
   const { data } = await q; // si falla, la deuda se sigue viendo
   const hoy = new Date().toLocaleDateString('sv-SE');
-  return (data || []).filter((a) => !a.hasta || a.hasta >= hoy).map((a) => ({ ...a, viva: VIVO(a), fase: faseBono(a), cuanto: cuantoBono(a) }));
+  return (data || []).filter((a) => !a.hasta || a.hasta >= hoy).map((a) => ({ ...a, viva: VIVO(a), fase: faseBono(a), cuanto: cuantoBono(a) }))
+    .filter((a) => a.tipo === 'bonificacion' || a.cuanto); // un acuerdo conjunto puede no llevar bonificación de royalty
 }
 const pillBono = (a) => `<span class="ds-pill ${a.fase === 'En vigor' ? 'si' : a.viva ? 'plan' : ''}">${esc(a.fase)}</span>`;
 
@@ -442,8 +443,8 @@ const MES_LARGO = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio
 const DIAS_ANTIGUA = 90, MESES_LIMPIOS = 2;
 const aamm = (d) => String(d || '').slice(0, 7);
 const conPlan = (u) => enPlan(u) > 0.5 || (!!u.plan_pagos && !/^\s*(sin|no)\b/i.test(u.plan_pagos));
-/* u: fila de deuda_salon; royalty: [{mes, importe}] del año del corte; bonos: los de este salón */
-export function explica(u, royalty, bonos) {
+/* u: fila de deuda_salon; royalty: [{mes, importe}] del año del corte; bonos: los de este salón; gestion: en manos de quién está */
+export function explica(u, royalty, bonos, gestion) {
   const Y = String(u.fecha_corte).slice(0, 4), corte = aamm(u.fecha_corte);
   const fact = royalty.filter((x) => +x.importe > 0 && aamm(x.mes) <= corte).map((x) => aamm(x.mes)).sort();
   const roy = (u.facturas || []).filter((f) => /royalty/i.test(f.clase || '') && +f.vencida > 0.5 && f.vto);
@@ -455,13 +456,14 @@ export function explica(u, royalty, bonos) {
   if (debe && !salto) return null;
   const vivo = bonos.find((b) => b.viva && b.desde && aamm(b.desde) <= corte && (!b.hasta || aamm(b.hasta) >= (limpios[0] || corte)));
   const desde = salto ? limpios[0] : '';
+  if (gestion?.en_manos_de === 'Legal') return { tipo: 'legal', txt: gestion.nota || 'La lleva Legal', desde };
   if (vivo) return { tipo: 'bono', txt: `Bonificación del royalty: ${vivo.cuanto}`, desde };
   if (conPlan(u)) return { tipo: 'plan', txt: u.plan_pagos || `Quedan ${eur(enPlan(u))} en cuotas`, desde };
   if (salto) return { tipo: 'revisar', txt: `Debe royalty antiguo, pero desde ${MES_LARGO[+desde.slice(5) - 1]} no sale nada pendiente`, desde };
   if (!fact.length) return { tipo: 'revisar', txt: `No debe, pero no consta royalty facturado en ${Y}`, desde };
   return { tipo: 'nada', txt: 'Se le factura y no tiene nada pendiente', desde };
 }
-const TIPOS = { revisar: 'Por revisar', plan: 'Plan de pagos', bono: 'Bonificación', nada: 'Sin nada pendiente', fuera: 'No está en el reporte' };
+const TIPOS = { revisar: 'Por revisar', plan: 'Plan de pagos', bono: 'Bonificación', legal: 'En manos de Legal', nada: 'Sin nada pendiente', fuera: 'No está en el reporte' };
 const pillTipo = (t) => `<span class="ds-pill ${t === 'revisar' ? 'rev' : t === 'nada' || t === 'fuera' ? '' : 'plan'}">${TIPOS[t]}</span>`;
 
 /* Salones franquiciados del corte que no deben, o que dejan de deber de golpe, con lo que lo explica */
@@ -475,6 +477,8 @@ async function salonesLimpios(corteId, fecha, bon, all) {
     roy.push(...(data || [])); if (!data || data.length < 1000) break;
   }
   const { data, error } = await pide; if (error) throw error;
+  const { data: ges } = await C.sb.from('deuda_gestion_local').select('local_id,en_manos_de,nota').eq('company_id', EMPRESA());
+  const G = new Map((ges || []).map((g) => [+g.local_id, g]));
   const L = new Map(all.map((l) => [+l.id, l])), AM = nombresAM(all);
   const enCorte = new Set((data || []).map((u) => +u.local_id));
   const fuera = all.filter((l) => !l.propio && l.estado === 'explotacion' && !enCorte.has(+l.id)).map((l) => {
@@ -483,7 +487,7 @@ async function salonesLimpios(corteId, fecha, bon, all) {
   });
   return (data || []).flatMap((u) => {
     const id = +u.local_id, l = L.get(id); if (!l || l.propio || l.estado === 'cerrado') return [];
-    const e = explica({ ...u, facturas: sinPlanFirmado(u) }, roy.filter((x) => +x.local_id === id), bon.filter((b) => localesBono(b).includes(id)));
+    const e = explica({ ...u, facturas: sinPlanFirmado(u) }, roy.filter((x) => +x.local_id === id), bon.filter((b) => localesBono(b).includes(id)), G.get(id));
     const am = l.responsable || u.area_manager || '';
     return e ? [{ ...e, local: id, dni: l.dni, salon: l.nombre || u.salon, franq: u.franquiciado || u.razon_social || '', am: AM.get(clave(am)) || am || 'Sin área manager', cob: cobroDe(u.forma_cobro), v: +u.deuda_neta || 0 }] : [];
   }).concat(fuera).sort((a, z) => z.v - a.v || String(a.salon).localeCompare(z.salon));
@@ -514,7 +518,7 @@ export function sinPlanFirmado(u) {
 export async function planesDe(ctx, localId) {
   C = ctx || C;
   const { data } = await C.sb.from('acuerdos').select('id,numero,estado,importe,datos,firmado_at,decidido_at,local_id,locales,acuerdo_cuotas(n,vence,importe,pagada)')
-    .eq('company_id', EMPRESA()).eq('tipo', 'plan_pago').in('estado', ['firmado', 'aprobado']).or(`local_id.eq.${+localId},locales.cs.{${+localId}}`);
+    .eq('company_id', EMPRESA()).in('tipo', ['plan_pago', 'conjunto']).in('estado', ['firmado', 'aprobado']).or(`local_id.eq.${+localId},locales.cs.{${+localId}}`);
   return (data || []).filter(VIVO).map((a) => ({ ...a, cuotas: (a.acuerdo_cuotas || []).sort((x, y) => x.n - y.n) })).filter((a) => !a.cuotas.length || a.cuotas.some((q) => !q.pagada));
 }
 export const enPlan = (u) => (+u.plan_vencido || 0) + (+u.plan_no_vencido || 0) + (+u.plan_firmado || 0);

@@ -364,7 +364,7 @@ function mesesDe(d0, d1) { const ms = []; for (let mk = d0.slice(0, 7); mk <= d1
 const TABS = [['equipo', 'Equipo'], ['producto', 'Productos'], ['servicio', 'Servicios'], ['dia', 'Día a día'], ['resumen', 'Resumen'], ['comparativo', 'Comparativo día a día']];
 export async function renderDashboard(el, sid, ctx) {
   C = ctx || C; css();
-  el.innerHTML = `<div class="page">${C.headHtml('Dashboard de salones', 'Cargando…')}</div>`;
+  C.espera(el, `<div class="page">${C.headHtml('Dashboard de salones', 'Cargando…')}</div>`);
   // Por defecto (pedido de Jaime 21/12): este mes hasta ayer y solo salones like for like; luego se puede cambiar.
   const F = (C.S.eqF ||= { anio: new Date().getFullYear(), am: '', mes: '', per: 'd_mes', peri: 'LFL', path: [] });
   F.per ||= 'd_mes'; F.det ||= {}; F.modo ||= {};
@@ -884,7 +884,7 @@ export async function renderCarga(el, sid, ctx) {
     C.sb.from('equipo_salon_mes').select('mx_shop,salon').eq('company_id', EMPRESA()).is('local_id', null).limit(2000),
   ]);
   const cargas = cg.data || []; const sin = [...new Map((sl.data || []).map((r) => [r.mx_shop, r])).values()];
-  el.innerHTML = `<div class="page">${C.headHtml('Carga de Maxneo · equipo de salones', 'Sube el archivo que se saca de Maxneo › Estadísticas › Análisis de salones: facturación por salón y profesional, familias de servicio y marcas de producto y, si lo trae, el detalle de cada estilista. También el de productos y margen del año anterior (maxneo-margen-2025.json).', '<button class="btn" id="eq-godash">Ver el equipo</button>')}
+  el.innerHTML = `<div class="page">${C.headHtml('', 'Sube el archivo que se saca de Maxneo › Estadísticas › Análisis de salones: facturación por salón y profesional, familias de servicio y marcas de producto y, si lo trae, el detalle de cada estilista. También el de productos y margen del año anterior (maxneo-margen-2025.json).', '<button class="btn" id="eq-godash">Ver el equipo</button>')}
     <label class="eq-drop"><input type="file" id="eq-file" accept=".json" hidden><b>Elegir el archivo de Maxneo</b><br><span class="sub">Por ejemplo maxneo-propios-2026.json</span></label>
     <div id="eq-msg" style="margin-top:10px"></div>
     ${sin.length ? `<div class="card" style="margin-top:10px"><h3>Salones de Maxneo sin local (${sin.length})</h3><p class="sub">Añade en la ficha del local el código «Maxneo» con este número y se casará en la próxima carga.</p>${sin.map((r) => `<div class="sub">${esc(r.salon || '')} · Maxneo ${esc(r.mx_shop)}</div>`).join('')}</div>` : ''}

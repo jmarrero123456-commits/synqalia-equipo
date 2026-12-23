@@ -130,16 +130,60 @@ export function contador(sid) {
   return n + m;
 }
 
+/* ---------- burbuja del menú lateral ---------- */
+// Pendientes de cada grupo de la persona: { grupo: { com, chat } }. «com» = comunicados, encuestas, validaciones y peticiones
+// que esperan algo suyo; «chat» = mensajes del chat del equipo sin leer. Se lee de una vez para todos los grupos.
+let contT = null, contN = 0;
+export async function contadores() {
+  const n = ++contN; let r = null;
+  const { data, error } = await C.sb.rpc('com_contadores');
+  if (!error) r = data || {};
+  else {
+    // Aún sin la función en la base de datos: al menos los mensajes del chat (GET: así precarga.js no lo toma por escritura)
+    const { data: ch, error: e2 } = await C.sb.rpc('chat_list', {}, { get: true }); if (e2) return;
+    r = {}; for (const c of ch || []) if (c.space_id) r[c.space_id] = { chat: +c.unread || 0 };
+  }
+  if (n !== contN) return; // ha salido otra lectura más nueva
+  ST().cont = r; pintaMenu();
+}
+const contPronto = () => { clearTimeout(contT); contT = setTimeout(() => contadores().catch(() => {}), 400); };
+const sinLeerChat = (sid) => ST().cont?.[sid]?.chat || 0;
+export const pendientes = (sid) => (ST().cont?.[sid]?.com ?? contador(sid)) + sinLeerChat(sid);
+const burbuja = (n) => `<span class="n cm-nuevo" title="${n === 1 ? '1 novedad' : n + ' novedades'} sin leer">${n > 99 ? '99+' : n}</span>`;
+// Cambia solo los números, sin repintar el menú ni la pantalla en la que está la persona
+function pintaMenu() {
+  document.querySelectorAll('#side [data-com]').forEach((b) => {
+    b.querySelector('.n')?.remove(); const n = pendientes(b.dataset.com); if (n) b.insertAdjacentHTML('beforeend', burbuja(n));
+  });
+  // los demás grupos: el número junto a su nombre en el desplegable y la suma en su esquina
+  const gs = document.querySelector('#side #gsel');
+  if (gs) {
+    let otros = 0;
+    for (const o of gs.options) { const n = o.selected ? 0 : pendientes(o.value), t = (C.space(o.value)?.name || o.value) + (n ? ` (${n})` : ''); otros += n; if (o.textContent !== t) o.textContent = t; }
+    gs.parentElement.querySelector('.cm-nuevo')?.remove();
+    if (otros) { gs.insertAdjacentHTML('afterend', burbuja(otros)); gs.nextElementSibling.title = 'Novedades en tus otros grupos'; }
+  }
+  // y las pestañas de Comunicaciones, si están a la vista
+  const v = C.S.view; if (v.kind !== 'com') return;
+  for (const [k, n] of [['inicio', contador(v.id)], ['chat', sinLeerChat(v.id)]]) {
+    const b = document.querySelector(`.cm-tabs [data-sec="${k}"]`); if (!b) continue;
+    b.querySelector('.n')?.remove(); if (n) b.insertAdjacentHTML('beforeend', `<span class="n">${n}</span>`);
+  }
+}
+
 /* ---------- realtime ---------- */
 let chan = null, rtT = null;
 function suscribir() {
   if (chan) return;
-  const again = () => { clearTimeout(rtT); rtT = setTimeout(() => { const v = C.S.view; if (v.kind !== 'com') return; cargar(v.id, true).then(() => { if (C.S.view.kind === 'com') pintar(); }).catch(() => {}); }, 700); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) return; leerChat(); contPronto(); });
+  const again = () => { contPronto(); clearTimeout(rtT); rtT = setTimeout(() => { const v = C.S.view; if (v.kind !== 'com') return; cargar(v.id, true).then(() => { if (C.S.view.kind === 'com') pintar(); }).catch(() => {}); }, 700); };
   chan = C.sb.channel('com-rt')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'com_publicaciones' }, again)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'com_destinatarios' }, again)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'com_peticiones' }, again)
-    .subscribe();
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, contPronto)
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_members' }, (p) => { if (String(p.new?.email).toLowerCase() === meEmail()) contPronto(); }) // leído en otra ventana o en Mensajes
+    .subscribe((e) => { if (e === 'SUBSCRIBED') contPronto(); }); // también al recuperar la conexión
 }
 
 /* ---------- navegación ---------- */
@@ -154,8 +198,8 @@ export function goCom(sid, sec = 'inicio', item = null) {
 }
 export function sideButton(sid, cur, ctx) {
   C = ctx || C; // la barra lateral se pinta antes que cualquier pantalla de este módulo
-  const n = contador(sid);
-  return `<button data-com="${esc(sid)}" aria-current="${cur('com', sid)}"><span>Comunicaciones</span>${n ? `<span class="n" style="background:#5fe0cf;color:#121821">${n}</span>` : ''}</button>`;
+  const n = pendientes(sid);
+  return `<button data-com="${esc(sid)}" aria-current="${cur('com', sid)}"><span>Comunicaciones</span>${n ? burbuja(n) : ''}</button>`;
 }
 
 let EL = null;
@@ -166,8 +210,8 @@ export async function render(el, v, ctx) {
   // enlaces directos desde un aviso: ~p~<id> abre una publicación, ~q~<id> una petición
   if (v.sec === 'p' && v.item) { const id = v.item; v.sec = null; v.item = null; abrirDespues = { t: 'p', id }; }
   if (v.sec === 'q' && v.item) { v.sec = 'peticiones'; v.selPet = v.item; v.item = null; }
-  if (!D(sid).lista) el.innerHTML = `<div class="page">${C.headHtml(C.space(sid).name, 'Comunicaciones')}<div class="cm-empty">Cargando…</div></div>`;
-  try { await cargar(sid); } catch (e) { el.innerHTML = `<div class="page">${C.headHtml(C.space(sid).name, 'Comunicaciones')}<div class="cm-empty">No se ha podido cargar: ${esc(e.message)}</div></div>`; return; }
+  if (!D(sid).lista) el.innerHTML = `<div class="page">${C.headHtml('', esc(C.space(sid).name))}<div class="cm-empty">Cargando…</div></div>`;
+  try { await cargar(sid); } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('', esc(C.space(sid).name))}<div class="cm-empty">No se ha podido cargar: ${esc(e.message)}</div></div>`; return; }
   if (C.S.view !== v) return;
   if (!v.sec) {
     const p = abrirDespues && D(sid).lista.find((x) => x.id === abrirDespues.id);
@@ -182,9 +226,9 @@ function pintar() {
   const el = EL; const v = C.S.view; if (!el || v.kind !== 'com') return;
   const sid = v.id; const d = D(sid); const s = C.space(sid); const g = gestiono(sid);
   const secs = SECS.filter(([k]) => k !== 'registro' || g);
-  const cnt = { inicio: contador(sid), chat: ST().chat[sid]?.unread || 0 };
+  const cnt = { inicio: contador(sid), chat: sinLeerChat(sid) };
   const right = `${g ? `<button class="btn primary" id="cm-new">+ Nuevo</button>` : `<button class="btn primary" id="cm-pedir">+ Nueva petición</button>`}${isAdmin() ? '<button class="btn sm" id="cm-resp">Responsables</button>' : ''}`;
-  let h = `<div class="page">${C.headHtml(s.name, `Comunicaciones · ${(d.personas || []).length} personas${g ? ' · gestionas este grupo' : ''}`, right)}
+  let h = `<div class="page">${C.headHtml('', `${esc(s.name)} · ${(d.personas || []).length} personas${g ? ' · gestionas este grupo' : ''}`, right)}
     <nav class="cm-tabs" aria-label="Secciones de Comunicaciones">${secs.map(([k, l]) => `<button data-sec="${k}" aria-selected="${v.sec === k}">${l}${cnt[k] ? `<span class="n">${cnt[k]}</span>` : ''}</button>`).join('')}</nav><div id="cm-body"></div></div>`;
   el.innerHTML = h;
   C.renderMain && el.querySelector('#menu') && (el.querySelector('#menu').onclick = () => document.querySelector('#sidex')?.click());
@@ -314,7 +358,10 @@ async function abrir(sid, id) {
   let det;
   try { det = await rpc('com_detalle', { p_id: id }); } catch (e) { return C.toast(e.message); }
   const p = det.pub;
-  if (det.yo && !det.yo.leido_at && !C.S.verComo) { rpc('com_leer', { p_id: id }).then(() => cargar(sid, true)).then(() => pintar()).catch(() => {}); }
+  // al abrirlo queda leído; «Entendido» no se activa hasta que eso está registrado (el servidor también lo exige)
+  const sinLeer = !!det.yo && !det.yo.leido_at;
+  const lectura = sinLeer && !C.S.verComo ? rpc('com_leer', { p_id: id }) : null;
+  lectura?.then(() => cargar(sid, true)).then(() => pintar()).catch(() => {});
   const g = det.gestiona;
   const root = document.getElementById('modal-root');
   const close = () => { root.innerHTML = ''; document.removeEventListener('keydown', onKey); };
@@ -330,7 +377,7 @@ async function abrir(sid, id) {
   // lo que hace quien lo recibe
   if (det.yo && p.estado === 'enviada') {
     if (p.tipo === 'comunicado') {
-      h += `<div class="cm-box">${p.pide_entendido ? (det.yo.entendido_at ? `<div class="cm-chip ok" style="justify-self:start">Confirmaste «Entendido» el ${fdt(det.yo.entendido_at)}</div>` : `<button class="btn primary cm-big" id="cm-ent">Entendido</button>`) : `<div class="cm-meta">${esc(p.autor_nombre)} verá que lo has leído aunque no respondas.</div>`}
+      h += `<div class="cm-box">${p.pide_entendido ? (det.yo.entendido_at ? `<div class="cm-chip ok" style="justify-self:start">Confirmaste «Entendido» el ${fdt(det.yo.entendido_at)}</div>` : `<button class="btn primary cm-big" id="cm-ent"${sinLeer ? ' disabled' : ''}>Entendido</button>`) : `<div class="cm-meta">${esc(p.autor_nombre)} verá que lo has leído aunque no respondas.</div>`}
         <label class="field"><span>Responder a ${esc(p.autor_nombre)} (solo lo ve quien lo envió)</span><textarea class="input" id="cm-rt" rows="2" maxlength="4000"></textarea></label>
         <div><button class="btn" id="cm-rs">Enviar respuesta</button></div></div>`;
     } else if (p.tipo === 'encuesta') {
@@ -393,6 +440,7 @@ async function abrir(sid, id) {
   root.querySelectorAll('[data-ref]').forEach((x) => x.onclick = () => abrirArchivo(x.dataset.ref));
   const again = async (msg) => { if (msg) C.toast(msg); await cargar(sid, true); pintar(); abrir(sid, id); };
   const act = (sel, fn) => { const b = root.querySelector(sel); if (b) b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e) { C.toast(e.message); b.disabled = false; } }; };
+  lectura?.then(() => { const b = root.querySelector('#cm-ent'); if (b) b.disabled = false; }, () => C.toast('No se ha podido registrar la lectura. Cierra el comunicado y vuelve a abrirlo.'));
   act('#cm-ent', async () => { await rpc('com_entendido', { p_id: id }); await again('Confirmado'); });
   act('#cm-rs', async () => { const t = root.querySelector('#cm-rt').value.trim(); if (!t) throw new Error('Escribe la respuesta'); await rpc('com_responder', { p_id: id, p_texto: t }); await again('Respuesta enviada'); });
   act('#cm-vt', async () => {
@@ -576,6 +624,8 @@ async function chatId(sid) {
   (ch[sid] ||= {}).id = data?.id || null; return ch[sid].id;
 }
 let chatChan = null;
+// Marca leído solo lo que la persona tiene delante: con la pestaña del navegador escondida, o ya en otra pantalla, sigue sin leer
+let leerChat = () => {};
 async function chatInto(box, sid, mini) {
   if (!box) return;
   const id = await chatId(sid);
@@ -602,13 +652,14 @@ async function chatInto(box, sid, mini) {
     };
   };
   paint();
-  if (!C.S.verComo) C.sb.rpc('chat_mark_read', { p_chat: id }).then(() => {}, () => {});
+  leerChat = () => { if (C.S.verComo || document.hidden || !box.isConnected) return; C.sb.rpc('chat_mark_read', { p_chat: id }).then(contPronto, () => {}); };
+  leerChat();
   if (chatChan) C.sb.removeChannel(chatChan);
   chatChan = C.sb.channel('com-chat-' + id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages', filter: 'chat_id=eq.' + id }, (pl) => {
     if (st.msgs.some((m) => m.id === pl.new.id)) return;
     st.msgs.push(pl.new); const foc = document.activeElement?.id === 'cm-in'; const draft = box.querySelector('#cm-in')?.value || '';
     paint(); const ta = box.querySelector('#cm-in'); if (ta) { ta.value = draft; if (foc) ta.focus(); }
-    if (!C.S.verComo) C.sb.rpc('chat_mark_read', { p_chat: id }).then(() => {}, () => {});
+    leerChat();
   }).subscribe();
 }
 function pChat(b, sid) { b.innerHTML = '<div id="cm-chat-full" style="max-width:900px"></div>'; chatInto(b.querySelector('#cm-chat-full'), sid, false); }
@@ -732,6 +783,11 @@ const CIRC_PLANTILLAS = {
   horario: { nombre: 'Cambio de horario', formulario: [{ key: 'salones', label: 'Salones', req: true }, { key: 'cambio', label: 'Cambio', req: true }, { key: 'desde', label: 'Desde', tipo: 'fecha' }] },
   gasto: { nombre: 'Gasto o compra', formulario: [{ key: 'que', label: 'Qué', req: true }, { key: 'importe', label: 'Importe (€)', tipo: 'numero', req: true }, { key: 'proveedor', label: 'Proveedor' }] },
 };
+// La pantalla de Automatizaciones abre este mismo editor para cualquier grupo
+let alCerrarTipos = null;
+export async function editarTipos(sid, ctx, alCerrar) {
+  C = ctx || C; css(); await cargar(sid, true); alCerrarTipos = alCerrar || null; circuitos(sid);
+}
 function circuitos(sid) {
   const d = D(sid); const root = document.getElementById('modal-root');
   const ppl = C.S.members.filter((m) => m.activated !== false || true).slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'es'));
@@ -743,7 +799,6 @@ function circuitos(sid) {
       <label class="field"><span>Campos del formulario (uno por línea; añade * si es obligatorio, y «:fecha», «:numero» o «:largo» para el tipo)</span><textarea class="input" name="campos" rows="5">${esc((c.formulario || []).map((f) => f.label + (f.tipo && f.tipo !== 'texto' ? ':' + f.tipo : '') + (f.req ? ' *' : '')).join('\n'))}</textarea></label>
       <label class="field"><span>Quién aprueba</span><select class="input" name="aprobador"><option value="responsable">Los responsables del grupo (o administradores)</option>${ppl.map((m) => `<option value="${esc(m.email.toLowerCase())}" ${c.aprobador === m.email.toLowerCase() ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
       <label class="field"><span>Quién lo hace después (recibe la tarea en Mi trabajo)</span><select class="input" name="ejecutor"><option value="">— Nadie / pendiente de decidir</option>${ppl.map((m) => `<option value="${esc(m.email.toLowerCase())}" ${String(c.ejecutor || '') === m.email.toLowerCase() ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
-      <details><summary class="cm-meta" style="cursor:pointer">Avanzado: acción automática al aprobar</summary><label class="field" style="margin-top:8px"><span>Clave de la acción (en vez de crear la tarea), p. ej. acuerdos.generar_y_firmar</span><input class="input" name="al_aprobar" value="${esc(c.al_aprobar || '')}"></label></details>
       ${c.id ? `<label class="cm-chk"><input type="checkbox" name="activo" ${c.activo ? 'checked' : ''}> Activo</label>` : ''}
       <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="cx">Volver</button><button class="btn primary">Guardar</button></div></form></div>`;
     const f = root.querySelector('form');
@@ -761,7 +816,7 @@ function circuitos(sid) {
       let clave = c.clave || slug(f.nombre.value); if (clave.length < 2) clave = 'pet_' + clave;
       while (!c.id && d.pets.circuitos.some((q) => q.clave === clave)) clave = clave.replace(/_\d+$/, '') + '_' + Math.floor(Math.random() * 90 + 10);
       try {
-        await rpc('com_circuito_guardar', { p: { id: c.id || null, space_id: sid, clave, nombre: f.nombre.value.trim(), formulario, aprobador: f.aprobador.value, ejecutor: f.ejecutor.value || null, al_aprobar: f.al_aprobar.value.trim() || null, activo: c.id ? !!f.activo?.checked : true } });
+        await rpc('com_circuito_guardar', { p: { id: c.id || null, space_id: sid, clave, nombre: f.nombre.value.trim(), formulario, aprobador: f.aprobador.value, ejecutor: f.ejecutor.value || null, al_aprobar: c.al_aprobar || null, activo: c.id ? !!f.activo?.checked : true } });
         await cargar(sid, true); C.toast('Guardado'); circuitos(sid);
       } catch (err) { C.toast(err.message); }
     };
@@ -770,7 +825,7 @@ function circuitos(sid) {
     <p class="cm-meta" style="margin:0">Cada tipo define el formulario, quién lo aprueba y quién lo hace después. Al aprobarlo, a quien lo hace le llega una tarea en Mi trabajo; cuando la completa, a quien lo pidió le llega «Hecho».</p>
     ${d.pets.circuitos.map((c) => `<div class="cm-row"><span class="nm">${esc(c.nombre)}${c.activo ? '' : ' (inactivo)'}<br><span class="cm-meta" style="font-weight:400">Aprueba ${esc(c.aprobador === 'responsable' ? 'responsables' : (C.member(c.aprobador)?.name || c.aprobador))} · ${c.ejecutor ? 'lo hace ' + esc(C.member(c.ejecutor)?.name || c.ejecutor) : 'sin nadie que lo haga'}</span></span><button class="btn sm" data-ed="${c.id}">Editar</button></div>`).join('') || '<div class="cm-meta">Aún no hay ninguno.</div>'}
     <div style="display:flex;gap:8px;justify-content:space-between"><button class="btn primary" id="cm-cn">+ Nuevo tipo</button><button class="btn" id="cx">Cerrar</button></div></div></div>`;
-  root.querySelector('#cx').onclick = async () => { root.innerHTML = ''; pintar(); };
+  root.querySelector('#cx').onclick = async () => { root.innerHTML = ''; pintar(); alCerrarTipos?.(); alCerrarTipos = null; };
   root.querySelector('#cm-cn').onclick = () => editar(null);
   root.querySelectorAll('[data-ed]').forEach((b) => b.onclick = () => editar(d.pets.circuitos.find((c) => c.id === +b.dataset.ed)));
 }
@@ -796,14 +851,10 @@ async function pRegistro(b, sid) {
   b.querySelectorAll('a[data-pet]').forEach((a) => a.onclick = (e) => { e.preventDefault(); abrirPet(sid, +a.dataset.pet); });
 }
 
-/* para el contador del menú lateral: carga en segundo plano el grupo elegido */
+/* Se llama cada vez que se pinta el menú: números de todos los grupos y, por detrás, los datos del grupo elegido */
+let primera = false;
 export function precargar(sid, ctx) {
-  C = ctx || C; if (!sid || ST().data[sid]?.lista) return;
-  cargar(sid).then(() => {
-    // solo actualiza el número del botón lateral, sin repintar la pantalla en la que está la persona
-    const n = contador(sid); const btn = document.querySelector(`#side [data-com="${CSS.escape(sid)}"]`); if (!btn) return;
-    let sp = btn.querySelector('.n'); if (!n) { sp?.remove(); return; }
-    if (!sp) { sp = document.createElement('span'); sp.className = 'n'; sp.style.cssText = 'background:#5fe0cf;color:#121821'; btn.appendChild(sp); }
-    sp.textContent = n;
-  }).catch(() => {});
+  C = ctx || C; if (!sid) return;
+  suscribir(); if (!primera) { primera = true; contadores().catch(() => {}); } else pintaMenu();
+  if (!ST().data[sid]?.lista) cargar(sid).then(pintaMenu).catch(() => {});
 }

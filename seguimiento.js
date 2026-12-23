@@ -53,6 +53,17 @@ const nombreTipo = (x) => (x.tipo === 'revision' ? 'Mensual' : x.tipo === 'anual
 const FILTROS = [['', 'Todo'], ['revision', 'Mensuales'], ['anual', 'Anuales'], ['conversacion', 'Conversaciones y notas'], ['cambio', 'Cambios de la ficha']];
 const chipNota = (n) => (n == null ? '' : `<span class="sg-n" style="background:${colorNota(n)}">${nota1(n)}</span>`);
 
+// Al ver una conversación en la ficha, su aviso de Mensajes se da por leído aunque no se haya entrado desde él.
+// Con «Ver como» no se marca nada: es solo lectura.
+async function avisosLeidos(el, localId) {
+  if (window.__sqVc) return;
+  const vistas = new Set([...el.querySelectorAll('[data-ir]')].map((x) => x.dataset.ir)); if (!vistas.size) return;
+  const { data } = await C.sb.from('avisos').select('id,enlace').eq('company_id', EMPRESA()).like('enlace', `%#local-${localId}-%`).is('read_at', null);
+  const ids = (data || []).filter((a) => vistas.has(a.enlace.split('-').pop())).map((a) => a.id); if (!ids.length) return;
+  const { error } = await C.sb.from('avisos').update({ read_at: new Date().toISOString() }).in('id', ids);
+  if (!error) window.dispatchEvent(new Event('sq-avisos-leidos'));
+}
+
 export async function fichaSeguimiento(el, local, eventos, puede, ctx, again) {
   C = ctx || C; css();
   const localId = local.id; const sb = C.sb; const co = EMPRESA();
@@ -101,16 +112,17 @@ export async function fichaSeguimiento(el, local, eventos, puede, ctx, again) {
     .sort((x, y) => String(y.f).localeCompare(String(x.f)) || String(y.c).localeCompare(String(x.c)));
   const F = C.S.sgFil || '';
   const ver = lista.filter((x) => !F || x.k === F);
-  el.innerHTML = `<div class="card" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap"><label class="field" style="flex:0 1 240px"><span>Mostrar</span><select class="input" id="sg-fil">${FILTROS.map(([k, t]) => `<option value="${k}" ${k === F ? 'selected' : ''}>${t} (${k ? lista.filter((x) => x.k === k).length : lista.length})</option>`).join('')}</select></label><span style="flex:1"></span>${escribe ? '<button class="btn primary" id="sg-nuevo">Nuevo seguimiento</button>' : ''}</div>
-    ${abiertas.length ? `<div class="card"><h3>Acciones abiertas (${abiertas.length})</h3><div class="sg-ac">${abiertas.map(accHtml).join('')}</div></div>` : ''}
-    <div style="display:grid;gap:10px">${ver.map((x) => x.h()).join('') || `<div class="card"><div class="empty">${lista.length ? 'Nada de este tipo.' : 'Aún no hay seguimientos ni notas.'}</div></div>`}</div>
-    ${cierres.length ? `<div class="card"><h3>Cierres mensuales</h3><div class="lc-wrap" style="max-height:340px"><table class="sg-t"><thead><tr><th class="l">Mes</th><th>Ventas</th><th>vs año ant.</th><th>Servicios</th><th>Producto</th><th>Clientes</th><th>Ticket</th><th class="l">Comentario del mes</th></tr></thead><tbody>
+  el.innerHTML = `<div class="card" data-sec="conv" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap"><label class="field" style="flex:0 1 240px"><span>Mostrar</span><select class="input" id="sg-fil">${FILTROS.map(([k, t]) => `<option value="${k}" ${k === F ? 'selected' : ''}>${t} (${k ? lista.filter((x) => x.k === k).length : lista.length})</option>`).join('')}</select></label><span style="flex:1"></span>${escribe ? '<button class="btn primary" id="sg-nuevo">Nuevo seguimiento</button>' : ''}</div>
+    ${abiertas.length ? `<div class="card" data-sec="acc"><h3>Acciones abiertas (${abiertas.length})</h3><div class="sg-ac">${abiertas.map(accHtml).join('')}</div></div>` : ''}
+    <div data-sec="conv" style="display:grid;gap:10px">${ver.map((x) => x.h()).join('') || `<div class="card"><div class="empty">${lista.length ? 'Nada de este tipo.' : 'Aún no hay seguimientos ni notas.'}</div></div>`}</div>
+    ${cierres.length ? `<div class="card" data-sec="cie"><h3>Cierres mensuales</h3><div class="lc-wrap" style="max-height:340px"><table class="sg-t"><thead><tr><th class="l">Mes</th><th>Ventas</th><th>vs año ant.</th><th>Servicios</th><th>Producto</th><th>Clientes</th><th>Ticket</th><th class="l">Comentario del mes</th></tr></thead><tbody>
       ${cierres.map((c) => { const p = C24.get(restaAnio(c.mes)); const d = p?.ventas ? c.ventas / p.ventas - 1 : null;
         return `<tr><td class="l">${esc(mesTxt(c.mes))}</td><td>${eur(c.ventas)}</td><td class="${d == null ? '' : d < 0 ? 'bad' : 'ok'}">${pct(d)}</td><td>${eur(c.ventas_servicios)}</td><td>${eur(c.ventas_producto)}</td><td>${c.clientes == null ? '' : Math.round(c.clientes)}</td><td>${eur(c.ticket_medio)}</td><td class="l" style="white-space:normal;min-width:220px">${escribe ? `<textarea class="input" data-cie="${c.id}" rows="2" placeholder="Qué explica el mes y qué se va a hacer">${esc(c.comentario || '')}</textarea>` : esc(c.comentario || '')}${c.comentario_por ? `<div class="muted" style="font-size:11px">${esc(quien(c.comentario_por))} · ${fd(c.comentario_at)}</div>` : ''}</td></tr>`; }).join('')}
     </tbody></table></div></div>` : ''}`;
   // si se llega desde un aviso, se va a esa conversación (si aún no está en la copia guardada, se busca al refrescar)
   const ir = C.S.sgIr && el.querySelector(`[data-ir="${C.S.sgIr}"]`);
   if (ir) { C.S.sgIr = null; ir.style.outline = '2px solid var(--accent)'; requestAnimationFrame(() => ir.scrollIntoView({ block: 'center' })); }
+  avisosLeidos(el, localId).catch(() => {});
   const abre = (o) => abrirSeguimiento(C, { local, hecho: again, ...o }).catch((e) => C.err(e));
   el.querySelector('#sg-fil').onchange = (e) => { C.S.sgFil = e.target.value; again(); };
   const nv = el.querySelector('#sg-nuevo'); if (nv) nv.onclick = () => abre({});
