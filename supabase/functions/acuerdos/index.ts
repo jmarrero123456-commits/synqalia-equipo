@@ -110,8 +110,30 @@ async function anexoDe(company: string, a: any) {
   const email = String((gr as any)?.email_alta || '').trim();
   return { a: { ...a, datos: { ...(a.datos || {}), ...(email ? { email_alta: email } : {}) } }, anexo: an || null };
 }
-// Remitente: el de ajustes; si no, quien aprobó o propuso, si tiene Microsoft conectado (lo comprueba lib/correo)
-const remitenteDe = (a: any, aj: any) => aj.remitente || a.decidido_por || a.propuesto_por;
+// Remitente (Jaime 23/12): sale del correo de quien envió el acuerdo a firmar (el AM que lo pidió, p. ej. Blas o José),
+// no de quien lo aprobó. Orden: el fijado en Ajustes, quien pulsó «Enviar a firmar», quien lo propuso y quien lo aprobó;
+// se usa el primero que tenga Microsoft conectado en Synqalia.
+async function enviadoPor(id: number): Promise<string | null> {
+  const { data } = await db().from('acuerdo_eventos').select('actor').eq('acuerdo_id', id).eq('tipo', 'enviado_firma').order('id', { ascending: false }).limit(1).maybeSingle();
+  const x = String((data as any)?.actor || '');
+  return x.includes('@') ? x.toLowerCase() : null;
+}
+async function remitentesDe(a: any, aj: any): Promise<string[]> {
+  const xs = [aj.remitente, await enviadoPor(a.id), a.propuesto_por, a.decidido_por].filter((x) => x && String(x).includes('@')).map((x) => String(x).toLowerCase());
+  return [...new Set(xs)];
+}
+async function mandar(rems: string[], c: Parameters<typeof enviarCorreo>[1]): Promise<string> {
+  let ultimo: unknown = new Error('correo: no hay remitente');
+  for (const r of rems) {
+    try { await enviarCorreo(r, c); return r; } catch (e) {
+      ultimo = e;
+      if (!/no tiene (cuenta|Microsoft)/.test(String((e as Error)?.message || e))) throw e;
+    }
+  }
+  throw ultimo;
+}
+// Buzón compartido de la empresa (Ajustes › Compañía): los correos salen con su nombre y dirección (Jaime 23/12)
+const buzonDe = (aj: any) => aj?.compania?.buzon ? { email: String(aj.compania.buzon), nombre: aj.compania.buzon_nombre || undefined } : null;
 
 const marco = (titulo: string, cuerpo: string) => `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;color:#14202E">
   <div style="background:#14202E;color:#fff;padding:14px 20px;font-weight:700;font-size:16px">Synqalia · Firma</div>
@@ -157,7 +179,7 @@ async function mandarEnlace(a: any, aj: any, f: any, recordatorio: boolean) {
   }).eq('id', f.id);
   const enlace = `${APP}/firmar.html?t=${token}`;
   const doc = `${TIPO[a.tipo as keyof typeof TIPO]} ${a.numero}`;
-  await enviarCorreo(remitenteDe(a, aj), {
+  await mandar(await remitentesDe(a, aj), { como: buzonDe(aj),
     para: [f.email],
     asunto: `${recordatorio ? 'Recordatorio: ' : ''}Documento para firmar: ${doc}`,
     html: marco(`Tienes un documento para firmar`, `<p>Hola, ${escHtml(f.nombre)}.</p>
@@ -199,9 +221,11 @@ async function cerrar(id: number, company: string) {
   const resumen = `<p><b>${escHtml(doc)}</b> · ${escHtml(a.franquiciado?.sociedad || '')}${a.local_nombre ? ' · ' + escHtml(a.local_nombre) : ''}${a.importe ? ' · ' + escHtml(eur(a.importe)) : ''}</p>
     <p>Firmado por: ${fs.map((f: any) => `${escHtml(f.nombre)} (${fechaHora(f.firmado_at)})`).join(', ')}.</p>`;
   const adj = [{ nombre, tipo: 'application/pdf', bytes }];
-  const rem = remitenteDe(a, aj);
-  // 1) Firmantes
-  await enviarCorreo(rem, { para: fs.map((f: any) => f.email), asunto: `Firmado: ${doc}`, adjuntos: adj,
+  const rems = await remitentesDe(a, aj);
+  // 1) Firmantes, con copia a quien lo envió a firmar y a quien lo pidió (el AM lo recibe firmado en su correo)
+  const firmantesEm = new Set(fs.map((f: any) => String(f.email).toLowerCase()));
+  const copia = a.datos?.prueba ? [] : [...new Set([await enviadoPor(a.id), a.propuesto_por].filter((x) => x && String(x).includes('@')).map((x) => String(x).toLowerCase()))].filter((x) => !firmantesEm.has(x));
+  await mandar(rems, { como: buzonDe(aj), para: fs.map((f: any) => f.email), cc: copia, asunto: `Firmado: ${doc}`, adjuntos: adj,
     html: marco('Documento firmado por todas las partes', resumen + '<p>Te adjuntamos el documento firmado con su hoja de evidencias. Guárdalo para tus registros.</p>') });
   // 2) Jurídico y financiero, para su conocimiento
   // Copia de prueba: el firmado solo va a quienes firman
@@ -212,12 +236,12 @@ async function cerrar(id: number, company: string) {
     const enlace = `<p>También está en Synqalia: <a href="${APP}/acuerdos.html?id=${a.id}">abrir el acuerdo</a>.</p>`;
     const jur = [...new Set((aj.juridico || []).map((x: string) => x.toLowerCase()))];
     const fin = [...new Set((aj.financiero || []).map((x: string) => x.toLowerCase()))];
-    if (jur.length) await enviarCorreo(rem, { para: jur, asunto: `Nuevo acuerdo: ${doc} firmado`, adjuntos: adj,
+    if (jur.length) await mandar(rems, { como: buzonDe(aj), para: jur, asunto: `Nuevo acuerdo: ${doc} firmado`, adjuntos: adj,
       html: marco('Nuevo acuerdo firmado', resumen + '<p>El franquiciado autoriza a la compañía a gestionar su ficha de Google. Se adjunta el documento firmado con su hoja de evidencias para archivarlo.</p>' + enlace) });
-    if (fin.length) await enviarCorreo(rem, { para: fin, asunto: `Alta de giro mensual: ${doc}`, adjuntos: adj,
+    if (fin.length) await mandar(rems, { como: buzonDe(aj), para: fin, asunto: `Alta de giro mensual: ${doc}`, adjuntos: adj,
       html: marco('Nuevo giro bancario', resumen + `<p>Hay que dar de alta un recibo mensual de <b>${escHtml(eur(+d.cuota_mes || 0))} más IVA</b>, desde el ${escHtml(fecha(d.inicio))}, con cargo el día ${escHtml(String(d.dia_pago || 15))} de cada mes, como concepto separado en factura («Gestión de la ficha de Google»). El IBAN y los datos de la sociedad están en el documento adjunto.</p>` + enlace) });
   } else if (internos.length) {
-    await enviarCorreo(rem, { para: internos, asunto: `Para vuestro conocimiento: ${doc} firmado`, adjuntos: adj,
+    await mandar(rems, { como: buzonDe(aj), para: internos, asunto: `Para vuestro conocimiento: ${doc} firmado`, adjuntos: adj,
       html: marco('Acuerdo firmado', resumen + (a.tipo === 'renovacion'
         ? `<p>Contrato de franquicia renovado: ${escHtml(String(a.datos?.duracion || ''))} años desde el ${escHtml(fecha(a.datos?.inicio))}, royalty ${escHtml(String(a.datos?.royalty ?? ''))} %${a.datos?.bonif_pct ? `, bonificación del ${escHtml(String(a.datos.bonif_pct))} %${a.datos.bonif_hasta ? ' hasta el ' + escHtml(fecha(a.datos.bonif_hasta)) : ''}` : ''}.${+a.importe > 0 ? ` <b>Financiero: hay que facturar la cuota de renovación de ${escHtml(eur(+a.importe))} más IVA.</b>` : ''} La ficha del salón ya tiene las fechas nuevas.</p>`
         : '') + `<p>Se adjunta el documento firmado con su hoja de evidencias. También está en Synqalia: <a href="${APP}/acuerdos.html?id=${a.id}">abrir el acuerdo</a>.</p>`) });
@@ -317,7 +341,7 @@ async function publica(req: Request, b: any) {
       await db().from('acuerdo_firmantes').update({ sms_hash: h, sms_caduca: cad, sms_intentos: 0 }).eq('id', f.id);
     } else {
       const { aj } = await cargar(a.id);
-      await enviarCorreo(remitenteDe(a, aj), { para: [f.email], asunto: `Código para firmar ${a.numero}: ${c}`,
+      await mandar(await remitentesDe(a, aj), { como: buzonDe(aj), para: [f.email], asunto: `Código para firmar ${a.numero}: ${c}`,
         html: marco('Tu código de firma', `<p>Tu código para firmar el <b>${escHtml(TIPO[a.tipo as keyof typeof TIPO])} ${escHtml(a.numero)}</b> es:</p>
           <p style="font-size:30px;font-weight:800;letter-spacing:6px;margin:10px 0">${c}</p>
           <p style="font-size:13px;color:#5B6675">Caduca en ${MIN_CODIGO} minutos. No lo compartas con nadie: equivale a tu firma.</p>`) });

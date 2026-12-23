@@ -981,7 +981,10 @@ async function ajustes() {
       <label class="f">Razón social<input id="cn" value="${esc(c.nombre)}"></label><label class="f">CIF<input id="cc" value="${esc(c.cif)}"></label>
       <label class="f">Ciudad de firma<input id="cci" value="${esc(c.ciudad)}"></label>
       <label class="f">Firma por la compañía (por defecto)<select id="cf"><option value="">—</option>${CONTACTOS.map((x) => `<option value="${esc(x.email)}" ${x.email === c.firmante_email ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></label>
-      <label class="f">Cargo del firmante<input id="cfc" value="${esc(c.firmante_cargo)}"></label></div></div>
+      <label class="f">Cargo del firmante<input id="cfc" value="${esc(c.firmante_cargo)}"></label>
+      <label class="f">Buzón desde el que salen los correos<input id="cbz" type="email" placeholder="p. ej. firmas@provalliance.es" value="${esc(c.buzon)}"></label>
+      <label class="f">Nombre que ve quien lo recibe<input id="cbn" placeholder="Provalliance" value="${esc(c.buzon_nombre)}"></label></div>
+      <p class="msg" style="margin:8px 0 0">Buzón compartido de Microsoft 365. Quien aprueba los acuerdos necesita el permiso «Enviar como» sobre él (lo da Sistemas). Sin buzón, o sin ese permiso, los correos salen desde el Outlook de quien aprobó.</p></div>
     <div class="card"><h2>Sociedades del grupo</h2><p class="msg" style="margin-top:0">Cada franquiciado tiene el contrato con una de estas sociedades (se elige en la ficha del local) y sus acuerdos salen a nombre de ella, con su CIF, su domicilio y su firmante. Si una sociedad no tiene firmante, firma el de arriba.</p>
       <div style="overflow-x:auto"><table><thead><tr><th>Sociedad</th><th>CIF</th><th>Domicilio social</th><th>Firma por ella</th><th>Cargo</th></tr></thead><tbody>
       ${SOCS.map((x) => `<tr data-soc="${esc(x.codigo)}"><td><b>${esc(x.nombre)}</b><br><span class="sub">Sociedad ${esc(x.codigo)} en X3</span></td><td><input data-sk="cif" value="${esc(x.cif)}" style="max-width:120px"></td><td><input data-sk="domicilio" value="${esc(x.domicilio)}" style="min-width:220px"></td>
@@ -1017,7 +1020,8 @@ async function ajustes() {
     $('#errs').textContent = error ? errTxt(error) : ''; if (!error) { $('#errs').innerHTML = '<span style="color:var(--okd)">Guardado.</span>'; await cargarSocs(); }
   }));
   if ($('#gaj')) $('#gaj').onclick = async () => {
-    const p = { juridico: J, financiero: F, compania: { nombre: $('#cn').value.trim(), cif: $('#cc').value.trim(), ciudad: $('#cci').value.trim(), firmante_email: $('#cf').value, firmante: $('#cf').value ? nombreDe($('#cf').value) : '', firmante_cargo: $('#cfc').value.trim() },
+    if ($('#cbz').value.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($('#cbz').value.trim())) return $('#erra').textContent = 'El buzón no es un correo válido.';
+    const p = { juridico: J, financiero: F, compania: { nombre: $('#cn').value.trim(), cif: $('#cc').value.trim(), ciudad: $('#cci').value.trim(), firmante_email: $('#cf').value, firmante: $('#cf').value ? nombreDe($('#cf').value) : '', firmante_cargo: $('#cfc').value.trim(), buzon: $('#cbz').value.trim().toLowerCase(), buzon_nombre: $('#cbn').value.trim() },
       limites: { max_cuotas: +$('#lc').value || 24, max_bonif_pct: +$('#lb').value || 50 }, editores: E,
       firmantes: Object.fromEntries(Object.keys(TIPO).map((t) => { const em = $(`[data-ft="${t}"][data-fk="email"]`).value; return [t, em ? { email: em, nombre: nombreDe(em), cargo: $(`[data-ft="${t}"][data-fk="cargo"]`).value.trim() } : {}]; })) };
     const { error } = await sb.rpc('acuerdo_guardar_ajustes', { p });

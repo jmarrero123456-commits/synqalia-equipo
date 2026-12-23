@@ -6,7 +6,9 @@ import { clienteServicio } from './auth.ts';
 import { env } from './env.ts';
 
 export interface Adjunto { nombre: string; tipo: string; bytes: Uint8Array }
-export interface Correo { para: string[]; cc?: string[]; asunto: string; html: string; adjuntos?: Adjunto[] }
+// como: buzón compartido de la empresa (p. ej. «Provalliance») desde el que sale el correo; el remitente necesita
+// el permiso «Enviar como» sobre él en Microsoft 365. Si Microsoft lo rechaza, sale desde el buzón del remitente.
+export interface Correo { para: string[]; cc?: string[]; asunto: string; html: string; adjuntos?: Adjunto[]; como?: { email: string; nombre?: string } | null }
 
 const AUTH = 'https://login.microsoftonline.com/organizations/oauth2/v2.0';
 const G = 'https://graph.microsoft.com/v1.0';
@@ -53,10 +55,18 @@ export async function enviarCorreo(remitente: string, c: Correo): Promise<void> 
       '@odata.type': '#microsoft.graph.fileAttachment', name: a.nombre, contentType: a.tipo, contentBytes: b64(a.bytes),
     }));
   }
-  const r = await fetch(`${G}/me/sendMail`, {
+  const enviar = (m: Record<string, unknown>) => fetch(`${G}/me/sendMail`, {
     method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, saveToSentItems: true }),
+    body: JSON.stringify({ message: m, saveToSentItems: true }),
   });
+  let r: Response;
+  if (c.como?.email) {
+    r = await enviar({ ...message, from: { emailAddress: { address: c.como.email, name: c.como.nombre || undefined } } });
+    if (!r.ok && (r.status === 403 || r.status === 400)) {
+      console.warn('correo: sin permiso para enviar como ' + c.como.email + '; sale desde ' + remitente, (await r.text()).slice(0, 200));
+      r = await enviar(message);
+    }
+  } else r = await enviar(message);
   if (!r.ok) throw new Error('correo: Graph ' + r.status + ' ' + (await r.text()).slice(0, 200));
 }
 
