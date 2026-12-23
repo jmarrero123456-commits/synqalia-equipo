@@ -14,7 +14,7 @@
   var ESTADO = {
     pendiente: ['Pendiente', '#8a5a00', '#fff1d6'], aclarar: ['Falta aclarar', '#8a3b00', '#ffe6d5'], aprobada: ['Aprobada', '#0b6b3a', '#dcf5e6'],
     aplazada: ['Aplazada', '#4b5468', '#e9ecf3'], rechazada: ['Rechazada', '#a3202f', '#fde4e7'], unida: ['Unida a otra', '#4b5468', '#e9ecf3'],
-    desarrollo: ['En desarrollo', '#1c4fb8', '#e2ebff'], revisar: ['Lista para revisar', '#6a2bb0', '#f0e6fd'], publicada: ['Publicada', '#0b6b3a', '#c9efd8'], contestada: ['Contestada', '#0b6b3a', '#dcf5e6'],
+    desarrollo: ['En desarrollo', '#1c4fb8', '#e2ebff'], revisar: ['Lista para probar', '#6a2bb0', '#f0e6fd'], publicada: ['Hecha', '#0b6b3a', '#c9efd8'], contestada: ['Contestada', '#0b6b3a', '#dcf5e6'],
   };
   var MARCHA = ['aprobada', 'desarrollo', 'revisar'], ESPERA = ['pendiente', 'aclarar'];
   var sb = null, box = null, dlg = null, datos = { dev: false, lista: [] }, ocupada = false, borrador = null, enc = {};
@@ -26,6 +26,9 @@
     return '<span class="sqmj-c" style="color:' + x[1] + ';background:' + x[2] + '">' + esc(x[0]) + (e === 'unida' && p && ESTADO[p] ? ' · ' + esc(ESTADO[p][0].toLowerCase()) : '') + '</span>'; };
   // Lo que espera al desarrollador: sin responder, listo para revisar o con un mensaje nuevo
   var meToca = function (x) { return x.estado === 'pendiente' || x.estado === 'revisar' || x.nuevo; };
+  var enMarcha = function (x) { return MARCHA.indexOf(x.estado) >= 0; };
+  // Enlace al trabajo (PR o hilo del proyecto); solo lo recibe el administrador
+  var trabajo = function (x, t) { return /^https:\/\/(github\.com|claude\.ai)\//.test(x.enlace || '') ? '<a class="sqmj-en" href="' + esc(x.enlace) + '" target="_blank" rel="noopener">' + t + '</a>' : ''; };
   var soloVer = function () { return !!window.__sqVc; };
 
   function css() {
@@ -65,7 +68,7 @@ dialog.sqmj[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}dialog.sqmj
 .sqmj fieldset{border:0;padding:0;margin:0;display:flex;gap:8px;flex-wrap:wrap}.sqmj legend{font-weight:650;font-size:14px;margin-bottom:6px;padding:0}.sqmj-op{position:relative;display:block!important}.sqmj-op input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}.sqmj-op span{display:block;border:1px solid #cdd4de;border-radius:9px;padding:9px 13px}.sqmj-op input:checked+span{border-color:#0b6b62;background:#e3f8f5;color:#0b4f48}.sqmj-op input:focus-visible+span{outline:2px solid #0b8f82;outline-offset:2px}
 .sqmj-ad{display:grid;gap:8px;font-size:14px}.sqmj-ad>b{font-weight:650}.sqmj-ad>small{color:#5d6680}.sqmj-fs{display:flex;gap:8px;flex-wrap:wrap}.sqmj-fs:empty{display:none}
 .sqmj-fs>div{display:flex;align-items:center;gap:8px;max-width:100%;border:1px solid #dfe3ee;border-radius:10px;padding:6px}.sqmj-fs img{width:72px;height:52px;object-fit:cover;border-radius:6px}.sqmj-fs span{min-width:0;overflow-wrap:anywhere;font-size:13px}.sqmj-fs button{padding:0;width:40px;flex:none}
-.sqmj-em{color:#a3202f;font-weight:600;font-size:13px}.sqmj-ac summary{cursor:pointer;font-weight:600;font-size:14px;padding:8px 0}.sqmj-ac details label{margin-top:10px}
+.sqmj-en{color:#0b6b62;font-weight:600}.sqmj-pa{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px;padding:0;font-size:13px}.sqmj-pa li{padding:4px 10px;border-radius:999px;background:#eef0f5;color:#5d6680}.sqmj-pa .si{background:#dcf5e6;color:#0b6b3a}.sqmj-pa .si::before{content:"✓ "}.sqmj-pa .ya{background:#1c4fb8;color:#fff;font-weight:700}.sqmj-em{color:#a3202f;font-weight:600;font-size:13px}.sqmj-ac summary{cursor:pointer;font-weight:600;font-size:14px;padding:8px 0}.sqmj-ac details label{margin-top:10px}
 .sqmj-ab{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;background:#fff1d6;color:#5f3e00;border-radius:10px;padding:10px 14px;margin:0 0 14px}
 .sqmj-er{color:#a3202f;font-weight:600;margin:0}.sqmj-er:empty{display:none}.sqmj-ok{background:#dcf5e6;color:#0b4f2c;border-radius:10px;padding:10px 14px;margin:0 0 14px}
 @media (max-width:820px){.sqmj-d.dos{grid-template-columns:minmax(0,1fr)}}
@@ -90,7 +93,7 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
     box.querySelector('.sq-mej-b').setAttribute('aria-label', 'Mejoras' + (n ? ' (' + n + (datos.dev ? ' por atender)' : ' con novedades)') : ''));
     var g = function (t, a) { return a.length ? '<div class="sq-mej-g">' + t + ' · ' + a.length + '</div>' + a.slice(0, 6).map(fila).join('') : ''; };
     var espera = function (x) { return ESPERA.indexOf(x.estado) >= 0; };
-    var h = datos.dev ? g('Por atender', L.filter(meToca))
+    var h = datos.dev ? g('Por atender', L.filter(meToca)) + g('Aprobadas · en desarrollo', L.filter(function (x) { return enMarcha(x) && !meToca(x); }))
       : g('Con respuesta nueva', L.filter(function (x) { return x.nuevo; })) + g('Pendientes', L.filter(function (x) { return !x.nuevo && espera(x); })) + g('Respondidas', L.filter(function (x) { return !x.nuevo && !espera(x); }));
     box.querySelector('.sq-mej-m').innerHTML = '<div class="sq-mej-h"><b>Mejoras</b><button type="button" class="sqmj-bt" data-nueva>Proponer mejora</button></div>'
       + (h || '<div class="sq-mej-v">' + (datos.dev ? 'No hay nada por atender.' : 'Cuéntanos qué mejorarías de Synqalia.') + '</div>')
@@ -119,8 +122,8 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
     var n = dlg.querySelector('[data-nueva]'); if (n) n.onclick = function () { nueva(); };
   }
   var TABS = function () { return datos.dev
-    ? [['toca', 'Por atender', meToca], ['aclarar', 'Esperando respuesta', function (x) { return x.estado === 'aclarar'; }], ['marcha', 'En marcha', function (x) { return MARCHA.indexOf(x.estado) >= 0; }],
-       ['cerradas', 'Cerradas', function (x) { return ['aplazada', 'rechazada', 'unida', 'publicada', 'contestada'].indexOf(x.estado) >= 0; }], ['todas', 'Todas', function () { return true; }]]
+    ? [['toca', 'Por atender', meToca], ['aclarar', 'Esperando respuesta', function (x) { return x.estado === 'aclarar'; }], ['marcha', 'Aprobadas · en desarrollo', enMarcha], ['hechas', 'Hechas', function (x) { return x.estado === 'publicada'; }],
+       ['cerradas', 'Cerradas', function (x) { return ['aplazada', 'rechazada', 'unida', 'contestada'].indexOf(x.estado) >= 0; }], ['todas', 'Todas', function () { return true; }]]
     : [['pend', 'Pendientes', function (x) { return ESPERA.indexOf(x.estado) >= 0; }], ['resp', 'Respondidas', function (x) { return ESPERA.indexOf(x.estado) < 0; }], ['todas', 'Todas', function () { return true; }]]; };
 
   async function lista(aviso) {
@@ -157,10 +160,10 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
         return '<th data-sort="' + k[0] + '" aria-sort="' + (on ? (st.dir > 0 ? 'ascending' : 'descending') : 'none') + '"><button type="button">' + k[1] + (on ? (st.dir > 0 ? ' ▲' : ' ▼') : '') + '</button></th>'; }).join('') + '</tr></thead><tbody>'
       + L.map(function (x) { return '<tr data-id="' + x.id + '"' + (x.nuevo ? ' class="nl"' : '') + '>' + cols.map(function (k) {
           var v = k[0] === 'titulo' ? '<button type="button" class="ti">' + esc(x.titulo) + '</button>' + (x.unidas ? ' <small>+' + x.unidas + ' igual' + (x.unidas > 1 ? 'es' : '') + '</small>' : '')
-            : k[0] === 'estado' ? chip(x.estado, x.estado_principal) : k[0] === 'tipo' ? esc(TIPO[x.tipo]) : k[0] === 'creada' || k[0] === 'cambio' ? fecha(x[k[0]]) : esc(x[k[0]] || '');
+            : k[0] === 'estado' ? chip(x.estado, x.estado_principal) + ' ' + trabajo(x, 'Ver trabajo') : k[0] === 'tipo' ? esc(TIPO[x.tipo]) : k[0] === 'creada' || k[0] === 'cambio' ? fecha(x[k[0]]) : esc(x[k[0]] || '');
           return '<td' + (k[0] === 'creada' ? ' class="cr"' : '') + '>' + v + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
     c.querySelectorAll('th').forEach(function (h) { h.onclick = function () { var k = h.dataset.sort; if (st.col === k) st.dir = -st.dir; else { st.col = k; st.dir = k === 'creada' || k === 'cambio' ? -1 : 1; } tabla(); }; });
-    c.querySelectorAll('tbody tr').forEach(function (r) { r.onclick = function () { detalle(+r.dataset.id); }; });
+    c.querySelectorAll('tbody tr').forEach(function (r) { r.onclick = function (e) { if (e.target.closest('a')) return; detalle(+r.dataset.id); }; });
   }
 
   async function detalle(id, aviso) {
@@ -206,21 +209,36 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
     return { que: que.length > 6000 ? que.slice(0, 6000 - fin.length) + fin : que, donde: [m.modulo, m.pantalla].filter(Boolean).join(' · ') || 'Donde lo pide la persona',
       quien: 'Quienes ya usan esa pantalla, con los permisos de siempre', comprobar: 'Quien lo ha pedido puede hacer lo que pide en esa pantalla' };
   }
+  // Dónde está una mejora aprobada y qué toca ahora
+  function comoVa(m) {
+    var P = ['aprobada', 'desarrollo', 'revisar', 'publicada'], n = P.indexOf(m.estado); if (n < 0) return '';
+    var T = { aprobada: 'Falta pasarla a desarrollo: copia el encargo y pégalo en el chat del proyecto.', desarrollo: 'Ya está pasada al proyecto. Cuando se pueda probar, volverá a «Por atender» en esta campana.',
+      revisar: 'Pruébala. Si está bien, márcala como hecha; si no, pide cambios.', publicada: 'Terminada. Quien la pidió ya tiene el aviso.' }[m.estado];
+    return '<h4>Cómo va</h4><ol class="sqmj-pa">' + P.map(function (k, i) { return '<li' + (i < n || n === 3 ? ' class="si"' : i === n ? ' class="ya" aria-current="step"' : '') + '>' + esc(ESTADO[k][0]) + '</li>'; }).join('') + '</ol><p class="tx">' + T + '</p>'
+      + (trabajo(m, 'x') ? '<p class="tx">' + trabajo(m, 'Ver el trabajo') + '</p>' : '');
+  }
+  async function hecha(m, b) {
+    if (!b.dataset.seguro) { b.dataset.seguro = '1'; b.textContent = 'Confirmar: ya está hecha'; return; }
+    if (b.disabled) return; b.disabled = true;
+    var r; try { r = await sb.rpc('mejora_decidir', { p_id: m.id, p_accion: 'publicar', p_texto: 'Ya está hecho. Cierra y abre Synqalia para verlo.' }); } catch (e) { r = { error: e }; }
+    if (r.error) { b.closest('[data-ac]').querySelector('.sqmj-er').textContent = r.error.message || 'No se ha podido guardar'; b.disabled = false; return; }
+    await carga(); if (st.id === m.id) detalle(m.id, FORM.publicar[3]);
+  }
   function acciones(m) {
     var c = dlg.querySelector('[data-ac]'), e = m.estado, com = m.tipo === 'comentario', B = [];
     var bt = function (a, t, k) { B.push('<button type="button" class="sqmj-bt ' + (k || '') + '" data-a="' + a + '">' + t + '</button>'); };
     if (soloVer()) { c.innerHTML = '<h4>Solo lectura</h4><p class="tx">Vuelve a tu vista para responder.</p>'; return; }
     if (com && ESPERA.indexOf(e) >= 0) bt('contestar', 'Contestar y cerrar', 'p');
     if (!com && ESPERA.concat('aplazada').indexOf(e) >= 0) { bt('directo', 'Aprobar', 'p'); bt('aprobar', 'Aprobar con indicaciones'); }
-    if (e === 'aprobada' || e === 'desarrollo') { bt('copiar', 'Copiar encargo', 'p'); bt('publicar', 'Marcar como publicada'); bt('aprobar', 'Cambiar el encargo'); }
-    if (e === 'revisar') { bt('publicar', 'Marcar como publicada', 'p'); bt('aprobar', 'Pedir cambios'); }
+    if (e === 'aprobada' || e === 'desarrollo') { bt('copiar', 'Copiar encargo', e === 'aprobada' ? 'p' : ''); bt('hecha', 'Marcar como hecha'); bt('publicar', 'Hecha, con mensaje'); bt('aprobar', 'Cambiar el encargo'); }
+    if (e === 'revisar') { bt('hecha', 'Marcar como hecha', 'p'); bt('publicar', 'Hecha, con mensaje'); bt('aprobar', 'Pedir cambios'); }
     if (e === 'pendiente' || e === 'aplazada') { bt('aclarar', 'Pedir aclaración'); bt('unir', 'Unir a otra igual'); }
     if (['pendiente', 'aclarar', 'aprobada'].indexOf(e) >= 0 && !com) bt('aplazar', 'Aplazar');
     if (e === 'rechazada' && !com) { bt('directo', 'Aprobar después de todo'); bt('aprobar', 'Aprobar con indicaciones'); }
     if (['pendiente', 'aclarar', 'aplazada', 'aprobada', 'desarrollo', 'revisar'].indexOf(e) >= 0) { bt('mensaje', 'Escribir mensaje'); bt('rechazar', MARCHA.indexOf(e) >= 0 ? 'Descartar' : 'Rechazar', 'r'); }
     var enc0 = m.encargo ? '<h4>Encargo aprobado · versión ' + m.encargo.version + '</h4><p class="tx">' + esc(textoEncargo(m).split('\n\n').slice(1).join('\n\n')) + '</p>' : '';
-    c.innerHTML = '<h4>Tu decisión</h4><p class="tx">' + (B.length ? 'La persona verá que responde «Desarrollador».' : 'Esta propuesta está cerrada.') + '</p><p class="sqmj-er" role="alert"></p><div class="sqmj-bs">' + B.join('') + '</div>' + enc0;
-    c.querySelectorAll('[data-a]').forEach(function (b) { b.onclick = function () { b.dataset.a === 'copiar' ? copiar(m) : b.dataset.a === 'directo' ? directo(m, b) : formulario(m, b.dataset.a); }; });
+    c.innerHTML = comoVa(m) + '<h4>Tu decisión</h4><p class="tx">' + (B.length ? 'La persona verá que responde «Desarrollador».' : 'Esta propuesta está cerrada.') + '</p><p class="sqmj-er" role="alert"></p><div class="sqmj-bs">' + B.join('') + '</div>' + enc0;
+    c.querySelectorAll('[data-a]').forEach(function (b) { b.onclick = function () { b.dataset.a === 'copiar' ? copiar(m) : b.dataset.a === 'directo' ? directo(m, b) : b.dataset.a === 'hecha' ? hecha(m, b) : formulario(m, b.dataset.a); }; });
   }
   var APROBADA = 'Encargo aprobado. Ya puedes copiarlo.';
   async function directo(m, b) {
@@ -238,7 +256,7 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
   var FORM = {
     aclarar: ['Pedir aclaración', 'Qué necesitas saber', 'Enviar pregunta', 'Pregunta enviada.'], aplazar: ['Aplazar', 'Por qué se aplaza', 'Aplazar', 'Propuesta aplazada.'],
     rechazar: ['Rechazar', 'Por qué no se hará', 'Rechazar', 'Propuesta rechazada.'], contestar: ['Contestar y cerrar', 'Tu respuesta', 'Contestar', 'Comentario contestado.'],
-    publicar: ['Marcar como publicada', 'Qué ha cambiado y dónde está', 'Avisar de que está publicada', 'Publicada. Quien la pidió ya tiene el aviso.'], mensaje: ['Escribir mensaje', 'Mensaje', 'Enviar', 'Mensaje enviado.'],
+    publicar: ['Hecha, con mensaje', 'Qué ha cambiado y dónde está', 'Avisar de que está hecha', 'Hecha. Quien la pidió ya tiene el aviso.'], mensaje: ['Escribir mensaje', 'Mensaje', 'Enviar', 'Mensaje enviado.'],
   };
   /* Dictado del navegador, el mismo de Notas: escribe en el campo mientras se habla. No se guarda ningún audio. */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition, dic = null;
