@@ -35,6 +35,8 @@
   // Los que solo traen la pantalla («index.html#local-5», «./#resenas», «#local-5») son siempre de Equipo: sin «?z=equipo»
   // la entrada devolvía al administrador a Mi trabajo y la petición no se podía abrir
   function href(a) {
+    // sin acceso a la ficha (el supervisor que no está en Works): se decide aquí mismo, el enlace no lleva a ningún sitio
+    if (a.ficha === false) return 'mi.html';
     if (a.enlace) return String(a.enlace).replace(/^(?:\.\/)?(?:index\.html)?#(?=[a-z]+-|resenas$)/, './?z=equipo#');
     if (a.item_id) return './?z=equipo&item=' + a.item_id + '&com=1#board-' + a.board_id;
     return 'mi.html';
@@ -74,8 +76,14 @@
     return f && !/alta/.test(p.titulo) && f[2] !== hoy().slice(0, 4) ? f[1] : '';
   }
   var B_INI = '<button type="button" data-dec="no">Rechazar</button><button type="button" class="p" data-dec="si">Aprobar</button>';
+  // Documentos de lo que se decide: se abren en el visor, con su permiso y marca de agua
+  function docs(p) {
+    var l = (p.archivos || []).filter(function (r) { return /^sq:/.test(r); });
+    return l.length ? '<div class="dc-docs">' + l.map(function (r, i) { return '<a href="ver.html?ref=' + encodeURIComponent(r) + '" target="_blank" rel="noopener">Ver documento' + (l.length > 1 ? ' ' + (i + 1) : '') + '</a>'; }).join('') + '</div>' : '';
+  }
   function decidir(p) {
-    if (p.tipo !== 'salon' && p.tipo !== 'obra' || window.__sqVc) return '';
+    if (!/^(salon|obra|visto_bueno)$/.test(p.tipo) || window.__sqVc) return '';
+    if (p.tipo === 'visto_bueno') return '<div class="sq-dec" data-vb="' + esc(p.id) + '">' + docs(p) + '<div class="dc-bs">' + B_INI + '</div></div>';
     if (p.tipo === 'obra') return '<div class="sq-dec" data-obra="' + Number(p.id) + '"><div class="dc-bs">' + B_INI + '</div></div>';
     var o = otroAnio(p), l = /#local-(\d+)/.exec(p.enlace || '');
     return '<div class="sq-dec" data-pet="' + Number(p.id) + '" data-local="' + (l ? l[1] : '') + '" data-anio="' + o + '">'
@@ -98,7 +106,8 @@
     d.dataset.modo = si ? 'si' : 'no'; bs.forEach(function (x) { x.disabled = true; });
     var r, nota = i && i.value.trim() || null;
     try {
-      r = await (d.dataset.obra ? cli.rpc('obra_decidir', { p_item: Number(d.dataset.obra), p_decision: si ? 'aprobada' : 'rechazada', p_nota: nota })
+      r = await (d.dataset.vb ? cli.rpc('obra_vb_decidir', { p_item: Number(d.dataset.vb.split('-')[0]), p_factura: d.dataset.vb.slice(d.dataset.vb.indexOf('-') + 1), p_si: si, p_nota: nota })
+        : d.dataset.obra ? cli.rpc('obra_decidir', { p_item: Number(d.dataset.obra), p_decision: si ? 'aprobada' : 'rechazada', p_nota: nota })
         : cli.rpc('local_decidir', { p_id: Number(d.dataset.pet), p_aprobar: si, p_comentario: nota }));
     } catch (er) { r = { error: er }; }
     if (r.error) {
@@ -152,6 +161,7 @@
 button.sq-bell-s { width: 100%; border-width: 1px 0 0; background: #fff; font: 600 13px/1.35 system-ui, sans-serif; color: #0064cc; text-align: left; cursor: pointer; }\
 .sq-dec { padding: 0 8px 10px 48px; font: 400 13px/1.35 system-ui, sans-serif; } .av-list .sq-dec { padding: 0 10px 6px 50px; }\
 .sq-dec .dc-bs { display: flex; flex-wrap: wrap; gap: 8px; } .sq-dec .dc-ojo { color: #9a5b00; font-weight: 600; margin-bottom: 7px; }\
+.sq-dec .dc-docs { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; } .sq-dec .dc-docs a { color: #0064cc; font-weight: 600; }\
 .sq-dec .dc-er { color: #c62f3b; margin-top: 6px; } .sq-dec .dc-ok { color: #0f766e; font-weight: 700; padding: 6px 0; }\
 .sq-dec button { font: 600 13px/1 system-ui, sans-serif; min-height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid #cfd5e2; background: #fff; color: #1f2430; cursor: pointer; }\
 .sq-dec button.p { background: #0f766e; border-color: #0f766e; color: #fff; } .sq-dec button.x { background: #c62f3b; border-color: #c62f3b; color: #fff; } .sq-dec button:disabled { opacity: .5; cursor: default; }\

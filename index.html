@@ -750,13 +750,14 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <header class="sq-bar"><a class="sq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></a><nav class="sq-switch sq-switch-bar" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav></header>
 <div id="app"><div class="loading">Cargando…</div></div>
 
-<script src="acceso.js?v=3"></script>
+<script src="acceso.js?v=4"></script>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import * as RS from './resumen.js?v=20261222esp';
 import * as FS from './storage.js?v=20261222t';
 import * as CM from './comunicaciones.js?v=20261223mf';
 import * as OB from './obras.js?v=20261222esp';
+import * as AC from './accesos.js?v=20261223';
 import * as UP from './actualizaciones.js?v=1';
 import * as ORD from './ordenar.js?v=3';
 import * as LC from './locales.js?v=20261223est';
@@ -822,6 +823,8 @@ async function boot() {
   S.user = data.session?.user || null;
   if (S.user && window.__sqVc) S.user = { ...S.user, email: window.__sqVc.email }; // «Ver como» (solo lectura)
   if (S.user && /[?&]code=/.test(location.search)) history.replaceState(null, '', location.pathname + (nextUrl() ? '?next=' + nextUrl() : wantEquipo() ? '?z=equipo' : ''));
+  // El enlace del correo manda si no hay sesión, si es de otra persona o si es para cambiar la contraseña
+  if (ACTIVA && (!S.user || ACTIVA.nueva || S.user.email.toLowerCase() !== ACTIVA.email.toLowerCase())) return renderLogin('activate');
   if (!S.user) return renderLogin();
   await window.__sqAcceso(sb);
   if (nextUrl()) return location.replace(nextUrl());
@@ -838,6 +841,9 @@ async function signInMicrosoft() {
   const { error } = await sb.auth.signInWithOAuth({ provider: 'azure', options: { scopes: 'email openid profile offline_access', redirectTo: back, queryParams: { prompt: 'select_account' } } });
   if (error) err(error);
 }
+// Enlace del correo de acceso: «#activar=CÓDIGO&correo=…». Se quita de la barra de direcciones en cuanto se lee
+const ACTIVA = (() => { const q = new URLSearchParams(location.hash.slice(1)); const code = q.get('activar'), email = q.get('correo'); if (!code || !email) return null;
+  history.replaceState(null, '', location.pathname + location.search); return { code, email, nueva: q.get('nueva') === '1' }; })();
 function renderLogin(mode = 'ms', msg = '', cls = '') {
   const oauthErr = new URLSearchParams(location.hash.slice(1) || location.search).get('error_description');
   if (oauthErr && !msg) { msg = 'No se pudo entrar con Microsoft: ' + oauthErr; cls = 'err'; }
@@ -854,17 +860,17 @@ function renderLogin(mode = 'ms', msg = '', cls = '') {
     ` : `
     <div class="seg" role="tablist">
       <button type="button" data-mode="login" aria-selected="${mode==='login'}">Entrar</button>
-      <button type="button" data-mode="activate" aria-selected="${mode==='activate'}">Activar mi cuenta</button>
+      <button type="button" data-mode="activate" aria-selected="${mode==='activate'}">${ACTIVA?.nueva ? 'Contraseña nueva' : 'Activar mi cuenta'}</button>
     </div>
-    <label class="field"><span>Email corporativo</span><input name="email" type="email" autocomplete="username" required></label>
+    <label class="field"><span>Email corporativo</span><input name="email" type="email" autocomplete="username" value="${esc(ACTIVA?.email || '')}" required></label>
     ${mode === 'activate' ? `
-      <label class="field"><span>Código de invitación</span><input name="code" required autocomplete="one-time-code" placeholder="Te lo envía Jaime"></label>
+      ${ACTIVA ? `<input type="hidden" name="code" value="${esc(ACTIVA.code)}">` : '<label class="field"><span>Código de invitación</span><input name="code" required autocomplete="one-time-code" placeholder="Está en el correo de invitación"></label>'}
       <label class="field"><span>Elige tu contraseña (mín. 12 caracteres)</span><input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
       <label class="field"><span>Repite la contraseña</span><input name="password2" type="password" autocomplete="new-password" minlength="12" required></label>
     ` : `
       <label class="field"><span>Contraseña</span><input name="password" type="password" autocomplete="current-password" required></label>
     `}
-    <button class="btn primary" type="submit" style="justify-content:center">${mode === 'activate' ? 'Activar y entrar' : 'Entrar'}</button>
+    <button class="btn primary" type="submit" style="justify-content:center">${mode === 'activate' ? (ACTIVA?.nueva ? 'Guardar y entrar' : 'Activar y entrar') : 'Entrar'}</button>
     <div class="msg ${cls}" id="lmsg">${esc(msg)}</div>
     <button class="linkbtn" type="button" data-mode="ms">← Volver a «Entrar con Microsoft»</button>
     `}
@@ -2513,74 +2519,14 @@ async function loadHist(it) {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.open && !document.getElementById('modal-root')?.innerHTML) closeDrawer(); });
 
 /* ---------------- team admin ---------------- */
-async function renderTeam(el) {
-  el.innerHTML = `<div class="page">${headHtml('Equipo y accesos', 'Quién entra, a qué grupo de trabajo, y sus códigos de activación.', '<a class="btn" href="seguridad.html">Seguridad y descargas</a> <button class="btn primary" id="addm">+ Añadir persona</button>')}<div class="card" id="tm"><div class="empty">Cargando…</div></div>
-  <div class="card" id="tmods"><div class="empty">Cargando…</div></div>
-  <div class="card"><h3>Cómo dar acceso</h3><p class="sub">1. Da de alta a la persona aquí con el mismo email de su cuenta de Microsoft de Provalliance y asígnale sus grupos de trabajo. 2. Marca qué puede usar en «Qué puede usar cada persona». 3. Compruébalo con «Ver como» en la franja de arriba. 4. Envíale el enlace app.synqalia.com: entra con «Entrar con Microsoft». Si Microsoft le pide la aprobación de un administrador, que use «Entrar con contraseña» → «Activar mi cuenta» con su código de la tabla. Solo pueden entrar cuentas dadas de alta aquí.</p></div></div>`;
-  bindMenu(el);
-  el.querySelector('#addm').onclick = addMember;
-  const { data, error } = await sb.rpc('admin_members');
-  if (error) return err(error);
-  const box = el.querySelector('#tm');
-  box.innerHTML = `<div class="tablewrap" style="border:0"><table class="grid"><thead><tr><th>Persona</th><th>Email</th><th>Rol</th>${S.spaces.map((s) => `<th>${esc(s.name)}</th>`).join('')}<th>Acceso</th><th></th></tr></thead><tbody>
-  ${data.map((m) => `<tr><td><span style="display:flex;gap:8px;align-items:center">${avatar(m.email)} <b>${esc(m.name)}</b></span></td><td class="txt">${esc(m.email)}</td><td>${m.role === 'admin' ? 'Administrador' : 'Miembro'}</td>
-    ${S.spaces.map((s) => `<td>${m.role === 'admin' ? 'Todo' : `<input type="checkbox" data-sp="${esc(s.id)}" data-em="${esc(m.email)}" ${S.spaceMembers.some((x) => x.space_id === s.id && x.email.toLowerCase() === m.email.toLowerCase()) ? 'checked' : ''}>`}</td>`).join('')}
-    <td>${m.activated ? '<span class="tag" style="background:var(--ok);color:#fff">Activa</span>' : `Código: <span class="code">${esc(m.invite_code || '—')}</span>${m.invite_expira ? `<br><small>${new Date(m.invite_expira) < new Date() ? 'Caducado: reinicia el acceso para dar otro' : 'Vale hasta el ' + new Date(m.invite_expira).toLocaleDateString('es-ES')}</small>` : ''}`}</td>
-    <td>${m.email.toLowerCase() !== S.me.email.toLowerCase() ? `<button class="btn sm" data-reset="${esc(m.email)}">Reiniciar acceso</button>` : ''}</td></tr>`).join('')}
-  </tbody></table></div>`;
-  box.querySelectorAll('[data-sp]').forEach((c) => c.onchange = async () => {
-    const row = { space_id: c.dataset.sp, email: c.dataset.em };
-    const { error } = c.checked ? await sb.from('space_members').insert(row) : await sb.from('space_members').delete().match(row);
-    if (error) { c.checked = !c.checked; return err(error); }
-    const sm = await sb.from('space_members').select('*'); S.spaceMembers = sm.data || []; toast('Acceso actualizado');
-  });
-  renderModulos(el.querySelector('#tmods'), data);
-  box.querySelectorAll('[data-reset]').forEach((bt) => bt.onclick = async () => {
-    if (!(await confirmBox('¿Reiniciar el acceso?', `${bt.dataset.reset} dejará de poder entrar con su contraseña actual y tendrá que activar la cuenta otra vez con un código nuevo.`))) return;
-    const { data, error } = await sb.functions.invoke('account', { body: { action: 'reset', email: bt.dataset.reset } });
-    if (error || data?.error) return err(error || data.error);
-    toast('Nuevo código: ' + data.code); renderTeam(el);
-  });
-}
-/* Permisos por módulo (members.modulos). Se comprueban también en el servidor (Xima y Asistente). */
-const MODS_MI = [['tareas', 'Tareas'], ['notas', 'Notas'], ['lista', 'Listas'], ['mensajes', 'Mensajes'], ['asistente', 'Asistente'],
-  ['correo', 'Correo', 1], ['reuniones', 'Agenda', 1], ['catchups', 'Reuniones', 1], ['grabaciones', 'Grabaciones', 1]];
-const MODS_DEF = ['tareas', 'notas', 'lista', 'mensajes'];
-function modsDe(m) { const x = m.modulos || {}; return { mi: Array.isArray(x.mi) ? x.mi.slice() : MODS_DEF.slice(), xima: !!x.xima }; }
-function renderModulos(box, data) {
-  if (!box) return;
-  const gente = data.filter((m) => m.role !== 'admin');
-  box.innerHTML = `<h3>Qué puede usar cada persona</h3>
-  <p class="sub">Mi trabajo y Xima. Los grupos de trabajo de Equipo se marcan en la tabla de arriba. Correo, Agenda, Reuniones y Grabaciones necesitan conectar Microsoft 365 (ampliación). Los administradores lo tienen todo.</p>
-  <div class="tablewrap" style="border:0"><table class="grid" style="white-space:nowrap"><thead><tr><th>Persona</th>${MODS_MI.map(([, n, up]) => `<th${up ? ' title="Necesita Microsoft 365"' : ''}>${n}${up ? ' <span class="muted">★</span>' : ''}</th>`).join('')}<th>Xima</th><th title="A quién se piden por defecto sus aprobaciones de obra">Supervisor</th></tr></thead><tbody>
-  ${gente.map((m) => { const md = modsDe(m); return `<tr><td><span style="display:flex;gap:8px;align-items:center">${avatar(m.email)} <b>${esc(m.name)}</b></span></td>
-    ${MODS_MI.map(([k]) => `<td><input type="checkbox" data-mod="${k}" data-em="${esc(m.email)}" ${md.mi.includes(k) ? 'checked' : ''}></td>`).join('')}
-    <td><input type="checkbox" data-mod="xima" data-em="${esc(m.email)}" ${md.xima ? 'checked' : ''}></td>
-    <td><select class="input" data-sup="${esc(m.email)}" style="width:auto;padding:3px 6px;font-size:12.5px" title="Recibe por defecto sus peticiones de aprobación (obras en Xima)"><option value="">—</option>${data.filter((x) => x.email !== m.email).map((x) => `<option value="${esc(x.email)}" ${String(m.supervisor || '').toLowerCase() === x.email.toLowerCase() ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></td></tr>`; }).join('')}
-  </tbody></table></div><p class="sub" style="margin-top:8px">★ Ampliación: necesita Microsoft 365 conectado.</p>`;
-  box.querySelectorAll('[data-mod]').forEach((c) => c.onchange = async () => {
-    const m = gente.find((x) => x.email === c.dataset.em); if (!m) return;
-    const md = modsDe(m);
-    if (c.dataset.mod === 'xima') md.xima = c.checked;
-    else md.mi = c.checked ? [...new Set([...md.mi, c.dataset.mod])] : md.mi.filter((k) => k !== c.dataset.mod);
-    const { error } = await sb.from('members').update({ modulos: md }).eq('email', m.email);
-    if (error) { c.checked = !c.checked; return err(error); }
-    m.modulos = md; toast('Permisos de ' + m.name.split(' ')[0] + ' actualizados');
-  });
-  box.querySelectorAll('[data-sup]').forEach((c) => c.onchange = async () => {
-    const m = gente.find((x) => x.email === c.dataset.sup); if (!m) return;
-    const { error } = await sb.from('members').update({ supervisor: c.value || null }).eq('email', m.email);
-    if (error) return err(error);
-    m.supervisor = c.value || null; toast(c.value ? 'Supervisor de ' + m.name.split(' ')[0] + ' guardado' : 'Supervisor quitado');
-  });
-}
+const renderTeam = (el) => AC.render(el, { ...CTX(), headHtml, bindMenu, avatar, addMember, confirmBox });
 async function addMember() {
   const name = await ask('Añadir persona', 'Nombre y apellido'); if (!name) return;
   const email = await ask('Añadir persona', 'Email corporativo'); if (!email) return;
   const { error } = await sb.from('members').insert({ email: email.trim().toLowerCase(), name, role: 'member', color: ['#c2410c', '#0f766e', '#9333ea', '#be185d', '#4d7c0f', '#0369a1'][S.members.length % 6] });
   if (error) return err(error);
   const mem = await sb.from('members').select('email,name,role,color,activated,company_id'); S.members = mem.data;
-  toast('Persona añadida. Marca a qué grupos de trabajo tiene acceso.'); renderMain();
+  toast('Persona añadida. Cuando quieras, pulsa «Enviar invitación de acceso».'); renderMain();
 }
 
 /* ---------------- tabla: edición en la celda, etiquetas, menú de fila, deshacer ---------------- */
@@ -2888,7 +2834,7 @@ boot();
 </script>
 <script src="xima-nav.js?v=20261130b" defer></script>
 <script src="sq-vercomo.js?v=20261222a" defer></script>
-<script src="campana.js?v=20261223z" defer></script>
+<script src="campana.js?v=20261223zb" defer></script>
 <script src="estrella.js?v=1" defer></script>
 <script src="mejoras.js?v=20261223m" defer></script>
 </body>
