@@ -89,8 +89,13 @@ async function completar(company: string, a: any) {
   if (vacio(f.tipo)) f.tipo = em ? 'sociedad' : pe ? 'fisica' : f.tipo;
   pon(f, 'sociedad', f.tipo === 'fisica' ? (pe?.name || em?.name) : (em?.name || e?.titular));
   if (f.tipo !== 'fisica') pon(f, 'cif', em?.data?.cif || e?.cif);
-  pon(f, 'domicilio', em?.data?.direccion);
+  pon(f, 'domicilio', f.tipo === 'fisica' ? (pe?.data?.domicilio || em?.data?.direccion) : em?.data?.direccion);
   pon(f, 'representante', pe?.name);
+  // DNI y domicilio del firmante: solo si quien firma es la persona de la ficha
+  if (pe && String(f.representante || '').trim().toLowerCase() === String(pe.name).trim().toLowerCase()) {
+    pon(f, 'dni', pe.data?.dni);
+    if (f.tipo !== 'fisica') pon(f, 'rep_domicilio', pe.data?.domicilio);
+  }
   pon(f, 'email', pe?.data?.email || em?.data?.email);
   pon(f, 'movil', pe?.data?.telefono || em?.data?.telefono);
   const dir = l ? [l.direccion, l.num_local, [l.cp, l.ciudad].filter(Boolean).join(' '), l.provincia].filter((x) => !vacio(x)).join(', ') : '';
