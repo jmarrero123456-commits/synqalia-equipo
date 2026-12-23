@@ -7,7 +7,7 @@
    - Recursos (formadores), Salones y encargados (contactos de cada local), Horas para RRHH y Permisos.
    A quién va dirigida una formación: propios/franquicias, marcas, zonas, área managers y salones sueltos, sobre los locales
    de Synqalia en explotación (no hay otra lista de salones). Quién ve y hace qué lo decide la base de datos (edu_rol). */
-import * as RL from './red-lista.js?v=20261222esp';
+import * as RL from './red-lista.js?v=20261223am';
 
 let C;
 const esc = (s) => C.esc(s);
