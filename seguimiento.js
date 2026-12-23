@@ -53,6 +53,17 @@ const nombreTipo = (x) => (x.tipo === 'revision' ? 'Mensual' : x.tipo === 'anual
 const FILTROS = [['', 'Todo'], ['revision', 'Mensuales'], ['anual', 'Anuales'], ['conversacion', 'Conversaciones y notas'], ['cambio', 'Cambios de la ficha']];
 const chipNota = (n) => (n == null ? '' : `<span class="sg-n" style="background:${colorNota(n)}">${nota1(n)}</span>`);
 
+// Al ver una conversación en la ficha, su aviso de Mensajes se da por leído aunque no se haya entrado desde él.
+// Con «Ver como» no se marca nada: es solo lectura.
+async function avisosLeidos(el, localId) {
+  if (window.__sqVc) return;
+  const vistas = new Set([...el.querySelectorAll('[data-ir]')].map((x) => x.dataset.ir)); if (!vistas.size) return;
+  const { data } = await C.sb.from('avisos').select('id,enlace').eq('company_id', EMPRESA()).like('enlace', `%#local-${localId}-%`).is('read_at', null);
+  const ids = (data || []).filter((a) => vistas.has(a.enlace.split('-').pop())).map((a) => a.id); if (!ids.length) return;
+  const { error } = await C.sb.from('avisos').update({ read_at: new Date().toISOString() }).in('id', ids);
+  if (!error) window.dispatchEvent(new Event('sq-avisos-leidos'));
+}
+
 export async function fichaSeguimiento(el, local, eventos, puede, ctx, again) {
   C = ctx || C; css();
   const localId = local.id; const sb = C.sb; const co = EMPRESA();
@@ -111,6 +122,7 @@ export async function fichaSeguimiento(el, local, eventos, puede, ctx, again) {
   // si se llega desde un aviso, se va a esa conversación (si aún no está en la copia guardada, se busca al refrescar)
   const ir = C.S.sgIr && el.querySelector(`[data-ir="${C.S.sgIr}"]`);
   if (ir) { C.S.sgIr = null; ir.style.outline = '2px solid var(--accent)'; requestAnimationFrame(() => ir.scrollIntoView({ block: 'center' })); }
+  avisosLeidos(el, localId).catch(() => {});
   const abre = (o) => abrirSeguimiento(C, { local, hecho: again, ...o }).catch((e) => C.err(e));
   el.querySelector('#sg-fil').onchange = (e) => { C.S.sgFil = e.target.value; again(); };
   const nv = el.querySelector('#sg-nuevo'); if (nv) nv.onclick = () => abre({});
