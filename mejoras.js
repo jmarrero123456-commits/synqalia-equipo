@@ -2,6 +2,7 @@
    - Cualquier persona propone una mejora o deja un comentario y ve las suyas: pendientes y respondidas.
    - El icono lleva dos números: a la izquierda, las que siguen en circulación; a la derecha, las que esperan algo de quien mira.
    - Una mejora hecha no se cierra hasta que quien la pidió dice «De acuerdo». Si dice que sigue fallando, vuelve a desarrollo; ya cerrada, hay que proponer otra.
+   - Si está encendido (datos.claude), el administrador tiene en cada mejora un segundo chat, privado, con Claude, que lo lee en revisiones programadas.
    - El administrador las responde desde aquí. Los demás lo ven siempre como «Desarrollador»: el servidor nunca envía su nombre.
    - «Aprobar» no obliga a escribir: el encargo se rellena con lo que pidió la persona (defecto) y se le puede añadir una indicación, hablada o escrita, con «Aprobar con indicaciones».
      Cada encargo aprobado se guarda aparte y es lo único que se desarrolla.
@@ -19,7 +20,7 @@
     desarrollo: ['En desarrollo', '#1c4fb8', '#e2ebff'], revisar: ['Lista para probar', '#6a2bb0', '#f0e6fd'], publicada: ['Hecha', '#0b6b3a', '#c9efd8'], contestada: ['Contestada', '#0b6b3a', '#dcf5e6'],
   };
   var MARCHA = ['aprobada', 'desarrollo', 'revisar'], ESPERA = ['pendiente', 'aclarar'];
-  var sb = null, box = null, dlg = null, datos = { dev: false, lista: [] }, ocupada = false, borrador = null, enc = {};
+  var sb = null, box = null, dlg = null, datos = { dev: false, lista: [] }, ocupada = false, borrador = null, enc = {}, conv = null;
   var st = { tab: '', q: '', tipo: '', modulo: '', de: '', col: 'cambio', dir: -1, id: null };
 
   var fecha = function (d) { return new Date(d).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' }); };
@@ -184,7 +185,7 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
     if (!aviso) marco('Mejoras', '<p class="sqmj-vacio">Abriendo…</p>', true);
     var r = await sb.rpc('mejora_detalle', { p_id: id }); if (st.id !== id) return;
     if (r.error || !r.data) { marco('Mejoras', '<p class="sqmj-vacio">No se ha podido abrir. ' + esc(r.error ? r.error.message : '') + '</p>', true); return; }
-    var m = r.data, dev = datos.dev, com = m.tipo === 'comentario', cerrada = ['rechazada', 'publicada', 'contestada', 'unida'].indexOf(m.estado) >= 0, prueba = !dev && faltaOk(m) && !soloVer();
+    var m = r.data, dev = datos.dev, com = m.tipo === 'comentario', cerrada = ['rechazada', 'publicada', 'contestada', 'unida'].indexOf(m.estado) >= 0, prueba = !dev && faltaOk(m) && !soloVer(), claude = dev && datos.claude && m.claude && !soloVer();
     var QUE = { aclarar: 'Pregunta', reabrir: 'Sigue fallando', conforme: 'De acuerdo', publicar: 'Hecha', rechazar: 'Rechazada', aplazar: 'Aplazada', aprobar: 'Aprobada' };
     var bl = function (t, v) { return v ? '<h4>' + t + '</h4><p class="tx">' + esc(v) + '</p>' : ''; };
     var burbuja = function (mia, quien, f, h) { return '<div class="bu' + (mia ? ' mi' : '') + '"><b>' + esc(quien) + ' · ' + hora(f) + '</b>' + h + '</div>'; };
@@ -192,13 +193,16 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
       + '<p class="me">' + esc([TIPO[m.tipo], dev ? m.de : '', dev ? m.grupo : '', m.modulo, fecha(m.creada)].filter(Boolean).join(' · ')) + '</p>'
       + (dev && m.pantalla ? '<p class="me">Pantalla: ' + esc(m.pantalla) + '</p>' : '')
       + (m.unidas && m.unidas.length ? '<h4>También lo han pedido</h4><p class="tx">' + m.unidas.map(function (u) { return esc(u.de + ': ' + u.titulo); }).join('\n') + '</p>' : '')
+      + (claude ? '<div class="sqmj-t" style="margin:14px 0 0"><button type="button" data-conv="persona">Con ' + esc(m.de) + '</button><button type="button" data-conv="claude">Con Claude</button></div><div data-c="persona">' : '')
       + '<div class="sqmj-ms">' + burbuja(!dev, dev ? m.de : 'Tú', m.creada, bl(com ? 'Comentario' : 'Qué pasa hoy', m.problema) + bl(dev ? 'Qué le gustaría que hiciera' : 'Qué te gustaría que hiciera', m.deseo) + bl('Con qué frecuencia y cuánto tiempo quita', m.impacto)
         + (m.archivos.length ? '<h4>Archivos</h4><div class="sqmj-bs" style="margin-top:4px">' + m.archivos.map(function (a, i) { return '<button type="button" class="sqmj-bt" data-arch="' + i + '">' + esc(a.nombre) + '</button>'; }).join('') + '</div>' : ''))
       + m.mensajes.map(function (x) { return burbuja(x.dev === dev, x.dev ? 'Desarrollador' : dev ? m.de : 'Tú', x.fecha, (QUE[x.accion] ? '<i>' + QUE[x.accion] + '</i>' : '') + '<p class="tx">' + esc(x.texto) + '</p>'); }).join('') + '</div>'
       + (prueba ? '<div class="sqmj-ok sqmj-re"><b>Ya está hecha. Compruébala y dinos cómo ha quedado.</b><span>Cierra y abre Synqalia para ver el cambio. Con «De acuerdo» se cierra; para otra cosa, propón una mejora nueva.</span>'
         + '<form data-ok><p class="sqmj-er" role="alert"></p><div class="sqmj-bs" style="margin:0"><button class="sqmj-bt p">De acuerdo, funciona</button><button type="button" class="sqmj-bt" data-falla aria-expanded="false">No, sigue fallando</button></div></form>'
         + '<form data-re class="sqmj-re" style="margin:0" hidden><label>Qué falla o qué hace ahora<textarea name="t" rows="3" maxlength="4000" required></textarea></label>' + hablar('t') + '<p class="sqmj-er" role="alert"></p><div><button class="sqmj-bt p">Enviar al Desarrollador</button></div></form></div>' : '')
-      + (!cerrada && !prueba && !soloVer() ? '<form data-msg class="sqmj-re"><label>' + (dev ? 'Escribir a ' + esc(m.de) + '<small>Lo leerá firmado por «Desarrollador»</small>' : m.estado === 'aclarar' ? 'Tu respuesta al Desarrollador' : 'Añadir algo') + '<textarea name="t" rows="3" maxlength="4000" required></textarea></label>' + hablar('t') + '<p class="sqmj-er" role="alert"></p><div><button class="sqmj-bt p">Enviar</button></div></form>' : '') + '</div>';
+      + (!cerrada && !prueba && !soloVer() ? '<form data-msg class="sqmj-re"><label>' + (dev ? 'Escribir a ' + esc(m.de) + '<small>Lo leerá firmado por «Desarrollador»</small>' : m.estado === 'aclarar' ? 'Tu respuesta al Desarrollador' : 'Añadir algo') + '<textarea name="t" rows="3" maxlength="4000" required></textarea></label>' + hablar('t') + '<p class="sqmj-er" role="alert"></p><div><button class="sqmj-bt p">Enviar</button></div></form>' : '')
+      + (claude ? '</div><div data-c="claude"><p class="me">Solo lo ves tú. Claude lo lee en su próxima revisión y te contesta aquí.</p><div class="sqmj-ms">' + m.claude.map(function (x) { return burbuja(!x.claude, x.claude ? 'Claude' : 'Tú', x.fecha, '<p class="tx">' + esc(x.texto) + '</p>' + (x.espera ? '<small class="me">Sin leer todavía</small>' : '')); }).join('') + '</div>'
+        + '<form data-cl class="sqmj-re"><label>Escribir a Claude<textarea name="t" rows="3" maxlength="4000" required></textarea></label>' + hablar('t') + '<p class="sqmj-er" role="alert"></p><div><button class="sqmj-bt p">Enviar a Claude</button></div></form></div>' : '') + '</div>';
     marco('Mejora nº ' + m.id, (aviso ? '<p class="sqmj-ok" role="status">' + esc(aviso) + '</p>' : '') + '<div class="sqmj-d' + (dev ? ' dos' : '') + '">' + izq + (dev ? '<div class="sqmj-ac" data-ac></div>' : '') + '</div>', true);
     dlg.querySelectorAll('[data-arch]').forEach(function (b) { b.onclick = async function () { var a = m.archivos[+b.dataset.arch], A = await import('./archivos.js?v=1'); window.open(A.verUrl(a.ref, a.nombre), '_blank', 'noopener'); }; });
     var ok = dlg.querySelector('[data-ok]'), re = dlg.querySelector('[data-re]');
@@ -210,6 +214,14 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
     var f = dlg.querySelector('[data-msg]');
     if (f) micros(f);
     if (f) f.onsubmit = function (e) { e.preventDefault(); calla(); manda(f, dev ? 'mejora_decidir' : 'mejora_escribir', Object.assign({ p_id: id, p_texto: f.t.value }, dev ? { p_accion: 'mensaje' } : {}), function () { detalle(id, 'Mensaje enviado.'); }); };
+    var cl = dlg.querySelector('[data-cl]');
+    if (cl) {
+      // Se abre por la persona mientras se decide; después, por Claude
+      var cual = conv && conv.id === id ? conv.c : ESPERA.indexOf(m.estado) >= 0 ? 'persona' : 'claude';
+      var ver = function (c) { conv = { id: id, c: c }; dlg.querySelectorAll('[data-c]').forEach(function (d) { d.hidden = d.dataset.c !== c; }); dlg.querySelectorAll('[data-conv]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.conv === c)); }); };
+      dlg.querySelectorAll('[data-conv]').forEach(function (b) { b.onclick = function () { calla(); ver(b.dataset.conv); }; }); ver(cual);
+      micros(cl); cl.onsubmit = function (e) { e.preventDefault(); calla(); manda(cl, 'mejora_claude_escribir', { p_id: id, p_texto: cl.t.value }, function () { detalle(id, 'Enviado a Claude.'); }); };
+    }
     if (dev) acciones(m);
     if (!soloVer()) sb.rpc('mejora_vista', { p_id: id }).then(carga);
   }
@@ -243,7 +255,8 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
     var P = ['aprobada', 'desarrollo', 'revisar', 'publicada'], n = P.indexOf(m.estado); if (n < 0) return '';
     var T = { aprobada: 'Falta pasarla a desarrollo: copia el encargo y pégalo en el chat del proyecto.', desarrollo: 'Ya está pasada al proyecto. Cuando se pueda probar, volverá a «Por atender» en esta campana.',
       revisar: 'Pruébala. Si está bien, márcala como hecha; si no, pide cambios. Quien la pidió también puede comprobarla: si dice «De acuerdo», se cierra sola.', publicada: m.conforme ? 'Cerrada: quien la pidió ha dicho que está bien.' : 'Falta que quien la pidió diga «De acuerdo». Hasta entonces sigue en circulación.' }[m.estado], x = reabierta(m);
-    if (x) T = 'Reabierta: no quedó bien. Copia el encargo, que ya incluye el motivo, y pégalo en el chat del proyecto.';
+    if (datos.claude && m.estado === 'aprobada') T = 'Claude la recogerá en su próxima revisión y te contestará aquí.';
+    if (x) T = datos.claude ? 'Reabierta: no quedó bien. Claude la retomará en su próxima revisión.' : 'Reabierta: no quedó bien. Copia el encargo, que ya incluye el motivo, y pégalo en el chat del proyecto.';
     return '<h4>Cómo va</h4><ol class="sqmj-pa">' + P.map(function (k, i) { return '<li' + (i < n || n === 3 ? ' class="si"' : i === n ? ' class="ya" aria-current="step"' : '') + '>' + esc(ESTADO[k][0]) + '</li>'; }).join('') + '</ol><p class="tx">' + T + '</p>'
       + (trabajo(m, 'x') ? '<p class="tx">' + trabajo(m, 'Ver el trabajo') + '</p>' : '');
   }
@@ -260,7 +273,7 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
     if (soloVer()) { c.innerHTML = '<h4>Solo lectura</h4><p class="tx">Vuelve a tu vista para responder.</p>'; return; }
     if (com && ESPERA.indexOf(e) >= 0) bt('contestar', 'Contestar y cerrar', 'p');
     if (!com && ESPERA.concat('aplazada').indexOf(e) >= 0) { bt('directo', 'Aprobar', 'p'); bt('aprobar', 'Aprobar con indicaciones'); }
-    if (e === 'aprobada' || e === 'desarrollo') { bt('copiar', 'Copiar encargo', e === 'aprobada' || reabierta(m) ? 'p' : ''); bt('hecha', 'Marcar como hecha'); bt('publicar', 'Hecha, con mensaje'); bt('aprobar', 'Cambiar el encargo'); }
+    if (e === 'aprobada' || e === 'desarrollo') { bt('copiar', 'Copiar encargo', !datos.claude && (e === 'aprobada' || reabierta(m)) ? 'p' : ''); bt('hecha', 'Marcar como hecha'); bt('publicar', 'Hecha, con mensaje'); bt('aprobar', 'Cambiar el encargo'); }
     if (e === 'revisar') { bt('hecha', 'Marcar como hecha', 'p'); bt('publicar', 'Hecha, con mensaje'); bt('aprobar', 'Pedir cambios'); }
     if (e === 'pendiente' || e === 'aplazada') { bt('aclarar', 'Pedir aclaración'); bt('unir', 'Unir a otra igual'); }
     if (['pendiente', 'aclarar', 'aprobada'].indexOf(e) >= 0 && !com) bt('aplazar', 'Aplazar');
@@ -271,12 +284,12 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
     c.innerHTML = comoVa(m) + '<h4>Tu decisión</h4><p class="tx">' + (B.length ? 'La persona verá que responde «Desarrollador».' : 'Esta propuesta está cerrada.') + '</p><p class="sqmj-er" role="alert"></p><div class="sqmj-bs">' + B.join('') + '</div>' + enc0;
     c.querySelectorAll('[data-a]').forEach(function (b) { b.onclick = function () { b.dataset.a === 'copiar' ? copiar(m) : b.dataset.a === 'directo' ? directo(m, b) : b.dataset.a === 'hecha' ? hecha(m, b) : formulario(m, b.dataset.a); }; });
   }
-  var APROBADA = 'Encargo aprobado. Ya puedes copiarlo.';
+  var aprobada = function () { return datos.claude ? 'Aprobada. Claude la recogerá en su próxima revisión.' : 'Encargo aprobado. Ya puedes copiarlo.'; };
   async function directo(m, b) {
     var c = b.closest('[data-ac]'), T = c.querySelectorAll('button'); if (b.disabled) return; T.forEach(function (x) { x.disabled = true; });
     var r; try { r = await sb.rpc('mejora_decidir', { p_id: m.id, p_accion: 'aprobar', p_encargo: defecto(m) }); } catch (e) { r = { error: e }; }
     if (r.error) { c.querySelector('.sqmj-er').textContent = r.error.message || 'No se ha podido aprobar'; T.forEach(function (x) { x.disabled = false; }); return; }
-    delete enc[m.id]; await carga(); if (st.id === m.id) detalle(m.id, APROBADA);
+    delete enc[m.id]; await carga(); if (st.id === m.id) detalle(m.id, aprobada());
   }
   async function copiar(m) {
     var er = dlg.querySelector('[data-ac] .sqmj-er');
@@ -343,7 +356,7 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
     if (a === 'aprobar') f.oninput = function () { enc[m.id] = { ind: f.ind.value, que: f.que.value, donde: f.donde.value, quien: f.quien.value, comprobar: f.comprobar.value }; };
     micros(f);
     f.querySelector('[data-no]').onclick = function () { calla(); acciones(m); };
-    f.onsubmit = function (ev) { ev.preventDefault(); calla(); manda(f, a === 'reabrir' ? 'mejora_reabrir' : 'mejora_decidir', Object.assign({ p_id: m.id }, a === 'reabrir' ? {} : { p_accion: a }, args(f)), function () { delete enc[m.id]; detalle(m.id, a === 'aprobar' ? APROBADA : a === 'unir' ? 'Propuesta unida.' : F[3]); }); };
+    f.onsubmit = function (ev) { ev.preventDefault(); calla(); manda(f, a === 'reabrir' ? 'mejora_reabrir' : 'mejora_decidir', Object.assign({ p_id: m.id }, a === 'reabrir' ? {} : { p_accion: a }, args(f)), function () { delete enc[m.id]; detalle(m.id, a === 'aprobar' ? aprobada() : a === 'unir' ? 'Propuesta unida.' : F[3]); }); };
   }
 
   /* ---------- proponer ---------- */
