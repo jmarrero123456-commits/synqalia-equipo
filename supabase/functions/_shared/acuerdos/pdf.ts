@@ -73,7 +73,7 @@ export function valores(a: Acuerdo, c: Compania): Record<string, string> {
     condiciones: d.condiciones || 'ninguna adicional',
     motivo: d.motivo || '', desde: fecha(a.desde), hasta: fecha(a.hasta),
     // Lo que figura en el documento (el «motivo» del formulario es la justificación interna del área manager)
-    motivo_doc: d.motivo_doc || 'apoyar la actividad del Salón durante este periodo',
+    motivo_doc: motivoDoc(d.motivo_doc) || 'apoyar la actividad del Salón durante este periodo',
     bonificacion: d.porcentaje ? `un ${String(d.porcentaje).replace('.', ',')} %` : d.importe_mes ? `${eur(d.importe_mes)} al mes` : '',
   };
   for (const k of ['sociedad', 'cif', 'domicilio', 'representante', 'dni']) v['franquiciado.' + k] = f[k] || `[${k.toUpperCase()}]`;
@@ -115,7 +115,7 @@ export function valores(a: Acuerdo, c: Compania): Record<string, string> {
       : `No se aplica condonación alguna sobre la deuda reconocida, que se abonará íntegramente en los términos del Pacto Segundo.`;
     const hayB = +d.porcentaje > 0 || +d.importe_mes > 0;
     v.bonif_texto = hayB
-      ? `La Compañía bonifica al Franquiciado ${v.bonificacion} del royalty del Salón durante el periodo del ${fecha(a.desde)} al ${fecha(a.hasta)}, ambos incluidos. Esta bonificación es excepcional y temporal, no modifica el royalty pactado en el Contrato de Franquicia, que se aplicará en su integridad al terminar el periodo, ni crea derecho a bonificaciones futuras.`
+      ? `La Compañía bonifica al Franquiciado ${v.bonificacion} del royalty del Salón durante el periodo del ${fecha(a.desde)} al ${fecha(a.hasta)}, ambos incluidos${motivoDoc(d.motivo_doc) ? ', con el fin de ' + motivoDoc(d.motivo_doc) : ''}. Esta bonificación es excepcional y temporal, no modifica el royalty pactado en el Contrato de Franquicia, que se aplicará en su integridad al terminar el periodo, ni crea derecho a bonificaciones futuras.`
       : 'No se aplica bonificación sobre el royalty.';
     const pierde: string[] = [];
     if (quita > 0 && d.vinc_quita !== false) pierde.push('quedará sin efecto la condonación del Pacto Primero, siendo exigible la totalidad de la deuda reconocida en el Manifiesto Segundo, minorada en lo ya pagado');
@@ -363,4 +363,9 @@ export async function conEvidencias(original: Uint8Array, a: { numero: string; t
   const ps = pdf.getPages(); const ult = ps[ps.length - 1];
   ult.drawText(ansi(`${a.numero} · Hoja de evidencias · generada por Synqalia (servidores en la UE)`), { x: M, y: 30, size: 8, font: m.reg, color: verde });
   return pdf.save();
+}
+
+// El motivo sale tal cual lo escribe quien pide el acuerdo; solo se quita el punto final (va en mitad de la frase)
+function motivoDoc(m: unknown): string {
+  return String(m || '').trim().replace(/\s+/g, ' ').replace(/[.\s]+$/, '');
 }
