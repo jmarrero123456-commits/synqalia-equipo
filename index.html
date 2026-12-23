@@ -750,7 +750,7 @@ import * as CM from './comunicaciones.js?v=20261222esp';
 import * as OB from './obras.js?v=20261222esp';
 import * as UP from './actualizaciones.js?v=1';
 import * as ORD from './ordenar.js?v=3';
-import * as LC from './locales.js?v=20261223rsm';
+import * as LC from './locales.js?v=20261223pet';
 import * as MS from './maestro.js?v=20261222rep';
 import * as PG from './pyg.js?v=20261222esp';
 import * as SK from './stock.js?v=20261222esp';
@@ -795,7 +795,9 @@ function err(e) { console.error(e); toast('Error: ' + (e?.message || e)); }
 /* ---------------- auth ---------------- */
 const nextUrl = () => { const n = new URLSearchParams(location.search).get('next'); return n === 'mi.html' ? 'mi.html' : null; };
 // Al entrar en Synqalia se abre Mi trabajo (admin o quien no tiene espacios de equipo); al Equipo se va con ?z=equipo
-const wantEquipo = () => new URLSearchParams(location.search).get('z') === 'equipo';
+// o con un enlace a una pantalla concreta de Equipo («index.html#local-1127», de un aviso): si no, al administrador lo devolvía a Mi trabajo
+const PANTALLA = /^#(board|space|com|presupuesto|pagos|peticiones|locales|local|redpermisos|deuda|compras|seguimiento|retro|pyg|pygcarga|equipo|equipocarga|stock|stockcarga|trabajadores|nominascarga|resenas|adquisiciones|maestro|edu)-./;
+const wantEquipo = () => new URLSearchParams(location.search).get('z') === 'equipo' || PANTALLA.test(location.hash);
 async function homeIsMi() {
   if (wantEquipo()) return false;
   try {
@@ -2862,7 +2864,7 @@ boot();
 </script>
 <script src="xima-nav.js?v=20261130b" defer></script>
 <script src="sq-vercomo.js?v=20261222a" defer></script>
-<script src="campana.js?v=20261222v" defer></script>
+<script src="campana.js?v=20261223w" defer></script>
 <script src="mejoras.js?v=20261222a" defer></script>
 </body>
 </html>

@@ -30,8 +30,10 @@
   }
   var ago = function (d) { var s = (Date.now() - new Date(d)) / 1000; if (s < 60) return 'ahora'; if (s < 3600) return Math.floor(s / 60) + ' min'; if (s < 86400) return Math.floor(s / 3600) + ' h'; if (s < 604800) return Math.floor(s / 86400) + ' d'; return new Date(d).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }); };
   // Los enlaces del servidor son relativos a la raíz de la app («./?z=equipo…», «mi.html#ia»)
+  // Los que solo traen la pantalla («index.html#local-5», «./#resenas», «#local-5») son siempre de Equipo: sin «?z=equipo»
+  // la entrada devolvía al administrador a Mi trabajo y la petición no se podía abrir
   function href(a) {
-    if (a.enlace) return a.enlace;
+    if (a.enlace) return String(a.enlace).replace(/^(?:\.\/)?(?:index\.html)?#(?=[a-z]+-|resenas$)/, './?z=equipo#');
     if (a.item_id) return './?z=equipo&item=' + a.item_id + '&com=1#board-' + a.board_id;
     return 'mi.html';
   }
@@ -108,7 +110,7 @@
       // lo más reciente arriba
       var l = g[k].sort(function (a, b) { return new Date(b.desde) - new Date(a.desde); }), ver = todas[k] || l.length <= AHI + 1 ? l : l.slice(0, AHI);
       return '<div class="sq-bell-g">' + esc(k) + ' · ' + l.length + '</div>' + ver.map(function (p) {
-        return fila({ href: p.enlace, titulo: p.titulo, texto: (p.texto || '') + (p.de ? ' · pide ' + p.de : ''), tono: ['!', '#e2445c'], cuando: ago(p.desde) });
+        return fila({ href: href(p), titulo: p.titulo, texto: (p.texto || '') + (p.de ? ' · pide ' + p.de : ''), tono: ['!', '#e2445c'], cuando: ago(p.desde) });
       }).join('') + (ver.length < l.length ? '<button type="button" class="sq-bell-mas" data-mas="' + esc(k) + '">Ver las ' + (l.length - ver.length) + ' restantes</button>' : '');
     }).join('');
   }
@@ -126,7 +128,7 @@
   function listaAla() {
     var T = { tareas: ['✓', '#fdab3d'], red: ['✓', '#fdab3d'], nota: ['✎', '#a25ddc'], resenas: ['★', '#fdab3d'] };
     return D.alarmas.map(function (a) {
-      return fila({ id: a.tipo === 'aviso' ? a.id : 0, nota: a.nota, href: a.enlace || './?z=equipo', titulo: a.titulo, texto: a.texto || '', tono: T[a.tipo] || ['!', '#12a594'], cuando: a.tipo === 'tareas' ? '' : ago(a.desde), nuevo: !a.leido });
+      return fila({ id: a.tipo === 'aviso' ? a.id : 0, nota: a.nota, href: a.enlace ? href(a) : './?z=equipo', titulo: a.titulo, texto: a.texto || '', tono: T[a.tipo] || ['!', '#12a594'], cuando: a.tipo === 'tareas' ? '' : ago(a.desde), nuevo: !a.leido });
     }).join('');
   }
   function cuerpo(k) {

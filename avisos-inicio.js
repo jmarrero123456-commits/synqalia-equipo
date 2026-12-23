@@ -63,19 +63,19 @@
     if (card.hidden) { card.replaceChildren(); return; }
     card.innerHTML = `<div class="in-h"><h2>Avisos${sinLeer.length ? `<span class="av-n">${sinLeer.length}</span>` : ''}</h2>
       <span class="av-tools"><button type="button" data-av="pend" class="${verTodo ? '' : 'on'}">Sin leer</button><button type="button" data-av="todo" class="${verTodo ? 'on' : ''}">Todas</button>${sinLeer.length ? '<button type="button" data-av="leer">Marcar todo leído</button>' : ''}</span></div>
-      ${pend.length ? `<div class="av-list" style="margin-bottom:8px">${pend.map((p) => `<a class="av-r nl" href="${esc(p.enlace)}" style="background:rgba(226,68,92,.06)">
+      ${pend.length ? `<div class="av-list" style="margin-bottom:8px">${pend.map((p) => `<a class="av-r nl" href="${esc(window.SQAvisos.href(p))}" style="background:rgba(226,68,92,.06)">
           <span class="ic" style="background:#e2445c;font-size:14px">!</span>
           <span><span class="h"><b>Te toca decidir:</b> ${esc(p.titulo)}</span>
           <span class="x" style="display:block">${esc(p.texto)}${p.de ? ' · pide ' + esc(p.de) : ''}</span></span>
           <span class="t">${ago(p.desde)}</span></a>`).join('')}</div>` : ''}
-      ${venc.length ? `<div class="av-list" style="margin-bottom:8px">${venc.map((a) => `<a class="av-r${a.leido ? '' : ' nl'}"${a.tipo === 'aviso' ? ` data-aid="${a.id}"` : ''} href="${esc(a.enlace || './?z=equipo')}">
+      ${venc.length ? `<div class="av-list" style="margin-bottom:8px">${venc.map((a) => `<a class="av-r${a.leido ? '' : ' nl'}"${a.tipo === 'aviso' ? ` data-aid="${a.id}"` : ''} href="${esc(a.enlace ? window.SQAvisos.href(a) : './?z=equipo')}">
           <span class="ic" style="background:#fdab3d;font-size:14px">!</span>
           <span><span class="h"><b>${esc(a.titulo)}</b></span><span class="x" style="display:block">${esc(a.texto || '')}</span></span>
           <span class="t">${ago(a.desde)}</span></a>`).join('')}</div>` : ''}
       <div class="av-list">${list.map((a) => {
         if (a.titulo) {
           const A = window.SQAvisos; const c = A ? A.tono(a) : ['•', '#8891aa'];
-          return `<a class="av-r${a.read_at ? '' : ' nl'}" data-aid="${a.id}" href="${esc(a.enlace || (a.item_id ? `./?z=equipo&item=${a.item_id}#board-${a.board_id}` : 'mi.html'))}">
+          return `<a class="av-r${a.read_at ? '' : ' nl'}" data-aid="${a.id}" href="${esc(a.enlace ? window.SQAvisos.href(a) : a.item_id ? `./?z=equipo&item=${a.item_id}#board-${a.board_id}` : 'mi.html')}">
           <span class="ic" style="background:${esc(c[1])};font-size:14px">${esc(c[0])}</span>
           <span><span class="h"><b>${esc(a.titulo)}</b></span>
           <span class="x" style="display:block">${esc(a.texto || '')}</span></span>
