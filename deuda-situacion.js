@@ -1,5 +1,6 @@
-/* Synqalia · Red · Deuda de franquiciados: Situación, Grupos y planes de pago (23/12/2026)
+/* Synqalia · Red · Deuda de franquiciados: Situación, Evolución, Grupos y planes de pago (23/12/2026)
    - Situación: deuda vencida sin planes de pago, cuánta nació este año y cuánta viene de antes, por área manager y por franquiciado.
+   - Evolución: si la deuda ha subido o bajado en el año, corte a corte, por área manager y por franquiciado.
    - Grupos: qué deuda cuenta para el equipo de franquicia y cuál no (Legal, Financiero, quien tiene que pagar él…).
    Los números salen de deuda_situacion(): una fila por salón y grupo, ya filtrada por permisos en el servidor.
    Solo administración mueve deuda de grupo; el servidor lo comprueba y lo deja apuntado. */
@@ -35,6 +36,12 @@ export function css() {
   .ds-pill.plan { background:var(--accent-soft); color:var(--accent); }
   .ds-mov { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:10px; }
   .ds-mov .rl-f .input { min-width:150px; } .ds-mov .btn[disabled] { opacity:.5; cursor:default; }
+  .ds-ch { display:flex; align-items:flex-end; gap:10px; height:190px; border-bottom:1px solid var(--line); overflow-x:auto; overflow-y:hidden; }
+  .ds-ch > div { flex:1 0 46px; max-width:90px; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:2px; height:100%; font-size:12px; }
+  .ds-ch b { font-size:12px; white-space:nowrap; } .ds-ch i { display:block; width:28px; }
+  .ds-ch .n1 { background:#2340d0; } .ds-ch .n0 { background:#9db0f5; } .ds-ch .nx { background:#9aa3b2; } .ds-ch i:first-of-type { border-radius:4px 4px 0 0; }
+  .ds-pie { display:flex; gap:10px; margin:4px 0 8px; } .ds-pie span { flex:1 0 46px; max-width:90px; text-align:center; font-size:12px; color:var(--muted); }
+  .ds-ley { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-bottom:8px; } .ds-ley i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; }
   table.lc-t td.nw { white-space:nowrap; }
   table.lc-t td.ck, table.lc-t th.ck { width:28px; text-align:center; }
   `;
@@ -169,6 +176,134 @@ function formulario(titulo, campos, boton, guardar, hecho) {
     };
   });
 }
+
+/* Lo que sigue sin pagar en un corte, por mes de vencimiento: la suma de los mayores de todos los salones.
+   deuda_lineas() ya descuenta los planes de pago y dice el grupo de cada factura; el vencimiento es la fecha de corte menos los días vencidos. */
+async function sinPagar(corteId, fecha) {
+  const base = Date.parse(fecha + 'T00:00:00Z'), out = [];
+  const { data: sal, error } = await C.sb.from('deuda_salon').select('id,codigo').eq('company_id', EMPRESA()).eq('corte_id', corteId);
+  if (error) throw error;
+  const cod = new Map(sal.map((s) => [s.id, s.codigo]));
+  for (let i = 0; ; i += 1000) {
+    const { data, error: e } = await C.sb.rpc('deuda_lineas', { p_corte: corteId }).eq('es_plan', false).neq('vencida', 0).order('fila').order('doc').order('dias').order('vencida').range(i, i + 999);
+    if (e) throw e;
+    for (const l of data) out.push({ codigo: cod.get(l.fila), grupo: l.grupo_id, v: +l.vencida, vto: l.dias == null ? null : new Date(base - l.dias * 864e5).toISOString().slice(0, 7) });
+    if (data.length < 1000) return out;
+  }
+}
+
+/* ---------- pestaña Evolución ----------
+   Compara el último corte del año anterior (o, si falta, el primero del año) con el último del año elegido.
+   Los salones se cuentan con el área manager y el grupo de hoy en todos los cortes: cambiar un salón de manos
+   o de grupo no es cobrar, y si no, parecería una bajada. */
+const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const mesDe = (d) => `${MES[+String(d).slice(5, 7) - 1]} ${String(d).slice(2, 4)}`;
+const signo = (n) => (Math.abs(n) < 0.5 ? '0 €' : (n > 0 ? '+' : '') + eur(n));
+const sube = (n) => (n > 0.5 ? 'bad' : n < -0.5 ? 'ok' : 'muted');
+const varia = (a, b) => (a > 0.5 ? (b - a > 0 ? '+' : '') + Math.round((100 * (b - a)) / a) + ' %' : '—');
+
+export async function pintaEvolucion(el, ctx, { cs, all, cab, tabs, abreFranq, cargar }) {
+  C = ctx; css();
+  const F = (C.S.ddEvo ||= { anio: null, que: 'cuenta', am: '', q: '', ver: 'am' });
+  const anios = [...new Set(cs.map((c) => +c.fecha_corte.slice(0, 4)))].sort((a, z) => z - a);
+  if (!anios.includes(F.anio)) F.anio = anios[0];
+  const Y = F.anio, asc = [...cs].sort((a, z) => a.fecha_corte.localeCompare(z.fecha_corte));
+  const antes = asc.filter((c) => +c.fecha_corte.slice(0, 4) < Y).pop();
+  const usa = [...(antes ? [antes] : []), ...asc.filter((c) => +c.fecha_corte.slice(0, 4) === Y)];
+  const ult = usa[usa.length - 1];
+  const [D, lineas] = await Promise.all([Promise.all(usa.map((c) => situacion(C, c.id))), sinPagar(ult.id, ult.fecha_corte)]);
+  const fin = D[D.length - 1], uno = D.length < 2;
+  const cierre = antes?.fecha_corte.slice(5) === '12-31' && +antes.fecha_corte.slice(0, 4) === Y - 1;
+  const G = new Map(fin.grupos.map((g) => [g.id, g])), AM = nombresAM(all);
+  const amHoy = new Map(), grHoy = new Map();
+  for (const r of fin.filas) { amHoy.set(r.codigo, r.am); grHoy.set(r.codigo, grHoy.has(r.codigo) && grHoy.get(r.codigo) !== r.grupo ? null : r.grupo); }
+  const nomAM = (r) => { const a = amHoy.get(r.codigo) || r.am; return AM.get(clave(a)) || a || 'Sin área manager'; };
+  // g: nacida en el año elegido. En un corte de años anteriores todo es deuda anterior; sin la hoja de Financiero no se sabe
+  const cortes = D.map((d) => { const previo = +d.fecha.slice(0, 4) < Y, sabe = previo || d.anio === Y;
+    return { fecha: d.fecha, sabe, filas: d.filas.map((r) => ({ ...r, am: nomAM(r), grupo: grHoy.get(r.codigo) ?? r.grupo, g: previo ? 0 : d.anio === Y ? +r.g || 0 : 0 })) }; });
+  const ams = [...new Set(cortes.flatMap((c) => c.filas.map((r) => r.am)))].sort((a, z) => a.localeCompare(z));
+  const salon = new Map(fin.filas.map((r) => [r.codigo, { clave: r.clave, n: r.franq, am: nomAM(r) }]));
+  const L = lineas.map((l) => ({ ...l, ...(salon.get(l.codigo) || { clave: l.codigo, n: l.codigo, am: 'Sin área manager' }) }));
+  const vale = (r) => (F.que === 'todo' ? true : F.que === 'cuenta' ? !!G.get(r.grupo)?.cuenta : F.que === 'nocuenta' ? !G.get(r.grupo)?.cuenta : String(r.grupo) === F.que);
+  const nMes = +ult.fecha_corte.slice(5, 7);
+  const porMes = () => {
+    const m = new Map(), tot = Array(nMes + 1).fill(0), fr = F.ver === 'franq';
+    for (const l of L) {
+      if (!vale(l) || (F.am && l.am !== F.am)) continue;
+      const id = fr ? l.clave : l.am, i = !l.vto || +l.vto.slice(0, 4) < Y ? 0 : Math.min(nMes, +l.vto.slice(5, 7));
+      let x = m.get(id); if (!x) m.set(id, x = { n: fr ? l.n : l.am, clave: l.clave, c: Array(nMes + 1).fill(0), t: 0 });
+      x.c[i] += l.v; x.t += l.v; tot[i] += l.v;
+    }
+    const filas = [...m.values()].filter((x) => x.c.some((v) => Math.abs(v) > 0.5)).sort((a, z) => z.t - a.t);
+    const n = (v) => (Math.abs(v) > 0.5 ? Math.round(v).toLocaleString('es-ES', { useGrouping: 'always' }) : '');
+    return `<div class="card"><h3>Qué sigue sin pagar, según el mes en que vencía</h3>
+      <p class="sub">Suma de los mayores al ${fd(ult.fecha_corte)}, en euros y sin planes de pago. Lo que se pagó tarde ya no sale, así que no dice cuánto se debía cada mes.</p>
+      <div class="ds-mov">${RL.sel(C, 'de-ver', 'Ver por', F.ver, [['am', 'Área manager'], ['franq', 'Franquiciado']])}</div>
+      <div class="lc-wrap"><table class="lc-t"><thead><tr><th>${fr ? 'Franquiciado' : 'Área manager'}</th><th class="n">Antes de ${Y}</th>${MES.slice(0, nMes).map((x) => `<th class="n">${x}</th>`).join('')}<th class="n sep">Total</th></tr></thead><tbody>
+      ${filas.map((x) => `<tr${fr ? ` data-fr="${esc(x.clave)}" style="cursor:pointer"` : ''}><td>${fr ? `<a href="#" data-ir><b>${esc(x.n)}</b></a>` : `<b>${esc(x.n)}</b>`}</td>${x.c.map((v) => `<td class="n" data-v="${Math.round(v)}">${n(v)}</td>`).join('')}<td class="n sep" data-v="${Math.round(x.t)}"><b>${n(x.t)}</b></td></tr>`).join('') || `<tr><td colspan="${nMes + 3}"><div class="empty">Nada sin pagar con estos filtros.</div></td></tr>`}
+      </tbody><tfoot><tr><td>Total</td>${tot.map((v) => `<td class="n">${n(v)}</td>`).join('')}<td class="n sep">${n(tot.reduce((a, b) => a + b, 0))}</td></tr></tfoot></table></div></div>`;
+  };
+
+  const draw = () => {
+    const S1 = cortes.map((c) => { const l = c.filas.filter((r) => vale(r) && (!F.am || r.am === F.am)); const v = suma(l, 'v'), g = suma(l, 'g'); return { ...c, l, v, g, a: v - g, o: suma(l, 'o'), p: suma(l, 'p') }; });
+    const A = S1[0], Z = S1[S1.length - 1], d = Z.v - A.v;
+    const compara = (k, de) => { const m = new Map();
+      for (const [lado, s] of [['ini', A], ['fin', Z]]) for (const r of s.l) { const id = k(r); let x = m.get(id); if (!x) m.set(id, x = { ...de(r), ini: 0, fin: 0, g: 0, p: 0 }); x[lado] += +r.v || 0; if (lado === 'fin') { x.g += +r.g || 0; x.p += +r.p || 0; } }
+      return [...m.values()].map((x) => ({ ...x, d: x.fin - x.ini, a: x.fin - x.g })).filter((x) => Math.abs(x.ini) > 0.5 || Math.abs(x.fin) > 0.5 || x.p > 0.5); };
+    const porAM = compara((r) => r.am, (r) => ({ n: r.am })).sort((a, z) => z.fin - a.fin);
+    let fr = compara((r) => r.clave, (r) => ({ clave: r.clave, n: r.franq, am: r.am })).filter((x) => !F.q || norm(x.n).includes(norm(F.q)));
+    fr = RL.ordenar(fr, F, (a, k) => a[k]); if (!F.sort) fr.sort((a, z) => z.d - a.d);
+    const mx = Math.max(1, ...S1.map((s) => s.v)), alto = (n) => Math.max(0, Math.round((150 * n) / mx));
+    const th = (k, t, cls = 'n') => `<th class="${cls}" data-sort="${k}">${t}${RL.flecha(F, k)}</th>`;
+    const barra = (s) => { const t = `${fd(s.fecha)}: ${eur(s.v)}` + (s.sabe ? ` · de ${Y}: ${eur(s.g)} · anterior: ${eur(s.a)}` : '');
+      const a = Math.max(0, Math.min(s.a, s.v)), g = Math.max(0, s.v - a);
+      return `<div title="${esc(t)}"><b>${eur(s.v)}</b>${s.sabe ? `${g > 0.5 ? `<i class="n1" style="height:${alto(g)}px"></i>` : ''}${a > 0.5 ? `<i class="n0" style="height:${alto(a)}px"></i>` : ''}` : `<i class="nx" style="height:${alto(s.v)}px"></i>`}</div>`; };
+    const grupos = fin.grupos.filter((g) => g.activo);
+    el.innerHTML = `<div class="page">${cab(uno ? `Solo hay un corte: ${fd(Z.fecha)}` : `Del ${fd(A.fecha)} al ${fd(Z.fecha)} · deuda sin planes de pago`)}${tabs}
+      <div class="rl-bar">
+        ${RL.sel(C, 'de-anio', 'Año', Y, anios.map((a) => [a, a]))}
+        ${RL.sel(C, 'de-que', 'Qué deuda', F.que, [['cuenta', 'La que cuenta para el equipo'], ['todo', 'Toda la deuda'], ['nocuenta', 'La que no cuenta'], ...grupos.map((x) => [x.id, 'Solo ' + x.nombre])])}
+        ${ams.length > 1 ? RL.sel(C, 'de-am', 'Área manager', F.am, [['', 'Todos'], ...ams.map((a) => [a, a])]) : ''}
+      </div>
+      ${uno ? `<div class="card"><h3>Falta otro corte para comparar</h3><p class="sub">Con el corte del ${fd(Z.fecha)} se ve la deuda de ese día, no si ha subido o bajado. Hace falta el reporte de Financiero a 31/12/${Y - 1} y, para verlo mes a mes, los demás de ${Y}.</p>${isAdmin() ? '<div><button class="btn primary" id="de-carga">Ir a cargar reportes</button></div>' : ''}</div>`
+      : `${cierre ? '' : `<div class="lc-note"><span>Falta el corte del 31/12/${Y - 1}: se compara desde el ${fd(A.fecha)}, no desde el principio del año.</span></div>`}
+      <div class="rl-kpis ds-k">
+        <div><span>${signoTxt(d)}</span><b class="${sube(d)}">${signo(d)}</b><small>${varia(A.v, Z.v)} desde el ${fd(A.fecha)}</small></div>
+        <div><span>Al empezar</span><b>${eur(A.v)}</b><small>${fd(A.fecha)}</small></div>
+        <div><span>Ahora</span><b>${eur(Z.v)}</b><small>${fd(Z.fecha)}</small></div>
+        <div><span>Nacida en ${Y}</span><b>${Z.sabe ? eur(Z.g) : 'Sin dato'}</b><small>${Z.sabe ? 'sigue sin pagar' : 'falta en el reporte'}</small></div>
+        <div><span>En plan de pagos, aparte</span><b>${eur(Z.p)}</b><small>antes ${eur(A.p)}</small></div>
+      </div>`}
+      <div class="ds-2">
+        <div class="card"><h3>Deuda vencida en cada corte</h3>
+          <div class="ds-ley">${S1.some((s) => s.sabe) ? `<span><i style="background:#2340d0"></i>Nacida en ${Y}</span><span><i style="background:#9db0f5"></i>Anterior</span>` : ''}${S1.some((s) => !s.sabe) ? '<span><i style="background:#9aa3b2"></i>Sin separar en el reporte</span>' : ''}</div>
+          <div style="overflow-x:auto"><div class="ds-ch" style="overflow:visible;min-width:${S1.length * 56}px">${S1.map(barra).join('')}</div><div class="ds-pie" style="min-width:${S1.length * 56}px">${S1.map((s) => `<span>${mesDe(s.fecha)}</span>`).join('')}</div></div>
+          <table class="lc-t"><thead><tr><th>Corte</th><th class="n">Vencida</th><th class="n">Cambio</th><th class="n">De ${Y}</th><th class="n">Anterior</th><th class="n">+180 días</th><th class="n">En plan</th></tr></thead><tbody>
+          ${S1.map((s, i) => { const c = i ? s.v - S1[i - 1].v : null; return `<tr><td data-v="${s.fecha}">${fd(s.fecha)}</td><td class="n"><b>${eur(s.v)}</b></td><td class="n ${c == null ? 'muted' : sube(c)}">${c == null ? '—' : signo(c)}</td><td class="n">${s.sabe ? eur(s.g) : 'Sin dato'}</td><td class="n">${s.sabe ? eur(s.a) : 'Sin dato'}</td><td class="n">${eur(s.o)}</td><td class="n">${eur(s.p)}</td></tr>`; }).join('')}
+          </tbody></table></div>
+        ${uno ? '' : `<div class="card"><h3>Por área manager</h3><p class="sub">Cada salón cuenta con quien lo lleva ahora y en el grupo en que está ahora.</p>
+          <table class="lc-t"><thead><tr><th>Área manager</th><th class="n">Al empezar</th><th class="n">Ahora</th><th class="n">Cambio</th><th class="n">%</th><th class="n">En plan</th></tr></thead><tbody>
+          ${porAM.map((a) => `<tr><td><b>${esc(a.n)}</b></td><td class="n">${eur(a.ini)}</td><td class="n">${eur(a.fin)}</td><td class="n ${sube(a.d)}"><b>${signo(a.d)}</b></td><td class="n">${varia(a.ini, a.fin)}</td><td class="n">${eur(a.p)}</td></tr>`).join('') || '<tr><td colspan="6"><div class="empty">Sin deuda con estos filtros.</div></td></tr>'}
+          </tbody><tfoot><tr><td>Total</td><td class="n">${eur(A.v)}</td><td class="n">${eur(Z.v)}</td><td class="n">${signo(d)}</td><td class="n">${varia(A.v, Z.v)}</td><td class="n">${eur(Z.p)}</td></tr></tfoot></table>
+          <p class="sub" style="margin:8px 0 0">Una bajada puede ser cobro o paso a plan de pagos: mira también la columna «En plan».</p></div>`}
+      </div>
+      ${porMes()}
+      ${uno ? '' : `<div class="card ds-c"><h3>Por franquiciado</h3>
+        <div class="ds-mov"><label class="rl-f rl-q"><span>Buscar</span><input class="input" id="rl-q" placeholder="Franquiciado" value="${esc(F.q)}"></label></div>
+        <div class="lc-wrap"><table class="lc-t"><thead><tr>${th('n', 'Franquiciado', '')}${th('am', 'Área manager', '')}${th('ini', 'Al empezar')}${th('fin', 'Ahora')}${th('d', 'Cambio')}${Z.sabe ? th('g', 'De ' + Y) + th('a', 'Anterior') : ''}${th('p', 'En plan')}</tr></thead><tbody>
+        ${fr.map((a) => `<tr data-fr="${esc(a.clave)}" style="cursor:pointer"><td><a href="#" data-ir><b>${esc(a.n)}</b></a></td><td>${esc(a.am)}</td><td class="n">${eur(a.ini)}</td><td class="n">${eur(a.fin)}</td><td class="n ${sube(a.d)}"><b>${signo(a.d)}</b></td>${Z.sabe ? `<td class="n">${eur(a.g)}</td><td class="n">${eur(a.a)}</td>` : ''}<td class="n">${a.p > 0.5 ? eur(a.p) : '<span class="muted">—</span>'}</td></tr>`).join('') || '<tr><td colspan="8"><div class="empty">Sin deuda con estos filtros.</div></td></tr>'}
+        </tbody></table></div></div>`}
+    </div>`;
+    const S = (id) => el.querySelector(id);
+    RL.bindBarra(el, F, draw); RL.bindOrden(el, F, draw); cab.bind?.(el);
+    S('#de-anio').onchange = (e) => { F.anio = +e.target.value; cab.otra(); };
+    for (const [id, k] of [['#de-que', 'que'], ['#de-am', 'am'], ['#de-ver', 'ver']]) if (S(id)) S(id).onchange = (e) => { F[k] = e.target.value; draw(); };
+    if (S('#de-carga')) S('#de-carga').onclick = cargar;
+    el.querySelectorAll('tr[data-fr]').forEach((tr) => tr.onclick = (e) => { e.preventDefault(); abreFranq(tr.dataset.fr, fin.corte); });
+  };
+  draw();
+}
+const signoTxt = (n) => (n > 0.5 ? 'La deuda ha subido' : n < -0.5 ? 'La deuda ha bajado' : 'La deuda no ha cambiado');
 
 /* ---------- pestaña Grupos ---------- */
 const AMBITO = { marca: 'Marca', franquiciado: 'Franquiciado', salon: 'Salón', factura: 'Factura' };
