@@ -68,7 +68,7 @@ dialog.sqmj[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}dialog.sqmj
 .sqmj fieldset{border:0;padding:0;margin:0;display:flex;gap:8px;flex-wrap:wrap}.sqmj legend{font-weight:650;font-size:14px;margin-bottom:6px;padding:0}.sqmj-op{position:relative;display:block!important}.sqmj-op input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}.sqmj-op span{display:block;border:1px solid #cdd4de;border-radius:9px;padding:9px 13px}.sqmj-op input:checked+span{border-color:#0b6b62;background:#e3f8f5;color:#0b4f48}.sqmj-op input:focus-visible+span{outline:2px solid #0b8f82;outline-offset:2px}
 .sqmj-ad{display:grid;gap:8px;font-size:14px}.sqmj-ad>b{font-weight:650}.sqmj-ad>small{color:#5d6680}.sqmj-fs{display:flex;gap:8px;flex-wrap:wrap}.sqmj-fs:empty{display:none}
 .sqmj-fs>div{display:flex;align-items:center;gap:8px;max-width:100%;border:1px solid #dfe3ee;border-radius:10px;padding:6px}.sqmj-fs img{width:72px;height:52px;object-fit:cover;border-radius:6px}.sqmj-fs span{min-width:0;overflow-wrap:anywhere;font-size:13px}.sqmj-fs button{padding:0;width:40px;flex:none}
-.sqmj-en{color:#0b6b62;font-weight:600}.sqmj-pa{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px;padding:0;font-size:13px}.sqmj-pa li{padding:4px 10px;border-radius:999px;background:#eef0f5;color:#5d6680}.sqmj-pa .si{background:#dcf5e6;color:#0b6b3a}.sqmj-pa .si::before{content:"✓ "}.sqmj-pa .ya{background:#1c4fb8;color:#fff;font-weight:700}.sqmj-em{color:#a3202f;font-weight:600;font-size:13px}.sqmj-ac summary{cursor:pointer;font-weight:600;font-size:14px;padding:8px 0}.sqmj-ac details label{margin-top:10px}
+.sqmj-en{color:#0b6b62;font-weight:600}.sqmj-pa{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px;padding:0;font-size:13px}.sqmj-pa li{padding:4px 10px;border-radius:999px;background:#eef0f5;color:#5d6680}.sqmj-pa .si{background:#dcf5e6;color:#0b6b3a}.sqmj-pa .si::before{content:"✓ "}.sqmj-pa .ya{background:#1c4fb8;color:#fff;font-weight:700}.sqmj-re{display:grid;gap:8px;margin-top:16px}.sqmj-re label{display:grid;gap:5px;font-weight:650}.sqmj-em{color:#a3202f;font-weight:600;font-size:13px}.sqmj-ac summary{cursor:pointer;font-weight:600;font-size:14px;padding:8px 0}.sqmj-ac details label{margin-top:10px}
 .sqmj-ab{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;background:#fff1d6;color:#5f3e00;border-radius:10px;padding:10px 14px;margin:0 0 14px}
 .sqmj-er{color:#a3202f;font-weight:600;margin:0}.sqmj-er:empty{display:none}.sqmj-ok{background:#dcf5e6;color:#0b4f2c;border-radius:10px;padding:10px 14px;margin:0 0 14px}
 @media (max-width:820px){.sqmj-d.dos{grid-template-columns:minmax(0,1fr)}}
@@ -180,9 +180,12 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
       + (m.archivos.length ? '<h4>Archivos</h4><div class="sqmj-bs" style="margin-top:4px">' + m.archivos.map(function (a, i) { return '<button type="button" class="sqmj-bt" data-arch="' + i + '">' + esc(a.nombre) + '</button>'; }).join('') + '</div>' : '')
       + (m.unidas && m.unidas.length ? '<h4>También lo han pedido</h4><p class="tx">' + m.unidas.map(function (u) { return esc(u.de + ': ' + u.titulo); }).join('\n') + '</p>' : '')
       + (m.mensajes.length ? '<h4>Mensajes</h4><div class="sqmj-ms">' + m.mensajes.map(function (x) { return '<div class="' + (x.dev ? 'dv' : '') + '"><b>' + (x.dev ? 'Desarrollador' : dev ? esc(m.de) : 'Tú') + ' · ' + hora(x.fecha) + '</b>' + esc(x.texto) + '</div>'; }).join('') + '</div>' : '')
+      + (!dev && m.estado === 'publicada' && !soloVer() ? '<form data-re class="sqmj-re"><label>¿No ha quedado bien?<small>Cuenta qué falla y vuelve a desarrollo</small><textarea name="t" rows="3" maxlength="4000" required></textarea></label>' + hablar('t') + '<p class="sqmj-er" role="alert"></p><div><button class="sqmj-bt p">Reabrir</button></div></form>' : '')
       + (!dev && !cerrada && !soloVer() ? '<form data-msg style="display:grid;gap:8px;margin-top:12px"><label style="display:grid;gap:5px;font-weight:650">' + (m.estado === 'aclarar' ? 'Tu respuesta al Desarrollador' : 'Añadir algo') + '<textarea name="t" rows="3" maxlength="4000" required></textarea></label>' + hablar('t') + '<p class="sqmj-er" role="alert"></p><div><button class="sqmj-bt p">Enviar</button></div></form>' : '') + '</div>';
     marco('Mejora nº ' + m.id, (aviso ? '<p class="sqmj-ok" role="status">' + esc(aviso) + '</p>' : '') + '<div class="sqmj-d' + (dev ? ' dos' : '') + '">' + izq + (dev ? '<div class="sqmj-ac" data-ac></div>' : '') + '</div>', true);
     dlg.querySelectorAll('[data-arch]').forEach(function (b) { b.onclick = async function () { var a = m.archivos[+b.dataset.arch], A = await import('./archivos.js?v=1'); window.open(A.verUrl(a.ref, a.nombre), '_blank', 'noopener'); }; });
+    var re = dlg.querySelector('[data-re]');
+    if (re) { micros(re); re.onsubmit = function (e) { e.preventDefault(); calla(); manda(re, 'mejora_reabrir', { p_id: id, p_texto: re.t.value }, function () { detalle(id, 'Reabierta. El Desarrollador ya tiene el aviso.'); }); }; }
     var f = dlg.querySelector('[data-msg]');
     if (f) micros(f);
     if (f) f.onsubmit = function (e) { e.preventDefault(); calla(); manda(f, 'mejora_escribir', { p_id: id, p_texto: f.querySelector('textarea').value }, function () { detalle(id, 'Mensaje enviado.'); }); };
@@ -197,8 +200,13 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
   }
 
   /* ---------- lo que decide el desarrollador ---------- */
-  function textoEncargo(m) { var e = m.encargo;
-    return 'Mejora aprobada nº ' + m.id + ' (versión ' + e.version + ')\n\nQué hay que hacer:\n' + e.que + '\n\nDónde:\n' + e.donde + '\n\nQuién lo verá:\n' + e.quien + '\n\nCómo se comprueba:\n' + e.comprobar; }
+  // Último «no ha quedado bien», si todavía no se ha vuelto a entregar ni se ha aprobado otro encargo
+  function reabierta(m) {
+    var x = m.mensajes.filter(function (y) { return y.accion === 'reabrir'; }).pop();
+    return m.estado === 'desarrollo' && x && !(m.encargo && new Date(m.encargo.fecha) > new Date(x.fecha)) ? x : null;
+  }
+  function textoEncargo(m) { var x = reabierta(m); var e = m.encargo;
+    return 'Mejora aprobada nº ' + m.id + ' (versión ' + e.version + ')\n\nQué hay que hacer:\n' + e.que + '\n\nDónde:\n' + e.donde + '\n\nQuién lo verá:\n' + e.quien + '\n\nCómo se comprueba:\n' + e.comprobar + (x ? '\n\nReabierta porque no quedó bien:\n' + x.texto : ''); }
   // Encargo de partida: el último aprobado o, si no hay, lo que pidió la persona con sus aclaraciones
   function defecto(m) {
     if (m.encargo) return { que: m.encargo.que, donde: m.encargo.donde, quien: m.encargo.quien, comprobar: m.encargo.comprobar };
@@ -213,7 +221,8 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
   function comoVa(m) {
     var P = ['aprobada', 'desarrollo', 'revisar', 'publicada'], n = P.indexOf(m.estado); if (n < 0) return '';
     var T = { aprobada: 'Falta pasarla a desarrollo: copia el encargo y pégalo en el chat del proyecto.', desarrollo: 'Ya está pasada al proyecto. Cuando se pueda probar, volverá a «Por atender» en esta campana.',
-      revisar: 'Pruébala. Si está bien, márcala como hecha; si no, pide cambios.', publicada: 'Terminada. Quien la pidió ya tiene el aviso.' }[m.estado];
+      revisar: 'Pruébala. Si está bien, márcala como hecha; si no, pide cambios.', publicada: 'Terminada. Quien la pidió ya tiene el aviso y puede reabrirla.' }[m.estado], x = reabierta(m);
+    if (x) T = 'Reabierta: no quedó bien. Copia el encargo, que ya incluye el motivo, y pégalo en el chat del proyecto.';
     return '<h4>Cómo va</h4><ol class="sqmj-pa">' + P.map(function (k, i) { return '<li' + (i < n || n === 3 ? ' class="si"' : i === n ? ' class="ya" aria-current="step"' : '') + '>' + esc(ESTADO[k][0]) + '</li>'; }).join('') + '</ol><p class="tx">' + T + '</p>'
       + (trabajo(m, 'x') ? '<p class="tx">' + trabajo(m, 'Ver el trabajo') + '</p>' : '');
   }
@@ -230,12 +239,13 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
     if (soloVer()) { c.innerHTML = '<h4>Solo lectura</h4><p class="tx">Vuelve a tu vista para responder.</p>'; return; }
     if (com && ESPERA.indexOf(e) >= 0) bt('contestar', 'Contestar y cerrar', 'p');
     if (!com && ESPERA.concat('aplazada').indexOf(e) >= 0) { bt('directo', 'Aprobar', 'p'); bt('aprobar', 'Aprobar con indicaciones'); }
-    if (e === 'aprobada' || e === 'desarrollo') { bt('copiar', 'Copiar encargo', e === 'aprobada' ? 'p' : ''); bt('hecha', 'Marcar como hecha'); bt('publicar', 'Hecha, con mensaje'); bt('aprobar', 'Cambiar el encargo'); }
+    if (e === 'aprobada' || e === 'desarrollo') { bt('copiar', 'Copiar encargo', e === 'aprobada' || reabierta(m) ? 'p' : ''); bt('hecha', 'Marcar como hecha'); bt('publicar', 'Hecha, con mensaje'); bt('aprobar', 'Cambiar el encargo'); }
     if (e === 'revisar') { bt('hecha', 'Marcar como hecha', 'p'); bt('publicar', 'Hecha, con mensaje'); bt('aprobar', 'Pedir cambios'); }
     if (e === 'pendiente' || e === 'aplazada') { bt('aclarar', 'Pedir aclaración'); bt('unir', 'Unir a otra igual'); }
     if (['pendiente', 'aclarar', 'aprobada'].indexOf(e) >= 0 && !com) bt('aplazar', 'Aplazar');
     if (e === 'rechazada' && !com) { bt('directo', 'Aprobar después de todo'); bt('aprobar', 'Aprobar con indicaciones'); }
     if (['pendiente', 'aclarar', 'aplazada', 'aprobada', 'desarrollo', 'revisar'].indexOf(e) >= 0) { bt('mensaje', 'Escribir mensaje'); bt('rechazar', MARCHA.indexOf(e) >= 0 ? 'Descartar' : 'Rechazar', 'r'); }
+    if (e === 'publicada') bt('reabrir', 'Reabrir');
     var enc0 = m.encargo ? '<h4>Encargo aprobado · versión ' + m.encargo.version + '</h4><p class="tx">' + esc(textoEncargo(m).split('\n\n').slice(1).join('\n\n')) + '</p>' : '';
     c.innerHTML = comoVa(m) + '<h4>Tu decisión</h4><p class="tx">' + (B.length ? 'La persona verá que responde «Desarrollador».' : 'Esta propuesta está cerrada.') + '</p><p class="sqmj-er" role="alert"></p><div class="sqmj-bs">' + B.join('') + '</div>' + enc0;
     c.querySelectorAll('[data-a]').forEach(function (b) { b.onclick = function () { b.dataset.a === 'copiar' ? copiar(m) : b.dataset.a === 'directo' ? directo(m, b) : b.dataset.a === 'hecha' ? hecha(m, b) : formulario(m, b.dataset.a); }; });
@@ -257,6 +267,7 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
     aclarar: ['Pedir aclaración', 'Qué necesitas saber', 'Enviar pregunta', 'Pregunta enviada.'], aplazar: ['Aplazar', 'Por qué se aplaza', 'Aplazar', 'Propuesta aplazada.'],
     rechazar: ['Rechazar', 'Por qué no se hará', 'Rechazar', 'Propuesta rechazada.'], contestar: ['Contestar y cerrar', 'Tu respuesta', 'Contestar', 'Comentario contestado.'],
     publicar: ['Hecha, con mensaje', 'Qué ha cambiado y dónde está', 'Avisar de que está hecha', 'Hecha. Quien la pidió ya tiene el aviso.'], mensaje: ['Escribir mensaje', 'Mensaje', 'Enviar', 'Mensaje enviado.'],
+    reabrir: ['Reabrir', 'Qué no ha quedado bien', 'Reabrir', 'Reabierta. Vuelve a estar en desarrollo.'],
   };
   /* Dictado del navegador, el mismo de Notas: escribe en el campo mientras se habla. No se guarda ningún audio. */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition, dic = null;
@@ -311,7 +322,7 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
     if (a === 'aprobar') f.oninput = function () { enc[m.id] = { ind: f.ind.value, que: f.que.value, donde: f.donde.value, quien: f.quien.value, comprobar: f.comprobar.value }; };
     micros(f);
     f.querySelector('[data-no]').onclick = function () { calla(); acciones(m); };
-    f.onsubmit = function (ev) { ev.preventDefault(); calla(); manda(f, 'mejora_decidir', Object.assign({ p_id: m.id, p_accion: a }, args(f)), function () { delete enc[m.id]; detalle(m.id, a === 'aprobar' ? APROBADA : a === 'unir' ? 'Propuesta unida.' : F[3]); }); };
+    f.onsubmit = function (ev) { ev.preventDefault(); calla(); manda(f, a === 'reabrir' ? 'mejora_reabrir' : 'mejora_decidir', Object.assign({ p_id: m.id }, a === 'reabrir' ? {} : { p_accion: a }, args(f)), function () { delete enc[m.id]; detalle(m.id, a === 'aprobar' ? APROBADA : a === 'unir' ? 'Propuesta unida.' : F[3]); }); };
   }
 
   /* ---------- proponer ---------- */
