@@ -6,7 +6,7 @@
    - GHD (y L'Oréal sin marcas): cualquier Excel con columnas de código, mes (o fecha) e importe.
    Cada código se casa con su local por local_codigos. Objetivo anual por local y proveedor (compras_objetivos). */
 
-import * as RL from './red-lista.js?v=20261222esp';
+import * as RL from './red-lista.js?v=20261223am';
 
 import { renderObjetivos, abrirObjetivos } from './compras-objetivos.js?v=1';
 
@@ -191,7 +191,7 @@ export async function renderCompras(el, sid, ctx) {
       const G = new Map();
       for (const s of list) {
         const l = s.oficina ? { propio: false, responsable: '' } : L.get(s.local_id);
-        const [g, nom] = s.oficina && F.ver === 'franq' ? ['g:' + norm(s.oficina), s.oficina] : F.ver === 'franq' ? ['g:' + norm(grupoDe(l)), grupoDe(l)] : F.ver === 'modelo' ? (l.propio ? ['propio', 'Propios'] : ['franquicia', 'Franquicias']) : [(l.responsable_email || l.responsable || '').toLowerCase(), l.responsable || l.responsable_email || 'Sin asignar'];
+        const [g, nom] = s.oficina && F.ver === 'franq' ? ['g:' + norm(s.oficina), s.oficina] : F.ver === 'franq' ? ['g:' + norm(grupoDe(l)), grupoDe(l)] : F.ver === 'modelo' ? (l.propio ? ['propio', 'Propios'] : ['franquicia', 'Franquicias']) : [RL.amDe(l), l.responsable || l.responsable_email || 'Sin asignar'];
         if (!G.has(g)) G.set(g, { grupo: g, nombre: nom, n: 0, m: {}, tot: 0, cmpA: 0, cmpB: 0, prov: {}, br: {}, brA: {}, brB: {}, obj: 0, anual: 0, totO: 0 });
         const t = G.get(g); t.n++;
         for (const k of ['tot', 'cmpA', 'cmpB', 'obj', 'anual', 'totO']) t[k] += s[k] || 0;

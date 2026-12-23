@@ -68,10 +68,13 @@ export function filtros(C, key, fijo) {
   return F;
 }
 
+/* Quién lleva el local, por su nombre: los salones cerrados guardan el nombre pero no el correo, y por correo la misma persona salía dos veces. */
+export const amDe = (l) => norm(l?.responsable || l?.responsable_email);
+
 /* Contexto de la lista: qué filtros tienen sentido para este usuario. */
 export function contexto(C, all, fijo) {
   const me = (C.S.me?.email || '').toLowerCase();
-  const ams = [...new Map(all.filter((l) => l.responsable_email || l.responsable).map((l) => [(l.responsable_email || l.responsable).toLowerCase(), l.responsable || l.responsable_email])).entries()]
+  const ams = [...new Map(all.filter(amDe).map((l) => [amDe(l), (l.responsable || l.responsable_email).trim()])).entries()]
     .sort((a, z) => String(a[1]).localeCompare(String(z[1])));
   return {
     me,
@@ -86,7 +89,7 @@ export function pasa(l, F, extra) {
   if (F.modelo !== 'todos' && (F.modelo === 'propio') !== !!l.propio) return false;
   if (F.estado === 'vivos' && !VIVOS.includes(l.estado)) return false;
   if (F.estado === 'cerrado' && l.estado !== 'cerrado') return false;
-  if (F.am && (l.responsable_email || l.responsable || '').toLowerCase() !== F.am) return false;
+  if (F.am && amDe(l) !== F.am) return false;
   if (F.q && !norm([l.nombre, l.dni, l.ciudad, l.franquiciado, l.sociedad, l.responsable, l.marca, extra].join(' ')).includes(norm(F.q))) return false;
   return true;
 }

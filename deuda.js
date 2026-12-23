@@ -4,7 +4,7 @@
    Vista mensual con una fila por local (ID de salón), su evolución y «En manos de» (Financiero, Legal, Franquicias, En plan de pago).
    La ficha del local muestra la deuda de ese salón. Quién ve qué lo decide el servidor (RLS). */
 
-import * as RL from './red-lista.js?v=20261222esp';
+import * as RL from './red-lista.js?v=20261223am';
 
 let C;
 const esc = (s) => C.esc(s);
