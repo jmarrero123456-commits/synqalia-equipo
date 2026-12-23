@@ -95,13 +95,16 @@ export async function renderCompras(el, sid, ctx) {
       isAdmin() ? C.sb.from('compras_cargas').select('*').eq('company_id', EMPRESA()).order('created_at', { ascending: false }).limit(30).then((r) => r.data || []) : [],
       // Grupos de franquiciados (varias sociedades del mismo dueño) y códigos que compran para todo el grupo.
       C.sb.from('franquiciado_grupos').select('titular,grupo').eq('company_id', EMPRESA()).then((r) => r.data || [], () => []),
-      isAdmin() ? C.sb.from('compras_codigo_grupo').select('proveedor,codigo,grupo').eq('company_id', EMPRESA()).then((r) => r.data || [], () => []) : [],
+      // El servidor solo devuelve los códigos de los grupos que lleva cada uno (el administrador, todos).
+      C.sb.from('compras_codigo_grupo').select('proveedor,codigo,grupo').eq('company_id', EMPRESA()).then((r) => r.data || [], () => []),
     ]);
   } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('Compras y objetivos', '')}<div class="card"><h3>No puedes ver las compras</h3><p class="sub">${esc(e.message || '')}</p></div></div>`; return; }
   const L = new Map(all.map((l) => [l.id, l]));
   const GT = new Map(grupos.map((g) => [norm(g.titular), g.grupo]));
   const titularDe = (l) => (l.propio ? l.sociedad : l.franquiciado) || '';
   const grupoDe = (l) => GT.get(norm(titularDe(l))) || titularDe(l) || 'Sin titular';
+  // Buscar también por el nombre del franquiciado del grupo: en la ficha del local solo está la sociedad.
+  const pasa = (l, f) => RL.pasa(l, f, l && !l.propio ? grupoDe(l) : '');
   const CG = new Map(codGrupo.map((c) => [c.proveedor + '|' + c.codigo, c.grupo]));
   // Las compras de un código del grupo se tratan como de una «oficina» del grupo, no como sin local.
   for (const r of rows) if (!r.local_id) { const g = CG.get(r.proveedor + '|' + r.codigo); if (g) r.grupo = g; }
@@ -178,8 +181,8 @@ export async function renderCompras(el, sid, ctx) {
     // Oficinas de grupo: salen si el filtro deja ver franquicias y alguno de sus locales pasa el filtro (o el grupo coincide con la búsqueda).
     const oficinas = [...acc.values()].filter((s) => s.oficina && (s.tot || s.cmpB || s.anual) && F.modelo !== 'propio' && !F.am
       && (!F.franq || F.franq === s.oficina)
-      && (all.some((l) => grupoDe(l) === s.oficina && RL.pasa(l, F)) || (F.q && norm(s.oficina).includes(norm(F.q)))));
-    let list = [...acc.values()].filter((s) => s.local_id && RL.pasa(L.get(s.local_id), F) && (!F.franq || grupoDe(L.get(s.local_id)) === F.franq));
+      && (all.some((l) => grupoDe(l) === s.oficina && pasa(l, F)) || (F.q && norm(s.oficina).includes(norm(F.q)))));
+    let list = [...acc.values()].filter((s) => s.local_id && pasa(L.get(s.local_id), F) && (!F.franq || grupoDe(L.get(s.local_id)) === F.franq));
     const ocultos = F.verSinCompra ? 0 : list.filter((s) => !compran.has(s.local_id) && !s.obj).length;
     if (!F.verSinCompra) list = list.filter((s) => compran.has(s.local_id) || s.obj);
     const nLoc = list.length; const idsVista = [...list.map((s) => s.local_id), ...oficinas.map((s) => 'G:' + s.oficina)];
