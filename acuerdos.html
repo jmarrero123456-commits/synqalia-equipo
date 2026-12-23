@@ -412,9 +412,10 @@ function formulario(a, pre = {}) {
       <label class="f">Firma como<select id="ftipo"><option value="sociedad" ${f.tipo !== 'fisica' ? 'selected' : ''}>Sociedad</option><option value="fisica" ${f.tipo === 'fisica' ? 'selected' : ''}>Persona física (en su propio nombre)</option></select></label>
       <label class="f">Sociedad (o nombre, si es persona física)<input id="sociedad" value="${esc(f.sociedad)}"></label>
       <label class="f">CIF / NIF / NIE<input id="cif" value="${esc(f.cif)}"></label>
-      <label class="f" style="grid-column:1/-1">Domicilio social<input id="domicilio" value="${esc(f.domicilio)}"></label>
+      <label class="f" style="grid-column:1/-1"><span id="domt">Domicilio social</span><input id="domicilio" value="${esc(f.domicilio)}"></label>
       <label class="f">Representante (firma)<input id="representante" value="${esc(f.representante)}"></label>
-      <label class="f">DNI del representante<input id="dni" value="${esc(f.dni)}"></label>
+      <label class="f">DNI / NIE del representante<input id="dni" value="${esc(f.dni)}"></label>
+      <label class="f" style="grid-column:1/-1" id="repdomL">Domicilio del representante<input id="repdom" value="${esc(f.rep_domicilio)}"></label>
       <label class="f">Correo del representante<input id="email" type="email" value="${esc(f.email)}"></label>
       <label class="f">Móvil del representante<input id="movil" type="tel" value="${esc(f.movil)}"></label>
       <label class="f">Salón (busca en la ficha de locales)<input id="local" list="dl-loc" value="${esc(a?.local_nombre)}" placeholder="Nombre, ID de salón o franquiciado" autocomplete="off"><datalist id="dl-loc"></datalist></label>
@@ -527,10 +528,12 @@ function formulario(a, pre = {}) {
     const pe = fq?.persona || {}, em = fq?.empresa || {}, auto = !!em.autonomo;
     if (pr.tipo) $('#ftipo').value = pr.tipo; else if (fq?.empresa || fq?.persona) $('#ftipo').value = auto || !fq?.empresa ? 'fisica' : 'sociedad';
     // Autónomo: firma en su propio nombre; su NIF o NIE sale de la pestaña Franquiciado del local
-    pon('#sociedad', auto ? (pe.nombre || em.nombre) : em.nombre); pon('#cif', em.cif); pon('#domicilio', em.direccion);
+    pon('#sociedad', auto ? (pe.nombre || em.nombre) : em.nombre); pon('#cif', auto ? (em.cif || pe.dni) : em.cif);
+    const fis = $('#ftipo').value === 'fisica'; pon('#domicilio', fis ? (pe.domicilio || em.direccion) : em.direccion);
+    pon('#dni', pe.dni || (auto ? em.cif : '')); pon('#repdom', pe.domicilio); domTxt();
     pon('#representante', pe.nombre); pon('#email', pe.email || em.email); pon('#movil', pe.telefono || em.telefono);
     pon('#sociedad', pr.sociedad || et.titular || ct.contraparte); pon('#cif', pr.cif || et.cif); pon('#domicilio', pr.domicilio);
-    pon('#representante', pr.representante); pon('#dni', pr.dni); pon('#email', pr.email); pon('#movil', pr.movil);
+    pon('#representante', pr.representante); if (!$('#representante').value || $('#representante').value === pr.representante) { pon('#dni', pr.dni); pon('#repdom', pr.rep_domicilio); } pon('#email', pr.email); pon('#movil', pr.movil);
     pon('#x3', et.tercero_x3); pon('#sdir', x.local?.direccion);
     pon('#cfecha', ct.fecha_firma || ct.inicio || et.inicio_contrato);
     if (et.franquiciador && !$('#franq').value) $('#franq').value = et.franquiciador;
@@ -541,11 +544,14 @@ function formulario(a, pre = {}) {
       if (!$('#importe').value) { $('#importe').value = (+dd.deuda_vencida).toFixed(2); regen(); }
       $('#deudaorigen').textContent = `Deuda vencida al ${fd(dd.fecha_corte)} según el reporte de deuda: ${eur(dd.deuda_vencida)} (royalty ${eur(dd.royalty)}, producto ${eur(dd.producto)}).`;
     }
-    const NOM = { '#sociedad': 'nombre o razón social', '#cif': auto ? 'NIF o NIE' : 'CIF', '#domicilio': 'domicilio', '#representante': 'representante', '#dni': 'DNI del representante', '#email': 'correo', '#movil': 'móvil' };
-    const faltan = Object.keys(NOM).filter((s) => !$(s).value).map((s) => NOM[s]);
+    const NOM = { '#sociedad': 'nombre o razón social', '#cif': auto ? 'NIF o NIE' : 'CIF', '#domicilio': 'domicilio', '#representante': 'representante', '#dni': 'DNI o NIE del representante', '#repdom': 'domicilio del representante', '#email': 'correo', '#movil': 'móvil' };
+    const faltan = Object.keys(NOM).filter((s) => !$(s).value && !(s === '#repdom' && fis)).map((s) => NOM[s]);
     const enFicha = !fq?.empresa && !fq?.persona ? 'Este local aún no tiene enlazado su franquiciado (persona y empresa).' : '';
-    $('#faltan').innerHTML = faltan.length || enFicha ? `${esc(enFicha)} ${faltan.length ? 'Falta: ' + esc(faltan.join(', ')) + '. ' : ''}<a href="${fichaUrl(id, 'franquiciado')}" target="_blank" rel="noopener">Completar en la ficha del franquiciado</a>. El DNI del representante no se guarda en la ficha: escríbelo aquí y se recordará para el siguiente acuerdo.` : '';
+    $('#faltan').innerHTML = faltan.length || enFicha ? `${esc(enFicha)} ${faltan.length ? 'Falta: ' + esc(faltan.join(', ')) + '. ' : ''}<a href="${fichaUrl(id, 'franquiciado')}" target="_blank" rel="noopener">Completar en la ficha del franquiciado</a>.` : '';
   }
+  // En persona física, el domicilio del documento es el suyo: no se pide dos veces
+  function domTxt() { const fis = $('#ftipo').value === 'fisica'; $('#domt').textContent = fis ? 'Domicilio' : 'Domicilio social'; $('#repdomL').hidden = fis; }
+  $('#ftipo').addEventListener('change', domTxt); domTxt();
   const tipo = () => $('input[name=tipo]:checked').value;
   const cambiaTipo = () => { const cj = tipo() === 'conjunto'; $('#pp').hidden = tipo() !== 'plan_pago' && !cj; $('#br').hidden = tipo() !== 'bonificacion' && !cj; $('#acj').hidden = !cj;
     $('#quita').closest('label').firstChild.textContent = cj ? 'Bonificación de la deuda (quita, €)' : 'Descuento si lo paga (quita, €)'; if (cj) setTimeout(regen); $('#gg').hidden = tipo() !== 'gestion_google'; $('#infG').hidden = tipo() !== 'gestion_google';
@@ -629,7 +635,7 @@ function formulario(a, pre = {}) {
   const recoger = (borrador) => {
     const t = tipo(), v = (s) => $(s).value.trim();
     const p = { id: a?.id || null, tipo: t, borrador, local_id: localId, local_nombre: v('#local'), tercero_x3: v('#x3'),
-      franquiciado: { tipo: $('#ftipo').value, sociedad: v('#sociedad'), cif: v('#cif'), domicilio: v('#domicilio'), representante: v('#representante'), dni: v('#dni'), email: v('#email').toLowerCase(), movil: v('#movil') },
+      franquiciado: { tipo: $('#ftipo').value, sociedad: v('#sociedad'), cif: v('#cif'), domicilio: v('#domicilio'), representante: v('#representante'), dni: v('#dni'), rep_domicilio: $('#ftipo').value === 'fisica' ? '' : v('#repdom'), email: v('#email').toLowerCase(), movil: v('#movil') },
       datos: { texto: $('#texto').hidden ? null : ($('#texto').value.trim() || null), condiciones: v('#condiciones'), salon_direccion: v('#sdir'), contrato_fecha: v('#cfecha') || null, contrato_fin: v('#cfin') || null, franquiciador: $('#franq').value || null, sin_firma: !$('#confirma').checked } };
     if (t === 'conjunto') Object.assign(p, { importe: +v('#importe') || null, desde: v('#desde') || null, hasta: v('#hasta') || null }), Object.assign(p.datos, { sin_firma: false,
       entrada: +v('#entrada') || 0, calendario: cal, detalle_deuda: v('#detalle'), forma_pago: v('#forma'), quita: +v('#quita') || 0,
@@ -1028,7 +1034,7 @@ async function ajustes() {
       <p class="err" id="erra"></p><button class="b ok" id="gaj">Guardar ajustes</button></div>` : ''}
     ${['plan_pago', 'bonificacion', 'conjunto', 'renovacion', 'gestion_google', 'anexo_gestion_google'].map((t) => { const p = act(t); return `<div class="card"><h2>Plantilla: ${t === 'anexo_gestion_google' ? 'Guía de alta en Google (última página del acuerdo de la ficha de Google)' : TIPO[t]}</h2>
       <p class="msg" style="margin-top:0">Versión ${p?.version || '—'} · ${p?.validada_por ? 'validada por ' + esc(nombreDe(p.validada_por)) + ' el ' + fd(p.validada_at) : '<b style="color:var(--warn)">pendiente de validar</b>' + (p ? ` <button class="b s ok" data-valpl="${p.id}">Darla por validada</button>` : '')}. Cada cambio crea una versión nueva; lo ya firmado no cambia.
-      Huecos: {{compania.intro}}, {{franquiciado.intro}}, {{franquiciado.corto}}, {{contrato.fecha}}, {{contrato.situacion}}, {{salon.direccion}}, {{tabla_facturas}}, {{importe_letras}}, {{num_cuotas}}, {{dia_pago}}, {{primera_cuota}}, {{ultima_cuota}}, {{cuotas_texto}}, {{entrada_texto}}, {{franquiciado.iban}}, {{jurisdiccion}}, {{franquiciado.sociedad}}, {{franquiciado.cif}}, {{franquiciado.domicilio}}, {{franquiciado.representante}}, {{franquiciado.dni}}, {{compania.nombre}}, {{compania.cif}}, {{compania.domicilio}}, {{compania.firmante}}, {{local}}, {{ciudad}}, {{fecha}}, {{importe}}, {{entrada}}, {{tabla_cuotas}}, {{detalle_deuda}}, {{forma_pago}}, {{intereses}}, {{bonificacion}}, {{desde}}, {{hasta}}, {{motivo}}, {{condiciones}}, {{cuota}}, {{cuota_letras}}, {{inicio}}, {{ficha.nombre}}, {{ficha.enlace}}, {{cuenta_gestion}}, {{respuestas_auto}}, {{email_alta}} (guía de alta). «# » título, «## » apartado.</p>
+      Huecos: {{compania.intro}}, {{franquiciado.intro}}, {{franquiciado.corto}}, {{contrato.fecha}}, {{contrato.situacion}}, {{salon.direccion}}, {{tabla_facturas}}, {{importe_letras}}, {{num_cuotas}}, {{dia_pago}}, {{primera_cuota}}, {{ultima_cuota}}, {{cuotas_texto}}, {{entrada_texto}}, {{franquiciado.iban}}, {{jurisdiccion}}, {{franquiciado.sociedad}}, {{franquiciado.cif}}, {{franquiciado.domicilio}}, {{franquiciado.representante}}, {{franquiciado.dni}}, {{franquiciado.rep_domicilio}}, {{compania.nombre}}, {{compania.cif}}, {{compania.domicilio}}, {{compania.firmante}}, {{local}}, {{ciudad}}, {{fecha}}, {{importe}}, {{entrada}}, {{tabla_cuotas}}, {{detalle_deuda}}, {{forma_pago}}, {{intereses}}, {{bonificacion}}, {{desde}}, {{hasta}}, {{motivo}}, {{condiciones}}, {{cuota}}, {{cuota_letras}}, {{inicio}}, {{ficha.nombre}}, {{ficha.enlace}}, {{cuenta_gestion}}, {{respuestas_auto}}, {{email_alta}} (guía de alta). «# » título, «## » apartado.</p>
       <label class="f">Título<input data-t="${t}" data-k="titulo" value="${esc(p?.titulo)}"></label>
       <label class="f" style="margin-top:10px">Texto<textarea data-t="${t}" data-k="cuerpo" rows="16" style="font-family:ui-monospace,Consolas,monospace;font-size:13px">${esc(p?.cuerpo)}</textarea></label>
       <div class="row" style="margin-top:10px"><label class="f" style="flex-direction:row;align-items:center">Firma<select data-t="${t}" data-k="nivel" style="width:auto">
