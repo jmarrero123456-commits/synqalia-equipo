@@ -22,8 +22,10 @@
 
   var fecha = function (d) { return new Date(d).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' }); };
   var hora = function (d) { return new Date(d).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+  // «revisar»: para el administrador es algo que probar; para quien la pidió, que ya está publicada
+  var nomEstado = function (e) { return e === 'revisar' && !datos.dev ? 'Publicada, en comprobación' : (ESTADO[e] || [e])[0]; };
   var chip = function (e, p) { var x = ESTADO[e] || [e, '#4b5468', '#e9ecf3'];
-    return '<span class="sqmj-c" style="color:' + x[1] + ';background:' + x[2] + '">' + esc(x[0]) + (e === 'unida' && p && ESTADO[p] ? ' · ' + esc(ESTADO[p][0].toLowerCase()) : '') + '</span>'; };
+    return '<span class="sqmj-c" style="color:' + x[1] + ';background:' + x[2] + '">' + esc(nomEstado(e)) + (e === 'unida' && p && ESTADO[p] ? ' · ' + esc(nomEstado(p).toLowerCase()) : '') + '</span>'; };
   // Lo que espera al desarrollador: sin responder, listo para revisar o con un mensaje nuevo
   var meToca = function (x) { return x.estado === 'pendiente' || x.estado === 'revisar' || x.nuevo; };
   var enMarcha = function (x) { return MARCHA.indexOf(x.estado) >= 0; };
@@ -83,7 +85,7 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
 
   /* ---------- campana ---------- */
   function fila(x) {
-    var sub = datos.dev ? (x.de || '') + ' · ' + (TIPO[x.tipo] || '') : x.respuesta ? 'Desarrollador: ' + x.respuesta : 'Sin respuesta todavía';
+    var sub = datos.dev ? (x.de || '') + ' · ' + (TIPO[x.tipo] || '') : x.estado === 'revisar' ? 'Ya puedes probarla' : x.respuesta ? 'Desarrollador: ' + x.respuesta : 'Sin respuesta todavía';
     return '<button type="button" class="sq-mej-r' + (x.nuevo ? ' nl' : '') + '" data-ver="' + x.id + '"><b>' + esc(x.titulo) + '</b>' + chip(x.estado, x.estado_principal) + '<small>' + esc(sub) + '</small></button>';
   }
   function pintaCampana() {
@@ -153,7 +155,7 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
     var c = dlg.querySelector('[data-tabla]'), t = TABS().find(function (x) { return x[0] === st.tab; }), q = st.q.trim().toLowerCase();
     var L = datos.lista.filter(t[2]).filter(function (x) { return (!q || (x.titulo + ' ' + (x.de || '')).toLowerCase().indexOf(q) >= 0) && (!st.tipo || x.tipo === st.tipo) && (!datos.dev || ((!st.modulo || x.modulo === st.modulo) && (!st.de || x.de === st.de))); });
     var cols = [['titulo', 'Título']].concat(datos.dev ? [['de', 'Persona'], ['grupo', 'Grupo']] : [], [['tipo', 'Tipo'], ['modulo', 'Módulo'], ['estado', 'Estado'], ['creada', 'Enviada'], ['cambio', 'Último cambio']]);
-    var val = function (x) { var v = x[st.col]; return st.col === 'tipo' ? TIPO[v] || '' : st.col === 'estado' ? (ESTADO[v] || [''])[0] : v || ''; };
+    var val = function (x) { var v = x[st.col]; return st.col === 'tipo' ? TIPO[v] || '' : st.col === 'estado' ? nomEstado(v) : v || ''; };
     L.sort(function (a, b) { return st.dir * String(val(a)).localeCompare(String(val(b)), 'es', { numeric: true }); });
     if (!L.length) { c.innerHTML = '<p class="sqmj-vacio">' + (datos.lista.length ? 'No hay nada en esta lista.' : datos.dev ? 'Todavía no ha llegado ninguna propuesta.' : 'Todavía no has propuesto nada. Cuéntanos qué te ahorraría tiempo.') + '</p>'; return; }
     c.innerHTML = '<table data-nosort><thead><tr>' + cols.map(function (k) { var on = st.col === k[0];
@@ -175,6 +177,7 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
     var bl = function (t, v) { return v ? '<h4>' + t + '</h4><p class="tx">' + esc(v) + '</p>' : ''; };
     var izq = '<div><h3>' + esc(m.titulo) + '</h3>' + chip(m.estado, m.estado_principal)
       + '<p class="me">' + esc([TIPO[m.tipo], dev ? m.de : '', dev ? m.grupo : '', m.modulo, fecha(m.creada)].filter(Boolean).join(' · ')) + '</p>'
+      + (!dev && m.estado === 'revisar' ? '<p class="sqmj-ok" style="margin:10px 0 0">Ya está publicada. Cierra y abre Synqalia y pruébala. Si algo no va bien, cuéntalo aquí abajo.</p>' : '')
       + (dev && m.pantalla ? '<p class="me">Pantalla: ' + esc(m.pantalla) + '</p>' : '')
       + bl(com ? 'Comentario' : 'Qué pasa hoy', m.problema) + bl('Qué le gustaría que hiciera', m.deseo).replace('Qué le', dev ? 'Qué le' : 'Qué te') + bl('Con qué frecuencia y cuánto tiempo quita', m.impacto)
       + (m.archivos.length ? '<h4>Archivos</h4><div class="sqmj-bs" style="margin-top:4px">' + m.archivos.map(function (a, i) { return '<button type="button" class="sqmj-bt" data-arch="' + i + '">' + esc(a.nombre) + '</button>'; }).join('') + '</div>' : '')
