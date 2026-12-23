@@ -65,7 +65,7 @@ dialog.sqmj[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}dialog.sqmj
 .sqmj fieldset{border:0;padding:0;margin:0;display:flex;gap:8px;flex-wrap:wrap}.sqmj legend{font-weight:650;font-size:14px;margin-bottom:6px;padding:0}.sqmj-op{position:relative;display:block!important}.sqmj-op input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}.sqmj-op span{display:block;border:1px solid #cdd4de;border-radius:9px;padding:9px 13px}.sqmj-op input:checked+span{border-color:#0b6b62;background:#e3f8f5;color:#0b4f48}.sqmj-op input:focus-visible+span{outline:2px solid #0b8f82;outline-offset:2px}
 .sqmj-ad{display:grid;gap:8px;font-size:14px}.sqmj-ad>b{font-weight:650}.sqmj-ad>small{color:#5d6680}.sqmj-fs{display:flex;gap:8px;flex-wrap:wrap}.sqmj-fs:empty{display:none}
 .sqmj-fs>div{display:flex;align-items:center;gap:8px;max-width:100%;border:1px solid #dfe3ee;border-radius:10px;padding:6px}.sqmj-fs img{width:72px;height:52px;object-fit:cover;border-radius:6px}.sqmj-fs span{min-width:0;overflow-wrap:anywhere;font-size:13px}.sqmj-fs button{padding:0;width:40px;flex:none}
-.sqmj-ac summary{cursor:pointer;font-weight:600;font-size:14px;padding:8px 0}.sqmj-ac details label{margin-top:10px}
+.sqmj-em{color:#a3202f;font-weight:600;font-size:13px}.sqmj-ac summary{cursor:pointer;font-weight:600;font-size:14px;padding:8px 0}.sqmj-ac details label{margin-top:10px}
 .sqmj-ab{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;background:#fff1d6;color:#5f3e00;border-radius:10px;padding:10px 14px;margin:0 0 14px}
 .sqmj-er{color:#a3202f;font-weight:600;margin:0}.sqmj-er:empty{display:none}.sqmj-ok{background:#dcf5e6;color:#0b4f2c;border-radius:10px;padding:10px 14px;margin:0 0 14px}
 @media (max-width:820px){.sqmj-d.dos{grid-template-columns:minmax(0,1fr)}}
@@ -177,11 +177,12 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
       + (m.archivos.length ? '<h4>Archivos</h4><div class="sqmj-bs" style="margin-top:4px">' + m.archivos.map(function (a, i) { return '<button type="button" class="sqmj-bt" data-arch="' + i + '">' + esc(a.nombre) + '</button>'; }).join('') + '</div>' : '')
       + (m.unidas && m.unidas.length ? '<h4>También lo han pedido</h4><p class="tx">' + m.unidas.map(function (u) { return esc(u.de + ': ' + u.titulo); }).join('\n') + '</p>' : '')
       + (m.mensajes.length ? '<h4>Mensajes</h4><div class="sqmj-ms">' + m.mensajes.map(function (x) { return '<div class="' + (x.dev ? 'dv' : '') + '"><b>' + (x.dev ? 'Desarrollador' : dev ? esc(m.de) : 'Tú') + ' · ' + hora(x.fecha) + '</b>' + esc(x.texto) + '</div>'; }).join('') + '</div>' : '')
-      + (!dev && !cerrada && !soloVer() ? '<form data-msg style="display:grid;gap:8px;margin-top:12px"><label style="display:grid;gap:5px;font-weight:650">' + (m.estado === 'aclarar' ? 'Tu respuesta al Desarrollador' : 'Añadir algo') + '<textarea rows="3" maxlength="4000" required></textarea></label><p class="sqmj-er" role="alert"></p><div><button class="sqmj-bt p">Enviar</button></div></form>' : '') + '</div>';
+      + (!dev && !cerrada && !soloVer() ? '<form data-msg style="display:grid;gap:8px;margin-top:12px"><label style="display:grid;gap:5px;font-weight:650">' + (m.estado === 'aclarar' ? 'Tu respuesta al Desarrollador' : 'Añadir algo') + '<textarea name="t" rows="3" maxlength="4000" required></textarea></label>' + hablar('t') + '<p class="sqmj-er" role="alert"></p><div><button class="sqmj-bt p">Enviar</button></div></form>' : '') + '</div>';
     marco('Mejora nº ' + m.id, (aviso ? '<p class="sqmj-ok" role="status">' + esc(aviso) + '</p>' : '') + '<div class="sqmj-d' + (dev ? ' dos' : '') + '">' + izq + (dev ? '<div class="sqmj-ac" data-ac></div>' : '') + '</div>', true);
     dlg.querySelectorAll('[data-arch]').forEach(function (b) { b.onclick = async function () { var a = m.archivos[+b.dataset.arch], A = await import('./archivos.js?v=1'); window.open(A.verUrl(a.ref, a.nombre), '_blank', 'noopener'); }; });
     var f = dlg.querySelector('[data-msg]');
-    if (f) f.onsubmit = function (e) { e.preventDefault(); manda(f, 'mejora_escribir', { p_id: id, p_texto: f.querySelector('textarea').value }, function () { detalle(id, 'Mensaje enviado.'); }); };
+    if (f) micros(f);
+    if (f) f.onsubmit = function (e) { e.preventDefault(); calla(); manda(f, 'mejora_escribir', { p_id: id, p_texto: f.querySelector('textarea').value }, function () { detalle(id, 'Mensaje enviado.'); }); };
     if (dev) acciones(m);
     if (!soloVer()) sb.rpc('mejora_vista', { p_id: id }).then(carga);
   }
@@ -242,14 +243,15 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
   /* Dictado del navegador, el mismo de Notas: escribe en el campo mientras se habla. No se guarda ningún audio. */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition, dic = null;
   var calla = function () { if (dic) dic.para(); };
-  var hablar = function (n) { return SR ? '<div><button type="button" class="sqmj-bt" data-mic="' + n + '">🎙 Hablar</button></div>' : ''; };
+  var hablar = function (n) { return SR ? '<div><button type="button" class="sqmj-bt" data-mic="' + n + '">🎙 Hablar</button> <span class="sqmj-em" role="alert"></span></div>' : ''; };
+  var micros = function (f) { f.querySelectorAll('[data-mic]').forEach(function (b) { b.onclick = function () { dicta(f, b); }; }); };
   function dicta(f, b) {
-    if (dic) { calla(); return; }
-    var er = f.querySelector('.sqmj-er'), t = f[b.dataset.mic]; er.textContent = '';
+    if (dic) { var mismo = dic.b === b; calla(); if (mismo) return; }
+    var er = b.parentElement.querySelector('.sqmj-em'), yo, t = f[b.dataset.mic]; er.textContent = '';
     if (window.__sqRecording) { er.textContent = 'Hay otra grabación en marcha: párala primero.'; return; }
     var base = t.value.trim(), sigue = true, oido = '', r;
     var pinta = function () { t.value = [base, oido].filter(Boolean).join(' ').slice(0, t.maxLength); t.scrollTop = t.scrollHeight; t.dispatchEvent(new Event('input', { bubbles: true })); };
-    var fin = function () { if (!dic) return; sigue = false; dic = null; window.__sqRecording = false; t.readOnly = false; b.textContent = '🎙 Hablar'; };
+    var fin = function () { if (dic !== yo) return; sigue = false; dic = null; window.__sqRecording = false; t.readOnly = false; b.textContent = '🎙 Hablar'; };
     var empieza = function () {
       r = new SR(); r.lang = 'es-ES'; r.interimResults = true; r.continuous = !/Android/i.test(navigator.userAgent); // en Android, seguido, repite frases: se reanuda solo
       var antes = oido;
@@ -262,7 +264,7 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
       r.onend = function () { if (!sigue) { fin(); return; } try { empieza(); } catch (e) { fin(); } };
       r.start();
     };
-    dic = { para: function () { sigue = false; try { r.stop(); } catch (e) { /* ya parado */ } fin(); } };
+    dic = yo = { b: b, para: function () { sigue = false; try { r.stop(); } catch (e) { /* ya parado */ } fin(); } };
     window.__sqRecording = true; t.readOnly = true; b.textContent = '■ Parar';
     try { empieza(); } catch (e) { fin(); er.textContent = 'No se ha podido abrir el micrófono.'; }
   }
@@ -289,7 +291,7 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
     }
     c.innerHTML = '<form>' + h + '</form>'; var f = c.querySelector('form'); (f.querySelector('[data-mic]') || f.querySelector('textarea,select') || f.querySelector('[data-no]')).focus();
     if (a === 'aprobar') f.oninput = function () { enc[m.id] = { ind: f.ind.value, que: f.que.value, donde: f.donde.value, quien: f.quien.value, comprobar: f.comprobar.value }; };
-    var mi = f.querySelector('[data-mic]'); if (mi) mi.onclick = function () { dicta(f, mi); };
+    micros(f);
     f.querySelector('[data-no]').onclick = function () { calla(); acciones(m); };
     f.onsubmit = function (ev) { ev.preventDefault(); calla(); manda(f, 'mejora_decidir', Object.assign({ p_id: m.id, p_accion: a }, args(f)), function () { delete enc[m.id]; detalle(m.id, a === 'aprobar' ? APROBADA : a === 'unir' ? 'Propuesta unida.' : F[3]); }); };
   }
@@ -299,9 +301,9 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
   function nueva() {
     abre(); st.id = null; var v = borrador || (borrador = { tipo: 'mejora', archivos: [] });
     marco('Proponer mejora', '<form class="sqmj-fo"><fieldset><legend>Qué es</legend>' + Object.keys(TIPO).map(function (k) { return '<label class="sqmj-op"><input type="radio" name="tipo" value="' + k + '"' + (v.tipo === k ? ' checked' : '') + '><span>' + TIPO[k] + '</span></label>'; }).join('') + '</fieldset>'
-      + '<label>Título<input name="titulo" required minlength="3" maxlength="140" value="' + esc(v.titulo || '') + '"></label>'
-      + '<label><span data-lp></span><textarea name="problema" rows="4" required minlength="3" maxlength="4000">' + esc(v.problema || '') + '</textarea></label>'
-      + '<label data-solo>Qué te gustaría que hiciera<textarea name="deseo" rows="4" minlength="3" maxlength="4000">' + esc(v.deseo || '') + '</textarea></label>'
+      + '<div class="sqmj-ad"><label>Título<input name="titulo" required minlength="3" maxlength="140" value="' + esc(v.titulo || '') + '"></label>' + hablar('titulo') + '</div>'
+      + '<div class="sqmj-ad"><label><span data-lp></span><textarea name="problema" rows="4" required minlength="3" maxlength="4000">' + esc(v.problema || '') + '</textarea></label>' + hablar('problema') + '</div>'
+      + '<div class="sqmj-ad" data-solo><label>Qué te gustaría que hiciera<textarea name="deseo" rows="4" minlength="3" maxlength="4000">' + esc(v.deseo || '') + '</textarea></label>' + hablar('deseo') + '</div>'
       + '<label data-solo>Con qué frecuencia te pasa y cuánto tiempo te quita<small>Opcional</small><input name="impacto" maxlength="500" value="' + esc(v.impacto || '') + '"></label>'
       + '<div class="sqmj-ad" role="group" aria-label="Capturas o PDF"><b>Capturas o PDF</b><small>Opcional. Copia una imagen y pégala aquí con Ctrl+V, o elige archivos. Hasta 5, de 10 MB cada uno</small><div class="sqmj-fs" data-fs></div>'
       + '<div><button type="button" class="sqmj-bt" data-elegir>Elegir archivos</button><input type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif,application/pdf"></div><p class="sqmj-er" role="alert" data-era></p></div>'
@@ -310,9 +312,9 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
     var ajusta = function () { var c = f.tipo.value === 'comentario'; f.querySelectorAll('[data-solo]').forEach(function (l) { l.style.display = c ? 'none' : ''; }); f.deseo.required = !c; f.querySelector('[data-lp]').textContent = c ? 'Tu comentario' : 'Qué te pasa hoy'; };
     ajusta();
     f.oninput = function () { ['tipo', 'titulo', 'problema', 'deseo', 'impacto'].forEach(function (k) { v[k] = f[k].value; }); ajusta(); };
-    adjuntos(f, fi, v);
+    adjuntos(f, fi, v); if (!soloVer()) micros(f);
     f.onsubmit = async function (e) {
-      e.preventDefault(); var b = f.querySelector('button.p'), F = v.archivos.slice(); if (b.disabled) return; er.textContent = '';
+      e.preventDefault(); var b = f.querySelector('button.p'), F = v.archivos.slice(); if (b.disabled) return; calla(); er.textContent = '';
       b.disabled = true; b.textContent = 'Enviando…';
       try {
         var refs = [];
