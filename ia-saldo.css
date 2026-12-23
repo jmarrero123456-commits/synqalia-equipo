@@ -147,6 +147,18 @@
 .iax-planrow td { background: var(--bg); }
 .iax-new { margin-top: 14px; }
 
+/* Locations: coste de IA por ficha */
+.iax-sub { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--line); }
+.iax-sub button { flex: none; min-height: 44px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: 600 14px var(--font-body); cursor: pointer; }
+.iax-sub button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+.iax-head .iax-mes { flex: 0 0 auto; }
+.iax-loc th button { border: 0; background: none; padding: 0; min-height: 32px; font: inherit; color: inherit; cursor: pointer; text-align: inherit; }
+.iax-loc td.r { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.iax-loc .iax-acc { text-align: right; white-space: nowrap; }
+.iax-lfil { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
+.iax-lfil .iax-grow { flex: 1 1 260px; }
+.iax-lfil input, .iax-lfil select { width: 100%; }
+
 /* gráfico de meses */
 .iax-chart { display: flex; align-items: flex-end; gap: 12px; height: 150px; padding-top: 6px; }
 .iax-chart > div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; }
@@ -188,8 +200,20 @@
   .iax-p { grid-template-columns: minmax(0, 1fr) auto; }
   .iax-p-num { grid-column: 1; grid-row: 2; text-align: left; }
   .iax-p > .btn { grid-column: 2; grid-row: 1 / span 2; min-height: 44px; }
-  .iax-tabs { width: 100%; } .iax-tabs button { flex: 1; min-height: 44px; }
+  .iax-tabs { width: 100%; } .iax-tabs button { flex: 1 1 auto; min-height: 44px; padding: 0 8px; white-space: nowrap; }
   .iax .btn { min-height: 44px; }
   .iax-head .btn { width: 100%; }
   .iax-kpi strong { font-size: 20px; }
+  .iax-loc { min-width: 0; }
+  .iax-loc, .iax-loc tbody, .iax-loc tr, .iax-loc td { display: block; }
+  .iax-loc thead tr { display: flex; flex-wrap: wrap; gap: 0 14px; }
+  .iax-loc thead th { padding: 0; border: 0; }
+  .iax-loc th button { min-height: 40px; }
+  .iax-loc tbody tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .iax-loc td, .iax-loc td.r { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border: 0; text-align: right; white-space: normal; }
+  .iax-loc td[data-l]::before { content: attr(data-l); color: var(--muted); font-size: 13px; text-align: left; }
+  .iax-loc td:first-child { display: block; text-align: left; }
+  .iax-loc td:first-child::before { content: none; }
+  .iax-loc .iax-acc { justify-content: flex-end; flex-wrap: wrap; }
+  .iax-head .iax-mes, .iax-head .iax-mes select { width: 100%; }
 }

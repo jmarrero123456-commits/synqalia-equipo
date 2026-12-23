@@ -18,7 +18,7 @@
 // Portable: solo fetch y PostgreSQL. Secretos en variables de entorno (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, TOKEN_KEY).
 import { clienteServicio, usuarioDePeticion } from "../_shared/auth.ts";
 import { env } from "../_shared/env.ts";
-import { preguntar, textoDe } from "../_shared/ia/motor.ts";
+import { ErrorIA, preguntar, textoDe } from "../_shared/ia/motor.ts";
 import { baseDatosSupabase } from "../_shared/db.ts";
 import { almacen } from "../_shared/storage.ts";
 import { type Con, g, soloLoc, tokenDe } from "../_shared/google.ts";
@@ -110,11 +110,12 @@ async function tonoDe(companyId: string, localId: number) {
   return { marca: l?.marca || "", salon, tono: t?.tono || "Cercano, de tú, agradecido y breve. Sin descuentos ni promesas.", firma, gracias: t?.gracias || "", };
 }
 
-async function borradores(companyId: string, iaEmail: string, ids: number[]) {
+async function borradores(companyId: string, iaEmail: string, ids: number[], origen: "persona" | "automatico") {
   const { data: rs } = await db.from("google_resenas").select("id,local_id,estrellas,texto,autor,resumen").eq("company_id", companyId).in("id", ids.slice(0, 40));
   const { data: cs } = await db.from("google_casos").select("resena_id,nota_interna").in("resena_id", ids.slice(0, 40));
   const { data: ms } = await db.from("google_menciones").select("resena_id,nombre").in("resena_id", ids.slice(0, 40)).neq("estado", "descartada");
   const out: Record<number, string> = {};
+  let tope: ErrorIA | null = null; // ficha que ha llegado a su tope de IA: se salta y se sigue con las demás
   for (const r of rs || []) {
     const t = await tonoDe(companyId, r.local_id);
     const nota = (cs || []).find((c: any) => c.resena_id === r.id)?.nota_interna;
@@ -128,10 +129,15 @@ ${nombres.length ? `Nombra a: ${nombres.join(", ")}.` : ""}
 ${nota ? `Lo que nos cuenta el área manager que pasó (interno, no lo cites literal): ${String(nota).slice(0, 800)}` : ""}
 Reseña (${r.estrellas}★ de ${r.autor || "un cliente"}): ${String(r.texto || "(sin texto)").slice(0, 1500)}
 Devuelve SOLO el texto de la respuesta.`;
-    const res = await preguntar({ db: baseDatosSupabase(db), email: iaEmail, companyId }, { funcion: "resenas", peticion: { max_tokens: 600, messages: [{ role: "user", content: prompt }] } });
+    let res;
+    try {
+      res = await preguntar({ db: baseDatosSupabase(db), email: iaEmail, companyId }, { funcion: "resenas",
+        contexto: { bolsa: "locations", local_id: r.local_id, accion: "borrador", origen, protegida: r.estrellas <= 3 }, peticion: { max_tokens: 600, messages: [{ role: "user", content: prompt }] } });
+    } catch (e) { if (e instanceof ErrorIA && e.codigo === "tope_ficha") { tope = e; continue; } throw e; }
     const txt = textoDe(res.respuesta).trim().replace(/^["«]|["»]$/g, "").slice(0, 4000);
     if (txt) { out[r.id] = txt; await db.from("google_resenas").update({ borrador: txt, borrador_por: "ia", borrador_at: iso() }).eq("id", r.id); }
   }
+  if (tope && !Object.keys(out).length) throw tope;
   return out;
 }
 
@@ -333,7 +339,7 @@ async function tick() {
       }
       if (ids.length) {
         const { data: sin } = await db.from("google_resenas").select("id").in("id", ids).is("borrador", null).is("respuesta", null).limit(LOTE_IA);
-        if (sin?.length) try { out.ia += Object.keys(await borradores(co, iaEmail, sin.map((x: any) => x.id))).length; } catch (e) { out.errores.push("IA: " + errTxt(e)); }
+        if (sin?.length) try { out.ia += Object.keys(await borradores(co, iaEmail, sin.map((x: any) => x.id), "automatico")).length; } catch (e) { out.errores.push("IA: " + errTxt(e)); }
       }
     }
     // 3) publicaciones programadas
@@ -370,7 +376,7 @@ Deno.serve(async (req) => {
       const ids = (Array.isArray(b.ids) ? b.ids : []).map(Number).filter(Boolean).slice(0, 25);
       const { data: rs } = await db.from("google_resenas").select("id,local_id").eq("company_id", co).in("id", ids);
       for (const r of rs || []) if (!gestor && !(await esSuyo(u, r.local_id))) return json({ error: "No puedes preparar respuestas de este salón" }, 403);
-      return json({ borradores: await borradores(co, u.email, (rs || []).map((r: any) => r.id)) });
+      return json({ borradores: await borradores(co, u.email, (rs || []).map((r: any) => r.id), "persona") });
     }
     if (op === "publicar") {
       const items = (Array.isArray(b.items) ? b.items : []).slice(0, 50);
