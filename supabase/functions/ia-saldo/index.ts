@@ -28,7 +28,7 @@ export const FUNCIONES: Record<string, string> = {
   sugerida: 'Respuestas sugeridas', resumen: 'Resúmenes de correo', perfeccionar: 'Revisar y perfeccionar', asistente: 'Asistente',
   asistente_voz: 'Asistente por voz', reuniones: 'Resúmenes de reuniones', dictado: 'Dictado', notas: 'Notas', tareas: 'Tareas',
   listas: 'Listas', mensajes: 'Mensajes', chat: 'Chat libre', vera: 'Vera',
-  correo: 'Clasificar el correo (automático)', teams: 'Clasificar Teams (automático)', general: 'Otros',
+  resenas: 'Reseñas de Google', correo: 'Clasificar el correo (automático)', teams: 'Clasificar Teams (automático)', general: 'Otros',
 };
 
 function importe(v: unknown, { nulo = true, max = 100000 } = {}): number | null | undefined {
@@ -45,8 +45,9 @@ async function rpc(db: Db, fn: string, args: Record<string, unknown> = {}) {
   if (error) throw new Error(`${fn}: ${error.message}`);
   return data;
 }
-async function agregado(db: Db, company: string | null, desde: Date | string, hasta?: Date | string) {
-  const data = await rpc(db, 'ia_agregado', { p_company: company, p_desde: new Date(desde).toISOString(), p_hasta: hasta ? new Date(hasta).toISOString() : null });
+// bolsa: 'empresa' (el bono), 'locations' (fichas de Google, aparte) o null (todo)
+async function agregado(db: Db, company: string | null, desde: Date | string, hasta?: Date | string, bolsa: string | null = null) {
+  const data = await rpc(db, 'ia_agregado', { p_company: company, p_desde: new Date(desde).toISOString(), p_hasta: hasta ? new Date(hasta).toISOString() : null, p_bolsa: bolsa });
   return (data || []).map((r: any) => ({ ...r, usos: num(r.usos), importe_eur: num(r.importe_eur), coste_eur: num(r.coste_eur) }));
 }
 async function inicioMes(db: Db) { return String(await rpc(db, 'ia_inicio_mes')); }
@@ -75,7 +76,7 @@ async function saldo(db: Db, company: string) {
   const { data: e } = await db.from('empresas').select('id,nombre,activa,plan_id').eq('id', company).maybeSingle();
   const { data: p } = e?.plan_id ? await db.from('ia_planes').select('*').eq('id', e.plan_id).maybeSingle() : { data: null };
   const inicio = await inicioMes(db);
-  const mes = await agregado(db, company, inicio);
+  const mes = await agregado(db, company, inicio, undefined, 'empresa');
   const consumido = suma(mes, 'importe_eur');
   const disponible = Math.max(num(s?.bolsa_restante_eur) + num(s?.extra_eur), 0);
   const total = consumido + disponible;
@@ -100,6 +101,9 @@ const CAMPOS: Record<string, (v: any) => string> = {
   nivel: (v) => (v === 'ninguno' ? 'sin IA' : `nivel ${v === 'avanzado' ? 'avanzada' : 'básica'}`), nivel_defecto: (v) => `personas nuevas: ${v === 'basico' ? 'IA básica' : 'sin IA'}`, limite_eur: (v) => `límite ${eur(v)}`,
   al_tope: (v) => `al 100 %: ${v === 'pausar' ? 'pausar la IA' : 'modo ahorro'}`, aviso_80: (v) => `aviso 80 % ${v ? 'sí' : 'no'}`, aviso_100: (v) => `aviso 100 % ${v ? 'sí' : 'no'}`,
   aviso_saldo_usd: (v) => `aviso de saldo de Anthropic ${v} US$`, gasto_disparado_pct: (v) => `gasto disparado ${v} %`, margen_min_pct: (v) => `margen mínimo ${v} %`,
+  tarifa_eur: (v) => `tarifa de Synqalia ${eur(v)} por ficha`, uberall_eur: (v) => `precio de Uberall ${eur(v)} por ficha`, aviso_eur: (v) => `aviso por ficha ${eur(v)}`, tope_eur: (v) => `tope por ficha ${eur(v)}`,
+  bolsa_ficha_eur: (v) => `bolsa por ficha ${eur(v)}`, personas: (v) => `con IA solo en las fichas: ${(v || []).length ? v.join(', ') : 'nadie'}`,
+  uberall: (v) => (v === true ? 'sigue en Uberall' : v === false ? 'solo Synqalia' : 'sin confirmar'), tarifa_desde: (v) => (v ? `tarifa desde ${String(v).slice(0, 7)}` : 'sin tarifa'),
   anthropic_saldo_usd: (v) => `saldo de Anthropic apuntado ${v} US$`, anthropic_recarga_auto: (v) => `recarga automática ${v ? 'sí' : 'no'}`,
 };
 function frase(a: any, quien: (e: string) => string): { texto: string; por?: string } | null {
@@ -117,6 +121,7 @@ function frase(a: any, quien: (e: string) => string): { texto: string; por?: str
   if (t === 'empresa_plan') return { texto: `Plan: ${d.plan_antes ?? '—'} → ${d.plan_despues ?? '—'}${d.activa === false ? ' · IA desactivada' : ''}` };
   if (t === 'ia_plan_cambio') return { texto: `Plan «${d.plan}» modificado (bolsa ${eur(d.despues?.bolsa_mensual_eur)}, multiplicador ${d.despues?.multiplicador})` };
   if (t === 'ia.tarifa') return { texto: `Nueva tarifa para «${d.patron}»: ${d.usd_entrada_mtok} / ${d.usd_salida_mtok} US$ por millón de tokens`, por: d.por };
+  if (t === 'ia.locations_exportar') return { texto: 'Exporta el coste de IA por ficha', por: d.por };
   if (t === 'ia.exportar') return { texto: `Exporta ${d.que}`, por: d.por };
   if (t.startsWith('ia.ia_solicitudes.')) {
     const x = d.despues || {}, y = d.antes || {};
@@ -129,6 +134,7 @@ function frase(a: any, quien: (e: string) => string): { texto: string; por?: str
     if (t.startsWith('ia.ia_personas') && x.pide_avanzado && !y.pide_avanzado) return { texto: `${quien(x.email)} pide la IA avanzada`, por: d.por };
     const c = Object.keys(CAMPOS).filter((k) => k in x && JSON.stringify(x[k]) !== JSON.stringify(y[k])).map((k) => CAMPOS[k](x[k]));
     if (!c.length) return null;
+    if (t.startsWith('ia.ia_locations')) return { texto: `Fichas de Google${x.local_id ? ` · salón ${x.local_id}` : ''}: ${c.join(' · ')}`, por: d.por };
     return { texto: (t.startsWith('ia.ia_personas') ? quien(x.email || y.email) + ': ' : '') + c.join(' · '), por: d.por };
   }
   return null;
@@ -136,7 +142,8 @@ function frase(a: any, quien: (e: string) => string): { texto: string; por?: str
 async function registro(db: Db, company: string | null, limite = 30) {
   let q = db.from('audit_log').select('company_id,accion,detalle,created_at').or('accion.like.ia*,accion.eq.empresa_plan')
     .neq('accion', 'ia.acceso').order('created_at', { ascending: false }).limit(limite * 2);
-  if (company) q = q.eq('company_id', company);
+  // Lo de las fichas de Google es privado del propietario: no sale en el registro de la empresa
+  if (company) q = q.eq('company_id', company).not('accion', 'like', 'ia.ia_locations%').neq('accion', 'ia.locations_exportar');
   const { data } = await q;
   const gente = await miembros(db, company);
   const quien = (e: string) => gente.find((g) => g.email.toLowerCase() === String(e || '').toLowerCase())?.name || e || 'Synqalia';
@@ -213,7 +220,7 @@ async function vistaUsuario(db: Db, u: Usuario, rol: { admin: boolean; propietar
   else { base = st.consumido + st.disponible; restante = st.disponible; pct = st.pct; }
   if (st.limMes != null) restante = Math.min(restante, Math.max(st.limMes - st.consumido, 0));
   const pausar = st.s?.al_tope === 'pausar';
-  const hist = await agregado(db, u.companyId, new Date(Date.now() - 90 * DIA));
+  const hist = await agregado(db, u.companyId, new Date(Date.now() - 90 * DIA), undefined, 'empresa');
   const medio = (f: string) => { const rows = hist.filter((r: any) => r.funcion === f); const n = suma(rows, 'usos'); return n ? suma(rows, 'importe_eur') / n : 0; };
   const usos: Record<string, number | null> = {};
   for (const f of ['sugerida', 'resumen', 'asistente']) { const m = medio(f); usos[f] = m > 0 ? Math.floor(restante / m) : null; }
@@ -307,6 +314,30 @@ async function vistaPropietario(db: Db, u: Usuario) {
   };
 }
 
+// ---------- fichas de Google (Locations): solo el propietario ----------
+const ACCIONES: Record<string, string> = { leer: 'Leer reseñas', historico: 'Leer el histórico', borrador: 'Borrador de respuesta' };
+const mesDe = (v: unknown) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(String(v || '')) ? String(v) : new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7));
+async function vistaLocations(db: Db, u: Usuario, mesPedido: unknown) {
+  const mes = mesDe(mesPedido);
+  const inf: any = await rpc(db, 'ia_locations_informe', { p_company: u.companyId, p_mes: mes + '-01' });
+  const { data: cfg } = await db.from('ia_locations_config').select('*').eq('company_id', u.companyId).maybeSingle();
+  const gente = await miembros(db, u.companyId);
+  const nom = (e: string) => gente.find((g) => g.email.toLowerCase() === String(e || '').toLowerCase())?.name || e;
+  const { data: pers } = await db.from('ia_personas').select('email,nivel').eq('company_id', u.companyId);
+  const { data: resp } = await db.from('locales').select('responsable_email').eq('company_id', u.companyId).eq('estado', 'explotacion').not('responsable_email', 'is', null).limit(5000);
+  const conSalones = new Set((resp || []).map((x: any) => String(x.responsable_email).toLowerCase()));
+  const activas: string[] = cfg?.personas || [];
+  const { data: cierres } = await db.from('ia_locations_cierres').select('mes').eq('company_id', u.companyId).order('mes', { ascending: false }).limit(24);
+  await acceso(db, u, 'ia.acceso', { vista: 'locations', mes });
+  return {
+    ...inf, personas: (inf.personas || []).map((p: any) => ({ ...p, nombre: p.usuario ? nom(p.usuario) : 'Automático' })),
+    ajustes: cfg ? { tarifa_eur: num(cfg.tarifa_eur), uberall_eur: num(cfg.uberall_eur), aviso_eur: num(cfg.aviso_eur), tope_eur: num(cfg.tope_eur), bolsa_ficha_eur: num(cfg.bolsa_ficha_eur) } : null,
+    accesos: gente.map((g) => ({ email: g.email.toLowerCase(), nombre: g.name || g.email })).filter((g) => conSalones.has(g.email) || activas.includes(g.email))
+      .map((g) => ({ ...g, activa: activas.includes(g.email), general: ((pers || []).find((p: any) => p.email === g.email)?.nivel || 'ninguno') !== 'ninguno' })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
+    meses: [...new Set([mesDe(null), ...(cierres || []).map((c: any) => String(c.mes).slice(0, 7))])],
+  };
+}
+
 function csv(rows: any[][]) { return rows.map((r) => r.map((c) => { const s = String(c ?? ''); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';')).join('\n'); }
 
 Deno.serve(async (req) => {
@@ -389,7 +420,7 @@ Deno.serve(async (req) => {
         if (!esAdmin && !esDueno) return soloAdmin();
         const todas = !!body.todas && esDueno;
         const company = todas ? null : u.companyId;
-        const rows = await agregado(db, company, await inicioMes(db));
+        const rows = await agregado(db, company, await inicioMes(db), undefined, todas ? null : 'empresa');
         const gente = await miembros(db, company);
         const nom = (e: string) => gente.find((g) => g.email.toLowerCase() === e)?.name || e;
         const f2 = (v: number) => v.toFixed(2).replace('.', ',');
@@ -398,6 +429,66 @@ Deno.serve(async (req) => {
         await acceso(db, u, 'ia.exportar', { que: todas ? 'el consumo de todas las empresas' : 'el consumo del mes' });
         const per = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit' }).format(new Date());
         return json({ nombre: `ia-consumo-${per}${todas ? '-todas' : ''}.csv`, csv: '﻿' + csv([cab, ...lineas]) });
+      }
+
+      case 'locations': if (!esDueno) return soloDueno(); return json(await vistaLocations(db, u, body.mes));
+
+      case 'locations_consultas': {
+        if (!esDueno) return soloDueno();
+        const mes = mesDe(body.mes), d = new Date(mes + '-15T12:00:00Z');
+        const ini = medianocheMadrid(new Date(mes + '-01T12:00:00Z')), fin = medianocheMadrid(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1, 12)));
+        let q = db.from('ia_consumo').select('created_at,usuario,origen,accion,local_id,tokens_entrada,tokens_salida,coste_real_eur', { count: 'exact' }).eq('company_id', u.companyId).eq('bolsa', 'locations').eq('estado', 'ok')
+          .gte('created_at', ini.toISOString()).lt('created_at', fin.toISOString());
+        if (Number(body.local_id)) q = q.eq('local_id', Number(body.local_id));
+        if (body.quien === 'automatico') q = q.eq('origen', 'automatico'); else if (body.quien) q = q.eq('origen', 'persona').eq('usuario', String(body.quien).toLowerCase());
+        const { data, count, error } = await q.order('created_at', { ascending: false }).limit(300);
+        if (error) throw error;
+        const gente = await miembros(db, u.companyId);
+        return json({ total: count || 0, filas: (data || []).map((x: any) => ({ fecha: x.created_at, local_id: x.local_id, accion: ACCIONES[x.accion] || 'Consulta', quien: x.origen === 'automatico' ? 'Automático' : gente.find((g) => g.email.toLowerCase() === x.usuario)?.name || x.usuario, entrada: x.tokens_entrada, salida: x.tokens_salida, coste: num(x.coste_real_eur) })) });
+      }
+
+      case 'locations_guardar': {
+        if (!esDueno) return soloDueno();
+        const c = body.config || {}, f: Record<string, unknown> = {};
+        for (const k of ['tarifa_eur', 'uberall_eur', 'aviso_eur', 'tope_eur', 'bolsa_ficha_eur']) if (k in c) { const v = importe(c[k], { nulo: false, max: 1000 }); if (v === undefined) return json({ error: 'Revisa los importes' }, 400); f[k] = v; }
+        if ('aviso_eur' in f && 'tope_eur' in f && num(f.aviso_eur) > num(f.tope_eur)) return json({ error: 'El aviso no puede ser mayor que el tope' }, 400);
+        const { error } = await db.from('ia_locations_config').upsert({ company_id: u.companyId, ...f, avisar_a: u.email, updated_by: u.email, updated_at: ahora }, { onConflict: 'company_id' });
+        if (error) throw error;
+        return json({ ok: true });
+      }
+
+      case 'locations_persona': {
+        if (!esDueno) return soloDueno();
+        const e = String(body.email || '').toLowerCase().trim();
+        if (!(await miembros(db, u.companyId)).some((g) => g.email.toLowerCase() === e)) return json({ error: 'Esa persona no es de tu empresa' }, 404);
+        const { data: cfg } = await db.from('ia_locations_config').select('personas').eq('company_id', u.companyId).maybeSingle();
+        const personas = (cfg?.personas || []).filter((x: string) => x !== e);
+        if (body.activa) personas.push(e);
+        const { error } = await db.from('ia_locations_config').upsert({ company_id: u.companyId, personas, updated_by: u.email, updated_at: ahora }, { onConflict: 'company_id' });
+        if (error) throw error;
+        return json({ ok: true });
+      }
+
+      case 'locations_ficha': {
+        if (!esDueno) return soloDueno();
+        const id = Number(body.local_id);
+        const { data: l } = await db.from('locales').select('id').eq('company_id', u.companyId).eq('id', id).maybeSingle();
+        if (!l) return json({ error: 'Ese salón no es de tu empresa' }, 404);
+        const uberall = body.uberall === true ? true : body.uberall === false ? false : null;
+        const desde = uberall === false && /^\d{4}-(0[1-9]|1[0-2])$/.test(String(body.desde || '')) ? body.desde + '-01' : null;
+        if (uberall === false && !desde) return json({ error: 'Indica desde qué mes se cobra la tarifa' }, 400);
+        const { error } = await db.from('ia_locations_fichas').upsert({ company_id: u.companyId, local_id: id, uberall, tarifa_desde: desde, updated_by: u.email, updated_at: ahora }, { onConflict: 'company_id,local_id' });
+        if (error) throw error;
+        return json({ ok: true });
+      }
+
+      case 'locations_exportar': {
+        if (!esDueno) return soloDueno();
+        const mes = mesDe(body.mes), inf: any = await rpc(db, 'ia_locations_informe', { p_company: u.companyId, p_mes: mes + '-01' });
+        const f = (v: unknown, d = 2) => num(v).toFixed(d).replace('.', ',');
+        const lineas = (inf.fichas || []).map((x: any) => [x.dni, x.nombre, x.franquiciado, x.responsable, x.acuerdo, f(x.cuota), f(x.tarifa), f(x.uberall_eur), f(num(x.cuota) - num(x.tarifa) - num(x.uberall_eur)), x.consultas, f(x.ia, 4), f(num(x.tarifa) - num(x.ia))]);
+        await acceso(db, u, 'ia.locations_exportar', { mes });
+        return json({ nombre: `ia-fichas-google-${mes}.csv`, csv: '\ufeff' + csv([['ID de salón', 'Salón', 'Franquiciado', 'Área manager', 'Acuerdo', 'Cuota €', 'Tarifa Synqalia €', 'Uberall €', 'Queda a la empresa €', 'Consultas', 'Coste de IA €', 'Queda a Synqalia €'], ...lineas]) });
       }
 
       case 'propietario': if (!esDueno) return soloDueno(); return json(await vistaPropietario(db, u));

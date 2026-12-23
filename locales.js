@@ -1,4 +1,4 @@
-import * as DD from './deuda.js?v=20261223mf';
+import * as DD from './deuda.js?v=20261223leg';
 import * as CP from './compras.js?v=20261223mf';
 import * as SG from './seguimiento.js?v=20261223mf';
 import * as RT from './retro.js?v=3';
@@ -6,7 +6,7 @@ import * as PG from './pyg.js?v=20261223mf';
 import { redStorage, isRedRef } from './storage.js?v=20261222t';
 import * as MS from './maestro.js?v=20261222rep';
 import { abrirSeguimiento } from './seguimiento-form.js?v=20261223deu';
-import * as GR from './resenas.js?v=20261223mf';
+import * as GR from './resenas.js?v=20261223est';
 import * as RL from './red-lista.js?v=20261223am';
 import * as LX from './locales-exportar.js?v=1';
 import * as CT from './contratos.js?v=20261222esp';
