@@ -10,7 +10,7 @@ import * as GR from './resenas.js?v=20261222am';
 import * as RL from './red-lista.js?v=20261222esp';
 import * as LX from './locales-exportar.js?v=1';
 import * as CT from './contratos.js?v=20261222esp';
-import * as FQ from './franquiciado.js?v=20261222fr';
+import * as FQ from './franquiciado.js?v=20261222fc';
 /* Synqalia · Red · Ficha única del local
    Cada local físico tiene un ID de salón fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
    titular y quién lo lleva), códigos en otros sistemas, interacciones y fichas enlazadas (obras, Expansión).
@@ -434,6 +434,7 @@ export async function renderFicha(el, id, ctx) {
   el.innerHTML = `<div class="page">${C.headHtml(l.nombre || 'Local', cab, `<a class="btn" id="lc-back" aria-label="Volver a ${esc(backTxt)}" href="#${esc(back)}">←<span class="lc-bt"> Volver a ${esc(backTxt)}</span></a>`)}
     ${acHtml}
     ${l.revisar ? `<div class="lc-note"><span><b>Por revisar.</b> ${esc(l.revisar_nota || '')}</span>${puede.has('datos') ? '<button class="btn sm" id="lc-revok">Ya está revisado</button>' : ''}</div>` : ''}
+    <div id="fq-av"></div>
     <div class="lc-nav"><div class="lc-tabs" role="tablist">${tabs.map(([k, t]) => `<button data-tab="${k}" aria-selected="${k === tab}">${esc(t)}</button>`).join('')}</div>${accHtml}</div>${body}</div>`;
   // volver con el historial del navegador (mantiene filtros, orden y posición de la pantalla anterior)
   const bk = el.querySelector('#lc-back'); if (bk) bk.onclick = (e) => { if (C.S.lcBackHist && history.length > 1) { e.preventDefault(); history.back(); } };
@@ -466,6 +467,9 @@ export async function renderFicha(el, id, ctx) {
   const sgEl = el.querySelector('#lc-seg'); if (sgEl) SG.fichaSeguimiento(sgEl, l, eventos, puede, C, again).catch((e) => { sgEl.innerHTML = '<div class="card"><div class="empty">No se ha podido cargar el historial. Vuelve a abrir la pestaña.</div></div>'; C.err(e); });
   const rtEl = el.querySelector('#lc-retro'); if (rtEl) RT.fichaRetro(rtEl, id, puede, C, again).catch((e) => C.err(e));
   if (tab === 'franquiciado') FQ.bind(el, id, C, again);
+  // Aviso de datos que faltan en la ficha, para quien la abra (Jaime 22/12)
+  const avisaFalta = () => FQ.repintaAviso(el, FQ.faltan(fqd, l, !l.propio && actual?.modelo === 'franquicia'), tab, isAdmin() || puede.has('datos'), C, (t) => { C.S.lcTab = t; again(); });
+  avisaFalta();
   C.bindMenu?.(el);
   el.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { C.S.lcTab = b.dataset.tab; again(); });
   el.querySelectorAll('[data-open]').forEach((r) => r.onclick = () => C.openItem(+r.dataset.open));
@@ -484,7 +488,7 @@ export async function renderFicha(el, id, ctx) {
     };
   }
   const upd = async (patch) => { const { error } = await sb.from('locales').update({ ...patch, updated_by: C.S.me.email }).eq('company_id', EMPRESA()).eq('id', id); if (error) { C.err(error); return false; } C.toast('Guardado'); return true; };
-  el.querySelectorAll('[data-k]').forEach((x) => x.onchange = async () => { let v = x.value.trim(); if (x.dataset.k === 'm2') v = v ? +v.replace(',', '.') : null; await upd({ [x.dataset.k]: v === '' ? null : v }); if (['estado', 'nombre', 'ubicacion', 'carpeta'].includes(x.dataset.k)) again(); });
+  el.querySelectorAll('[data-k]').forEach((x) => x.onchange = async () => { let v = x.value.trim(); if (x.dataset.k === 'm2') v = v ? +v.replace(',', '.') : null; if (await upd({ [x.dataset.k]: v === '' ? null : v })) { l[x.dataset.k] = v || null; avisaFalta(); } if (['estado', 'nombre', 'ubicacion', 'carpeta'].includes(x.dataset.k)) again(); });
   const rs = el.querySelector('#lc-resp');
   if (rs) rs.onchange = async () => {
     const nom = rs.value ? (C.S.members || []).find((m) => m.email.toLowerCase() === rs.value)?.name : 'nadie';
