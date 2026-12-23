@@ -6,7 +6,7 @@
    La ficha del local muestra la deuda de ese salón. Quién ve qué lo decide el servidor (RLS). */
 
 import * as RL from './red-lista.js?v=20261223am';
-import * as DS from './deuda-situacion.js?v=20261223evo';
+import * as DS from './deuda-situacion.js?v=20261223mes';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -304,21 +304,26 @@ async function importar(file, done) {
 }
 
 /* ---------- mayor del año: royalty y producto, facturado / pendiente / cobrado por mes ----------
-   Facturado: royalty de Finanzas (local_royalty) y compras a la central (compras_mes).
+   Facturado: royalty de Finanzas (local_royalty) y compras a la central (compras_mes). Vienen sin IVA y la cartera de X3 lo lleva,
+   así que a los salones de Península y Baleares se les suma el 21 % para poder restar (comprobado con las facturas de noviembre de 2026).
    Pendiente: facturas en cartera X3 al último corte, por mes de vencimiento. Cobrado = facturado − pendiente (aproximado
    hasta tener el mayor de clientes de X3). Impagados: hoja «Impagados» del reporte, por fecha del impagado. */
 const MES3 = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+const IVA = 0.21;
+const llevaIva = (l) => (!l?.pais || norm(l.pais) === 'espana') && !/^(35|38|51|52)/.test(String(l?.cp || '').trim()) && !/palmas|tenerife|ceuta|melilla/.test(norm(l?.provincia));
 async function mayorHtml(localId, u, planes = []) {
   const Y = +String(u.fecha_corte).slice(0, 4); const mCorte = +String(u.fecha_corte).slice(5, 7);
-  const [{ data: roy }, { data: cmp }] = await Promise.all([
+  const [{ data: roy }, { data: cmp }, { data: loc }] = await Promise.all([
     C.sb.from('local_royalty').select('mes,importe,fuente').eq('company_id', EMPRESA()).eq('local_id', localId).gte('mes', `${Y}-01-01`).lte('mes', `${Y}-12-31`),
     C.sb.from('compras_mes').select('mes,importe').eq('company_id', EMPRESA()).eq('local_id', localId).eq('proveedor', 'central').gte('mes', `${Y}-01-01`).lte('mes', `${Y}-12-31`),
+    C.sb.from('locales').select('pais,provincia,cp').eq('company_id', EMPRESA()).eq('id', localId).maybeSingle(),
   ]);
+  const iva = llevaIva(loc), k = iva ? 1 + IVA : 1;
   const z = () => Array(12).fill(0); const mi = (d) => +String(d).slice(5, 7) - 1;
   const fRoy = z(), fProd = z(), pRoy = z(), pProd = z(), pOtr = z(), imp = z(), impP = z(); const hayRoy = z(), hayProd = z();
   const pPlan = z(); let antRoy = 0, antProd = 0, antOtr = 0, antPlan = 0, despPlan = 0;
-  for (const r of roy || []) { fRoy[mi(r.mes)] += +r.importe || 0; hayRoy[mi(r.mes)] = 1; }
-  for (const r of cmp || []) { fProd[mi(r.mes)] += +r.importe || 0; hayProd[mi(r.mes)] = 1; }
+  for (const r of roy || []) { fRoy[mi(r.mes)] += (+r.importe || 0) * k; hayRoy[mi(r.mes)] = 1; }
+  for (const r of cmp || []) { fProd[mi(r.mes)] += (+r.importe || 0) * k; hayProd[mi(r.mes)] = 1; }
   for (const f of u.facturas || []) {
     const v = (+f.vencida || 0) + (+f.no_vencido || 0); if (!v) continue;
     const cl = /plan/i.test(f.clase || '') ? 'plan' : /royalty/i.test(f.clase || '') ? 'r' : /producto/i.test(f.clase || '') ? 'p' : 'o';
@@ -345,7 +350,7 @@ async function mayorHtml(localId, u, planes = []) {
   const filaEst = (t, e) => `<tr class="est"><td class="l">${t}</td><td class="ant"></td>${e.map((x) => `<td>${x}</td>`).join('')}<td></td></tr>`;
   const fuenteRoy = (roy || [])[0]?.fuente || 'Finanzas';
   return `<div class="card"><h3>Mayor ${Y} · royalty y producto</h3>
-    <p class="sub">Facturado: royalty de ${esc(fuenteRoy)}; producto = compras a la central. Pendiente: facturas en cartera X3 al corte del ${fd(u.fecha_corte)}, por mes de vencimiento. Cobrado = facturado − pendiente (aproximado hasta tener el mayor de clientes de X3).</p>
+    <p class="sub">Facturado: royalty de ${esc(fuenteRoy)}; producto = compras a la central${iva ? '; los dos con el 21 % de IVA sumado, como las facturas' : ''}. Pendiente: facturas en cartera X3 al corte del ${fd(u.fecha_corte)}, por mes de vencimiento. Cobrado = facturado − pendiente (aproximado hasta tener el mayor de clientes de X3).</p>
     ${sinDetalle ? '<div class="lc-note"><span>Este corte se cargó sin el detalle por factura: vuelve a subir el reporte de deuda con el botón de Red › Deuda y aquí saldrá lo pendiente de cada mes.</span></div>' : ''}
     <div style="overflow-x:auto"><table class="dd-t dd-may" data-nosort><thead><tr><th class="l"></th><th title="Pendiente de años anteriores">Antes de ${Y}</th>${MES3.map((m) => `<th>${m}</th>`).join('')}<th>Total</th></tr></thead><tbody>
       <tr class="grp"><td class="l" colspan="15">Royalty</td></tr>

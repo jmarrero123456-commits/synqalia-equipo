@@ -177,6 +177,21 @@ function formulario(titulo, campos, boton, guardar, hecho) {
   });
 }
 
+/* Lo que sigue sin pagar en un corte, por mes de vencimiento: la suma de los mayores de todos los salones.
+   deuda_lineas() ya descuenta los planes de pago y dice el grupo de cada factura; el vencimiento es la fecha de corte menos los días vencidos. */
+async function sinPagar(corteId, fecha) {
+  const base = Date.parse(fecha + 'T00:00:00Z'), out = [];
+  const { data: sal, error } = await C.sb.from('deuda_salon').select('id,codigo').eq('company_id', EMPRESA()).eq('corte_id', corteId);
+  if (error) throw error;
+  const cod = new Map(sal.map((s) => [s.id, s.codigo]));
+  for (let i = 0; ; i += 1000) {
+    const { data, error: e } = await C.sb.rpc('deuda_lineas', { p_corte: corteId }).eq('es_plan', false).neq('vencida', 0).order('fila').order('doc').order('dias').order('vencida').range(i, i + 999);
+    if (e) throw e;
+    for (const l of data) out.push({ codigo: cod.get(l.fila), grupo: l.grupo_id, v: +l.vencida, vto: l.dias == null ? null : new Date(base - l.dias * 864e5).toISOString().slice(0, 7) });
+    if (data.length < 1000) return out;
+  }
+}
+
 /* ---------- pestaña Evolución ----------
    Compara el último corte del año anterior (o, si falta, el primero del año) con el último del año elegido.
    Los salones se cuentan con el área manager y el grupo de hoy en todos los cortes: cambiar un salón de manos
@@ -189,13 +204,14 @@ const varia = (a, b) => (a > 0.5 ? (b - a > 0 ? '+' : '') + Math.round((100 * (b
 
 export async function pintaEvolucion(el, ctx, { cs, all, cab, tabs, abreFranq, cargar }) {
   C = ctx; css();
-  const F = (C.S.ddEvo ||= { anio: null, que: 'cuenta', am: '', q: '' });
+  const F = (C.S.ddEvo ||= { anio: null, que: 'cuenta', am: '', q: '', ver: 'am' });
   const anios = [...new Set(cs.map((c) => +c.fecha_corte.slice(0, 4)))].sort((a, z) => z - a);
   if (!anios.includes(F.anio)) F.anio = anios[0];
   const Y = F.anio, asc = [...cs].sort((a, z) => a.fecha_corte.localeCompare(z.fecha_corte));
   const antes = asc.filter((c) => +c.fecha_corte.slice(0, 4) < Y).pop();
   const usa = [...(antes ? [antes] : []), ...asc.filter((c) => +c.fecha_corte.slice(0, 4) === Y)];
-  const D = await Promise.all(usa.map((c) => situacion(C, c.id)));
+  const ult = usa[usa.length - 1];
+  const [D, lineas] = await Promise.all([Promise.all(usa.map((c) => situacion(C, c.id))), sinPagar(ult.id, ult.fecha_corte)]);
   const fin = D[D.length - 1], uno = D.length < 2;
   const cierre = antes?.fecha_corte.slice(5) === '12-31' && +antes.fecha_corte.slice(0, 4) === Y - 1;
   const G = new Map(fin.grupos.map((g) => [g.id, g])), AM = nombresAM(all);
@@ -206,7 +222,27 @@ export async function pintaEvolucion(el, ctx, { cs, all, cab, tabs, abreFranq, c
   const cortes = D.map((d) => { const previo = +d.fecha.slice(0, 4) < Y, sabe = previo || d.anio === Y;
     return { fecha: d.fecha, sabe, filas: d.filas.map((r) => ({ ...r, am: nomAM(r), grupo: grHoy.get(r.codigo) ?? r.grupo, g: previo ? 0 : d.anio === Y ? +r.g || 0 : 0 })) }; });
   const ams = [...new Set(cortes.flatMap((c) => c.filas.map((r) => r.am)))].sort((a, z) => a.localeCompare(z));
+  const salon = new Map(fin.filas.map((r) => [r.codigo, { clave: r.clave, n: r.franq, am: nomAM(r) }]));
+  const L = lineas.map((l) => ({ ...l, ...(salon.get(l.codigo) || { clave: l.codigo, n: l.codigo, am: 'Sin área manager' }) }));
   const vale = (r) => (F.que === 'todo' ? true : F.que === 'cuenta' ? !!G.get(r.grupo)?.cuenta : F.que === 'nocuenta' ? !G.get(r.grupo)?.cuenta : String(r.grupo) === F.que);
+  const nMes = +ult.fecha_corte.slice(5, 7);
+  const porMes = () => {
+    const m = new Map(), tot = Array(nMes + 1).fill(0), fr = F.ver === 'franq';
+    for (const l of L) {
+      if (!vale(l) || (F.am && l.am !== F.am)) continue;
+      const id = fr ? l.clave : l.am, i = !l.vto || +l.vto.slice(0, 4) < Y ? 0 : Math.min(nMes, +l.vto.slice(5, 7));
+      let x = m.get(id); if (!x) m.set(id, x = { n: fr ? l.n : l.am, clave: l.clave, c: Array(nMes + 1).fill(0), t: 0 });
+      x.c[i] += l.v; x.t += l.v; tot[i] += l.v;
+    }
+    const filas = [...m.values()].filter((x) => x.c.some((v) => Math.abs(v) > 0.5)).sort((a, z) => z.t - a.t);
+    const n = (v) => (Math.abs(v) > 0.5 ? Math.round(v).toLocaleString('es-ES', { useGrouping: 'always' }) : '');
+    return `<div class="card"><h3>Qué sigue sin pagar, según el mes en que vencía</h3>
+      <p class="sub">Suma de los mayores al ${fd(ult.fecha_corte)}, en euros y sin planes de pago. Lo que se pagó tarde ya no sale, así que no dice cuánto se debía cada mes.</p>
+      <div class="ds-mov">${RL.sel(C, 'de-ver', 'Ver por', F.ver, [['am', 'Área manager'], ['franq', 'Franquiciado']])}</div>
+      <div class="lc-wrap"><table class="lc-t"><thead><tr><th>${fr ? 'Franquiciado' : 'Área manager'}</th><th class="n">Antes de ${Y}</th>${MES.slice(0, nMes).map((x) => `<th class="n">${x}</th>`).join('')}<th class="n sep">Total</th></tr></thead><tbody>
+      ${filas.map((x) => `<tr${fr ? ` data-fr="${esc(x.clave)}" style="cursor:pointer"` : ''}><td>${fr ? `<a href="#" data-ir><b>${esc(x.n)}</b></a>` : `<b>${esc(x.n)}</b>`}</td>${x.c.map((v) => `<td class="n" data-v="${Math.round(v)}">${n(v)}</td>`).join('')}<td class="n sep" data-v="${Math.round(x.t)}"><b>${n(x.t)}</b></td></tr>`).join('') || `<tr><td colspan="${nMes + 3}"><div class="empty">Nada sin pagar con estos filtros.</div></td></tr>`}
+      </tbody><tfoot><tr><td>Total</td>${tot.map((v) => `<td class="n">${n(v)}</td>`).join('')}<td class="n sep">${n(tot.reduce((a, b) => a + b, 0))}</td></tr></tfoot></table></div></div>`;
+  };
 
   const draw = () => {
     const S1 = cortes.map((c) => { const l = c.filas.filter((r) => vale(r) && (!F.am || r.am === F.am)); const v = suma(l, 'v'), g = suma(l, 'g'); return { ...c, l, v, g, a: v - g, o: suma(l, 'o'), p: suma(l, 'p') }; });
@@ -251,6 +287,7 @@ export async function pintaEvolucion(el, ctx, { cs, all, cab, tabs, abreFranq, c
           </tbody><tfoot><tr><td>Total</td><td class="n">${eur(A.v)}</td><td class="n">${eur(Z.v)}</td><td class="n">${signo(d)}</td><td class="n">${varia(A.v, Z.v)}</td><td class="n">${eur(Z.p)}</td></tr></tfoot></table>
           <p class="sub" style="margin:8px 0 0">Una bajada puede ser cobro o paso a plan de pagos: mira también la columna «En plan».</p></div>`}
       </div>
+      ${porMes()}
       ${uno ? '' : `<div class="card ds-c"><h3>Por franquiciado</h3>
         <div class="ds-mov"><label class="rl-f rl-q"><span>Buscar</span><input class="input" id="rl-q" placeholder="Franquiciado" value="${esc(F.q)}"></label></div>
         <div class="lc-wrap"><table class="lc-t"><thead><tr>${th('n', 'Franquiciado', '')}${th('am', 'Área manager', '')}${th('ini', 'Al empezar')}${th('fin', 'Ahora')}${th('d', 'Cambio')}${Z.sabe ? th('g', 'De ' + Y) + th('a', 'Anterior') : ''}${th('p', 'En plan')}</tr></thead><tbody>
@@ -260,7 +297,7 @@ export async function pintaEvolucion(el, ctx, { cs, all, cab, tabs, abreFranq, c
     const S = (id) => el.querySelector(id);
     RL.bindBarra(el, F, draw); RL.bindOrden(el, F, draw); cab.bind?.(el);
     S('#de-anio').onchange = (e) => { F.anio = +e.target.value; cab.otra(); };
-    for (const [id, k] of [['#de-que', 'que'], ['#de-am', 'am']]) if (S(id)) S(id).onchange = (e) => { F[k] = e.target.value; draw(); };
+    for (const [id, k] of [['#de-que', 'que'], ['#de-am', 'am'], ['#de-ver', 'ver']]) if (S(id)) S(id).onchange = (e) => { F[k] = e.target.value; draw(); };
     if (S('#de-carga')) S('#de-carga').onclick = cargar;
     el.querySelectorAll('tr[data-fr]').forEach((tr) => tr.onclick = (e) => { e.preventDefault(); abreFranq(tr.dataset.fr, fin.corte); });
   };
