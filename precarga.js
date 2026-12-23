@@ -13,17 +13,17 @@ const RECIENTE = 5000;            // recién leído: no se vuelve a pedir
 const VENTANA = 4000;             // tras cambiar de pantalla, tiempo en que se sirven datos de memoria
 const MAX = 60e6;                 // tope de memoria (caracteres)
 const RUTAS = 'sq-rutas-v1', MAX_RUTAS = 220, DIAS = 14;
-// Las guarda ya el Dashboard por su cuenta (equipo.js)
-const FUERA = /\/rest\/v1\/(equipo_prof_mes\?|equipo_desglose_mes\?|rpc\/equipo_anio)/;
+// Las guarda ya el Dashboard por su cuenta (equipo.js); los contadores de Comunicaciones se piden siempre de verdad
+const FUERA = /\/rest\/v1\/(equipo_prof_mes\?|equipo_desglose_mes\?|rpc\/equipo_anio|rpc\/com_contadores)/;
 const CON_HORA = /\d{4}-\d\d-\d\dT\d\d(:|%3A)/i;   // consultas con la hora exacta: no se repiten nunca igual
 // Funciones de la base de datos que solo leen (STABLE). Cualquier otra se trata como escritura.
-const LEEN = new Set(('admin_members adq_resumen com_detalle com_lista com_personas com_peticiones_lista com_registro '
+const LEEN = new Set(('admin_members adq_resumen com_contadores com_detalle com_lista com_personas com_peticiones_lista com_registro '
   + 'edu_rol edu_salones equipo_anio equipo_dias_cargados equipo_penetracion equipo_periodo equipo_ranking equipo_tickets '
   + 'contrato_nivel google_es_gestor google_locales google_puntos google_reto_progreso local_secciones locales_ultima_interaccion '
   + 'mis_burbujas mis_avisos mis_pendientes obra_aprobadores prov_reclamaciones_abiertas pyg_locales pyg_red red_maestro retro_locales '
   + 'stock_movs_resumen ver_como_info franq_resumen compras_trimestre deuda_situacion deuda_lineas').split(' '));
 // Escrituras que solo cambian marcas de leído o registros: qué lecturas dejan de valer
-const LEVES = { com_leer: /rpc\/com_/, com_entendido: /rpc\/com_/, marcar_leido: /rpc\/mis_burbujas/, com_apuntar_exportacion: /^$/, exportar_registrar: /^$/, audit_ver_como: /^$/, nomina_abrir: /^$/, equipo_margen_py: /^$/ };
+const LEVES = { com_leer: /rpc\/com_/, com_entendido: /rpc\/com_/, chat_mark_read: /rpc\/com_/, marcar_leido: /rpc\/mis_burbujas/, com_apuntar_exportacion: /^$/, exportar_registrar: /^$/, audit_ver_como: /^$/, nomina_abrir: /^$/, equipo_margen_py: /^$/ };
 
 const memoria = new Map();        // clave → { t, estado, cab, texto, req }
 const enCurso = new Map();        // clave → { p, t }
