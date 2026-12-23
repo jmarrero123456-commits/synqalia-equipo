@@ -84,7 +84,7 @@ export async function renderCompras(el, sid, ctx) {
   if (C.S.cobAbre && isAdmin()) return renderObjetivos(el, sid, C, () => { C.S.cobAbre = false; renderCompras(el, sid, C); });
   el.innerHTML = `<div class="page">${C.headHtml('Compras y objetivos', 'Cargando…')}</div>`;
   const fijo = sid === 'propios' ? 'propio' : sid === 'franquicias' ? 'franquicia' : null;
-  const F = RL.filtros(C, 'cpF3', fijo);
+  const F = RL.filtros(C, 'cpF3', null);
   F.prov ||= 'todos'; F.per ||= 'ytd'; F.ver ||= 'local';
   let all, rows, objs, cargas, grupos, codGrupo;
   try {
@@ -105,7 +105,12 @@ export async function renderCompras(el, sid, ctx) {
   const CG = new Map(codGrupo.map((c) => [c.proveedor + '|' + c.codigo, c.grupo]));
   // Las compras de un código del grupo se tratan como de una «oficina» del grupo, no como sin local.
   for (const r of rows) if (!r.local_id) { const g = CG.get(r.proveedor + '|' + r.codigo); if (g) r.grupo = g; }
-  const ctxL = RL.contexto(C, all, fijo);
+  // Total, propios o franquiciados: botones propios de esta pantalla (no el desplegable «Tipo» de la barra). En Propios y en
+  // Franquicias solo los tiene el administrador; cada pantalla recuerda lo suyo. Los locales ya vienen limitados por el servidor.
+  const ctxL = RL.contexto(C, all, fijo && !isAdmin() ? fijo : null);
+  const dosTipos = ctxL.dosModelos; ctxL.dosModelos = false;
+  F.modelos ||= {}; F.modelo = (dosTipos && F.modelos[sid]) || fijo || 'todos';
+  const ponTipo = (m) => { F.modelo = F.modelos[sid] = m; F.franq = null; };
   const provs = Object.keys(PROV);
   for (const r of rows) r.i = ix(r.mes);
   // Cobertura: cuántos códigos trae cada proveedor cada mes. Un mes con menos del 60 % de lo normal = incompleto.
@@ -179,6 +184,8 @@ export async function renderCompras(el, sid, ctx) {
     if (!F.verSinCompra) list = list.filter((s) => compran.has(s.local_id) || s.obj);
     const nLoc = list.length; const idsVista = [...list.map((s) => s.local_id), ...oficinas.map((s) => 'G:' + s.oficina)];
     list = list.concat(oficinas);
+    const deTipo = (propio) => list.reduce((t, s) => t + (!s.oficina && L.get(s.local_id).propio === propio ? s.tot : s.oficina && !propio ? s.tot : 0), 0);
+    const reparto = dosTipos && F.modelo === 'todos' ? `Propios ${eur(deTipo(true))} · Franquiciados ${eur(deTipo(false))}` : '';
     if (F.ver !== 'local') {
       // Ver por propios/franquicias o por área manager: una fila por grupo con la suma de sus locales.
       const G = new Map();
@@ -272,6 +279,7 @@ export async function renderCompras(el, sid, ctx) {
     const desplegar = !fijo;
     el.innerHTML = `<div class="page">${C.headHtml('Compras y objetivos', `${esc(TABS[P])}${mk ? ' · ' + esc(nomP) : ''} · ${perTxt} · ${nLoc} locales`, isAdmin() ? (sid === 'franquicias' ? '<button class="btn" id="cp-obj">Objetivos por trimestre</button>' : '') + '<button class="btn primary" id="cp-up">Cargar compras</button><input type="file" id="cp-file" accept=".xlsx,.xlsm,.xls,.csv" hidden>' : '')}
       <div class="rl-tabs" role="tablist">${Object.entries(TABS).map(([k, t]) => `<button role="tab" data-prov="${k}" aria-selected="${P === k}">${t}</button>`).join('')}</div>
+      ${dosTipos ? `<div class="lc-chips" style="margin-bottom:8px" role="group" aria-label="Propios o franquiciados">${[['todos', 'Total'], ['propio', 'Propios'], ['franquicia', 'Franquiciados']].map(([k, t]) => `<button data-tipo="${k}" aria-pressed="${F.modelo === k}">${t}</button>`).join('')}</div>` : ''}
       ${MP ? `<div class="lc-chips" style="margin-bottom:8px" role="group" aria-label="Marcas de ${esc(PROV[P])}">${[['cols', 'Desglose por marca'], ['mes', 'Total mes a mes'], ...Object.entries(MP)].map(([k, t]) => `<button data-marca="${k}" aria-pressed="${F.marca === k}">${esc(t)}</button>`).join('')}</div>` : ''}
       ${RL.barra(C, F, ctxL, all, { antes: RL.sel(C, 'cp-per', 'Periodo', F.per, PERIODOS) + (F.per === 'libre' ? RL.sel(C, 'cp-desde', 'Desde', d, optsMes) : '') + (F.per === 'q' ? RL.sel(C, 'cp-trim', 'Trimestre', d, optsQ) : F.per === 'curso' ? '' : RL.sel(C, 'cp-hasta', F.per === 'mes' ? 'Mes' : 'Hasta', h, optsMes)), extra: RL.sel(C, 'cp-ver', 'Ver por', F.ver, VERPOR) })}
       <details class="card rl-cov-card" style="margin-bottom:8px;padding:10px 14px" ${F.verMapa ? 'open' : ''}><summary style="cursor:pointer;font-size:13px"><b>Datos cargados</b> · ${ps.map((p) => `${esc(PROV[p])} hasta ${ultimo(p) >= 0 ? ixTxt(ultimo(p)) : '—'}`).join(' · ')}</summary>
@@ -284,7 +292,7 @@ export async function renderCompras(el, sid, ctx) {
       ${F.franq ? `<div class="sub" style="margin:0 0 10px;font-size:12.5px">Solo el franquiciado <b>${esc(F.franq)}</b>. <a href="#" id="cp-franq-x">Ver toda la red</a></div>` : ''}
       ${ocultos || F.verSinCompra ? `<div class="sub" style="margin:0 0 10px;font-size:12.5px">${F.verSinCompra ? `Se ven también los locales sin compras${P === 'todos' ? '' : ' de ' + esc(nomP)} en ${Y - 1} ni ${Y}.` : `${ocultos} ${ocultos === 1 ? 'local no sale porque no ha comprado' : 'locales no salen porque no han comprado'}${P === 'todos' ? '' : ' a ' + esc(nomP)} nada en ${Y - 1} ni en ${Y}.`} <a href="#" id="cp-sincompra">${F.verSinCompra ? 'Ocultarlos' : 'Mostrarlos'}</a></div>` : ''}
       <div class="rl-kpis">
-        <div><span>Compras · ${perTxt}</span><b>${eur(tA)}</b><small>${meses.length} ${meses.length === 1 ? 'mes' : 'meses'}</small></div>
+        <div><span>Compras · ${perTxt}</span><b>${eur(tA)}</b><small>${reparto || `${meses.length} ${meses.length === 1 ? 'mes' : 'meses'}`}</small></div>
         <div><span>Mismos meses de ${Y - 1}</span><b>${cB ? eur(cB) : '—'}</b>${cB ? `<small class="${cA < cB ? 'bad' : 'ok'}">${cA >= cB ? '+' : ''}${pct(cA / cB - 1)} (${eur(cA)} en ${Y})</small>` : '<small>sin meses comparables</small>'}</div>
         <div><span>Objetivo ${Y}</span><b>${conObj && tO ? eur(tO) : '—'}</b><small>${conObj ? (P === 'todos' ? 'suma de los proveedores' : 'anual') : mk ? `es del total de ${esc(PROV[P])}` : 'elige «Acumulado del año»'}</small></div>
         <div><span>Cumplimiento</span><b>${conObj && tO ? pct(tAO / tO) : '—'}</b>${conObj && tO ? `<small>al ritmo tocaría ${pct(ritmo)}</small>` : '<small>&nbsp;</small>'}</div>
@@ -305,6 +313,7 @@ export async function renderCompras(el, sid, ctx) {
     const mp = S('.rl-cov-card'); if (mp) mp.ontoggle = () => { F.verMapa = mp.open; };
     el.querySelectorAll('[data-prov]').forEach((b) => b.onclick = () => { F.prov = b.dataset.prov; F.sort = null; draw(); });
     el.querySelectorAll('[data-marca]').forEach((b) => b.onclick = () => { F.marca = b.dataset.marca; F.sort = null; draw(); });
+    el.querySelectorAll('[data-tipo]').forEach((b) => b.onclick = () => { ponTipo(b.dataset.tipo); draw(); });
     S('#cp-per').onchange = (e) => { F.per = e.target.value; if (F.per === 'libre' && F.desde == null) F.desde = h - (h % 12); draw(); };
     const ha = S('#cp-hasta'); if (ha) ha.onchange = (e) => { F.hasta = +e.target.value; draw(); };
     const tr_ = S('#cp-trim'); if (tr_) tr_.onchange = (e) => { F.trim = +e.target.value; draw(); };
@@ -312,7 +321,7 @@ export async function renderCompras(el, sid, ctx) {
     const fx = S('#cp-franq-x'); if (fx) fx.onclick = (e) => { e.preventDefault(); F.franq = null; draw(); };
     const sc = S('#cp-sincompra'); if (sc) sc.onclick = (e) => { e.preventDefault(); F.verSinCompra = !F.verSinCompra; draw(); };
     el.querySelectorAll('[data-verprov]').forEach((a) => a.onclick = (e) => { e.preventDefault(); F.prov = a.dataset.verprov; F.sort = null; draw(); });
-    el.querySelectorAll('tr[data-g]').forEach((tr) => tr.onclick = () => { if (F.ver === 'modelo') F.modelo = tr.dataset.g; else if (F.ver === 'franq') { const s = list.find((x) => x.grupo === tr.dataset.g); F.franq = s ? s.nombre : null; } else F.am = tr.dataset.g; F.ver = 'local'; F.sort = null; draw(); });
+    el.querySelectorAll('tr[data-g]').forEach((tr) => tr.onclick = () => { if (F.ver === 'modelo') ponTipo(tr.dataset.g); else if (F.ver === 'franq') { const s = list.find((x) => x.grupo === tr.dataset.g); F.franq = s ? s.nombre : null; } else F.am = tr.dataset.g; F.ver = 'local'; F.sort = null; draw(); });
     const de = S('#cp-desde'); if (de) de.onchange = (e) => { F.desde = +e.target.value; draw(); };
     el.querySelectorAll('tr[data-l]').forEach((tr) => tr.onclick = (e) => {
       if (e.target.closest('input,button')) return;
