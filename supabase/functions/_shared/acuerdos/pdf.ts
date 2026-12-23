@@ -24,7 +24,7 @@ export const fecha = (d: unknown) => {
 export const fechaHora = (d: unknown) => d ? new Date(String(d)).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
 
 export interface Acuerdo {
-  id: number; tipo: 'plan_pago' | 'bonificacion' | 'gestion_google'; numero?: string | null; local_nombre?: string | null;
+  id: number; tipo: 'plan_pago' | 'bonificacion' | 'gestion_google' | 'renovacion'; numero?: string | null; local_nombre?: string | null;
   franquiciado: Record<string, string>; datos: Record<string, any>; importe?: number | null; desde?: string | null; hasta?: string | null;
 }
 export interface Plantilla { titulo: string; cuerpo: string; version: number }
@@ -72,6 +72,8 @@ export function valores(a: Acuerdo, c: Compania): Record<string, string> {
     intereses: d.intereses || 'El aplazamiento no devenga intereses, salvo los de demora en caso de impago.',
     condiciones: d.condiciones || 'ninguna adicional',
     motivo: d.motivo || '', desde: fecha(a.desde), hasta: fecha(a.hasta),
+    // Lo que figura en el documento (el «motivo» del formulario es la justificación interna del área manager)
+    motivo_doc: d.motivo_doc || 'apoyar la actividad del Salón durante este periodo',
     bonificacion: d.porcentaje ? `un ${String(d.porcentaje).replace('.', ',')} %` : d.importe_mes ? `${eur(d.importe_mes)} al mes` : '',
   };
   for (const k of ['sociedad', 'cif', 'domicilio', 'representante', 'dni']) v['franquiciado.' + k] = f[k] || `[${k.toUpperCase()}]`;
@@ -103,6 +105,25 @@ export function valores(a: Acuerdo, c: Compania): Record<string, string> {
   v.entrada_texto = +d.entrada ? `un primer pago de ${eurosEnLetras(d.entrada)} (${eur(d.entrada)}) a la firma de este Acuerdo y el resto ` : '';
   v['franquiciado.iban'] = d.iban || '[IBAN]';
   v.jurisdiccion = d.jurisdiccion || c.ciudad || '[CIUDAD]';
+  if (a.tipo === 'renovacion') {
+    // Anexo de renovación del contrato de franquicia
+    const n = Math.max(1, Math.round(+d.duracion || 0));
+    const ini = d.inicio ? new Date(d.inicio + 'T12:00:00Z') : null;
+    const fin = d.fin || (ini ? new Date(Date.UTC(ini.getUTCFullYear() + n, ini.getUTCMonth(), ini.getUTCDate() - 1)).toISOString().slice(0, 10) : '');
+    const pct = (x: any) => `${String(x).replace('.', ',')} %`;
+    v.duracion = `${enLetras(n)} (${n}) ${n === 1 ? 'año' : 'años'}`;
+    v.inicio = d.inicio ? fecha(d.inicio) : '[FECHA DE INICIO]';
+    v.fin = fin ? fecha(fin) : '[FECHA DE FIN]';
+    v.royalty = d.royalty != null && d.royalty !== '' ? pct(d.royalty) : '[ROYALTY] %';
+    v.publicidad_texto = d.publicidad != null && d.publicidad !== '' ? `, y un canon de publicidad del ${pct(d.publicidad)}` : '';
+    const cuota = +d.cuota_renovacion || 0;
+    v.cuota_texto = cuota > 0
+      ? `El Franquiciado abonará al Franquiciador, en concepto de cuota de renovación, ${eurosEnLetras(cuota)} (${eur(cuota)}) más el IVA correspondiente, que se facturará a la firma de este Anexo.`
+      : 'La renovación no devenga cuota de renovación.';
+    v.bonificacion_texto = d.bonif_pct
+      ? `El Franquiciador concede al Franquiciado una bonificación del ${pct(d.bonif_pct)} sobre el canon de explotación${d.bonif_hasta ? ` hasta el ${fecha(d.bonif_hasta)}` : ''}. Finalizado ese periodo, se aplicará el canon del Pacto Segundo sin necesidad de aviso.`
+      : 'No se aplica ninguna bonificación sobre el canon de explotación.';
+  }
   if (a.tipo === 'gestion_google') {
     // Autorización de gestión de la ficha de Google
     const cuota = +d.cuota_mes || 0;
@@ -235,7 +256,8 @@ export async function documento(a: Acuerdo, pl: Plantilla, c: Compania, sobre?: 
     else if (t.startsWith('## ')) m.texto(t.slice(3), { negrita: true, tam: 10.5, antes: 8 });
     else m.texto(t, { antes: 5 });
   } };
-  pintar(pl.cuerpo);
+  // Texto ajustado a mano para este acuerdo (Jaime 23/12): sustituye al de la plantilla
+  pintar(String(a.datos?.texto || '').trim() ? a.datos.texto : pl.cuerpo);
   bloqueFirmas(m, a, c, v, sobre);
   if (anexo?.cuerpo?.trim()) { m.nueva(); pintar(anexo.cuerpo); }
   if (sobre?.id) for (const p of pdf.getPages()) p.drawText(ansi(`Synqalia · ID del documento: ${sobre.id}`), { x: M, y: A4[1] - 34, size: 7.5, font: m.reg, color: gris });
@@ -244,6 +266,12 @@ export async function documento(a: Acuerdo, pl: Plantilla, c: Compania, sobre?: 
   }
   m.pies();
   return pdf.save();
+}
+
+// Texto del documento con los datos ya puestos, para ajustarlo a mano. Las tablas se dejan como marcas.
+export function textoResuelto(a: Acuerdo, pl: Plantilla, c: Compania): string {
+  const v = valores(a, c);
+  return String(pl.cuerpo || '').replace(/\r/g, '').replace(/\{\{\s*([\w.]+)\s*\}\}/g, (x, k) => k.startsWith('tabla_') ? x : (v[k] ?? `[${k}]`));
 }
 
 export interface Evento { at: string; tipo: string; actor?: string | null; ip?: string | null; user_agent?: string | null; detalle?: any; hash: string; firmante?: string }

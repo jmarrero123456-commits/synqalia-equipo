@@ -72,11 +72,12 @@
     row.querySelectorAll('button').forEach((x) => { x.disabled = true; });
     const { error } = await window.__sb.rpc('obra_decidir', { p_item: id, p_decision: d, p_nota: nota || null });
     if (error) { row.querySelectorAll('button').forEach((x) => { x.disabled = false; }); window.alert('No se ha podido guardar: ' + error.message); return; }
-    cargar();
+    cargar(); window.dispatchEvent(new Event('sq-avisos-leidos')); // baja el número de la franja
   });
   function arranca() {
     if (!window.__sb || !document.querySelector('.in-day')) { setTimeout(arranca, 1500); return; }
     cargar();
+    window.addEventListener('sq-avisos', () => setTimeout(cargar, 600)); // decidida desde la franja
     clearInterval(timer); timer = setInterval(cargar, 5 * 60 * 1000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) cargar(); });
   }
