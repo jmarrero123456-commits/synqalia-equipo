@@ -63,11 +63,43 @@ async function companiaDe(company: string, datos: any, general: any, firm?: any)
   if (!cod) return { ...base, ...porTipo };
   const { data: s } = await db().from('grupo_sociedades').select('*').eq('company_id', company).eq('codigo', cod).maybeSingle();
   if (!s) return { ...base, ...porTipo };
-  // Ciudad del documento: la de Ajustes o, si no hay, la del domicilio de la sociedad («…, 08008 Barcelona»)
-  const ciudad = base.ciudad || (String(s.domicilio || '').match(/\b\d{5}\s+([^,]+?)\s*$/)?.[1] ?? '');
+  // Lugar de firma (Jaime 23/12): SIEMPRE la ciudad de la sociedad franquiciadora, la de su domicilio («…, 08008 Barcelona»)
+  const ultimo = String(s.domicilio || '').split(',').pop()!.trim();
+  const ciudad = (ultimo.match(/^\d{5}\s+(.+)$/)?.[1] || (/\d/.test(ultimo) ? '' : ultimo)).replace(/\s*\(.*\)\s*$/, '').trim() || base.ciudad || '';
   return { ...base, ciudad, nombre: s.nombre, cif: s.cif || '', domicilio: s.domicilio || '',
     ...(s.firmante ? { firmante: s.firmante, firmante_email: s.firmante_email, firmante_cargo: s.firmante_cargo } : {}), ...porTipo };
 }
+// Datos del franquiciado y del salón desde la ficha (Jaime 23/12): lo que el acuerdo tenga vacío se rellena con la etapa abierta
+// del salón (persona y empresa de Red), su dirección, la fecha del contrato y la sociedad franquiciadora. Nunca pisa lo escrito.
+async function completar(company: string, a: any) {
+  if (!a?.local_id) return a;
+  const vacio = (x: any) => x == null || String(x).trim() === '';
+  const { data: e } = await db().from('local_etapas').select('titular,cif,franquiciador,inicio_contrato,franq_persona_id,franq_empresa_id')
+    .eq('company_id', company).eq('local_id', +a.local_id).is('hasta', null).order('desde', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+  const ids = [e?.franq_persona_id, e?.franq_empresa_id].filter(Boolean);
+  const [{ data: its }, { data: l }, { data: ct }] = await Promise.all([
+    ids.length ? db().from('items').select('id,name,data').in('id', ids) : Promise.resolve({ data: [] as any[] }),
+    db().from('locales').select('nombre,direccion,num_local,cp,ciudad,provincia').eq('company_id', company).eq('id', +a.local_id).maybeSingle(),
+    db().from('contratos').select('fecha_firma,inicio').eq('company_id', company).eq('local_id', +a.local_id).eq('clase', 'franquicia')
+      .order('inicio', { ascending: false, nullsFirst: false }).limit(1),
+  ]);
+  const pe: any = (its || []).find((i: any) => i.id === e?.franq_persona_id) || null, em: any = (its || []).find((i: any) => i.id === e?.franq_empresa_id) || null;
+  const f = { ...(a.franquiciado || {}) }, d = { ...(a.datos || {}) };
+  const pon = (o: any, k: string, v: any) => { if (vacio(o[k]) && !vacio(v)) o[k] = String(v).trim(); };
+  if (vacio(f.tipo)) f.tipo = em ? 'sociedad' : pe ? 'fisica' : f.tipo;
+  pon(f, 'sociedad', f.tipo === 'fisica' ? (pe?.name || em?.name) : (em?.name || e?.titular));
+  if (f.tipo !== 'fisica') pon(f, 'cif', em?.data?.cif || e?.cif);
+  pon(f, 'domicilio', em?.data?.direccion);
+  pon(f, 'representante', pe?.name);
+  pon(f, 'email', pe?.data?.email || em?.data?.email);
+  pon(f, 'movil', pe?.data?.telefono || em?.data?.telefono);
+  const dir = l ? [l.direccion, l.num_local, [l.cp, l.ciudad].filter(Boolean).join(' '), l.provincia].filter((x) => !vacio(x)).join(', ') : '';
+  pon(d, 'salon_direccion', dir);
+  pon(d, 'contrato_fecha', ct?.[0]?.fecha_firma || ct?.[0]?.inicio || e?.inicio_contrato);
+  pon(d, 'franquiciador', e?.franquiciador);
+  return { ...a, franquiciado: f, datos: d };
+}
+
 // Acuerdo de gestión de la ficha de Google: guía de alta como última página y dirección a la que nos invitan (Locations › Ajustes)
 async function anexoDe(company: string, a: any) {
   if (a?.tipo !== 'gestion_google') return { a, anexo: null };
@@ -94,11 +126,13 @@ async function generar(id: number, company: string) {
   if (a.estado !== 'aprobado' || a.pdf_ref) return;
   const { data: pl } = await db().from('acuerdo_plantillas').select('titulo,cuerpo,version').eq('id', a.plantilla_id).single();
   const sobre: Sobre = { id: crypto.randomUUID().toUpperCase(), cajas: [] };
-  const ax = await anexoDe(a.company_id, a);
-  const bytes = await documento(ax.a as Acuerdo, pl!, await companiaDe(a.company_id, a.datos, aj.compania, aj.firmantes?.[a.tipo]), sobre, ax.anexo);
+  const ac = await completar(a.company_id, a);
+  const ax = await anexoDe(a.company_id, ac);
+  const bytes = await documento(ax.a as Acuerdo, pl!, await companiaDe(a.company_id, ax.a.datos, aj.compania, aj.firmantes?.[a.tipo]), sobre, ax.anexo);
   const sha = await sha256Hex(bytes);
   const ref = await almacenAcuerdos.guardar(a.company_id, a.id, 'documento', bytes);
-  await db().from('acuerdos').update({ pdf_ref: ref, pdf_sha256: sha, firma_cajas: sobre, updated_at: new Date().toISOString() }).eq('id', id);
+  // Se guardan también los datos del franquiciado traídos de la ficha: así salen ya en «Enviar a firmar»
+  await db().from('acuerdos').update({ pdf_ref: ref, pdf_sha256: sha, firma_cajas: sobre, franquiciado: ac.franquiciado, datos: ac.datos, updated_at: new Date().toISOString() }).eq('id', id);
   await evento(id, 'documento_generado', { actor: 'synqalia', detalle: { sha256: sha, plantilla_version: pl!.version, id_documento: sobre.id } });
   await db().rpc('acuerdo_aviso_sistema', { p_id: id, p_email: a.propuesto_por, p_titulo: 'Acuerdo listo para enviar a firmar',
     p_texto: `${a.numero} · ${a.franquiciado?.sociedad || ''}` });
@@ -382,8 +416,8 @@ async function interna(req: Request, b: any) {
     const id0 = +(b.acuerdo?.id || 0);
     const ok = u.rol === 'admin' || enLista(aj?.editores) || (id0 && await puedeVer(id0)) || await llevaLocal(b.acuerdo?.local_id);
     if (!ok) return json({ error: 'no_autorizado' }, 403);
-    const ax = await anexoDe(u.companyId, { ...b.acuerdo, id: 0, numero: null });
-    const bytes = await documento(ax.a as Acuerdo, pl, await companiaDe(u.companyId, b.acuerdo?.datos, aj?.compania, aj?.firmantes?.[b.acuerdo?.tipo]), undefined, ax.anexo);
+    const ax = await anexoDe(u.companyId, await completar(u.companyId, { ...b.acuerdo, id: 0, numero: null }));
+    const bytes = await documento(ax.a as Acuerdo, pl, await companiaDe(u.companyId, ax.a.datos, aj?.compania, aj?.firmantes?.[b.acuerdo?.tipo]), undefined, ax.anexo);
     return new Response(bytes, { headers: { ...cors, 'Content-Type': 'application/pdf' } });
   }
   if (b.op === 'texto') {
@@ -397,8 +431,8 @@ async function interna(req: Request, b: any) {
     // Siempre la plantilla activa del tipo: si Legal la ha mejorado, el texto a ajustar ya sale con la versión nueva
     const { data: pl } = await db().from('acuerdo_plantillas').select('titulo,cuerpo,version').eq('company_id', u.companyId).eq('tipo', a.tipo).eq('activa', true).order('version', { ascending: false }).limit(1).maybeSingle();
     if (!pl) return json({ error: 'sin_plantilla' }, 404);
-    const ax = await anexoDe(u.companyId, a);
-    return json({ texto: textoResuelto(ax.a as Acuerdo, pl, await companiaDe(u.companyId, a.datos, aj?.compania, aj?.firmantes?.[a.tipo])) });
+    const ax = await anexoDe(u.companyId, await completar(u.companyId, a));
+    return json({ texto: textoResuelto(ax.a as Acuerdo, pl, await companiaDe(u.companyId, ax.a.datos, aj?.compania, aj?.firmantes?.[a.tipo])) });
   }
   if (b.op === 'tick') return json({ hechos: await tick() });
   if (b.op === 'config') return json({ sms: smsDisponible() });
