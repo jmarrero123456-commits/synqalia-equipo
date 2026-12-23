@@ -7,6 +7,7 @@
      demás, el servidor (rpc mapa_salones) solo entrega nombre, marca, tipo, ciudad y posición.
    · Normas de Google Maps Platform: en el mapa, o junto a él, de Google solo puede salir la posición. Ni nota ni reseñas ni dirección.
    Portable: MapLibre (copia local en vendor/) y teselas abiertas OpenMapTiles. Para usar un servidor propio basta cambiar TESELAS. */
+import * as FB from './franq-buscar.js?v=1';
 const TESELAS = { datos: 'https://tiles.openfreemap.org/planet', letras: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf' };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -54,7 +55,7 @@ export async function situar(filas, sb, empresa, todas) {
 export const pasa = (r, P, sin) => (sin === 'sTipo' || !P.sTipo || r.tipo === P.sTipo) && (sin === 'sMarca' || !P.sMarca || r.marca === P.sMarca)
   && (sin === 'sAm' || !P.sAm || r.am === P.sAm) && (sin === 'sFr' || !P.sFr || r.fr === P.sFr) && (sin === 'sZo' || !P.sZo || r.zona === P.sZo)
   && (sin === 'sMio' || !P.sMio || !r.ajeno) && (sin === 'sEst' || !P.sEst || !r.ajeno && (P.sEst === 'falta' ? !['con', 'lec'].includes(r.est) : r.est === P.sEst))
-  && (!(P.sQ || '').trim() || [r.dni, r.nombre, r.ciudad, r.zona, r.marca, r.am, r.fr].join(' ').toLowerCase().includes(P.sQ.trim().toLowerCase()));
+  && FB.casa(P.sQ, [r.dni, r.nombre, r.ciudad, r.zona, r.marca, r.am, r.fr, r.fq]);
 
 // desplegables comunes a la lista y al mapa
 export function filtrosHtml(all, P, extra = '') {

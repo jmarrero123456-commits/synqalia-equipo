@@ -3,8 +3,8 @@
    de 4,5 sin gestionar este mes, salones con atención especial, compras por debajo del objetivo y contratos que vencen.
    Todo llega en una sola lectura (franq_resumen). El servidor decide qué salones ve cada uno; aquí solo se agrupa. */
 
-import * as RL from './red-lista.js?v=20261223am';
-import { trimTxt, abrirObjetivos } from './compras-objetivos.js?v=1';
+import * as RL from './red-lista.js?v=20261223fqb';
+import { trimTxt, abrirObjetivos } from './compras-objetivos.js?v=20261223fqb';
 
 let C;
 const esc = (s) => C.esc(s);

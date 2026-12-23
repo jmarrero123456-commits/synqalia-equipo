@@ -3,6 +3,8 @@
    con los mismos filtros (abiertos por defecto, propios/franquicias, área manager y buscador).
    Quién ve cada local lo decide el servidor (RLS con locales_visibles()). */
 
+import * as FB from './franq-buscar.js?v=1';
+
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 export const VIVOS = ['explotacion', 'apertura'];
 
@@ -54,11 +56,11 @@ export function css() {
 
 /* Locales que el usuario puede ver (RLS), con lo necesario para la lista. */
 export async function locales(C, empresa) {
-  const { data, error } = await C.sb.from('locales')
+  const [{ data, error }, fq] = await Promise.all([C.sb.from('locales')
     .select('id,dni,nombre,marca,propio,estado,ciudad,provincia,franquiciado,sociedad,responsable,responsable_email')
-    .eq('company_id', empresa).order('nombre').limit(5000);
+    .eq('company_id', empresa).order('nombre').limit(5000), FB.nombres(C, empresa)]);
   if (error) throw error;
-  return data || [];
+  return (data || []).map((l) => ({ ...l, fq: fq.get(l.id) || '' })); // fq: persona y empresa franquiciada, para buscar
 }
 
 /* Estado de los filtros, guardado por pantalla. fijo = 'propio' | 'franquicia' en los grupos de un solo modelo. */
@@ -85,12 +87,12 @@ export function contexto(C, all, fijo) {
 }
 
 export function pasa(l, F, extra) {
-  if (!l) return F.estado === 'todos' && F.modelo === 'todos' && !F.am && (!F.q || norm(extra || '').includes(norm(F.q)));
+  if (!l) return F.estado === 'todos' && F.modelo === 'todos' && !F.am && FB.casa(F.q, [extra]);
   if (F.modelo !== 'todos' && (F.modelo === 'propio') !== !!l.propio) return false;
   if (F.estado === 'vivos' && !VIVOS.includes(l.estado)) return false;
   if (F.estado === 'cerrado' && l.estado !== 'cerrado') return false;
   if (F.am && amDe(l) !== F.am) return false;
-  if (F.q && !norm([l.nombre, l.dni, l.ciudad, l.franquiciado, l.sociedad, l.responsable, l.marca, extra].join(' ')).includes(norm(F.q))) return false;
+  if (F.q && !FB.casa(F.q, [l.nombre, l.dni, l.ciudad, l.provincia, l.franquiciado, l.sociedad, l.responsable, l.marca, l.fq, extra])) return false;
   return true;
 }
 

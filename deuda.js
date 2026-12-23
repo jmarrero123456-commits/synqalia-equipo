@@ -5,8 +5,9 @@
    La deuda vencida se enseña siempre sin lo que está en plan de pagos (deuda_neta). Situación, Evolución y Grupos: deuda-situacion.js.
    La ficha del local muestra la deuda de ese salón. Quién ve qué lo decide el servidor (RLS). */
 
-import * as RL from './red-lista.js?v=20261223am';
-import * as DS from './deuda-situacion.js?v=20261223mes';
+import * as FB from './franq-buscar.js?v=1';
+import * as RL from './red-lista.js?v=20261223fqb';
+import * as DS from './deuda-situacion.js?v=20261223fqb';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -128,7 +129,7 @@ async function renderSalones(el, sid, tabs, pon) {
   const franqs = [...new Map(cur.filter((a) => a.persona).map((a) => [clave(a.persona), a.persona])).entries()].sort((a, z) => a[1].localeCompare(z[1]));
   const draw = () => {
     let list = cur.filter((a) => (!F.fr || clave(a.persona) === F.fr) && (F.solo !== 'deuda' || a.deuda_vencida > 0 || a.total_pendiente > 0 || (F.fr && a.deuda_vencida)) && (F.solo !== 'sinlocal' || !a.local_id)
-      && (a.local_id ? RL.pasa(L.get(a.local_id), { ...F, modelo: 'todos' }, a.codigo + ' ' + (a.franquiciado || '') + ' ' + (a.persona || '')) : !F.am && (!F.q || norm([a.salon, a.franquiciado, a.persona, a.codigo].join(' ')).includes(norm(F.q)))));
+      && (a.local_id ? RL.pasa(L.get(a.local_id), { ...F, modelo: 'todos' }, a.codigo + ' ' + (a.franquiciado || '') + ' ' + (a.persona || '')) : !F.am && FB.casa(F.q, [a.salon, a.franquiciado, a.persona, a.codigo])));
     const pv = (a) => (prev ? de(a.k, prev.id)?.deuda_vencida || 0 : null);
     list = RL.ordenar(list, F, (a, k) => (k === 'dni' ? L.get(a.local_id)?.dni || a.codigo : k === 'local' ? L.get(a.local_id)?.nombre || a.salon : k === 'manos' ? G[a.local_id]?.en_manos_de || '' : k === 'delta' ? (pv(a) == null ? 0 : a.deuda_vencida - pv(a)) : a[k]));
     if (!F.sort) list.sort((a, z) => z.deuda_vencida - a.deuda_vencida || z.total_pendiente - a.total_pendiente);

@@ -220,6 +220,7 @@ button:disabled{opacity:.5;cursor:default}
 <script type="module">
 import { instalar as ordenarTablas } from './ordenar.js?v=3'; ordenarTablas();
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { casa } from './franq-buscar.js?v=1';
 import { informeHtml } from './resenas-informe.js?v=20261222a4';
 const sb = createClient('https://bijxbyoahhbvvegvwrlu.supabase.co', 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6', window.__sqSbOpts || {});
 // «Ver como»: la página se ve con la identidad de esa persona, solo en lectura (igual que en Equipo)
@@ -470,6 +471,25 @@ function formulario(a, pre = {}) {
   // Salón desde la ficha única del local: al elegirlo se rellenan sociedad, CIF y tercero X3 de la etapa abierta
   let localId = a?.local_id || null, LOCS = [];
   let tBus = null;
+  // La función de la base de datos busca por salón, ID, sociedad y X3. Por la persona o la empresa franquiciada se busca aquí,
+  // con lo que la base de datos deja ver a cada uno (sus salones); sin acentos ni mayúsculas.
+  let pFq = null;
+  const franqs = () => (pFq ||= (async () => {
+    const { data: et } = await sb.from('local_etapas').select('local_id,franq_persona_id,franq_empresa_id').is('hasta', null).or('franq_persona_id.not.is.null,franq_empresa_id.not.is.null').limit(5000);
+    const uno = (k) => [...new Set((et || []).map((e) => e[k]).filter(Boolean))], trozos = (a) => Array.from({ length: Math.ceil(a.length / 200) }, (_, i) => a.slice(i * 200, i * 200 + 200));
+    const lee = async (t, cols, ids) => (await Promise.all(trozos(ids).map((x) => sb.from(t).select(cols).in('id', x)))).flatMap((r) => r.data || []);
+    const [it, lo] = await Promise.all([lee('items', 'id,name', [...new Set([...uno('franq_persona_id'), ...uno('franq_empresa_id')])]), lee('locales', 'id,dni', uno('local_id'))]);
+    const N = new Map(it.map((i) => [i.id, i.name])), D = new Map(lo.map((l) => [l.id, l.dni]));
+    return (et || []).map((e) => ({ dni: D.get(e.local_id), persona: N.get(e.franq_persona_id) || '', empresa: N.get(e.franq_empresa_id) || '' })).filter((x) => x.dni);
+  })().catch(() => { pFq = null; return []; }));
+  let nBus = 0;
+  const buscaLocales = async (q) => {
+    const [{ data }, fr] = await Promise.all([sb.rpc('acuerdo_buscar_locales', { p_q: q }), q.length > 2 ? franqs() : []]);
+    const ya = new Set((data || []).map((l) => l.dni)), P = new Map(fr.map((x) => [x.dni, x.persona]));
+    const mas = await Promise.all(fr.filter((x) => !ya.has(x.dni) && casa(q, [x.persona, x.empresa])).slice(0, 12)
+      .map(async (x) => ((await sb.rpc('acuerdo_buscar_locales', { p_q: x.dni })).data || []).find((l) => l.dni === x.dni)));
+    return [...mas.filter(Boolean), ...(data || [])].map((l) => ({ ...l, persona: P.get(l.dni) || '' }));
+  };
   $('#local').oninput = () => {
     localId = null; clearTimeout(tBus);
     const q = $('#local').value.trim();
@@ -486,8 +506,12 @@ function formulario(a, pre = {}) {
       return;
     }
     tBus = setTimeout(async () => {
-      const { data } = await sb.rpc('acuerdo_buscar_locales', { p_q: q }); LOCS = data || [];
-      $('#dl-loc').innerHTML = LOCS.map((l) => `<option value="${esc(etiqueta(l))}">${esc(l.sociedad || '')}${l.tercero_x3 ? ' · X3 ' + esc(l.tercero_x3) : ''}</option>`).join('');
+      const n = ++nBus, r = await buscaLocales(q); if (n !== nBus || !$('#local')) return; LOCS = r;
+      $('#dl-loc').innerHTML = LOCS.map((l) => {
+        const v = etiqueta(l), t = [l.persona, l.sociedad, l.tercero_x3 && 'X3 ' + l.tercero_x3].filter(Boolean).join(' · ');
+        // el navegador esconde las opciones que no llevan lo escrito tal cual (p. ej. sin tilde): se le añade delante
+        return `<option value="${esc(v)}">${esc((v + ' ' + t).toLowerCase().includes(q.toLowerCase()) ? t : q + ' · ' + t)}</option>`;
+      }).join('');
     }, 250);
   };
   if (!a && pre.dni) (async () => {

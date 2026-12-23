@@ -2,6 +2,8 @@
    Propuesta = lo comprado en el mismo trimestre del año anterior, con el crecimiento que se elija. Hasta que el
    administrador la aprueba no hay objetivo y, por tanto, no hay alarma en el Resumen de Franquicias. */
 
+import * as FB from './franq-buscar.js?v=1';
+
 let C;
 const esc = (s) => C.esc(s);
 const NF = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0, useGrouping: 'always' });
@@ -46,9 +48,14 @@ export async function renderObjetivos(el, sid, ctx, volver) {
     for (const f of filas) { const r = D.filas.find((x) => x.clave === f.clave); if (r) r.objetivo = f.importe > 0 ? f.importe : null; }
     return true;
   };
+  // Persona, empresa y titular de los salones de cada franquiciado, para el buscador. Llega por detrás: la pantalla no espera.
+  const nomFr = new Map();
+  Promise.all([C.sb.rpc('franq_resumen'), FB.nombres(C, C.S.me?.company_id || 'provalliance')]).then(([{ data: R }, fq]) => {
+    for (const l of R?.locales || []) nomFr.set(l.clave, [nomFr.get(l.clave), l.nombre, l.franq, fq.get(l.id)].filter(Boolean).join(' '));
+    const i = el.querySelector('#co-q'); if (F.q && i && !el.querySelector('[data-c]:focus')) { const f = document.activeElement === i; draw(); if (f) { const q = el.querySelector('#co-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
+  }).catch(() => {});
   const draw = () => {
-    const n = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    const lista = D.filas.filter((r) => !F.q || n(r.nombre).includes(n(F.q)));
+    const lista = D.filas.filter((r) => FB.casa(F.q, [r.nombre, nomFr.get(r.clave)]));
     const pend = faltaBase.length ? [] : D.filas.filter((r) => r.objetivo == null && +r.base >= MIN);
     const aprob = D.filas.filter((r) => r.objetivo != null);
     const estado = (r) => {
@@ -62,7 +69,7 @@ export async function renderObjetivos(el, sid, ctx, volver) {
     };
     el.innerHTML = `<div class="page">${cabecera(`${esc(PROV[F.prov])} · ${trimTxt(F.anio, F.trim)} · ${aprob.length} aprobados`, `<button class="btn" id="co-v">← Volver a Compras</button>${pend.length ? `<button class="btn primary" id="co-ok">Aprobar los ${pend.length} propuestos</button>` : ''}`)}
       <style>.fr-p2{display:inline-block;margin:1px 4px 1px 0;padding:1px 8px;border-radius:999px;font-size:12.5px;font-weight:600;background:var(--soft);color:var(--muted);white-space:nowrap}.fr-p2.ok{background:color-mix(in srgb,var(--ok) 13%,var(--panel));color:var(--ok)}.fr-p2.warn{background:color-mix(in srgb,var(--warn) 14%,var(--panel));color:color-mix(in srgb,var(--warn) 82%,var(--ink))}.fr-p2.bad{background:color-mix(in srgb,var(--bad) 12%,var(--panel));color:var(--bad)}.co-t small{display:block;color:var(--muted);font-size:12px}.co-t .input{width:120px;text-align:right}</style>
-      <div class="rl-bar"><label class="rl-f rl-q"><span>Buscar</span><input class="input" id="co-q" placeholder="Franquiciado" value="${esc(F.q)}"></label>${sel('co-p', 'Proveedor', F.prov, Object.entries(PROV))}${sel('co-t', 'Trimestre', elegido, trims)}${sel('co-g', 'Crecimiento', F.g, [[0, 'Igual que el año anterior'], [3, '+3 %'], [5, '+5 %'], [10, '+10 %']])}</div>
+      <div class="rl-bar"><label class="rl-f rl-q"><span>Buscar</span><input class="input" id="co-q" placeholder="Franquiciado, empresa o salón" value="${esc(F.q)}"></label>${sel('co-p', 'Proveedor', F.prov, Object.entries(PROV))}${sel('co-t', 'Trimestre', elegido, trims)}${sel('co-g', 'Crecimiento', F.g, [[0, 'Igual que el año anterior'], [3, '+3 %'], [5, '+5 %'], [10, '+10 %']])}</div>
       <p class="sub" style="margin:0 0 8px">Se propone lo comprado en el mismo trimestre de ${F.anio - 1}. Hasta que lo apruebas no hay alarma. Si escribes un importe, ese objetivo queda aprobado; si lo borras, deja de tenerlo.</p>
       ${faltaBase.length && D.filas.length ? `<div class="rl-aviso">Falta por cargar ${esc(faltaBase.join(', '))}: la propuesta se quedaría corta, así que no se propone nada. Puedes escribir los objetivos a mano.</div>` : ''}
       ${cerrado && !faltaMes.length ? '<div class="rl-aviso">Este trimestre ya está cerrado y cargado: al aprobar, las alarmas salen en el Resumen si es el último trimestre completo de este proveedor.</div>' : cerrado && D.filas.length ? `<div class="rl-aviso">Falta por cargar ${esc(faltaMes.join(', '))}: hasta entonces este trimestre no da alarmas.</div>` : ''}

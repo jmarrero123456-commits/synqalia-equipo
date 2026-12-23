@@ -7,7 +7,8 @@
    - Recursos (formadores), Salones y encargados (contactos de cada local), Horas para RRHH y Permisos.
    A quién va dirigida una formación: propios/franquicias, marcas, zonas, área managers y salones sueltos, sobre los locales
    de Synqalia en explotación (no hay otra lista de salones). Quién ve y hace qué lo decide la base de datos (edu_rol). */
-import * as RL from './red-lista.js?v=20261223am';
+import * as FB from './franq-buscar.js?v=1';
+import * as RL from './red-lista.js?v=20261223fqb';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -210,16 +211,17 @@ async function cargar(force) {
   E.rol = rol || 'none';
   if (E.rol === 'none') { E.t = Date.now(); return; }
   const desde = iso(new Date(hoy0().getFullYear() - 1, hoy0().getMonth(), 1));
-  const [res, sal, ses, ins, notas] = await Promise.all([
+  const [res, sal, ses, ins, notas, fq] = await Promise.all([
     todas(() => sb.from('edu_recursos').select('*').order('orden')),
     sb.rpc('edu_salones'),
     todas(() => sb.from('edu_sesiones').select('*').gte('fin', desde).order('inicio')),
     todas(() => sb.from('edu_inscripciones').select('*').neq('estado', 'cancelado').order('created_at')),
     todas(() => sb.from('edu_notas').select('*').order('created_at')),
+    FB.nombres(C, EMPRESA()),
   ]);
   if (sal.error) throw sal.error;
   E.RES = res.sort((a, b) => (a.tipo === 'propio' ? 0 : 1) - (b.tipo === 'propio' ? 0 : 1) || a.orden - b.orden || nombreR(a).localeCompare(nombreR(b)));
-  E.SAL = (sal.data || []).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  E.SAL = (sal.data || []).map((l) => ({ ...l, fq: fq.get(l.id) || '' })).sort((a, b) => a.nombre.localeCompare(b.nombre));
   E.salById = Object.fromEntries(E.SAL.map((l) => [l.id, l]));
   E.amNombre = {}; E.SAL.forEach((l) => { if (l.am_email) E.amNombre[l.am_email] = l.am_nombre || l.am_email; });
   const porS = {}; ins.forEach((e) => (porS[e.sesion_id] ||= []).push(e));
@@ -827,13 +829,13 @@ function plantillaRecursos() {
 
 /* =================== SALONES Y ENCARGADOS =================== */
 function vSalones(el) {
-  const f = E.salF, qq = E.salQ.toLowerCase();
-  const list = E.SAL.filter((l) => (!qq || [l.nombre, l.dni, l.marca, l.am_nombre, l.encargado, l.encargado_email].join(' ').toLowerCase().includes(qq))
+  const f = E.salF;
+  const list = E.SAL.filter((l) => FB.casa(E.salQ, [l.nombre, l.dni, l.marca, l.am_nombre, l.encargado, l.encargado_email, l.fq])
     && (!f.marca || l.marca === f.marca) && (!f.zona || l.zona === f.zona) && (!f.modelo || (f.modelo === 'propio') === l.propio)
     && (!f.contacto || (f.contacto === 'sin' ? !l.encargado_email : !!l.encargado_email)));
   const sin = E.SAL.filter((l) => !l.encargado_email).length;
   el.innerHTML = `<p class="ed-intro">Los salones son los locales de Synqalia en explotación (ficha del local). Aquí solo se añade el encargado/a de cada salón y su email, que recibe las convocatorias junto con su área manager.</p>
-  <div class="rl-bar"><label class="rl-f rl-q"><span>Buscar</span><input class="input" id="ed-sq" value="${esc(E.salQ)}" placeholder="Salón, ID de salón, AM, encargado…"></label>
+  <div class="rl-bar"><label class="rl-f rl-q"><span>Buscar</span><input class="input" id="ed-sq" value="${esc(E.salQ)}" placeholder="Salón, franquiciado, AM, encargado…"></label>
     ${sel('ed-sm', 'Marca', f.marca, [['', 'Todas'], ...marcas().map((m) => [m, m])])}${sel('ed-sz', 'Zona', f.zona, [['', 'Todas'], ...zonas().map((z) => [z, z])])}
     ${sel('ed-so', 'Tipo', f.modelo, [['', 'Propios y franquicias'], ['propio', 'Propios'], ['franquicia', 'Franquicias']])}
     ${sel('ed-sc', 'Encargado', f.contacto, [['', 'Todos'], ['sin', `Sin email (${sin})`], ['con', 'Con email']])}

@@ -4,8 +4,9 @@
    - Cierres mensuales (cifras de Maxneo, importadas de Excel sin API) con el comentario del AM.
    Todo cuelga del local (local_id). Quién ve y escribe lo decide el servidor (local_ve / red_permisos «historial»).
    Fotos por lib/storage (bucket privado «red», enlaces firmados que caducan). */
+import * as FB from './franq-buscar.js?v=1';
 import { redStorage, isRedRef } from './storage.js?v=20261222t';
-import { abrirSeguimiento, editarPreguntas, nota1, colorNota, porBloques } from './seguimiento-form.js?v=20261223deu';
+import { abrirSeguimiento, editarPreguntas, nota1, colorNota, porBloques } from './seguimiento-form.js?v=20261223fqb';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -159,6 +160,7 @@ export async function renderSeguimiento(el, sid, ctx) {
   const locs = vivos.filter((l) => !F.am || amKey(l) === F.am);
   const ids = locs.map((l) => l.id);
   const sel = async (t, cols, f) => { const out = []; for (let i = 0; i < ids.length; i += 150) { let q = sb.from(t).select(cols).eq('company_id', co).in('local_id', ids.slice(i, i + 150)); q = f ? f(q) : q; const { data } = await q; out.push(...(data || [])); } return out; };
+  const pFq = FB.nombres(C, co);
   const [ci, vi, ac, de, cp] = ids.length ? await Promise.all([
     sel('local_cierres', 'id,local_id,mes,ventas,clientes,ticket_medio,comentario', (q) => q.in('mes', [m, m1])),
     sel('local_visitas', 'id,local_id,tipo,fecha,mes,nota,como', (q) => q.eq('estado', 'cerrada').order('fecha', { ascending: false })),
@@ -166,6 +168,7 @@ export async function renderSeguimiento(el, sid, ctx) {
     sel('deuda_salon', 'local_id,fecha_corte,deuda_vencida:deuda_neta', (q) => q.order('fecha_corte', { ascending: false })),
     sel('compras_mes', 'local_id,mes,importe,proveedor', (q) => q.eq('proveedor', 'central').in('mes', [m, m1])),
   ]) : [[], [], [], [], []];
+  const fq = await pFq;
   const g = (arr, id) => arr.filter((x) => x.local_id === id);
   // Área managers: los que llevan algún salón abierto (con o sin usuario en Synqalia), según el modelo elegido.
   const amMap = new Map(); vivos.forEach((l) => { const k = amKey(l); if (!amMap.has(k)) amMap.set(k, [k === '-' ? 'Sin asignar' : l.responsable || l.responsable_email, 0, !l.responsable_email && k !== '-']); amMap.get(k)[1]++; });
@@ -182,9 +185,8 @@ export async function renderSeguimiento(el, sid, ctx) {
   const hechas = todas.filter((x) => x.rev).length;
   const nuevo = (o) => abrirSeguimiento(C, { locales: vivos, hecho: () => renderSeguimiento(el, sid, C), ...o }).catch((e) => C.err(e));
   const draw = () => {
-    const q = norm(F.q);
     const col = SG_COLS.find(([k]) => k === F.orden) || SG_COLS[0]; const get = col[3];
-    const filas = todas.filter((x) => !q || norm([x.l.nombre, x.l.dni, x.l.marca, x.l.ciudad, x.l.provincia, x.l.responsable].join(' ')).includes(q))
+    const filas = todas.filter((x) => FB.casa(F.q, [x.l.nombre, x.l.dni, x.l.marca, x.l.ciudad, x.l.provincia, x.l.responsable, x.l.franquiciado, x.l.sociedad, fq.get(x.l.id)]))
       .sort((a, z) => { const va = get(a); const vz = get(z); if (va == null || va === '') return vz == null || vz === '' ? 0 : 1; if (vz == null || vz === '') return -1; return (typeof va === 'number' && typeof vz === 'number' ? va - vz : String(va).localeCompare(String(vz), 'es', { numeric: true })) * F.dir; });
     const cell = (k, x) => {
       switch (k) {
@@ -217,7 +219,7 @@ export async function renderSeguimiento(el, sid, ctx) {
       <input class="input" type="month" id="sg-mes" value="${m.slice(0, 7)}" style="width:auto">
       ${isAdmin() ? `<select class="input" id="sg-am" style="width:auto"><option value="">Todos los área managers</option>${ams.map(([k, [n, cnt, sinUsr]]) => `<option value="${esc(k)}" ${k === F.am ? 'selected' : ''}>${esc(n)} (${cnt})${sinUsr ? ' · sin usuario' : ''}</option>`).join('')}</select>` : ''}
       <select class="input" id="sg-mod" aria-label="Tipo de salón" style="width:auto">${[['', 'Propios y franquicias'], ['propio', 'Propios'], ['franquicia', 'Franquicias']].map(([k, t]) => `<option value="${k}" ${(F.modelo || '') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
-      <input class="input" id="sg-q" placeholder="Buscar salón, marca, ciudad…" value="${esc(F.q || '')}" style="max-width:220px">
+      <input class="input" id="sg-q" placeholder="Buscar salón, franquiciado, ciudad…" value="${esc(F.q || '')}" style="max-width:220px">
       <details class="sg-colsel" style="position:relative"><summary class="btn" style="list-style:none">Columnas</summary>
         <div style="position:absolute;z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:grid;gap:4px;min-width:200px;box-shadow:0 6px 20px rgba(0,0,0,.12)">
         ${SG_COLS.map(([k, t]) => `<label style="display:flex;gap:6px;font-size:13px"><input type="checkbox" data-col="${k}" ${vis.includes(k) ? 'checked' : ''} ${k === 'salon' ? 'disabled' : ''}> ${esc(t)}</label>`).join('')}
