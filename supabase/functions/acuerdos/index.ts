@@ -134,7 +134,7 @@ async function generar(id: number, company: string) {
   // Se guardan también los datos del franquiciado traídos de la ficha: así salen ya en «Enviar a firmar»
   await db().from('acuerdos').update({ pdf_ref: ref, pdf_sha256: sha, firma_cajas: sobre, franquiciado: ac.franquiciado, datos: ac.datos, updated_at: new Date().toISOString() }).eq('id', id);
   await evento(id, 'documento_generado', { actor: 'synqalia', detalle: { sha256: sha, plantilla_version: pl!.version, id_documento: sobre.id } });
-  await db().rpc('acuerdo_aviso_sistema', { p_id: id, p_email: a.propuesto_por, p_titulo: 'Acuerdo listo para enviar a firmar',
+  if (!a.datos?.prueba) await db().rpc('acuerdo_aviso_sistema', { p_id: id, p_email: a.propuesto_por, p_titulo: 'Acuerdo listo para enviar a firmar',
     p_texto: `${a.numero} · ${a.franquiciado?.sociedad || ''}` });
 }
 
@@ -204,8 +204,9 @@ async function cerrar(id: number, company: string) {
   await enviarCorreo(rem, { para: fs.map((f: any) => f.email), asunto: `Firmado: ${doc}`, adjuntos: adj,
     html: marco('Documento firmado por todas las partes', resumen + '<p>Te adjuntamos el documento firmado con su hoja de evidencias. Guárdalo para tus registros.</p>') });
   // 2) Jurídico y financiero, para su conocimiento
-  const internos = [...new Set([...(aj.juridico || []), ...(aj.financiero || [])].map((x: string) => x.toLowerCase()))];
-  if (a.tipo === 'gestion_google') {
+  // Copia de prueba: el firmado solo va a quienes firman
+  const internos = a.datos?.prueba ? [] : [...new Set([...(aj.juridico || []), ...(aj.financiero || [])].map((x: string) => x.toLowerCase()))];
+  if (a.datos?.prueba) { /* nada más */ } else if (a.tipo === 'gestion_google') {
     // Legal: acuerdo nuevo · Financiero: alta del giro mensual
     const d = a.datos || {};
     const enlace = `<p>También está en Synqalia: <a href="${APP}/acuerdos.html?id=${a.id}">abrir el acuerdo</a>.</p>`;
@@ -223,7 +224,7 @@ async function cerrar(id: number, company: string) {
   }
   await db().from('acuerdos').update({ estado: 'firmado', enviado_a: internos, updated_at: new Date().toISOString() }).eq('id', id);
   await evento(id, 'firmado_completo', { actor: 'synqalia', detalle: { enviado_a: internos } });
-  await db().rpc('acuerdo_tras_firma', { p_id: id });
+  if (!a.datos?.prueba) await db().rpc('acuerdo_tras_firma', { p_id: id });
 }
 
 async function mantenimiento() {
