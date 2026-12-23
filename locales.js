@@ -301,7 +301,8 @@ export async function renderFicha(el, id, ctx) {
   if (!l.propio && actual?.modelo === 'franquicia') tabs.push(['franquiciado', 'Franquiciado']);
   if (l.propio && (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL))) tabs.push(['cuenta', 'Dashboard']);
   if (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL)) tabs.push(['google', 'Google']);
-  if (!l.propio && actual?.modelo === 'franquicia' && (isAdmin() || llevaLocal)) tabs.push(['explota', 'Cuenta de explotación']);
+  // De momento solo la ve el administrador (Jaime, 23/12/2026). Para abrirla a quien lleva el salón: (isAdmin() || llevaLocal)
+  if (!l.propio && actual?.modelo === 'franquicia' && isAdmin()) tabs.push(['explota', 'Cuenta de explotación']);
   tabs.push(['historial', 'Historial'], ['expedientes', `Expedientes (${items.length + xima.length})`]);
   if (!l.propio && (puede.has('deuda') || isAdmin())) tabs.push(['deuda', 'Deuda']);
   if (!l.propio && (isAdmin() || llevaLocal || puede.has('deuda'))) tabs.push(['acuerdos', 'Acuerdos']);
