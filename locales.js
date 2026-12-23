@@ -10,7 +10,7 @@ import * as GR from './resenas.js?v=20261222am';
 import * as RL from './red-lista.js?v=20261223am';
 import * as LX from './locales-exportar.js?v=1';
 import * as CT from './contratos.js?v=20261222esp';
-import * as FQ from './franquiciado.js?v=20261222fc';
+import * as FQ from './franquiciado.js?v=20261223nif';
 /* Synqalia · Red · Ficha única del local
    Cada local físico tiene un ID de salón fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
    titular y quién lo lleva), códigos en otros sistemas, interacciones y fichas enlazadas (obras, Expansión).
@@ -354,7 +354,7 @@ export async function renderFicha(el, id, ctx) {
       ${!l.propio && actual ? `<label>Franquiciador (empresa del grupo del contrato)${puede.has('etapas') || isAdmin() ? `<select class="input" id="lc-franq"><option value="">— Sin indicar —</option>${SOCS.map((x) => `<option value="${esc(x.codigo)}" ${x.codigo === actual.franquiciador ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select>` : `<span class="v">${esc(socNom(actual.franquiciador))}</span>`}</label>` : ''}
       ${!l.propio && actual ? `<label>Fin del contrato de franquicia${puede.has('etapas') || isAdmin() ? `<input class="input" type="date" id="lc-fincto" value="${esc(actual.fin_contrato || '')}">` : `<span class="v">${actual.fin_contrato ? esc(fd(actual.fin_contrato)) : ''}</span>`}${venceTag(actual.fin_contrato, actual.contrato_nota) ? `<span>${venceTag(actual.fin_contrato, actual.contrato_nota)}</span>` : ''}${actual.inicio_contrato ? `<small>Firmado el ${esc(fd(actual.inicio_contrato))}</small>` : ''}</label>` : ''}
       ${actual?.tercero_x3 ? `<label>Tercero X3 facturado (cliente)<span class="v">${esc(actual.tercero_x3)}</span></label>` : ''}
-      ${actual?.cif ? `<label>CIF<span class="v">${esc(actual.cif)}</span></label>` : ''}
+      ${actual?.cif ? `<label>CIF / NIF / NIE<span class="v">${esc(actual.cif)}</span></label>` : ''}
       ${l.datos?.lfl ? `<label>LFL / CL / OP<span class="v">${esc(l.datos.lfl)}</span></label>` : ''}
     </div>${l.datos?.nota ? `<p class="sub" style="margin-top:10px;white-space:pre-wrap">${esc(l.datos.nota)}</p>` : ''}
     <p class="sub" style="margin-top:10px">Para cambiar marca, modelo, titular o quién lo lleva, se abre una etapa nueva en Historial: así el local guarda todo su recorrido.</p></div>

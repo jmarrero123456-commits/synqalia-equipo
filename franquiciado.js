@@ -2,6 +2,8 @@
    Los datos son las fichas de Personas y Empresas enlazadas a la etapa abierta del local (local_etapas.franq_*).
    Quién los ve lo decide el servidor (local_franquiciado → local_ve): un área manager, solo los de sus locales. */
 
+import { limpiaNif, tipoNif } from './nif.js?v=20261223nif';
+
 const limpia = (t) => { const s = String(t || '').trim(); const d = s.replace(/[^\d+]/g, ''); return d.replace(/\D/g, '').length >= 6 ? d : ''; };
 const telHtml = (t, esc) => (limpia(t) ? `<a href="tel:${esc(limpia(t))}">${esc(t)}</a>` : esc(t || ''));
 const mailHtml = (m, esc) => (/^[^@\s]+@[^@\s]+$/.test(m || '') ? `<a href="mailto:${encodeURIComponent(m).replace('%40', '@')}">${esc(m)}</a>` : esc(m || ''));
@@ -22,7 +24,7 @@ export function cabHtml(f, l, C) {
 }
 
 /* Qué le falta por completar a la ficha de un salón abierto (Jaime 22/12). Cada aviso lleva a la pestaña donde se rellena.
-   A un autónomo no se le pide CIF, ni código postal a un local de fuera de España. */
+   A un autónomo no se le reclama el NIF, ni código postal a un local de fuera de España. */
 export function faltan(f, l, franquicia) {
   if (l.estado !== 'explotacion') return [];
   const p = f?.persona, e = f?.empresa, x = [], es = !l.pais || l.pais === 'España';
@@ -35,7 +37,7 @@ export function faltan(f, l, franquicia) {
       if (!p?.email && !e?.email) fq('el correo del franquiciado');
     }
     if (!e) fq('la empresa');
-    else if (es && !e.cif && !e.autonomo) fq('el CIF de la empresa');
+    else if (es && !e.cif && !e.autonomo) fq('el CIF, NIF o NIE');
   }
   if (!l.direccion) sal('la dirección del salón');
   if (es && !l.cp) sal('el código postal');
@@ -60,9 +62,10 @@ function avisoHtml(x, tab, edita, C) {
 
 export function fichaHtml(f, l, { edita, enlaza }, C) {
   const esc = C.esc;
-  // t: 'p' persona u otro contacto (se puede escribir el nombre completo), 'e' empresa (CIF)
+  // t: 'p' persona u otro contacto (se puede escribir el nombre completo), 'e' empresa (CIF, NIF o NIE de quien contrata)
+  const es = !l.pais || l.pais === 'España';
   const contacto = (x, t) => (edita
-    ? `<form class="lc-grid" data-fqc="${x.id}">${t === 'p' ? `<label>Nombre y apellidos<input class="input" name="nombre" autocomplete="off" required value="${esc(x.nombre || '')}"></label>` : ''}${t === 'e' && !x.autonomo ? `<label>CIF<input class="input" name="cif" autocomplete="off" value="${esc(x.cif || '')}" placeholder="Sin CIF"></label>` : ''}<label>Teléfono<input class="input" name="telefono" type="tel" autocomplete="off" value="${esc(x.telefono || '')}" placeholder="Sin teléfono"></label>
+    ? `<form class="lc-grid" data-fqc="${x.id}">${t === 'p' ? `<label>Nombre y apellidos<input class="input" name="nombre" autocomplete="off" required value="${esc(x.nombre || '')}"></label>` : ''}${t === 'e' ? `<label>CIF / NIF / NIE<input class="input" name="cif" autocomplete="off" value="${esc(x.cif || '')}" data-antes="${esc(x.cif || '')}" ${es ? 'data-es' : ''} ${x.autonomo ? 'data-auto' : ''} placeholder="Sin CIF, NIF o NIE"></label>` : ''}<label>Teléfono<input class="input" name="telefono" type="tel" autocomplete="off" value="${esc(x.telefono || '')}" placeholder="Sin teléfono"></label>
         <label>Correo<input class="input" name="email" type="email" autocomplete="off" value="${esc(x.email || '')}" placeholder="Sin correo"></label>
         <div style="align-self:end"><button class="btn">Guardar</button></div></form>`
     : `<div class="lc-grid"><label>Teléfono<span class="v">${telHtml(x.telefono, esc)}</span></label><label>Correo<span class="v">${mailHtml(x.email, esc)}</span></label></div>`);
@@ -74,7 +77,7 @@ export function fichaHtml(f, l, { edita, enlaza }, C) {
       ${p ? `${p.cargo ? `<p class="sub">${esc(p.cargo)}</p>` : ''}${accesos(p)}${contacto(p, 'p')}` : `<p class="sub">Falta indicar quién es la persona franquiciada de este local.</p>${crea('Personas', 'Nombre y apellidos')}`}</div>
     ${(f?.socios || []).map((s) => `<div class="card"><div class="fq-t"><h3>${esc(s.nombre)}</h3><span class="sub">Otro contacto de la empresa</span></div>${accesos(s)}${contacto(s, 'p')}</div>`).join('')}
     <div class="card"><div class="fq-t"><h3>${e ? esc(e.nombre) : 'Empresa franquiciada'}</h3>${e ? abre(e, 'Abrir en Empresas') : ''}</div>
-      ${e ? `${(e.cif && !edita) || e.direccion ? `<div class="lc-grid">${e.cif && !edita ? `<label>CIF<span class="v">${esc(e.cif)}</span></label>` : ''}${e.direccion ? `<label>Dirección<span class="v">${esc(e.direccion)}</span></label>` : ''}</div>` : ''}${contacto(e, 'e')}` : `<p class="sub">Falta indicar la empresa que tiene este local. Si contrata a su nombre, escribe el nombre de la persona.</p>${crea('Empresas', 'Nombre de la empresa')}`}</div>
+      ${e ? `${(e.cif && !edita) || e.direccion ? `<div class="lc-grid">${e.cif && !edita ? `<label>CIF / NIF / NIE<span class="v">${esc(e.cif)}</span></label>` : ''}${e.direccion ? `<label>Dirección<span class="v">${esc(e.direccion)}</span></label>` : ''}</div>` : ''}${contacto(e, 'e')}` : `<p class="sub">Falta indicar la empresa que tiene este local. Si contrata a su nombre, escribe el nombre de la persona.</p>${crea('Empresas', 'Nombre de la empresa')}`}</div>
     ${l.telefono || l.email ? `<div class="card"><h3>El salón</h3><div class="lc-grid"><label>Teléfono<span class="v">${telHtml(l.telefono, esc)}</span></label><label>Correo<span class="v">${mailHtml(l.email, esc)}</span></label></div><p class="sub" style="margin:6px 0 0">Se cambian en Ficha del local.</p></div>` : ''}
     ${(f?.locales || []).length ? `<div class="card"><h3>Sus otros locales (${f.locales.length})</h3><div class="fq-ls">${f.locales.map((l) => `<a href="#local-${l.id}">${esc(l.nombre)}</a>`).join('')}</div></div>` : ''}
     ${enlaza ? `<details class="card"><summary style="cursor:pointer;font-weight:700">Cambiar la persona o la empresa de este local</summary>
@@ -99,13 +102,21 @@ export function css() {
 }
 
 export function bind(el, id, C, again) {
+  el.querySelectorAll('[data-fqc] [name=cif]').forEach((i) => i.oninput = () => i.setCustomValidity(''));
   el.querySelectorAll('[data-fqc]').forEach((f) => f.onsubmit = async (ev) => {
     ev.preventDefault();
+    // Letra de control solo en España y si se ha cambiado: lo ya cargado no bloquea guardar el teléfono o el correo
+    const ci = f.elements.cif, cif = limpiaNif(ci?.value);
+    const cambia = !!ci && cif !== limpiaNif(ci.dataset.antes), tipo = tipoNif(cif);
+    const persona = tipo ? tipo !== 'cif' : !!ci && 'auto' in ci.dataset; // su NIF no se guarda en Empresas
+    if (cambia && cif && 'es' in ci.dataset && !tipo) {
+      ci.setCustomValidity('Revisa el CIF, NIF o NIE: la letra o algún número no cuadra'); ci.reportValidity(); return;
+    }
     const d = new FormData(f), item = +f.dataset.fqc, tel = String(d.get('telefono')).trim(), mail = String(d.get('email')).trim().toLowerCase();
     const { error } = await C.sb.rpc('local_franquiciado_contacto', { p_local: id, p_item: item, p_telefono: tel, p_email: mail, ...(d.has('nombre') ? { p_nombre: String(d.get('nombre')) } : {}), ...(d.has('cif') ? { p_cif: String(d.get('cif')) } : {}) });
     if (error) return C.err(error);
     const it = (C.S.items || []).find((i) => i.id === item);
-    if (it) { it.data = { ...it.data, telefono: tel, email: mail, ...(d.has('cif') ? { cif: String(d.get('cif')).trim() } : {}) }; if (d.has('nombre')) it.name = String(d.get('nombre')).trim(); }
+    if (it) { it.data = { ...it.data, telefono: tel, email: mail, ...(cambia ? { cif: persona ? '' : cif } : {}) }; if (d.has('nombre')) it.name = String(d.get('nombre')).trim(); }
     C.toast('Guardado'); again();
   });
   el.querySelectorAll('[data-fqn]').forEach((f) => f.onsubmit = async (ev) => {
