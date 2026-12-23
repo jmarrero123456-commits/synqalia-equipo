@@ -13,6 +13,7 @@
 import * as GG from './resenas-gestion.js?v=20261223mf';
 import * as IF from './resenas-informe.js?v=20261222a4';
 import * as MP from './resenas-mapa.js?v=20261222am';
+import * as NG from './resenas-negativas.js?v=20261223est';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -232,7 +233,7 @@ function bindAlarmas(el, again) {
    · Pulsar un salón = su ficha de Google, con pestañas: Reseñas, Horario y datos, Fotos, Publicaciones, Estadísticas y QR.
    · Los avisos y «Acciones en bloque» abren la vista de toda la zona filtrada (casos, sin responder, festivos…).
    · Equipo y Retos son vistas de red; Ajustes y Conexión, tras el engranaje. Los salones cerrados no aparecen nunca. */
-const ZONA = { bandeja: 'Reseñas sin responder', casos: 'Casos abiertos (1 a 3★)', cambios: 'Cambios que ha hecho Google', fotos: 'Fotos de las fichas',
+const ZONA = { negativas: 'Reseñas negativas por gestionar (1 a 3★)', auto: 'Respuestas automáticas de la IA (4-5★)', bandeja: 'Reseñas sin responder', casos: 'Casos abiertos (1 a 3★)', cambios: 'Cambios que ha hecho Google', fotos: 'Fotos de las fichas',
   festivos: 'Festivos en bloque', posts: 'Publicaciones', stats: 'Estadísticas', temas: 'Temas de las reseñas', comp: 'Competencia cercana', qr: 'Carteles QR', equipo: 'Equipo: menciones en reseñas', retos: 'Retos', ajustes: 'Ajustes', conexion: 'Conexión con Google' };
 const PESTANAS = { res: 'Reseñas', hor: 'Horario y datos', fot: 'Fotos', pub: 'Publicaciones', est: 'Estadísticas', tem: 'Temas', com: 'Competencia', qr: 'QR' };
 const pesoF = (x) => (x.origen === 'gbp' ? (gbpMal(x) ? 1.5 : 3) : x.place_id ? 2 : 1);
@@ -244,6 +245,7 @@ export async function render(el, sid, ctx) {
   if (P.v == null) P.v = '';
   if (!P.sVista) { try { P.sVista = localStorage.getItem('sq-loc-vista') || 'lista'; } catch { P.sVista = 'lista'; } }
   const qs = new URLSearchParams(location.search).get('gr');
+  try { const pv = sessionStorage.getItem('sq-loc-v'); if (pv) { sessionStorage.removeItem('sq-loc-v'); if (ZONA[pv]) P.v = pv; } } catch {} // la estrella de la franja abre «Negativas por gestionar»
   if (qs) { P.v = 'conexion'; C.toast(qs === 'ok' ? 'Cuenta de Google conectada. Pulsa «Traer fichas de Google».' : qs); history.replaceState(null, '', location.pathname + location.search.replace(/([?&])gr=[^&]*&?/, '$1').replace(/[?&]$/, '') + location.hash); }
   C.S.grSub2 = ''; const turno = (C.S.grTurno = (C.S.grTurno || 0) + 1);
   C.espera(el, `<div class="page">${C.headHtml('Locations', 'Cargando…')}</div>`);
@@ -281,6 +283,8 @@ export async function render(el, sid, ctx) {
       if (P.v === 'equipo') z = await vEquipo(locs, enAmbito, P);
       else if (P.v === 'retos') z = await vRetos(locs, P, L);
       else if (P.v === 'conexion') z = await vConexion(L);
+      else if (P.v === 'negativas') z = await NG.vNegativas(C.S.grH, P);
+      else if (P.v === 'auto') z = await NG.vAuto(C.S.grH, P);
       else z = await GG.vista(P.v === 'cambios' || P.v === 'festivos' ? 'ficha' : P.v, C.S.grH, P);
       body = cabZona(P, gestor) + z;
     }
@@ -294,6 +298,7 @@ export async function render(el, sid, ctx) {
   const abrir = (id, tab) => { P.v = 'salon'; P.loc = +id; P.stab = tab || 'res'; P.bdLoc = ''; P.caEst = 'abiertos'; P.bdEst = 'sin'; again(); };
   el.querySelectorAll('[data-grv]').forEach((b) => b.onclick = () => { P.v = b.dataset.grv; P.bdLoc = ''; if (P.v === 'bandeja') { P.bdEst = 'sin'; P.bdDias = 30; } if (P.v === 'casos') P.caEst = 'abiertos'; again(); });
   el.querySelectorAll('[data-gr-volver]').forEach((b) => b.onclick = (e) => { e.preventDefault(); P.v = ''; again(); });
+  if (P.v === 'negativas' || P.v === 'auto') NG.bind(el, again, C.S.grH, abrir);
   el.querySelectorAll('[data-grst]').forEach((b) => b.onclick = () => { P.stab = b.dataset.grst; again(); });
   el.querySelectorAll('tr[data-l], span[data-l]').forEach((r) => r.onclick = () => abrir(r.dataset.l, r.dataset.tab));
   el.querySelectorAll('[data-gr-local]').forEach((a) => a.onclick = (e) => { e.preventDefault(); C.S.lcTab = 'google'; C.S.lcBack = 'resenas-' + sid; C.S.lcBackTxt = 'Locations'; location.hash = 'local-' + a.dataset.grLocal; });
@@ -317,8 +322,8 @@ export async function render(el, sid, ctx) {
 let L_cache = [];
 
 // barra de Locations: Lista | Mapa y todo lo demás en «Herramientas» (Jaime 22/12: optimizar el menú)
-const HERR = [['Trabajar en bloque', [['bandeja', 'Responder reseñas'], ['festivos', 'Festivos y horarios', 1], ['posts', 'Publicar en varios salones', 1], ['fotos', 'Fotos de las fichas', 1]]],
-  ['Analizar', [['stats', 'Estadísticas'], ['temas', 'Temas de las reseñas'], ['comp', 'Competencia cercana'], ['qr', 'Carteles QR']]],
+const HERR = [['Trabajar en bloque', [['negativas', 'Negativas por gestionar'], ['bandeja', 'Responder reseñas'], ['festivos', 'Festivos y horarios', 1], ['posts', 'Publicar en varios salones', 1], ['fotos', 'Fotos de las fichas', 1]]],
+  ['Analizar', [['auto', 'Respuestas automáticas'], ['stats', 'Estadísticas'], ['temas', 'Temas de las reseñas'], ['comp', 'Competencia cercana'], ['qr', 'Carteles QR']]],
   ['Equipo y ajustes', [['equipo', 'Menciones al equipo'], ['retos', 'Retos'], ['ajustes', 'Ajustes', 1], ['conexion', 'Conexión con Google', 2]]]];
 function barra(P, gestor) {
   const ve = (n) => !n || (n === 1 ? gestor : isAdmin()), mapa = P.v === '' && P.sVista !== 'lista', lista = P.v === '' && !mapa;
