@@ -350,6 +350,9 @@
   .nav button[aria-current="true"] { background:rgba(255,255,255,.09); color:#fff; font-weight:700; }
   .nav button[aria-current="true"]::before { content:""; position:absolute; left:0; top:8px; bottom:8px; width:3px; border-radius:3px; background:linear-gradient(180deg, var(--gold-2), #6f8cff); }
   .nav .n { font-size:11px; font-weight:700; min-width:22px; text-align:center; padding:1px 7px; border-radius:999px; background:rgba(255,255,255,.1); color:#fff; }
+  .nav .n.cm-nuevo { background:#5fe0cf; color:#121821; }
+  .side .gsel { position:relative; }
+  .side .gsel .cm-nuevo { position:absolute; left:-4px; top:-7px; min-width:16px; padding:0 4px; font-size:10px; line-height:16px; pointer-events:none; }
   .me { border-top:1px solid rgba(255,255,255,.1); color:#fff; }
   .me .who span { color:rgba(255,255,255,.55); }
   .me .btn.ghost { color:rgba(255,255,255,.7); } .me .btn.ghost:hover { color:#fff; }
@@ -746,7 +749,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import * as RS from './resumen.js?v=20261222esp';
 import * as FS from './storage.js?v=20261222t';
-import * as CM from './comunicaciones.js?v=20261222esp';
+import * as CM from './comunicaciones.js?v=20261223b';
 import * as OB from './obras.js?v=20261222esp';
 import * as UP from './actualizaciones.js?v=1';
 import * as ORD from './ordenar.js?v=3';
@@ -766,7 +769,7 @@ import * as AQ from './adquisiciones.js?v=20261222esp';
 import * as MO from './menu-orden.js?v=1';
 import * as MI from './menu-iconos.js?v=5';
 import * as ED from './educacion.js?v=20261223am';
-import * as PR from './precarga.js?v=10';
+import * as PR from './precarga.js?v=11';
 { const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
 LC.css();         // estilos comunes de las listas de locales: hacen falta aunque se entre directo a otra pantalla
 ORD.instalar();   // toda tabla se ordena pulsando su cabecera
