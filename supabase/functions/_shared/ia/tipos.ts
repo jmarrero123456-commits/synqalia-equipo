@@ -8,6 +8,16 @@ export const FUNCIONES = [
 ] as const;
 export type Funcion = typeof FUNCIONES[number];
 
+// Consultas de las fichas de Google (23/12/2026): se apuntan al salón y no gastan el bono de la empresa.
+// «protegida» = no la para el tope de la ficha (reseñas de 1 a 3 estrellas). Lo automático tampoco se para.
+export interface ContextoUso {
+  bolsa: 'locations';
+  local_id: number | null;
+  accion: 'leer' | 'historico' | 'borrador';
+  origen: 'persona' | 'automatico';
+  protegida?: boolean;
+}
+
 export interface PeticionModelo {
   system?: string;
   messages: any[];
