@@ -21,7 +21,7 @@ const LEEN = new Set(('admin_members adq_resumen com_detalle com_lista com_perso
   + 'edu_rol edu_salones equipo_anio equipo_dias_cargados equipo_penetracion equipo_periodo equipo_ranking equipo_tickets '
   + 'contrato_nivel google_es_gestor google_locales google_puntos google_reto_progreso local_secciones locales_ultima_interaccion '
   + 'mis_burbujas mis_avisos mis_pendientes obra_aprobadores prov_reclamaciones_abiertas pyg_locales pyg_red red_maestro retro_locales '
-  + 'stock_movs_resumen ver_como_info franq_resumen compras_trimestre').split(' '));
+  + 'stock_movs_resumen ver_como_info franq_resumen compras_trimestre deuda_situacion').split(' '));
 // Escrituras que solo cambian marcas de leído o registros: qué lecturas dejan de valer
 const LEVES = { com_leer: /rpc\/com_/, com_entendido: /rpc\/com_/, marcar_leido: /rpc\/mis_burbujas/, com_apuntar_exportacion: /^$/, exportar_registrar: /^$/, audit_ver_como: /^$/, nomina_abrir: /^$/, equipo_margen_py: /^$/ };
 

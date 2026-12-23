@@ -57,7 +57,7 @@ export async function renderResumenRed(el, sid, ctx) {
   const verDeuda = modelo !== 'propio' && abiertos.some((l) => !l.propio);
   const { data: corte } = verDeuda ? await sb.from('deuda_cortes').select('id,fecha_corte').eq('company_id', co).order('fecha_corte', { ascending: false }).limit(1).maybeSingle() : { data: null };
   const [de, rev, ac, rt] = ids.length ? await Promise.all([
-    corte ? sel('deuda_salon', 'local_id,razon_social,franquiciado,deuda_vencida,total_pendiente', (q) => q.eq('corte_id', corte.id)) : [],
+    corte ? sel('deuda_salon', 'local_id,razon_social,franquiciado,deuda_vencida:deuda_neta,total_pendiente', (q) => q.eq('corte_id', corte.id)) : [],
     sel('local_visitas', 'local_id,fecha', (q) => q.eq('tipo', 'revision').eq('estado', 'cerrada').eq('mes', mes)),
     sel('local_acciones', 'local_id,fecha_limite', (q) => q.eq('estado', 'pendiente')),
     sb.from('retro_tareas').select('id,local_id,tarea,fecha_limite,estado').eq('company_id', co).eq('responsable_email', yo()).in('estado', ['pendiente', 'en_curso']).order('fecha_limite').then((r) => r.data || []),

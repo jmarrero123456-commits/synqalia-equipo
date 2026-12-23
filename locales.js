@@ -1,11 +1,11 @@
-import * as DD from './deuda.js?v=20261223am';
+import * as DD from './deuda.js?v=20261223deu';
 import * as CP from './compras.js?v=20261223am';
-import * as SG from './seguimiento.js?v=20261222frq';
+import * as SG from './seguimiento.js?v=20261223deu';
 import * as RT from './retro.js?v=3';
 import * as PG from './pyg.js?v=20261222esp';
 import { redStorage, isRedRef } from './storage.js?v=20261222t';
 import * as MS from './maestro.js?v=20261222rep';
-import { abrirSeguimiento } from './seguimiento-form.js?v=20261222frq';
+import { abrirSeguimiento } from './seguimiento-form.js?v=20261223deu';
 import * as GR from './resenas.js?v=20261222am';
 import * as RL from './red-lista.js?v=20261223am';
 import * as LX from './locales-exportar.js?v=1';
@@ -359,7 +359,7 @@ export async function renderFicha(el, id, ctx) {
     <p class="sub" style="margin-top:10px">Para cambiar marca, modelo, titular o quién lo lleva, se abre una etapa nueva en Historial: así el local guarda todo su recorrido.</p></div>
     ${royHtml}`;
   } else if (tab === 'franquiciado') {
-    body = FQ.fichaHtml(fqd, l, { edita: isAdmin() || puede.has('datos'), enlaza: isAdmin() || puede.has('etapas') }, C);
+    body = await DD.planFranquiciado(id, C) + FQ.fichaHtml(fqd, l, { edita: isAdmin() || puede.has('datos'), enlaza: isAdmin() || puede.has('etapas') }, C);
   } else if (tab === 'historial') {
     const etForm = puede.has('etapas') ? `<details class="card"><summary style="cursor:pointer;font-weight:700">Nueva etapa (cambio de marca, de modelo, de titular o de quién lo lleva)</summary><form class="lc-form" id="lc-etf" style="margin-top:10px">
       <label class="field"><span>Desde</span><input class="input" type="date" name="desde" value="${hoy()}" required></label>
