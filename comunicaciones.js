@@ -210,8 +210,8 @@ export async function render(el, v, ctx) {
   // enlaces directos desde un aviso: ~p~<id> abre una publicación, ~q~<id> una petición
   if (v.sec === 'p' && v.item) { const id = v.item; v.sec = null; v.item = null; abrirDespues = { t: 'p', id }; }
   if (v.sec === 'q' && v.item) { v.sec = 'peticiones'; v.selPet = v.item; v.item = null; }
-  if (!D(sid).lista) el.innerHTML = `<div class="page">${C.headHtml(C.space(sid).name, 'Comunicaciones')}<div class="cm-empty">Cargando…</div></div>`;
-  try { await cargar(sid); } catch (e) { el.innerHTML = `<div class="page">${C.headHtml(C.space(sid).name, 'Comunicaciones')}<div class="cm-empty">No se ha podido cargar: ${esc(e.message)}</div></div>`; return; }
+  if (!D(sid).lista) el.innerHTML = `<div class="page">${C.headHtml('', esc(C.space(sid).name))}<div class="cm-empty">Cargando…</div></div>`;
+  try { await cargar(sid); } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('', esc(C.space(sid).name))}<div class="cm-empty">No se ha podido cargar: ${esc(e.message)}</div></div>`; return; }
   if (C.S.view !== v) return;
   if (!v.sec) {
     const p = abrirDespues && D(sid).lista.find((x) => x.id === abrirDespues.id);
@@ -228,7 +228,7 @@ function pintar() {
   const secs = SECS.filter(([k]) => k !== 'registro' || g);
   const cnt = { inicio: contador(sid), chat: sinLeerChat(sid) };
   const right = `${g ? `<button class="btn primary" id="cm-new">+ Nuevo</button>` : `<button class="btn primary" id="cm-pedir">+ Nueva petición</button>`}${isAdmin() ? '<button class="btn sm" id="cm-resp">Responsables</button>' : ''}`;
-  let h = `<div class="page">${C.headHtml(s.name, `Comunicaciones · ${(d.personas || []).length} personas${g ? ' · gestionas este grupo' : ''}`, right)}
+  let h = `<div class="page">${C.headHtml('', `${esc(s.name)} · ${(d.personas || []).length} personas${g ? ' · gestionas este grupo' : ''}`, right)}
     <nav class="cm-tabs" aria-label="Secciones de Comunicaciones">${secs.map(([k, l]) => `<button data-sec="${k}" aria-selected="${v.sec === k}">${l}${cnt[k] ? `<span class="n">${cnt[k]}</span>` : ''}</button>`).join('')}</nav><div id="cm-body"></div></div>`;
   el.innerHTML = h;
   C.renderMain && el.querySelector('#menu') && (el.querySelector('#menu').onclick = () => document.querySelector('#sidex')?.click());

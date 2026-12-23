@@ -2,7 +2,7 @@
    Todo lo que Synqalia hace solo, en una lista: cuándo salta, a quién llega, si funciona, y sus plazos para cambiarlos.
    Los textos y límites salen del servidor (automatizacion_catalogo); auto_panel lee, auto_guardar y auto_volver escriben
    (comprueban que eres administrador, guardan la versión anterior y lo apuntan en audit_log). Ruta: #automatizaciones */
-import * as CM from './comunicaciones.js?v=20261223c';
+import * as CM from './comunicaciones.js?v=20261223mf';
 
 let C, P = null, EL = null, SEC = 'lista', TXT = '', AREA = '', NIV = '';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

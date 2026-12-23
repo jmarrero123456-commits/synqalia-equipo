@@ -31,7 +31,8 @@ export function cabHtml(f, l, C) {
 export function faltan(f, l, franquicia) {
   if (l.estado !== 'explotacion') return [];
   const p = f?.persona, e = f?.empresa, x = [], es = !l.pais || l.pais === 'España';
-  const fq = (t) => x.push([t, 'franquiciado']), sal = (t) => x.push([t, 'resumen']);
+  // [qué falta, pestaña, opción de la segunda fila]
+  const fq = (t, sub = 'persona') => x.push([t, 'franquiciado', sub]), sal = (t) => x.push([t, 'resumen', 'datos']);
   if (franquicia && f) { // sin respuesta del servidor no se avisa de nada
     if (!p) fq('la persona franquiciada');
     else if (/[()]/.test(p.nombre) || !/\S\s+\S/.test(String(p.nombre).trim())) fq('el nombre completo de la persona');
@@ -41,8 +42,8 @@ export function faltan(f, l, franquicia) {
       if (p && 'dni' in p && !p.dni) fq('el DNI o NIE de la persona'); // solo le llega a quien puede cambiarlo
       if (p && 'domicilio' in p && !p.domicilio) fq('el domicilio de la persona');
     }
-    if (!e) fq('la empresa');
-    else if (es && !e.cif && !e.autonomo) fq('el CIF, NIF o NIE');
+    if (!e) fq('la empresa', 'empresa');
+    else if (es && !e.cif && !e.autonomo) fq('el CIF, NIF o NIE', 'empresa');
   }
   if (!l.direccion) sal('la dirección del salón');
   if (es && !l.cp) sal('el código postal');
@@ -50,19 +51,20 @@ export function faltan(f, l, franquicia) {
 }
 
 /* Repinta el aviso y los puntos de las pestañas sin tocar el formulario que se está rellenando */
-export function repintaAviso(el, x, tab, edita, C, ir) {
+export function repintaAviso(el, x, tab, sub, edita, C, ir) {
   const h = el.querySelector('#fq-av'); if (!h) return;
-  h.innerHTML = avisoHtml(x, tab, edita, C);
-  const b = h.querySelector('[data-fqir]'); if (b) b.onclick = () => ir(b.dataset.fqir);
+  h.innerHTML = avisoHtml(x, tab, sub, edita, C);
+  const b = h.querySelector('[data-fqir]'); if (b) b.onclick = () => ir(b.dataset.fqir, b.dataset.fqsub);
   el.querySelectorAll('[data-tab]').forEach((t) => { t.querySelector('.fq-punto')?.remove(); if (x.some(([, k]) => k === t.dataset.tab)) t.insertAdjacentHTML('beforeend', PUNTO); });
 }
 const PUNTO = '<i class="fq-punto" role="img" aria-label="Faltan datos" title="Faltan datos"></i>';
 
 const lista = (a) => (a.length > 1 ? a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1] : a[0]);
-function avisoHtml(x, tab, edita, C) {
+function avisoHtml(x, tab, sub, edita, C) {
   if (!x.length) return '';
-  const ir = x.some(([, t]) => t === tab) ? '' : x[0][1]; // si algo se rellena en la pestaña abierta, no hace falta el botón
-  return `<div class="lc-note fq-falta" role="status"><span><b>Faltan datos por completar:</b> ${C.esc(lista(x.map(([t]) => t)))}.</span>${edita && ir ? `<button class="btn sm" data-fqir="${ir}">Completar</button>` : ''}</div>`;
+  // si algo se rellena en lo que está abierto, no hace falta el botón; si no, lleva a lo primero que falte (antes, en esta misma pestaña)
+  const ir = x.some(([, t, s]) => t === tab && s === sub) ? null : x.find(([, t]) => t === tab) || x[0];
+  return `<div class="lc-note fq-falta" role="status"><span><b>Faltan datos por completar:</b> ${C.esc(lista(x.map(([t]) => t)))}.</span>${edita && ir ? `<button class="btn sm" data-fqir="${ir[1]}" data-fqsub="${ir[2]}">Completar</button>` : ''}</div>`;
 }
 
 export function fichaHtml(f, l, { edita, enlaza }, C) {
@@ -79,14 +81,14 @@ export function fichaHtml(f, l, { edita, enlaza }, C) {
   const crea = (tablero, txt) => (edita ? `<form class="lc-form" data-fqn="${tablero}"><label class="field"><span>${txt}</span><input class="input" name="nombre" autocomplete="off" required></label><div><button class="btn primary">Añadir</button></div></form>` : '');
   const p = f?.persona, e = f?.empresa;
   const abre = (x, t) => ((C.S.items || []).some((i) => i.id === x.id) ? `<button class="btn ghost sm" data-open="${x.id}">${t}</button>` : '');
-  return `<div class="card"><div class="fq-t"><h3>${p ? esc(p.nombre) : 'Persona franquiciada'}</h3>${p ? abre(p, 'Abrir en Personas') : ''}</div>
+  return `<div class="card" data-sec="persona"><div class="fq-t"><h3>${p ? esc(p.nombre) : 'Persona franquiciada'}</h3>${p ? abre(p, 'Abrir en Personas') : ''}</div>
       ${p ? `${p.cargo ? `<p class="sub">${esc(p.cargo)}</p>` : ''}${accesos(p)}${contacto(p, 'p')}` : `<p class="sub">Falta indicar quién es la persona franquiciada de este local.</p>${crea('Personas', 'Nombre y apellidos')}`}</div>
-    ${(f?.socios || []).map((s) => `<div class="card"><div class="fq-t"><h3>${esc(s.nombre)}</h3><span class="sub">Otro contacto de la empresa</span></div>${accesos(s)}${contacto(s, 'p')}</div>`).join('')}
-    <div class="card"><div class="fq-t"><h3>${e ? esc(e.nombre) : 'Empresa franquiciada'}</h3>${e ? abre(e, 'Abrir en Empresas') : ''}</div>
+    ${(f?.socios || []).map((s) => `<div class="card" data-sec="persona"><div class="fq-t"><h3>${esc(s.nombre)}</h3><span class="sub">Otro contacto de la empresa</span></div>${accesos(s)}${contacto(s, 'p')}</div>`).join('')}
+    <div class="card" data-sec="empresa"><div class="fq-t"><h3>${e ? esc(e.nombre) : 'Empresa franquiciada'}</h3>${e ? abre(e, 'Abrir en Empresas') : ''}</div>
       ${e ? `${!edita && (e.cif || e.direccion) ? `<div class="lc-grid">${e.cif ? `<label>CIF / NIF / NIE<span class="v">${esc(e.cif)}</span></label>` : ''}${e.direccion ? `<label>Domicilio social<span class="v">${esc(e.direccion)}</span></label>` : ''}</div>` : ''}${contacto(e, 'e')}` : `<p class="sub">Falta indicar la empresa que tiene este local. Si contrata a su nombre, escribe el nombre de la persona.</p>${crea('Empresas', 'Nombre de la empresa')}`}</div>
-    ${l.telefono || l.email ? `<div class="card"><h3>El salón</h3><div class="lc-grid"><label>Teléfono<span class="v">${telHtml(l.telefono, esc)}</span></label><label>Correo<span class="v">${mailHtml(l.email, esc)}</span></label></div><p class="sub" style="margin:6px 0 0">Se cambian en Ficha del local.</p></div>` : ''}
-    ${(f?.locales || []).length ? `<div class="card"><h3>Sus otros locales (${f.locales.length})</h3><div class="fq-ls">${f.locales.map((l) => `<a href="#local-${l.id}">${esc(l.nombre)}</a>`).join('')}</div></div>` : ''}
-    ${enlaza ? `<details class="card"><summary style="cursor:pointer;font-weight:700">Cambiar la persona o la empresa de este local</summary>
+    ${l.telefono || l.email ? `<div class="card" data-sec="persona"><h3>El salón</h3><div class="lc-grid"><label>Teléfono<span class="v">${telHtml(l.telefono, esc)}</span></label><label>Correo<span class="v">${mailHtml(l.email, esc)}</span></label></div><p class="sub" style="margin:6px 0 0">Se cambian en Ficha del local.</p></div>` : ''}
+    ${(f?.locales || []).length ? `<div class="card" data-sec="otros"><h3>Sus otros locales (${f.locales.length})</h3><div class="fq-ls">${f.locales.map((l) => `<a href="#local-${l.id}">${esc(l.nombre)}</a>`).join('')}</div></div>` : ''}
+    ${enlaza ? `<details class="card" data-sec="empresa"><summary style="cursor:pointer;font-weight:700">Cambiar la persona o la empresa de este local</summary>
       <form class="lc-form" id="fq-en" style="margin-top:10px">${selector('Personas', 'persona', 'Persona', p, C)}${selector('Empresas', 'empresa', 'Empresa', e, C)}
       <div><button class="btn primary">Guardar</button></div></form><p class="sub">Si no está en la lista, créala antes en Red, en Personas o en Empresas, con el tipo «Franquiciado».</p></details>` : ''}`;
 }

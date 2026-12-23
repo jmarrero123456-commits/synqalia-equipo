@@ -77,7 +77,7 @@ async function base() {
 /* ---------- pantalla principal ---------- */
 export async function renderDashboard(el, sid, ctx) {
   C = ctx || C; css();
-  el.innerHTML = `<div class="page">${C.headHtml('Stock de salones', '')}<div class="card"><div class="empty">Cargando el stock…</div></div></div>`;
+  C.espera(el, `<div class="page">${C.headHtml('Stock de salones', '')}<div class="card"><div class="empty">Cargando el stock…</div></div></div>`);
   let B;
   try { B = await base(); } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('Stock de salones', '')}<div class="card"><h3>No se ha podido leer el stock</h3><p class="sub">${esc(e.message || String(e))}</p></div></div>`; return; }
   if (!B.ult) {
