@@ -41,7 +41,52 @@
   // La tarjeta de Inicio (avisos-inicio.js) lee lo mismo
   function leer(cli) { return cli.rpc('mis_avisos', { p_hoy: hoy() }); }
   function marcar(cli, ids) { return ids.length ? cli.from('avisos').update({ read_at: new Date().toISOString() }).in('id', ids).is('read_at', null) : Promise.resolve({}); }
-  window.SQAvisos = { tono: tono, href: href, ago: ago, leer: leer, marcar: marcar };
+
+  /* Altas, aperturas y cierres de salón: se aprueban o rechazan aquí mismo, sin entrar en la ficha (función local_decidir, que
+     comprueba en el servidor que es el administrador y deja auditoría). Lo usan los tres iconos y la tarjeta «Avisos» de Inicio.
+     El cuadro guarda en data-modo que se está a medias («no», «si») o recién decidido («hecho»): mientras, la lista no se repinta. */
+  function otroAnio(p) { // una fecha de otro año suele ser un despiste al teclearla, y al aprobar se queda guardada
+    var f = / · (\d\d\/\d\d\/(\d{4}))(?: · |$)/.exec(p.texto || '');
+    return f && !/alta/.test(p.titulo) && f[2] !== hoy().slice(0, 4) ? f[1] : '';
+  }
+  var B_INI = '<button type="button" data-dec="no">Rechazar</button><button type="button" class="p" data-dec="si">Aprobar</button>';
+  function decidir(p) {
+    if (p.tipo !== 'salon' || window.__sqVc) return '';
+    var o = otroAnio(p), l = /#local-(\d+)/.exec(p.enlace || '');
+    return '<div class="sq-dec" data-pet="' + Number(p.id) + '" data-local="' + (l ? l[1] : '') + '" data-anio="' + o + '">'
+      + (o ? '<div class="dc-ojo">Ojo: la fecha es del ' + o + ', no de este año.</div>' : '') + '<div class="dc-bs">' + B_INI + '</div></div>';
+  }
+  document.addEventListener('click', async function (e) {
+    var b = e.target.closest && e.target.closest('.sq-dec [data-dec]'); if (!b) return;
+    var d = b.closest('.sq-dec'), z = d.querySelector('.dc-bs'), k = b.dataset.dec;
+    if (k === 'cancela') { delete d.dataset.modo; z.innerHTML = B_INI; return; }
+    if (k === 'no') {
+      d.dataset.modo = 'no';
+      z.innerHTML = '<input type="text" maxlength="500" placeholder="Motivo (lo verá quien la pidió)" aria-label="Motivo del rechazo"><button type="button" data-dec="cancela">Cancelar</button><button type="button" class="x" data-dec="no-ya">Rechazar</button>';
+      z.querySelector('input').focus(); return;
+    }
+    if (k === 'si' && d.dataset.anio) {
+      d.dataset.modo = 'si';
+      z.innerHTML = '<button type="button" data-dec="cancela">Cancelar</button><button type="button" class="p" data-dec="si-ya">Aprobar con fecha ' + esc(d.dataset.anio) + '</button>'; return;
+    }
+    var si = k !== 'no-ya', i = z.querySelector('input'), bs = [].slice.call(z.querySelectorAll('button')), cli = window.__sb || sb;
+    d.dataset.modo = si ? 'si' : 'no'; bs.forEach(function (x) { x.disabled = true; });
+    var r; try { r = await cli.rpc('local_decidir', { p_id: Number(d.dataset.pet), p_aprobar: si, p_comentario: i && i.value.trim() || null }); } catch (er) { r = { error: er }; }
+    if (r.error) {
+      bs.forEach(function (x) { x.disabled = false; });
+      var m = d.querySelector('.dc-er') || d.appendChild(document.createElement('div')); m.className = 'dc-er'; m.setAttribute('role', 'alert');
+      m.textContent = 'No se ha podido guardar: ' + (r.error.message || 'sin conexión'); return;
+    }
+    d.dataset.modo = 'hecho';
+    d.innerHTML = '<div class="dc-ok" role="status">' + (si ? '✓ Aprobada' : 'Rechazada') + '. Se avisa a quien la pidió.</div>';
+    // si la ficha de ese salón (o el maestro) está abierta detrás, se vuelve a leer
+    if (location.hash === '#local-' + d.dataset.local || /^#maestro-/.test(location.hash)) window.dispatchEvent(new Event('hashchange'));
+    setTimeout(function () { delete d.dataset.modo; carga(); avisa(); }, 2500);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target.matches && e.target.matches('.sq-dec input')) { e.preventDefault(); e.target.closest('.sq-dec').querySelector('[data-dec="no-ya"]').click(); }
+  });
+  window.SQAvisos = { tono: tono, href: href, ago: ago, leer: leer, marcar: marcar, decidir: decidir, css: css };
 
   function css() {
     if (document.getElementById('sq-bell-css')) return;
@@ -68,6 +113,12 @@
 .sq-bell-r .ic { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 14px; }\
 .sq-bell-r .tt { font-weight: 700; } .sq-bell-r .tx { opacity: .75; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }\
 .sq-bell-r .tm { font-size: 11.5px; opacity: .55; white-space: nowrap; }\
+.sq-dec { padding: 0 8px 10px 48px; font: 400 13px/1.35 system-ui, sans-serif; } .av-list .sq-dec { padding: 0 10px 6px 50px; }\
+.sq-dec .dc-bs { display: flex; flex-wrap: wrap; gap: 8px; } .sq-dec .dc-ojo { color: #9a5b00; font-weight: 600; margin-bottom: 7px; }\
+.sq-dec .dc-er { color: #c62f3b; margin-top: 6px; } .sq-dec .dc-ok { color: #0f766e; font-weight: 700; padding: 6px 0; }\
+.sq-dec button { font: 600 13px/1 system-ui, sans-serif; min-height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid #cfd5e2; background: #fff; color: #1f2430; cursor: pointer; }\
+.sq-dec button.p { background: #0f766e; border-color: #0f766e; color: #fff; } .sq-dec button.x { background: #c62f3b; border-color: #c62f3b; color: #fff; } .sq-dec button:disabled { opacity: .5; cursor: default; }\
+.sq-dec input { flex: 1 1 100%; min-width: 0; box-sizing: border-box; height: 38px; padding: 0 10px; border: 1px solid #cfd5e2; border-radius: 9px; font: 400 16px system-ui, sans-serif; background: #fff; color: #1f2430; }\
 .sq-bell-s { display: block; padding: 10px 14px; border-top: 1px solid #eef0f5; color: #5d6680; text-decoration: none; font-size: 12.5px; }\
 .sq-bell-s:hover { background: #f3f5fa; }\
 .sq-bell-v { padding: 18px 14px; opacity: .65; text-align: center; }\
@@ -110,7 +161,7 @@
       // lo más reciente arriba
       var l = g[k].sort(function (a, b) { return new Date(b.desde) - new Date(a.desde); }), ver = todas[k] || l.length <= AHI + 1 ? l : l.slice(0, AHI);
       return '<div class="sq-bell-g">' + esc(k) + ' · ' + l.length + '</div>' + ver.map(function (p) {
-        return fila({ href: href(p), titulo: p.titulo, texto: (p.texto || '') + (p.de ? ' · pide ' + p.de : ''), tono: ['!', '#e2445c'], cuando: ago(p.desde) });
+        return fila({ href: href(p), titulo: p.titulo, texto: (p.texto || '') + (p.de ? ' · pide ' + p.de : ''), tono: ['!', '#e2445c'], cuando: ago(p.desde) }) + decidir(p);
       }).join('') + (ver.length < l.length ? '<button type="button" class="sq-bell-mas" data-mas="' + esc(k) + '">Ver las ' + (l.length - ver.length) + ' restantes</button>' : '');
     }).join('');
   }
@@ -146,11 +197,11 @@
       c.box.querySelector('.sq-bell-b').setAttribute('aria-label', ks.map(function (k) { return SITIO[k].nombre + (cuantos(k) ? ' (' + cuantos(k) + ')' : ''); }).join(' · '));
     });
   }
-  function pinta() {
+  function pinta(sola) { // sola: por una lectura de fondo, no porque la persona haya pulsado algo
     var de = window.__sqVc ? ' de ' + String(window.__sqVc.name || '').split(' ')[0] : '';
     numeros();
     cajas.forEach(function (c) {
-      var m = c.box.querySelector('.sq-bell-m'); if (m.hidden) return;
+      var m = c.box.querySelector('.sq-bell-m'); if (m.hidden || sola && m.querySelector('.sq-dec[data-modo]')) return;
       var k = c.k || c.tab, y = m.scrollTop, leer = k === 'ala' && D && D.alarmas.some(function (a) { return a.tipo === 'aviso' && !a.leido; });
       var boton = leer ? '<button type="button" data-leer>Marcar vencimientos como vistos</button>' : '';
       m.innerHTML = (c.k ? '<div class="sq-bell-h"><b>' + esc(SITIO[k].nombre + de) + '</b>' + boton + '</div>'
@@ -166,7 +217,7 @@
     try {
       if (!members.ok) { var r = await sb.from('members').select('email,name,color'); (r.data || []).forEach(function (x) { members[String(x.email).toLowerCase()] = x; }); if (r.data) members.ok = 1; }
       var d = await leer(sb); if (d.error || !d.data) return;
-      D = d.data; pinta(); visto();
+      D = d.data; pinta(true); visto();
     } finally { busy = false; if (otra) { otra = false; pronto(); } }
   }
   function avisa() { try { window.dispatchEvent(new CustomEvent('sq-avisos')); } catch (e) {} }
