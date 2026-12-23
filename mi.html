@@ -1547,16 +1547,21 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 .sq-vc-n { margin: 6px 4px 4px; padding: 8px 8px 4px; border-top: 1px solid #eef0f4; font: 500 12px/1.4 "Manrope", system-ui, sans-serif; color: #6b7385; }
 @media (max-width: 699px) { .sq-vc-b span { display: none; } .sq-vc-b { padding: 0 9px; } .sq-vc.on .sq-vc-b span { display: inline; max-width: 90px; overflow: hidden; text-overflow: ellipsis; } }
 @media print { .sq-vc { display: none; } }
+/* Tablet y ventana estrecha: la franja se compacta para que todos los iconos y las tres zonas quepan enteros */
+@media (min-width: 700px) and (max-width: 899px) {
+  .sq-bar:has(.sq-vc) { gap: 8px; } .sq-vc:not(.on) .sq-vc-b span { display: none; }
+}
 /* Móvil estrecho (Z Fold cerrado): mejoras, sobre, campana y «Ver como» caben junto a las tres zonas */
 @media (max-width: 420px) {
   .sq-bar:has(.sq-vc) { gap: 5px; padding-left: 9px; padding-right: 6px; }
   .sq-bar:has(.sq-vc) > .sq-mej .sq-mej-b, .sq-bar:has(.sq-vc) > .sq-bell .sq-bell-b { width: 28px; }
+  .sq-vc-m { position: fixed; right: 8px; top: calc(var(--sq-bar) + env(safe-area-inset-top, 0px) + 6px); }
   .sq-bar .sq-vc:not(.on) .sq-vc-b { padding: 0 5px; } .sq-bar .sq-vc:not(.on) .sq-vc-b i { display: none; }
   .sq-bar .sq-vc.on .sq-vc-b span { display: none; } .sq-bar .sq-vc.on .sq-vc-b { padding: 0 6px; gap: 3px; }
   .sq-bar:has(.sq-vc) .sq-switch-bar { padding: 2px; gap: 0; } .sq-bar:has(.sq-vc) .sq-switch-bar a { padding: 6px 4px; font-size: 11px; letter-spacing: -.02em; }
 }
 </style>
-<link rel="stylesheet" href="synqalia.css?v=20261222esp">
+<link rel="stylesheet" href="synqalia.css?v=20261223b">
 <link rel="stylesheet" href="compartir.css?v=20261128a">
 <link rel="stylesheet" href="mensajes.css?v=20261204b">
 <link rel="stylesheet" href="llamada.css?v=20261130a">
@@ -2203,6 +2208,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   { const mb = $('#tab-mas'), sh = $('#sq-more');
     if (mb && sh) { mb.addEventListener('click', (e) => { e.stopPropagation(); sh.hidden = !sh.hidden; mb.setAttribute('aria-expanded', String(!sh.hidden)); });
       sh.addEventListener('click', (e) => { if (e.target === sh) { sh.hidden = true; mb.setAttribute('aria-expanded', 'false'); } });
+      document.addEventListener('click', (e) => { if (!sh.hidden && e.target.closest('.sq-bar')) { sh.hidden = true; mb.setAttribute('aria-expanded', 'false'); } }); // la franja sigue activa con «Más» abierto
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sh.hidden) { sh.hidden = true; mb.setAttribute('aria-expanded', 'false'); } }); } }
   $$('[data-go]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.mailc) { state.mailC = b.dataset.mailc; syncMailChips(); renderMail(); } show(b.dataset.go); }));
   $$('[data-quick]').forEach((b) => b.addEventListener('click', () => { show('tareas'); applyQuick(QUICK.find((q) => q.k === b.dataset.quick)); }));
@@ -7219,8 +7225,8 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <script src="compartir.js?v=20261128a" defer></script>
 <script src="obras-aprobar.js?v=20261223a" defer></script>
 <script src="avisos-inicio.js?v=20261223y" defer></script>
-<script src="campana.js?v=20261223y" defer></script>
-<script src="mejoras.js?v=20261223l" defer></script>
+<script src="campana.js?v=20261223z" defer></script>
+<script src="mejoras.js?v=20261223m" defer></script>
 <script>/* Fold abierto y pantallas medianas (561–699 px): la barra de secciones va abajo, igual que en el móvil.
    Copia en tiempo de carga las reglas del móvil (max-width: 560px) de la barra de abajo, «Más» y la franja de arriba. */
 (function () {
@@ -7249,14 +7255,15 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <script>window.SQ_AGENTE_NOMBRE = 'Vera'; /* nombre de la asistente: cambiarlo aquí (y AGENTE_NOMBRE en el servidor) */</script>
 <script src="vera.js?v=20261206a" defer></script>
 <script>
-/* 06/12/2026 · Móvil: el nombre de la sección (franja de arriba) deja exactamente el hueco que ocupa el selector
-   Mi trabajo | Equipo | Xima (y «Ver como»), para que no se monte encima cuando aparece Xima o la pantalla es estrecha. */
+/* El nombre de la sección (franja de arriba) deja exactamente el hueco que ocupan el selector Mi trabajo | Equipo | Xima
+   y todos los iconos de la franja, los que haya, para que nunca se monte encima. Móvil (06/12/2026) y ordenador (23/12/2026). */
 (() => {
   const mide = () => {
     const bar = document.querySelector('.sq-bar'); if (!bar) return;
-    const ls = [...bar.querySelectorAll(':scope > .sq-switch-bar, :scope > .sq-vc, :scope > .sq-bell')].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().left).filter((x) => x > 0);
+    const ls = [...bar.querySelectorAll(':scope > :not(.sq-logo)')].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().left).filter((x) => x > 0);
     if (!ls.length) return;
     document.documentElement.style.setProperty('--sq-top-r', Math.max(0, Math.ceil(document.documentElement.clientWidth - Math.min(...ls) + 10)) + 'px');
+    const top = document.querySelector('.app > .top'); if (top) document.documentElement.classList.toggle('sq-sin-titulo', Math.min(...ls) - top.getBoundingClientRect().left < 75);
   };
   const arranca = () => {
     mide();

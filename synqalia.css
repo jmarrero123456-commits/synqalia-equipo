@@ -185,7 +185,7 @@
   .tab-mas { display: flex !important; }
   .tab-mas.on { color: #fff; background: rgba(255,255,255,.08); } .tab-mas.on .ti { color: var(--gold-2); }
   .tab-mas .ti svg { fill: currentColor; stroke: none; }
-  .sq-more { position: fixed; inset: 0; z-index: 70; background: rgba(8,12,20,.35); }
+  .sq-more { position: fixed; inset: calc(var(--sq-bar) + env(safe-area-inset-top, 0px)) 0 0; z-index: 70; background: rgba(8,12,20,.35); }
   .sq-more-panel { position: absolute; right: 10px; left: 10px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px;
     border-radius: 16px; background: var(--navy); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 16px 40px rgba(0,0,0,.35); }
   .sq-more-panel button { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 14px; border: 0; border-radius: 12px; background: rgba(255,255,255,.06);
@@ -304,13 +304,17 @@
   .cu-mini .cu-n { position: absolute; top: 1px; right: 3px; min-width: 15px; height: 15px; padding: 0 4px; font-size: 9.5px; }
 }
 
-/* ---------- Mi trabajo en PC: sin faldón azul; el nombre de la sección va en la franja de arriba ---------- */
+/* ---------- Mi trabajo en PC: sin faldón azul; el nombre de la sección va en la franja de arriba ----------
+   El nombre va por encima de la franja (z-index 61): nunca recoge clics (pointer-events), para no tapar Mejoras, Peticiones,
+   Mensajes ni Alarmas, y termina donde empieza el primer icono (--sq-top-r, que mide mi.html). */
 @media (min-width: 700px) {
   .sq-has-bar .app { padding-top: 18px; }
-  .sq-has-bar .app > .top { view-transition-name: sq-titulo; position: fixed; top: env(safe-area-inset-top, 0px); left: 168px; right: 286px; height: var(--sq-bar); z-index: 61;
+  .sq-has-bar .app > .top { view-transition-name: sq-titulo; position: fixed; top: env(safe-area-inset-top, 0px); left: 168px; right: var(--sq-top-r, 286px); height: var(--sq-bar); z-index: 61; pointer-events: none;
     margin: 0; padding: 0 0 0 18px; background: none; border: 0; box-shadow: none; border-radius: 0; border-left: 1px solid rgba(255,255,255,.12);
     display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; }
-  html.sq-admin .sq-has-bar .app > .top { right: 420px; } /* deja sitio al botón «Ver como» (solo administradores) */
+  html.sq-admin .sq-has-bar .app > .top { right: var(--sq-top-r, 420px); } /* deja sitio al botón «Ver como» (solo administradores) */
+  html.sq-sin-titulo .sq-has-bar .app > .top { visibility: hidden; } /* no queda sitio para el nombre: mandan los iconos */
+  .sq-has-bar .app > .top :is(a, button) { pointer-events: auto; }
   .sq-has-bar .app > .top::before, .sq-has-bar .app > .top::after { display: none !important; }
   .sq-has-bar .top .vt h2 { font: 700 17px/1 var(--font-display, "Manrope", system-ui); letter-spacing: -.01em; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sq-has-bar .top .ms-link { font-size: 12px; padding: 5px 10px; min-height: 0; }

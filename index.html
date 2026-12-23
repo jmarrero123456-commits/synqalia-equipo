@@ -724,16 +724,21 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 .sq-vc-n { margin: 6px 4px 4px; padding: 8px 8px 4px; border-top: 1px solid #eef0f4; font: 500 12px/1.4 "Manrope", system-ui, sans-serif; color: #6b7385; }
 @media (max-width: 699px) { .sq-vc-b span { display: none; } .sq-vc-b { padding: 0 9px; } .sq-vc.on .sq-vc-b span { display: inline; max-width: 90px; overflow: hidden; text-overflow: ellipsis; } }
 @media print { .sq-vc { display: none; } }
+/* Tablet y ventana estrecha: la franja se compacta para que todos los iconos y las tres zonas quepan enteros */
+@media (min-width: 700px) and (max-width: 899px) {
+  .sq-bar:has(.sq-vc) { gap: 8px; } .sq-vc:not(.on) .sq-vc-b span { display: none; }
+}
 /* Móvil estrecho (Z Fold cerrado): mejoras, sobre, campana y «Ver como» caben junto a las tres zonas */
 @media (max-width: 420px) {
   .sq-bar:has(.sq-vc) { gap: 5px; padding-left: 9px; padding-right: 6px; }
   .sq-bar:has(.sq-vc) > .sq-mej .sq-mej-b, .sq-bar:has(.sq-vc) > .sq-bell .sq-bell-b { width: 28px; }
+  .sq-vc-m { position: fixed; right: 8px; top: calc(var(--sq-bar) + env(safe-area-inset-top, 0px) + 6px); }
   .sq-bar .sq-vc:not(.on) .sq-vc-b { padding: 0 5px; } .sq-bar .sq-vc:not(.on) .sq-vc-b i { display: none; }
   .sq-bar .sq-vc.on .sq-vc-b span { display: none; } .sq-bar .sq-vc.on .sq-vc-b { padding: 0 6px; gap: 3px; }
   .sq-bar:has(.sq-vc) .sq-switch-bar { padding: 2px; gap: 0; } .sq-bar:has(.sq-vc) .sq-switch-bar a { padding: 6px 4px; font-size: 11px; letter-spacing: -.02em; }
 }
 </style>
-<link rel="stylesheet" href="synqalia.css?v=20261222esp">
+<link rel="stylesheet" href="synqalia.css?v=20261223b">
 <link rel="manifest" href="/manifest.webmanifest">
 <script src="instalar.js?v=1"></script>
 <meta name="theme-color" content="#121821">
@@ -2880,7 +2885,7 @@ boot();
 </script>
 <script src="xima-nav.js?v=20261130b" defer></script>
 <script src="sq-vercomo.js?v=20261222a" defer></script>
-<script src="campana.js?v=20261223y" defer></script>
-<script src="mejoras.js?v=20261223l" defer></script>
+<script src="campana.js?v=20261223z" defer></script>
+<script src="mejoras.js?v=20261223m" defer></script>
 </body>
 </html>
