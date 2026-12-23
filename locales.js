@@ -1,6 +1,6 @@
 import * as DD from './deuda.js?v=20261223rsm';
 import * as CP from './compras.js?v=20261223am';
-import * as SG from './seguimiento.js?v=20261223deu';
+import * as SG from './seguimiento.js?v=20261223avc';
 import * as RT from './retro.js?v=3';
 import * as PG from './pyg.js?v=20261222esp';
 import { redStorage, isRedRef } from './storage.js?v=20261222t';
