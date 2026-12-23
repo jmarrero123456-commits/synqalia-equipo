@@ -1,5 +1,6 @@
 /* Synqalia · Inicio: «Avisos»
    Lo mismo que los tres iconos de arriba (campana.js, función mis_avisos), en una tarjeta:
+   - «Te toca decidir»: cuántas peticiones hay de cada departamento; pulsar abre esas en la franja,
    - lo que te toca decidir (las obras de Works no: tienen al lado su tarjeta con los botones, obras-aprobar.js),
    - los vencimientos (tus tareas no: ya están en Inicio),
    - los mensajes: decisiones sobre lo que has pedido, comunicados, menciones y respuestas.
@@ -23,6 +24,12 @@
     .av-r .w { font-size:12px; opacity:.7; margin-top:1px; }
     .av-r .x { font-size:13px; margin-top:4px; opacity:.9; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; white-space:pre-wrap; }
     .av-r .t { font-size:11.5px; opacity:.6; white-space:nowrap; }
+    .av-dep { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+    .av-dep button { display:flex; align-items:center; gap:8px; min-height:44px; padding:5px 13px 5px 7px; border:1px solid var(--line, #dfe3ee); border-radius:12px; background:transparent; color:inherit; font:inherit; font-size:13.5px; font-weight:700; cursor:pointer; }
+    .av-dep button:hover { border-color:#0073ea; }
+    .av-dep .ic { width:30px; height:30px; border-radius:50%; display:grid; place-items:center; color:#fff; }
+    .av-dep em { font-style:normal; font-weight:800; font-size:16px; color:#d6334c; }
+    .av-r .ic.sq-dp { color:#fff; }
     .av-tools { display:flex; gap:8px; align-items:center; }
     .av-tools button { font:inherit; font-size:12.5px; border:1px solid var(--line, #dfe3ee); background:transparent; color:inherit; border-radius:8px; padding:3px 9px; cursor:pointer; }
     .av-tools button.on { border-color:#0073ea; color:#0073ea; font-weight:700; }
@@ -52,19 +59,20 @@
       if (error || !d) return;
       const venc = d.alarmas.filter((a) => a.tipo !== 'tareas' && a.tipo !== 'nota' && (verTodo || !a.leido));
       sinLeer = d.sin_leer.concat(venc.filter((a) => a.tipo === 'aviso' && !a.leido).map((a) => a.id));
-      pintar(d.mensajes.filter((a) => verTodo || !a.read_at), d.peticiones.filter((p) => p.tipo !== 'obra'), venc);
+      pintar(d.mensajes.filter((a) => verTodo || !a.read_at), d.peticiones.filter((p) => p.tipo !== 'obra'), venc, A.deptos(d.peticiones));
       suscribir(sb);
     } finally { busy = false; }
   }
-  function pintar(list, pend, venc) {
+  function pintar(list, pend, venc, deps) {
     const card = slot(); if (!card || card.querySelector('.sq-dec[data-modo]')) return; // decidiendo una petición: no se repinta
     css(); window.SQAvisos.css();
-    card.hidden = !list.length && !pend.length && !venc.length && !verTodo;
+    card.hidden = !list.length && !pend.length && !venc.length && !deps.length && !verTodo;
     if (card.hidden) { card.replaceChildren(); return; }
     card.innerHTML = `<div class="in-h"><h2>Avisos${sinLeer.length ? `<span class="av-n">${sinLeer.length}</span>` : ''}</h2>
       <span class="av-tools"><button type="button" data-av="pend" class="${verTodo ? '' : 'on'}">Sin leer</button><button type="button" data-av="todo" class="${verTodo ? 'on' : ''}">Todas</button>${sinLeer.length ? '<button type="button" data-av="leer">Marcar todo leído</button>' : ''}</span></div>
+      ${deps.length ? `<div class="av-dep" role="group" aria-label="Te toca decidir">${deps.map((x) => `<button type="button" data-dep="${x.k}">${window.SQAvisos.redondo(x.k)}${esc(x.nombre)} <em>${x.n}</em></button>`).join('')}</div>` : ''}
       ${pend.length ? `<div class="av-list" style="margin-bottom:8px">${pend.map((p) => `<a class="av-r nl" href="${esc(window.SQAvisos.href(p))}" style="background:rgba(226,68,92,.06)">
-          <span class="ic" style="background:#e2445c;font-size:14px">!</span>
+          ${window.SQAvisos.redondo(window.SQAvisos.depto(p))}
           <span><span class="h"><b>Te toca decidir:</b> ${esc(p.titulo)}</span>
           <span class="x" style="display:block">${esc(p.texto)}${p.de ? ' · pide ' + esc(p.de) : ''}</span></span>
           <span class="t">${ago(p.desde)}</span></a>${window.SQAvisos.decidir(p)}`).join('')}</div>` : ''}
@@ -87,13 +95,15 @@
           <span><span class="h"><b>${esc(nm.split(' ')[0])}</b> ${TIPO[a.tipo] || ''}</span>
           <span class="w" style="display:block">${esc(boards[a.board_id] || '')} · ${esc(a.ficha || '')}</span>
           <span class="x" style="display:block">${esc(a.comentario || '')}</span></span>
-          <span class="t">${ago(a.created_at)}</span></a>`; }).join('') || (pend.length || venc.length ? '' : '<p style="margin:4px 2px;font-size:13px;opacity:.7">No tienes avisos pendientes.</p>')}</div>`;
+          <span class="t">${ago(a.created_at)}</span></a>`; }).join('') || (pend.length || venc.length || deps.length ? '' : '<p style="margin:4px 2px;font-size:13px;opacity:.7">No tienes avisos pendientes.</p>')}</div>`;
   }
   function suscribir(sb) {
     if (chan) return;
     chan = sb.channel('avisos-inicio').on('postgres_changes', { event: '*', schema: 'public', table: 'avisos' }, () => { clearTimeout(timer._t); timer._t = setTimeout(cargar, 600); }).subscribe();
   }
   document.addEventListener('click', async (e) => {
+    const dep = e.target.closest('#av-card [data-dep]');
+    if (dep) { setTimeout(() => window.SQAvisos.abrir(dep.dataset.dep), 0); return; } // después de este clic: si no, la franja lo toma por un clic fuera y cierra
     const t = e.target.closest('#av-card [data-av]');
     if (t) {
       e.preventDefault();
