@@ -54,11 +54,11 @@
     if (p.tipo !== 'salon' || window.__sqVc) return '';
     var o = otroAnio(p), l = /#local-(\d+)/.exec(p.enlace || '');
     return '<div class="sq-dec" data-pet="' + Number(p.id) + '" data-local="' + (l ? l[1] : '') + '" data-anio="' + o + '">'
-      + (o ? '<div class="av">Ojo: la fecha es del ' + o + ', no de este año.</div>' : '') + '<div class="bs">' + B_INI + '</div></div>';
+      + (o ? '<div class="dc-ojo">Ojo: la fecha es del ' + o + ', no de este año.</div>' : '') + '<div class="dc-bs">' + B_INI + '</div></div>';
   }
   document.addEventListener('click', async function (e) {
     var b = e.target.closest && e.target.closest('.sq-dec [data-dec]'); if (!b) return;
-    var d = b.closest('.sq-dec'), z = d.querySelector('.bs'), k = b.dataset.dec;
+    var d = b.closest('.sq-dec'), z = d.querySelector('.dc-bs'), k = b.dataset.dec;
     if (k === 'cancela') { delete d.dataset.modo; z.innerHTML = B_INI; return; }
     if (k === 'no') {
       d.dataset.modo = 'no';
@@ -74,11 +74,11 @@
     var r; try { r = await cli.rpc('local_decidir', { p_id: Number(d.dataset.pet), p_aprobar: si, p_comentario: i && i.value.trim() || null }); } catch (er) { r = { error: er }; }
     if (r.error) {
       bs.forEach(function (x) { x.disabled = false; });
-      var m = d.querySelector('.er') || d.appendChild(document.createElement('div')); m.className = 'er'; m.setAttribute('role', 'alert');
+      var m = d.querySelector('.dc-er') || d.appendChild(document.createElement('div')); m.className = 'dc-er'; m.setAttribute('role', 'alert');
       m.textContent = 'No se ha podido guardar: ' + (r.error.message || 'sin conexión'); return;
     }
     d.dataset.modo = 'hecho';
-    d.innerHTML = '<div class="ok" role="status">' + (si ? '✓ Aprobada' : 'Rechazada') + '. Se avisa a quien la pidió.</div>';
+    d.innerHTML = '<div class="dc-ok" role="status">' + (si ? '✓ Aprobada' : 'Rechazada') + '. Se avisa a quien la pidió.</div>';
     // si la ficha de ese salón (o el maestro) está abierta detrás, se vuelve a leer
     if (location.hash === '#local-' + d.dataset.local || /^#maestro-/.test(location.hash)) window.dispatchEvent(new Event('hashchange'));
     setTimeout(function () { delete d.dataset.modo; carga(); avisa(); }, 2500);
@@ -114,8 +114,8 @@
 .sq-bell-r .tt { font-weight: 700; } .sq-bell-r .tx { opacity: .75; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }\
 .sq-bell-r .tm { font-size: 11.5px; opacity: .55; white-space: nowrap; }\
 .sq-dec { padding: 0 8px 10px 48px; font: 400 13px/1.35 system-ui, sans-serif; } .av-list .sq-dec { padding: 0 10px 6px 50px; }\
-.sq-dec .bs { display: flex; flex-wrap: wrap; gap: 8px; } .sq-dec .av { color: #9a5b00; font-weight: 600; margin-bottom: 7px; }\
-.sq-dec .er { color: #c62f3b; margin-top: 6px; } .sq-dec .ok { color: #0f766e; font-weight: 700; padding: 6px 0; }\
+.sq-dec .dc-bs { display: flex; flex-wrap: wrap; gap: 8px; } .sq-dec .dc-ojo { color: #9a5b00; font-weight: 600; margin-bottom: 7px; }\
+.sq-dec .dc-er { color: #c62f3b; margin-top: 6px; } .sq-dec .dc-ok { color: #0f766e; font-weight: 700; padding: 6px 0; }\
 .sq-dec button { font: 600 13px/1 system-ui, sans-serif; min-height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid #cfd5e2; background: #fff; color: #1f2430; cursor: pointer; }\
 .sq-dec button.p { background: #0f766e; border-color: #0f766e; color: #fff; } .sq-dec button.x { background: #c62f3b; border-color: #c62f3b; color: #fff; } .sq-dec button:disabled { opacity: .5; cursor: default; }\
 .sq-dec input { flex: 1 1 100%; min-width: 0; box-sizing: border-box; height: 38px; padding: 0 10px; border: 1px solid #cfd5e2; border-radius: 9px; font: 400 16px system-ui, sans-serif; background: #fff; color: #1f2430; }\
