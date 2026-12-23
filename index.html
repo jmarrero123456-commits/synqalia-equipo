@@ -735,6 +735,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 </style>
 <link rel="stylesheet" href="synqalia.css?v=20261222esp">
 <link rel="manifest" href="/manifest.webmanifest">
+<script src="instalar.js?v=1"></script>
 <meta name="theme-color" content="#121821">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192-r.png">
@@ -1244,7 +1245,7 @@ function renderSide() {
     h += `<button class="nb" data-newboard="${esc(curG.id)}">+ Nuevo tablero</button>`;
   }
   if (S.me.role === 'admin') h += `<div class="sec">Administración</div><button data-go="team" aria-current="${cur('team')}">Equipo y accesos</button><button data-href="acuerdos.html">Acuerdos de franquicia</button>`;
-  h += `</nav><div class="me">${avatar(S.me.email)}<div class="who"><b>${esc(S.me.name)}</b><span>${esc(S.me.email)}</span></div><button class="btn ghost sm" id="logout" title="Salir">Salir</button></div>`;
+  h += `</nav><button type="button" class="sq-inst sq-inst-side" title="Instalar Synqalia en este equipo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15"/></svg><span>Instalar Synqalia</span></button><div class="me">${avatar(S.me.email)}<div class="who"><b>${esc(S.me.name)}</b><span>${esc(S.me.email)}</span></div><button class="btn ghost sm" id="logout" title="Salir">Salir</button></div>`;
   el.innerHTML = h;
   el.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => go({ kind: b.dataset.go }));
   el.querySelectorAll('[data-href]').forEach((b) => b.onclick = () => { location.href = b.dataset.href; });
