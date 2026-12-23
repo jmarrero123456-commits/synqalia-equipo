@@ -220,6 +220,7 @@ button:disabled{opacity:.5;cursor:default}
 <script type="module">
 import { instalar as ordenarTablas } from './ordenar.js?v=3'; ordenarTablas();
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { informeHtml } from './resenas-informe.js?v=20261222a4';
 const sb = createClient('https://bijxbyoahhbvvegvwrlu.supabase.co', 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6', window.__sqSbOpts || {});
 // «Ver como»: la página se ve con la identidad de esa persona, solo en lectura (igual que en Equipo)
 if (window.__sqVc && window.__sqVcUser) { const g0 = sb.auth.getSession.bind(sb.auth); sb.auth.getSession = async () => { const r = await g0(); if (r?.data?.session) r.data.session = { ...r.data.session, user: window.__sqVcUser(r.data.session.user) }; return r; }; }
@@ -258,6 +259,37 @@ async function fn(op, extra = {}, crudo = false) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Error ' + r.status);
   return j;
+}
+// Jaime 23/12: quien prepara el acuerdo, quien lo aprueba y quien lo envía al franquiciado ven el mismo borrador y el mismo informe
+async function verPrevia(acuerdo, err) {
+  const w = window.open('', '_blank');
+  try { const r = await fn('previa', { acuerdo }, true); const u = URL.createObjectURL(await r.blob()); if (w) w.location = u; else location.href = u; }
+  catch (e) { w?.close(); if (err) err.textContent = errTxt(e); else alert(errTxt(e)); }
+}
+// Informe de la ficha de Google del salón (el mismo que se manda al franquiciado desde Locations), con la guía de alta al final
+async function verInforme(localId, btn) {
+  if (!localId) return alert('Elige primero el salón.');
+  const t = btn.textContent; btn.disabled = true; btn.textContent = 'Preparando…';
+  try {
+    if (window.__sqVc) throw new Error('Con «Ver como» solo puedes mirar.');
+    const r = await fetch(Ses.urlFuncion('google-places'), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: Ses.clave(), Authorization: 'Bearer ' + await Ses.token() }, body: JSON.stringify({ op: 'informe', local_id: +localId }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.error) throw new Error(d.error || d.message || 'Error ' + r.status);
+    const cuerpo = informeHtml(d, true), nombre = d.ficha?.titulo || d.salon?.nombre || '';
+    const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Ficha de Google · ${esc(nombre)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>@page{margin:14mm}</style></head><body style="margin:16px">${cuerpo}</body></html>`;
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:50;display:flex;align-items:center;justify-content:center;padding:12px';
+    ov.innerHTML = `<div class="card" role="dialog" aria-label="Informe de la ficha de Google" style="width:min(860px,96vw);max-height:94vh;display:flex;flex-direction:column;margin:0"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Informe de la ficha de Google · ${esc(nombre)}</h2><button class="b" data-x>Cerrar</button></div>
+      <iframe title="Informe" style="width:100%;flex:1;min-height:60vh;border:1px solid var(--line,#e5e7eb);border-radius:10px;background:#fff"></iframe>
+      <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="b" data-p>Imprimir o guardar PDF</button></div></div>`;
+    document.body.appendChild(ov);
+    const fr = ov.querySelector('iframe'); fr.srcdoc = doc;
+    const cerrar = () => ov.remove();
+    ov.onclick = (e) => { if (e.target === ov) cerrar(); };
+    ov.querySelector('[data-x]').onclick = cerrar;
+    ov.querySelector('[data-p]').onclick = () => fr.contentWindow?.print();
+  } catch (e) { alert(errTxt(e)); }
+  finally { btn.disabled = false; btn.textContent = t; }
 }
 const procesar = () => fn('tick').catch(() => {}); // procesa la cola ya; si falla, lo recoge el cron
 
@@ -383,7 +415,7 @@ function formulario(a, pre = {}) {
     <div class="card"><h2>Condiciones particulares</h2><textarea id="condiciones" rows="3" placeholder="Opcional">${esc(d.condiciones)}</textarea>
       <label style="display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:14.5px"><input type="checkbox" id="confirma" ${d.sin_firma ? '' : 'checked'} style="width:20px;height:20px;margin-top:1px"><span><b>Necesita documento firmado por el franquiciado</b><br><span class="msg">Desmárcalo si basta con la aprobación (por ejemplo, mantener la bonificación un mes más). Quedará registrado en la ficha del salón, sin PDF ni firma.</span></span></label>
       <p class="err" id="err"></p>
-      <div class="row">${EDITOR ? '<button class="b" id="previa">Vista previa del PDF</button>' : ''}<button class="b" id="borr">Guardar borrador</button><button class="b ok" id="pedir">Pedir aprobación</button></div>
+      <div class="row"><button class="b" id="previa">Ver el borrador del documento</button><button class="b" id="infG" ${tipo0 === 'gestion_google' ? '' : 'hidden'}>Ver el informe de la ficha</button><button class="b" id="borr">Guardar borrador</button><button class="b ok" id="pedir">Pedir aprobación</button></div>
       <p class="msg" style="margin:10px 0 0">Lo aprueba tu responsable. Si supera los límites (más de ${AJ?.limites?.max_cuotas ?? 24} cuotas, quita o bonificación de más del ${AJ?.limites?.max_bonif_pct ?? 50} %), se marca para revisión de jurídico.</p></div>`;
   // Salón desde la ficha única del local: al elegirlo se rellenan sociedad, CIF y tercero X3 de la etapa abierta
   let localId = a?.local_id || null, LOCS = [];
@@ -436,7 +468,7 @@ function formulario(a, pre = {}) {
     $('#faltan').textContent = falta ? 'Synqalia aún no tiene el domicilio social ni el representante de este franquiciado: rellénalos una vez y se recordarán para los siguientes acuerdos.' : '';
   }
   const tipo = () => $('input[name=tipo]:checked').value;
-  const cambiaTipo = () => { $('#pp').hidden = tipo() !== 'plan_pago'; $('#br').hidden = tipo() !== 'bonificacion'; $('#gg').hidden = tipo() !== 'gestion_google';
+  const cambiaTipo = () => { $('#pp').hidden = tipo() !== 'plan_pago'; $('#br').hidden = tipo() !== 'bonificacion'; $('#gg').hidden = tipo() !== 'gestion_google'; $('#infG').hidden = tipo() !== 'gestion_google';
     $('#confirma').closest('label').hidden = tipo() === 'gestion_google'; if (tipo() === 'gestion_google') { $('#confirma').checked = true; fichaGoogle(); } };
   // Gestión de Google: nombre y enlace de la ficha ya casada con el salón
   async function fichaGoogle() {
@@ -495,11 +527,8 @@ function formulario(a, pre = {}) {
     if (p.tipo === 'bonificacion' && p.desde > p.hasta) return 'La fecha «hasta» es anterior a «desde».';
     return '';
   };
-  if ($('#previa')) $('#previa').onclick = async () => {
-    const w = window.open('', '_blank');
-    try { const r = await fn('previa', { acuerdo: recoger(true) }, true); const url = URL.createObjectURL(await r.blob()); if (w) w.location = url; else location.href = url; }
-    catch (e) { w?.close(); $('#err').textContent = errTxt(e); }
-  };
+  $('#previa').onclick = () => { const p = recoger(true); if (!p.local_id && !EDITOR) { $('#err').textContent = 'Elige el salón de la lista para ver el borrador.'; return; } verPrevia(p, $('#err')); };
+  $('#infG').onclick = (e) => verInforme(localId, e.currentTarget);
   const guardar = async (borrador) => {
     const p = recoger(borrador); const m = borrador ? '' : valida(p);
     if (m) { $('#err').textContent = m; return; }
@@ -566,6 +595,8 @@ async function ver(id) {
   const yo = YO.email.toLowerCase(), d = a.datos || {}, f = a.franquiciado || {};
   const soyAprob = a.aprobador?.toLowerCase() === yo || ADMIN, soyProp = a.propuesto_por?.toLowerCase() === yo;
   const lector = ADMIN || (AJ && [...AJ.juridico, ...AJ.financiero].includes(yo));
+  const { data: lr } = a.local_id ? await sb.from('locales').select('responsable_email').eq('id', a.local_id).maybeSingle() : { data: null };
+  const llevo = String(lr?.responsable_email || '').toLowerCase() === yo; // lleva el salón: lo envía al franquiciado
   const nomF = new Map((fs || []).map((x) => [x.id, x.nombre]));
   let h = `<div class="card"><div class="row" style="justify-content:space-between"><div><p class="sub">${TIPO[a.tipo]}${a.numero ? ' · ' + esc(a.numero) : ''}</p>
     <h1>${esc(f.sociedad || 'Sin franquiciado')}</h1><p class="sub">${esc(a.local_nombre || '')}${a.tercero_x3 ? ' · X3 ' + esc(a.tercero_x3) : ''}${d.franquiciador && EDITOR ? ' · firma con ' + esc(socDe(d.franquiciador)?.nombre || d.franquiciador) : ''}</p></div>${pill(a.estado)}</div>
@@ -584,21 +615,21 @@ async function ver(id) {
   // Acciones según el estado
   if (a.estado === 'pendiente' && soyAprob) {
     h += `<div class="card"><h2>Tu decisión</h2><label class="f">Comentario (le llega a ${esc(nombreDe(a.propuesto_por))})<textarea id="nota" rows="2"></textarea></label>
-      <div class="row" style="margin-top:10px">${EDITOR ? '<button class="b" id="previa">Ver PDF de vista previa</button>' : ''}<button class="b ok" data-d="aprobado">Aprobar</button><button class="b" data-d="devuelto">Devolver para cambios</button><button class="b bad" data-d="rechazado">Rechazar</button></div><p class="err" id="err"></p></div>`;
+      <div class="row" style="margin-top:10px">${d.sin_firma ? '' : '<button class="b" id="previa">Ver el borrador del documento</button>'}${a.tipo === 'gestion_google' && a.local_id ? '<button class="b" id="infG">Ver el informe de la ficha</button>' : ''}<button class="b ok" data-d="aprobado">Aprobar</button><button class="b" data-d="devuelto">Devolver para cambios</button><button class="b bad" data-d="rechazado">Rechazar</button></div><p class="err" id="err"></p></div>`;
   } else if (a.estado === 'pendiente') {
-    h += `<div class="card"><p class="msg">Esperando la aprobación de ${esc(nombreDe(a.aprobador))}.</p></div>`;
+    h += `<div class="card"><p class="msg" style="margin-top:0">Esperando la aprobación de ${esc(nombreDe(a.aprobador))}.</p><div class="row">${d.sin_firma ? '' : '<button class="b" id="previa">Ver el borrador del documento</button>'}${a.tipo === 'gestion_google' && a.local_id ? '<button class="b" id="infG">Ver el informe de la ficha</button>' : ''}</div></div>`;
   }
   if (['borrador', 'devuelto'].includes(a.estado) && (soyProp || ADMIN)) h += `<div class="card"><div class="row"><button class="b ok" id="editar">Editar y pedir aprobación</button><button class="b bad" id="anular">Anular</button></div></div>`;
   if (a.estado === 'aprobado' && d.sin_firma) h += `<div class="card"><p class="msg" style="margin:0"><b style="color:var(--okd)">Aprobado sin documento a firmar.</b> Queda registrado en la ficha del salón${a.tipo === 'bonificacion' ? `: vigente del ${fd(a.desde)} al ${fd(a.hasta)}` : ''}.</p></div>`;
   if (a.estado === 'aprobado' && !a.pdf_ref && !d.sin_firma) h += `<div class="card"><p class="msg">Generando el documento… <button class="b" id="recarga">Actualizar</button></p></div>`;
-  if (a.estado === 'aprobado' && a.pdf_ref && soyAprob) h += formFirma(a, f);
+  if (a.estado === 'aprobado' && a.pdf_ref && (soyAprob || soyProp || llevo)) h += formFirma(a, f);
   if (['en_firma', 'firmado', 'caducado', 'aprobado'].includes(a.estado) && (fs || []).length) {
     h += `<div class="card"><h2>Firmas</h2><table><tbody>${fs.map((x) => `<tr><td><b>${esc(x.nombre)}</b><div class="msg">${x.parte === 'compania' ? 'Compañía' : 'Franquiciado'} · ${esc(x.email)}${x.movil ? ' · ' + esc(x.movil) : ''}</div></td>
       <td>${x.estado === 'firmado' ? '<b style="color:var(--okd)">Firmado</b> ' + fh(x.firmado_at) : x.estado === 'rechazado' ? '<b style="color:var(--bad)">No firma</b>: «' + esc(x.motivo_rechazo) + '»' : x.estado === 'abierto' ? 'Lo ha abierto ' + fh(x.abierto_at) : x.estado === 'enviado' ? 'Enviado ' + fh(x.enviado_at) : 'Espera su turno'}</td></tr>`).join('')}</tbody></table>
       ${a.estado === 'en_firma' && (soyProp || soyAprob) ? '<div class="row" style="margin-top:10px"><button class="b bad" id="anular">Anular el envío</button></div>' : ''}</div>`;
   }
   if (a.pdf_ref || a.firmado_ref) {
-    if (soyAprob || lector || EDITOR) h += `<div class="card"><h2>Documentos</h2><div class="row">${a.pdf_ref ? '<button class="b" data-pdf="documento">Documento para firmar</button>' : ''}${a.firmado_ref ? '<button class="b ok" data-pdf="firmado">Documento firmado con evidencias</button>' : ''}</div>
+    if (soyAprob || soyProp || llevo || lector || EDITOR) h += `<div class="card"><h2>Documentos</h2><div class="row">${a.pdf_ref ? '<button class="b" data-pdf="documento">Documento para firmar</button>' : ''}${a.firmado_ref ? '<button class="b ok" data-pdf="firmado">Documento firmado con evidencias</button>' : ''}</div>
       ${a.firmado_ref ? `<p class="msg" style="margin:10px 0 0">Enviado a jurídico y financiero: ${esc((a.enviado_a || []).map(nombreDe).join(', ') || '—')}. Huella SHA-256 del documento firmado: <code style="font-size:11px;word-break:break-all">${esc(a.pdf_sha256)}</code></p>` : ''}</div>`;
   }
   if ((cuotas || []).length) {
@@ -610,7 +641,8 @@ async function ver(id) {
   main.innerHTML = h;
   if (a.local_id) { apuntar(a); salonResumen(a); }
   // Enlaces
-  $('#previa') && ($('#previa').onclick = async () => { const w = window.open('', '_blank'); try { const r = await fn('previa', { acuerdo: a }, true); const u = URL.createObjectURL(await r.blob()); if (w) w.location = u; } catch (e) { w?.close(); alert(errTxt(e)); } });
+  $('#previa') && ($('#previa').onclick = () => verPrevia(a));
+  $('#infG') && ($('#infG').onclick = (e) => verInforme(a.local_id, e.currentTarget));
   $$('[data-d]').forEach((b) => b.onclick = async () => {
     if (b.dataset.d !== 'aprobado' && !$('#nota').value.trim()) { $('#err').textContent = 'Escribe un comentario para que sepa qué cambiar o por qué no.'; return; }
     $$('[data-d]').forEach((x) => x.disabled = true);

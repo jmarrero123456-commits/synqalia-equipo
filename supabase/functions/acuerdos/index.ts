@@ -341,22 +341,27 @@ async function publica(req: Request, b: any) {
 async function interna(req: Request, b: any) {
   const u = await usuarioDePeticion(req);
   if (!u || u === 'no_miembro') return json({ error: 'sin_sesion' }, 401);
-  // ¿Puede ver este acuerdo? Se pregunta a la base de datos con la identidad del usuario (RLS + acuerdo_ve)
+  // Lleva el salón (responsable de la ficha): el área manager que prepara y envía el acuerdo
+  const llevaLocal = async (localId: any) => {
+    if (!localId) return false;
+    const { data: l } = await db().from('locales').select('responsable_email').eq('id', +localId).eq('company_id', u.companyId).maybeSingle();
+    return String(l?.responsable_email || '').toLowerCase() === u.email;
+  };
+  const ajustesDe = async () => (await db().from('acuerdo_ajustes').select('juridico,financiero,editores,compania,firmantes').eq('company_id', u.companyId).maybeSingle()).data;
+  const enLista = (l: any) => (l || []).map((x: string) => String(x).toLowerCase()).includes(u.email);
+  // ¿Puede ver este acuerdo? Quien lo propone, quien lo aprueba, quien lleva el salón, administradores, jurídico, financiero y editores de plantillas
   const puedeVer = async (id: number) => {
-    const { data: a } = await db().from('acuerdos').select('id,company_id,propuesto_por,aprobador').eq('id', id).maybeSingle();
+    const { data: a } = await db().from('acuerdos').select('id,company_id,propuesto_por,aprobador,local_id').eq('id', id).maybeSingle();
     if (!a || a.company_id !== u.companyId) return null;
     if ([a.propuesto_por, a.aprobador].map((x: string) => String(x || '').toLowerCase()).includes(u.email) || u.rol === 'admin') return a;
-    const { data: aj } = await db().from('acuerdo_ajustes').select('juridico,financiero').eq('company_id', u.companyId).maybeSingle();
-    return [...(aj?.juridico || []), ...(aj?.financiero || [])].map((x: string) => x.toLowerCase()).includes(u.email) ? a : null;
+    const aj = await ajustesDe();
+    if (enLista(aj?.juridico) || enLista(aj?.financiero) || enLista(aj?.editores)) return a;
+    return (await llevaLocal(a.local_id)) ? a : null;
   };
 
   if (b.op === 'url') {
     const a0 = await puedeVer(+b.id); if (!a0) return json({ error: 'no_autorizado' }, 403);
-    // Los documentos no los ven los área managers que lo propusieron: solo quien aprueba, administradores, editores de plantillas, jurídico y financiero
-    if (u.rol !== 'admin' && String(a0.aprobador || '').toLowerCase() !== u.email) {
-      const { data: aj } = await db().from('acuerdo_ajustes').select('juridico,financiero,editores').eq('company_id', u.companyId).maybeSingle();
-      if (![...(aj?.juridico || []), ...(aj?.financiero || []), ...(aj?.editores || [])].map((x: string) => x.toLowerCase()).includes(u.email)) return json({ error: 'no_autorizado' }, 403);
-    }
+    // Jaime 23/12: el área manager ve el borrador antes de pedir aprobación y el documento final para enviarlo al franquiciado
     const { a } = await cargar(+b.id);
     const ref = b.cual === 'firmado' ? a.firmado_ref : a.pdf_ref;
     if (!ref) return json({ error: 'sin_documento' }, 404);
@@ -368,9 +373,11 @@ async function interna(req: Request, b: any) {
     // Vista previa del borrador antes de proponer (no se guarda)
     const { data: pl } = await db().from('acuerdo_plantillas').select('titulo,cuerpo,version').eq('company_id', u.companyId).eq('tipo', b.acuerdo?.tipo).eq('activa', true).order('version', { ascending: false }).limit(1).maybeSingle();
     if (!pl) return json({ error: 'sin_plantilla' }, 404);
-    const { data: aj } = await db().from('acuerdo_ajustes').select('compania,firmantes,editores').eq('company_id', u.companyId).maybeSingle();
-    // El documento y la plantilla solo los ven administradores y editores de plantillas (no los área managers)
-    if (u.rol !== 'admin' && !(aj?.editores || []).map((x: string) => x.toLowerCase()).includes(u.email)) return json({ error: 'no_autorizado' }, 403);
+    const aj = await ajustesDe();
+    // Vista previa: administradores, editores de plantillas, quien puede ver el acuerdo ya guardado y quien lleva el salón (Jaime 23/12)
+    const id0 = +(b.acuerdo?.id || 0);
+    const ok = u.rol === 'admin' || enLista(aj?.editores) || (id0 && await puedeVer(id0)) || await llevaLocal(b.acuerdo?.local_id);
+    if (!ok) return json({ error: 'no_autorizado' }, 403);
     const ax = await anexoDe(u.companyId, { ...b.acuerdo, id: 0, numero: null });
     const bytes = await documento(ax.a as Acuerdo, pl, await companiaDe(u.companyId, b.acuerdo?.datos, aj?.compania, aj?.firmantes?.[b.acuerdo?.tipo]), undefined, ax.anexo);
     return new Response(bytes, { headers: { ...cors, 'Content-Type': 'application/pdf' } });
