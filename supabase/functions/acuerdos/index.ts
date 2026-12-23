@@ -229,13 +229,15 @@ async function cerrar(id: number, company: string) {
     html: marco('Documento firmado por todas las partes', resumen + '<p>Te adjuntamos el documento firmado con su hoja de evidencias. Guárdalo para tus registros.</p>') });
   // 2) Jurídico y financiero, para su conocimiento
   // Copia de prueba: el firmado solo va a quienes firman
-  const internos = a.datos?.prueba ? [] : [...new Set([...(aj.juridico || []), ...(aj.financiero || [])].map((x: string) => x.toLowerCase()))];
+  // Jurídico y financiero: los elegidos al enviar este acuerdo; si no se eligieron, los de Ajustes (Jaime 23/12)
+  const dest = a.datos?.destinatarios || { juridico: aj.juridico || [], financiero: aj.financiero || [] };
+  const internos = a.datos?.prueba ? [] : [...new Set([...(dest.juridico || []), ...(dest.financiero || [])].map((x: string) => x.toLowerCase()))];
   if (a.datos?.prueba) { /* nada más */ } else if (a.tipo === 'gestion_google') {
     // Legal: acuerdo nuevo · Financiero: alta del giro mensual
     const d = a.datos || {};
     const enlace = `<p>También está en Synqalia: <a href="${APP}/acuerdos.html?id=${a.id}">abrir el acuerdo</a>.</p>`;
-    const jur = [...new Set((aj.juridico || []).map((x: string) => x.toLowerCase()))];
-    const fin = [...new Set((aj.financiero || []).map((x: string) => x.toLowerCase()))];
+    const jur = [...new Set((dest.juridico || []).map((x: string) => x.toLowerCase()))];
+    const fin = [...new Set((dest.financiero || []).map((x: string) => x.toLowerCase()))];
     if (jur.length) await mandar(rems, { como: buzonDe(aj), para: jur, asunto: `Nuevo acuerdo: ${doc} firmado`, adjuntos: adj,
       html: marco('Nuevo acuerdo firmado', resumen + '<p>El franquiciado autoriza a la compañía a gestionar su ficha de Google. Se adjunta el documento firmado con su hoja de evidencias para archivarlo.</p>' + enlace) });
     if (fin.length) await mandar(rems, { como: buzonDe(aj), para: fin, asunto: `Alta de giro mensual: ${doc}`, adjuntos: adj,
