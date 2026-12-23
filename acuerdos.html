@@ -719,7 +719,7 @@ async function ver(id) {
   const puedoEditar = ADMIN || soyProp || soyAprob || llevo;
   if (puedoEditar && !d.sin_firma && ['borrador', 'pendiente', 'devuelto', 'aprobado'].includes(a.estado)) h += `<div class="card" id="txtv"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Texto del documento</h2>
       <div class="row">${a.pdf_ref ? '<button class="b s" data-pdf="documento">Abrir para imprimir</button>' : '<button class="b s" id="previa2">Ver el borrador</button>'}<button class="b s ok" id="txtE">Ajustar el texto</button></div></div>
-      <p class="msg" style="margin:6px 0 0">${d.texto ? 'Lleva un texto ajustado a mano.' : 'Sale el texto de la plantilla con los datos del acuerdo.'}${a.estado === 'aprobado' ? ' Si lo cambias, el documento se vuelve a generar' + (a.tipo === 'renovacion' ? ' y Legal tiene que revisarlo de nuevo' : '') + (soyAprob ? '' : ` y se avisa a ${esc(nombreDe(a.aprobador))}`) + '.' : ''}</p>
+      <p class="msg" style="margin:6px 0 0">${d.texto ? 'Lleva un texto ajustado a mano.' : 'Sale el texto de la plantilla con los datos del acuerdo.'}${a.estado === 'aprobado' ? ' Si cambias solo la redacción, el documento se vuelve a generar' + (a.tipo === 'renovacion' ? ' y Legal tiene que revisarlo de nuevo' : '') + (soyAprob ? '.' : ` y se avisa a ${esc(nombreDe(a.aprobador))}; si cambias cifras (importes, porcentajes, fechas o plazos), vuelve a su aprobación.`) : ''}</p>
       <div id="txtBox" hidden><textarea id="texto" rows="20" style="margin-top:8px;font-family:inherit"></textarea>
       <label class="f" style="margin-top:8px">Qué has cambiado (queda en el registro)<input id="txtNota"></label><p class="err" id="errt"></p>
       <div class="row" style="margin-top:8px"><button class="b ok" id="txtG">Guardar el texto</button><button class="b" id="txtP">Recargar desde la plantilla</button>${d.texto ? '<button class="b" id="txtQ">Usar el de la plantilla</button>' : ''}<button class="b" id="txtC">Cancelar</button></div></div></div>`;
@@ -764,16 +764,18 @@ async function ver(id) {
   });
   $('#editar') && ($('#editar').onclick = () => formulario(a));
   $('#previa2') && ($('#previa2').onclick = () => verPrevia(a));
+  let txtBase = null; // texto de partida: con él se ve si han cambiado cifras (si cambian tras aprobar, vuelve a aprobación)
   const cargaTxt = async (plantilla) => { $('#errt').textContent = '';
-    try { $('#texto').value = !plantilla && d.texto ? d.texto : (await fn('texto', { acuerdo: { id } })).texto; } catch (x) { $('#errt').textContent = errTxt(x); } };
+    try { $('#texto').value = !plantilla && d.texto ? d.texto : (await fn('texto', { acuerdo: { id } })).texto; if (txtBase === null || !d.texto) txtBase = $('#texto').value; } catch (x) { $('#errt').textContent = errTxt(x); } };
   $('#txtE') && ($('#txtE').onclick = async () => { $('#txtBox').hidden = false; $('#txtE').hidden = true; await cargaTxt(false); $('#texto').focus(); });
   $('#txtC') && ($('#txtC').onclick = () => { $('#txtBox').hidden = true; $('#txtE').hidden = false; });
   $('#txtP') && ($('#txtP').onclick = () => cargaTxt(true));
   const guardaTxt = async (texto) => {
     $$('#txtBox button').forEach((x) => x.disabled = true);
-    const { error: e } = await sb.rpc('acuerdo_editar_texto', { p_id: id, p_texto: texto, p_nota: $('#txtNota').value.trim() || null });
+    const { data: res, error: e } = await sb.rpc('acuerdo_editar_texto', { p_id: id, p_texto: texto, p_nota: $('#txtNota').value.trim() || null, p_base: txtBase });
     if (e) { $('#errt').textContent = errTxt(e); $$('#txtBox button').forEach((x) => x.disabled = false); return; }
-    if (a.estado === 'aprobado') await procesar();
+    if (res === 'reaprobar') alert(`Han cambiado cifras (importes, porcentajes o fechas): el acuerdo vuelve a la aprobación de ${nombreDe(a.aprobador)}.`);
+    else if (a.estado === 'aprobado') await procesar();
     ver(id);
   };
   $('#txtG') && ($('#txtG').onclick = () => guardaTxt($('#texto').value));
