@@ -837,7 +837,7 @@ const EVT = {
   enviado_firma: 'Enviado a firmar', enviado: 'Enlace de firma enviado', abierto: 'Abrió el documento', codigo_enviado: 'Código enviado por correo',
   codigo_ok: 'Código por correo correcto', codigo_mal: 'Código por correo incorrecto', sms_enviado: 'Código enviado por SMS', sms_ok: 'Código por SMS correcto',
   sms_mal: 'Código por SMS incorrecto', firmado: 'Firmó', firma_rechazada: 'No firma', firmado_completo: 'Firmado por todos y enviado a jurídico y financiero',
-  recordatorio: 'Recordatorio enviado', texto_editado: 'Texto del documento ajustado', legal_ok: 'Visto bueno de Legal', legal_devuelve: 'Legal lo devuelve para cambios', caducado: 'Caducado sin firmar', anulado: 'Anulado', descargado: 'Descargado', cuota_pagada: 'Cuota pagada', cuota_pendiente: 'Cuota marcada pendiente',
+  recordatorio: 'Recordatorio enviado', texto_editado: 'Texto del documento ajustado', legal_ok: 'Visto bueno de Legal', legal_devuelve: 'Legal lo devuelve para cambios', caducado: 'Caducado sin firmar', anulado: 'Anulado', descargado: 'Descargado', cuota_pagada: 'Cuota pagada', cuota_pendiente: 'Cuota marcada pendiente', datos_actualizados: 'Datos del franquiciado traídos de su ficha',
 };
 
 /* ---------- enviar a firmar (y, la primera vez, elegir jurídico y financiero) ---------- */
@@ -866,7 +866,24 @@ function formFirma(a, f) {
       ${ADMIN ? `<div class="grid" style="margin-top:10px"><label class="f">Jurídico<span id="sj"></span></label><label class="f">Financiero<span id="sf"></span></label></div>` : '<p style="margin:6px 0 0">Pide a un administrador que los configure en Ajustes.</p>'}</div>` : `<p class="msg" style="margin:12px 0 0">El firmado irá también a jurídico (${esc(AJ.juridico.map(nombreDe).join(', '))}) y financiero (${esc(AJ.financiero.map(nombreDe).join(', '))}).</p>`}
     <p class="err" id="errf"></p><div class="row"><button class="b" data-pdf="documento">Revisar el PDF</button><button class="b ok" id="enviarF">Enviar a firmar</button></div></div>`;
 }
+// Firmante del franquiciado: si el acuerdo no lo trae (aprobado antes de que se rellenara solo), sale de su ficha
+// (Red › Personas y Empresas enlazadas al local) y el documento se vuelve a generar con esos datos (Jaime 23/12)
+async function firmanteDeFicha(a) {
+  if (!a.local_id || ($('#f1n').value && $('#f1e').value)) return;
+  const { data: fq } = await sb.rpc('local_franquiciado', { p_local: a.local_id }).then((r) => r, () => ({ data: null }));
+  const pe = fq?.persona || {}, em = fq?.empresa || {};
+  const pon = (sel, v) => { const el = $(sel); if (el && !el.value.trim() && v) el.value = v; };
+  pon('#f1n', pe.nombre); pon('#f1e', pe.email || em.email); pon('#f1m', pe.telefono || em.telefono);
+  if (!pe.nombre && !pe.email) { $('#errf').innerHTML = `La ficha de este franquiciado no tiene persona de contacto. <a href="${fichaUrl(a.local_id, 'franquiciado')}" target="_blank" rel="noopener">Complétala en la ficha</a> o escríbelo aquí.`; return; }
+  const k = 'acrefresco-' + a.id;
+  if (!a.franquiciado?.representante && !sessionStorage.getItem(k)) {
+    sessionStorage.setItem(k, '1');
+    const { data: ok } = await sb.rpc('acuerdo_refrescar_franquiciado', { p_id: a.id });
+    if (ok) { await procesar(); ver(a.id); }
+  }
+}
 function engancharFirma(a) {
+  firmanteDeFicha(a);
   const faltan = !AJ || !AJ.juridico?.length || !AJ.financiero?.length;
   const J = [...(AJ?.juridico || [])], F = [...(AJ?.financiero || [])];
   const pinta = () => {
