@@ -1,7 +1,8 @@
 /* Synqalia · Buzón de mejoras (Mi trabajo, Equipo y Xima): campana propia en la franja, junto a la general, y ventana «Mejoras».
    - Cualquier persona propone una mejora o deja un comentario y ve las suyas: pendientes y respondidas.
    - El administrador las responde desde aquí. Los demás lo ven siempre como «Desarrollador»: el servidor nunca envía su nombre.
-   - Al aprobar se escribe un encargo aparte; lo que escribió la persona se enseña al lado, pero no se copia en el encargo.
+   - «Aprobar» no obliga a escribir: el encargo se rellena con lo que pidió la persona (defecto) y se puede cambiar antes con «Aprobar con cambios».
+     Cada encargo aprobado se guarda aparte y es lo único que se desarrolla.
    Todo pasa por funciones de la base de datos (mejoras_lista, mejora_detalle, mejora_crear…), que comprueban empresa, persona y permiso.
    Prefijo propio «sqmj»: «sqm» es de Mensajes (mensajes.css) y en Mi trabajo se mezclaban los estilos.
    Los textos de las personas se pintan siempre escapados. */
@@ -192,21 +193,38 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
   /* ---------- lo que decide el desarrollador ---------- */
   function textoEncargo(m) { var e = m.encargo;
     return 'Mejora aprobada nº ' + m.id + ' (versión ' + e.version + ')\n\nQué hay que hacer:\n' + e.que + '\n\nDónde:\n' + e.donde + '\n\nQuién lo verá:\n' + e.quien + '\n\nCómo se comprueba:\n' + e.comprobar; }
+  // Encargo de partida: el último aprobado o, si no hay, lo que pidió la persona con sus aclaraciones
+  function defecto(m) {
+    if (m.encargo) return { que: m.encargo.que, donde: m.encargo.donde, quien: m.encargo.quien, comprobar: m.encargo.comprobar };
+    var que = [m.titulo, 'Qué pasa hoy: ' + m.problema, m.deseo ? 'Qué se pide: ' + m.deseo : '', m.impacto ? 'Con qué frecuencia: ' + m.impacto : '',
+      m.mensajes.length ? 'Aclaraciones:\n' + m.mensajes.map(function (x) { return (x.dev ? 'Desarrollador: ' : 'Quien lo pide: ') + x.texto; }).join('\n') : '',
+      m.archivos.length ? 'Archivos en la propuesta: ' + m.archivos.map(function (a) { return a.nombre; }).join(', ') : ''].filter(Boolean).join('\n\n');
+    var fin = '… (sigue en la propuesta nº ' + m.id + ')';
+    return { que: que.length > 6000 ? que.slice(0, 6000 - fin.length) + fin : que, donde: [m.modulo, m.pantalla].filter(Boolean).join(' · ') || 'Donde lo pide la persona',
+      quien: 'Quienes ya usan esa pantalla, con los permisos de siempre', comprobar: 'Quien lo ha pedido puede hacer lo que pide en esa pantalla' };
+  }
   function acciones(m) {
     var c = dlg.querySelector('[data-ac]'), e = m.estado, com = m.tipo === 'comentario', B = [];
     var bt = function (a, t, k) { B.push('<button type="button" class="sqmj-bt ' + (k || '') + '" data-a="' + a + '">' + t + '</button>'); };
     if (soloVer()) { c.innerHTML = '<h4>Solo lectura</h4><p class="tx">Vuelve a tu vista para responder.</p>'; return; }
     if (com && ESPERA.indexOf(e) >= 0) bt('contestar', 'Contestar y cerrar', 'p');
-    if (!com && ESPERA.concat('aplazada').indexOf(e) >= 0) bt('aprobar', 'Aprobar', 'p');
+    if (!com && ESPERA.concat('aplazada').indexOf(e) >= 0) { bt('directo', 'Aprobar', 'p'); bt('aprobar', 'Aprobar con cambios'); }
     if (e === 'aprobada' || e === 'desarrollo') { bt('copiar', 'Copiar encargo', 'p'); bt('publicar', 'Marcar como publicada'); bt('aprobar', 'Cambiar el encargo'); }
     if (e === 'revisar') { bt('publicar', 'Marcar como publicada', 'p'); bt('aprobar', 'Pedir cambios'); }
     if (e === 'pendiente' || e === 'aplazada') { bt('aclarar', 'Pedir aclaración'); bt('unir', 'Unir a otra igual'); }
     if (['pendiente', 'aclarar', 'aprobada'].indexOf(e) >= 0 && !com) bt('aplazar', 'Aplazar');
-    if (e === 'rechazada' && !com) bt('aprobar', 'Aprobar después de todo');
+    if (e === 'rechazada' && !com) { bt('directo', 'Aprobar después de todo'); bt('aprobar', 'Aprobar con cambios'); }
     if (['pendiente', 'aclarar', 'aplazada', 'aprobada', 'desarrollo', 'revisar'].indexOf(e) >= 0) { bt('mensaje', 'Escribir mensaje'); bt('rechazar', MARCHA.indexOf(e) >= 0 ? 'Descartar' : 'Rechazar', 'r'); }
     var enc0 = m.encargo ? '<h4>Encargo aprobado · versión ' + m.encargo.version + '</h4><p class="tx">' + esc(textoEncargo(m).split('\n\n').slice(1).join('\n\n')) + '</p>' : '';
     c.innerHTML = '<h4>Tu decisión</h4><p class="tx">' + (B.length ? 'La persona verá que responde «Desarrollador».' : 'Esta propuesta está cerrada.') + '</p><p class="sqmj-er" role="alert"></p><div class="sqmj-bs">' + B.join('') + '</div>' + enc0;
-    c.querySelectorAll('[data-a]').forEach(function (b) { b.onclick = function () { b.dataset.a === 'copiar' ? copiar(m) : formulario(m, b.dataset.a); }; });
+    c.querySelectorAll('[data-a]').forEach(function (b) { b.onclick = function () { b.dataset.a === 'copiar' ? copiar(m) : b.dataset.a === 'directo' ? directo(m, b) : formulario(m, b.dataset.a); }; });
+  }
+  var APROBADA = 'Encargo aprobado. Ya puedes copiarlo.';
+  async function directo(m, b) {
+    var c = b.closest('[data-ac]'), T = c.querySelectorAll('button'); if (b.disabled) return; T.forEach(function (x) { x.disabled = true; });
+    var r; try { r = await sb.rpc('mejora_decidir', { p_id: m.id, p_accion: 'aprobar', p_encargo: defecto(m) }); } catch (e) { r = { error: e }; }
+    if (r.error) { c.querySelector('.sqmj-er').textContent = r.error.message || 'No se ha podido aprobar'; T.forEach(function (x) { x.disabled = false; }); return; }
+    delete enc[m.id]; await carga(); if (st.id === m.id) detalle(m.id, APROBADA);
   }
   async function copiar(m) {
     var er = dlg.querySelector('[data-ac] .sqmj-er');
@@ -223,9 +241,9 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
     var c = dlg.querySelector('[data-ac]'), F = FORM[a], h, args;
     var pie = function (t) { return '<p class="sqmj-er" role="alert"></p><div class="sqmj-bs" style="margin-top:0"><button class="sqmj-bt p">' + t + '</button><button type="button" class="sqmj-bt" data-no>Cancelar</button></div>'; };
     if (a === 'aprobar') {
-      var v = enc[m.id] || m.encargo || {}, ta = function (k, t, s, n) { return '<label>' + t + '<small>' + s + '</small><textarea name="' + k + '" rows="' + n + '" required maxlength="' + ({ que: 6000, comprobar: 2000 }[k] || 1000) + '">' + esc(v[k] || '') + '</textarea></label>'; };
-      h = '<h4>Encargo</h4><p class="tx">Escríbelo o díctalo con tus palabras. Es lo único que se desarrollará.</p>' + ta('que', 'Qué hay que hacer', 'El resultado que quieres', 5) + ta('donde', 'Dónde', 'Módulo y pantalla', 2) + ta('quien', 'Quién lo verá', 'Todos, un grupo o solo tú', 2) + ta('comprobar', 'Cómo se comprueba', 'Qué tiene que pasar para darlo por bueno', 3) + pie('Aprobar este encargo');
-      args = function (f) { var o = {}; new FormData(f).forEach(function (x, k) { o[k] = x; }); return { p_encargo: o }; };
+      var base = defecto(m), v = enc[m.id] || base, ta = function (k, t, s, n) { return '<label>' + t + '<small>' + s + '</small><textarea name="' + k + '" rows="' + n + '" maxlength="' + ({ que: 6000, comprobar: 2000 }[k] || 1000) + '">' + esc(v[k] || '') + '</textarea></label>'; };
+      h = '<h4>Encargo</h4><p class="tx">Ya está relleno con lo que se ha pedido. Cambia solo lo que quieras: es lo que se desarrollará.</p>' + ta('que', 'Qué hay que hacer', 'El resultado que quieres', 5) + ta('donde', 'Dónde', 'Módulo y pantalla', 2) + ta('quien', 'Quién lo verá', 'Todos, un grupo o solo tú', 2) + ta('comprobar', 'Cómo se comprueba', 'Qué tiene que pasar para darlo por bueno', 3) + pie('Aprobar este encargo');
+      args = function (f) { var o = {}; new FormData(f).forEach(function (x, k) { o[k] = x.trim() ? x : base[k]; }); return { p_encargo: o }; };
     } else if (a === 'unir') {
       var ot = datos.lista.filter(function (x) { return x.id !== m.id && x.estado !== 'unida'; });
       h = '<h4>Unir a otra igual</h4>' + (ot.length ? '<label>Propuesta principal<small>Quien envió esta seguirá el estado de la principal</small><select name="u" required><option value="">Elige una</option>' + ot.map(function (x) { return '<option value="' + x.id + '">' + esc('Nº ' + x.id + ' · ' + x.titulo) + '</option>'; }).join('') + '</select></label>' + pie('Unir') : '<p class="tx">No hay otra propuesta a la que unirla.</p>' + pie('Unir').replace('sqmj-bt p"', 'sqmj-bt p" disabled'));
@@ -237,7 +255,7 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
     c.innerHTML = '<form>' + h + '</form>'; var f = c.querySelector('form'); (f.querySelector('textarea,select') || f.querySelector('[data-no]')).focus();
     if (a === 'aprobar') f.oninput = function () { enc[m.id] = args(f).p_encargo; };
     f.querySelector('[data-no]').onclick = function () { acciones(m); };
-    f.onsubmit = function (ev) { ev.preventDefault(); manda(f, 'mejora_decidir', Object.assign({ p_id: m.id, p_accion: a }, args(f)), function () { delete enc[m.id]; detalle(m.id, a === 'aprobar' ? 'Encargo aprobado. Ya puedes copiarlo.' : a === 'unir' ? 'Propuesta unida.' : F[3]); }); };
+    f.onsubmit = function (ev) { ev.preventDefault(); manda(f, 'mejora_decidir', Object.assign({ p_id: m.id, p_accion: a }, args(f)), function () { delete enc[m.id]; detalle(m.id, a === 'aprobar' ? APROBADA : a === 'unir' ? 'Propuesta unida.' : F[3]); }); };
   }
 
   /* ---------- proponer ---------- */
