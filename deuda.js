@@ -125,7 +125,7 @@ async function renderSalones(el, sid, tabs, pon) {
   const cur = [...porCorte.values()].filter((a) => a.corte_id === F.corte);
   const franqs = [...new Map(cur.filter((a) => a.persona).map((a) => [clave(a.persona), a.persona])).entries()].sort((a, z) => a[1].localeCompare(z[1]));
   const draw = () => {
-    let list = cur.filter((a) => (!F.fr || clave(a.persona) === F.fr) && (F.solo !== 'deuda' || a.deuda_vencida > 0 || a.total_pendiente > 0) && (F.solo !== 'sinlocal' || !a.local_id)
+    let list = cur.filter((a) => (!F.fr || clave(a.persona) === F.fr) && (F.solo !== 'deuda' || a.deuda_vencida > 0 || a.total_pendiente > 0 || (F.fr && a.deuda_vencida)) && (F.solo !== 'sinlocal' || !a.local_id)
       && (a.local_id ? RL.pasa(L.get(a.local_id), { ...F, modelo: 'todos' }, a.codigo + ' ' + (a.franquiciado || '') + ' ' + (a.persona || '')) : !F.am && (!F.q || norm([a.salon, a.franquiciado, a.persona, a.codigo].join(' ')).includes(norm(F.q)))));
     const pv = (a) => (prev ? de(a.k, prev.id)?.deuda_vencida || 0 : null);
     list = RL.ordenar(list, F, (a, k) => (k === 'dni' ? L.get(a.local_id)?.dni || a.codigo : k === 'local' ? L.get(a.local_id)?.nombre || a.salon : k === 'manos' ? G[a.local_id]?.en_manos_de || '' : k === 'delta' ? (pv(a) == null ? 0 : a.deuda_vencida - pv(a)) : a[k]));
