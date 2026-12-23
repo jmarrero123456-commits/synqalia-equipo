@@ -3,7 +3,7 @@
    al bajar ni al cambiar de pestaña; solo cambia lo de debajo. La segunda fila (.sub2) son las opciones de la pestaña.
    Una pantalla nueva solo tiene que poner sus pestañas justo después de headHtml, con una de las clases de FILAS. */
 
-const FILAS = ['.rl-tabs', '.pg-tabs', '.sk-tabs', '.eq-tabs', '.cm-tabs', '.lc-nav', '.gr-barra', '.ob-tb'];
+const FILAS = ['.rl-tabs', '.pg-tabs', '.sk-tabs', '.eq-tabs', '.cm-tabs', '.lc-nav', '.gr-barra', '.ob-tb', '.au-tabs'];
 const F = `:is(${FILAS.join(',')})`;
 
 const CSS = `
