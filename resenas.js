@@ -254,7 +254,7 @@ export async function render(el, sid, ctx) {
   let body = '', gestor = isAdmin(), amPublica = isAdmin(), L = [];
   try {
     const [{ data: L0 }, eg, rg, mg] = await Promise.all([
-      C.sb.from('locales').select('id,dni,nombre,marca,propio,responsable,responsable_email,estado,ciudad,franquiciado,provincia,pais').eq('company_id', EMPRESA()).limit(5000),
+      C.sb.from('locales').select('id,dni,nombre,marca,propio,responsable,responsable_email,estado,ciudad,franquiciado,provincia,pais,es_salon').eq('company_id', EMPRESA()).limit(5000),
       isAdmin() ? Promise.resolve({ data: true }) : C.sb.rpc('google_es_gestor'),
       C.sb.from('google_reglas').select('am_publica').eq('company_id', EMPRESA()).maybeSingle(),
       C.sb.from('google_gestores').select('rol').eq('company_id', EMPRESA()).eq('email', String(C.S.me?.email || '').toLowerCase()),
@@ -269,7 +269,7 @@ export async function render(el, sid, ctx) {
     // cada área manager solo ve sus salones (propios o franquiciados); el admin y marketing, todos. Nunca los cerrados.
     let mios = null;
     if (!gestor) { const { data: M, error: eM } = await C.sb.rpc('pyg_locales'); if (eM) throw eM; mios = new Set((M || []).map((x) => +(x?.pyg_locales ?? x))); }
-    const enAmbito0 = (id) => { const l = locInfo.get(id); if (!l || l.estado !== 'explotacion' || (mios && !mios.has(id))) return false; return sid === 'propios' ? !!l.propio : sid === 'franquicias' ? !l.propio : true; };
+    const enAmbito0 = (id) => { const l = locInfo.get(id); if (!l || l.es_salon === false || l.estado !== 'explotacion' || (mios && !mios.has(id))) return false; return sid === 'propios' ? !!l.propio : sid === 'franquicias' ? !l.propio : true; };
     // filtros de la lista (zona): Tipo, Marca, Lo lleva y Buscar
     const q = (P.sQ || '').trim().toLowerCase();
     const enZona = (id) => { if (!enAmbito0(id)) return false; const l = locInfo.get(id);
@@ -357,7 +357,7 @@ const gbpMal = (f) => f.origen === 'gbp' && !!f.last_error && /403|permission|pe
 async function vSalones(locInfo, enAmbito0, P, gestor, mios) {
   const enMapa = P.sVista === 'mapa';
   // en el mapa, el área manager ve juntos todos sus salones, propios y franquiciados, aunque entre desde un solo grupo
-  const enAmbito = enMapa && mios ? (id) => mios.has(id) && locInfo.get(id)?.estado === 'explotacion' : enAmbito0;
+  const enAmbito = enMapa && mios ? (id) => mios.has(id) && locInfo.get(id)?.estado === 'explotacion' && locInfo.get(id).es_salon !== false : enAmbito0;
   const si = (f) => (enMapa ? Promise.resolve([]) : todas(f)); // el mapa solo necesita el estado de la ficha
   const [F, N, R, K, CA, FO] = await Promise.all([
     todas(() => C.sb.from('google_fichas').select('id,local_id,origen,place_id,nota,total,leida_at,busqueda,last_error,titulo,gstat:datos->openInfo->>status').eq('company_id', EMPRESA()).not('local_id', 'is', null)),
