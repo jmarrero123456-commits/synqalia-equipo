@@ -306,7 +306,7 @@ async function importar(file, done) {
 /* ---------- mayor del año: royalty y producto, facturado / pendiente / cobrado por mes ----------
    Facturado: royalty de Finanzas (local_royalty) y compras a la central (compras_mes). Vienen sin IVA y la cartera de X3 lo lleva,
    así que a los salones de Península y Baleares se les suma el 21 % para poder restar (comprobado con las facturas de noviembre de 2026).
-   Pendiente: facturas en cartera X3 al último corte, por mes de vencimiento. Cobrado = facturado − pendiente (aproximado
+   Pendiente: facturas en cartera X3 al último corte, por mes de vencimiento. Ya no pendiente = facturado − pendiente (aproximado
    hasta tener el mayor de clientes de X3). Impagados: hoja «Impagados» del reporte, por fecha del impagado. */
 const MES3 = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const IVA = 0.21;
@@ -346,20 +346,25 @@ async function mayorHtml(localId, u, planes = [], bonos = []) {
   const meses = Array.from({ length: 12 }, (_, i) => i);
   const fila = (t, arr, cls = '', ant = null, solo = null) => `<tr class="${cls}"><td class="l">${t}</td><td class="ant">${ant == null ? '' : n(ant)}</td>${meses.map((i) => `<td class="${i + 1 > mCorte ? 'fut' : ''}">${solo && !solo[i] ? '' : n(arr[i])}</td>`).join('')}<td><b>${n(arr.reduce((a, b) => a + b, 0) + (ant || 0))}</b></td></tr>`;
   const cob = (f, p, hay) => f.map((x, i) => (hay[i] && i + 1 <= mCorte ? Math.max(0, x - p[i]) : 0));
-  const est = (f, p, hay) => meses.map((i) => (i + 1 > mCorte ? '' : p[i] > 0.5 ? '<span class="dd-pill" style="background:#e2445c">Debe</span>' : hay[i] ? '<span class="dd-pill" style="background:#00c875">Pagado</span>' : ''));
+  // el reporte no trae cobros: un mes sin nada pendiente no se da por pagado
+  const ex = DS.explica(u, roy || [], bonos), mesY = (i) => `${Y}-${String(i + 1).padStart(2, '0')}`;
+  const limpio = (i, deRoy) => (deRoy && bonos.some((x) => x.viva && x.desde && x.desde.slice(0, 7) <= mesY(i) && (!x.hasta || x.hasta.slice(0, 7) >= mesY(i))) ? '<span class="ds-pill plan mes" title="Mes con el royalty bonificado">Bonif.</span>'
+    : deRoy && ex?.tipo === 'revisar' && ex.desde && mesY(i) >= ex.desde ? '<span class="ds-pill rev mes" title="No sale nada pendiente, pero nada demuestra que esté pagado">Revisar</span>' : '<span class="ds-pill mes" title="No sale nada pendiente de este mes">Sin pdte.</span>');
+  const est = (f, p, hay, deRoy) => meses.map((i) => (i + 1 > mCorte ? '' : p[i] > 0.5 ? '<span class="dd-pill" style="background:#e2445c">Debe</span>' : hay[i] ? limpio(i, deRoy) : ''));
   // meses de este año con una bonificación de royalty ya acordada
-  const bon = meses.map((i) => { const m = `${Y}-${String(i + 1).padStart(2, '0')}`, b = bonos.find((x) => x.viva && x.desde && x.desde.slice(0, 7) <= m && (!x.hasta || x.hasta.slice(0, 7) >= m)); return b ? `<span class="ds-pill plan">${esc(b.cuanto)}</span>` : ''; });
+  const bon = meses.map((i) => { const m = `${Y}-${String(i + 1).padStart(2, '0')}`, b = bonos.find((x) => x.viva && x.desde && x.desde.slice(0, 7) <= m && (!x.hasta || x.hasta.slice(0, 7) >= m)); return b ? `<span class="ds-pill plan mes">${esc(b.cuanto)}</span>` : ''; });
   const filaEst = (t, e) => `<tr class="est"><td class="l">${t}</td><td class="ant"></td>${e.map((x) => `<td>${x}</td>`).join('')}<td></td></tr>`;
   const fuenteRoy = (roy || [])[0]?.fuente || 'Finanzas';
   return `<div class="card"><h3>Mayor ${Y} · royalty y producto</h3>
-    <p class="sub">Facturado: royalty de ${esc(fuenteRoy)}; producto = compras a la central${iva ? '; los dos con el 21 % de IVA sumado, como las facturas' : ''}. Pendiente: facturas en cartera X3 al corte del ${fd(u.fecha_corte)}, por mes de vencimiento. Cobrado = facturado − pendiente (aproximado hasta tener el mayor de clientes de X3).</p>
+    <p class="sub">Facturado: royalty de ${esc(fuenteRoy)}; producto = compras a la central${iva ? '; los dos con el 21 % de IVA sumado, como las facturas' : ''}. Pendiente: facturas en cartera X3 al corte del ${fd(u.fecha_corte)}, por mes de vencimiento. Ya no pendiente = facturado − pendiente: puede estar pagado, bonificado o pasado a un plan. Para saberlo hacen falta los cobros de X3.</p>
+    ${ex?.tipo === 'revisar' ? `<div class="lc-note"><span><b>Por revisar.</b> ${esc(ex.txt)}. Puede haber pagado o tener un plan o una bonificación que no está en Acuerdos.</span></div>` : ''}
     ${sinDetalle ? '<div class="lc-note"><span>Este corte se cargó sin el detalle por factura: vuelve a subir el reporte de deuda con el botón de Red › Deuda y aquí saldrá lo pendiente de cada mes.</span></div>' : ''}
     <div style="overflow-x:auto"><table class="dd-t dd-may" data-nosort><thead><tr><th class="l"></th><th title="Pendiente de años anteriores">Antes de ${Y}</th>${MES3.map((m) => `<th>${m}</th>`).join('')}<th>Total</th></tr></thead><tbody>
       <tr class="grp"><td class="l" colspan="15">Royalty</td></tr>
-      ${fila('Facturado', fRoy, '', null, hayRoy)}${fila('Pendiente', pRoy, 'pend', antRoy)}${fila('Cobrado', cob(fRoy, pRoy, hayRoy), 'cob')}${filaEst('Situación', est(fRoy, pRoy, hayRoy))}
+      ${fila('Facturado', fRoy, '', null, hayRoy)}${fila('Pendiente', pRoy, 'pend', antRoy)}${fila('Ya no pendiente', cob(fRoy, pRoy, hayRoy), 'cob')}${filaEst('Situación', est(fRoy, pRoy, hayRoy, true))}
       ${bon.some(Boolean) ? filaEst('Bonificación acordada', bon) : ''}
       <tr class="grp"><td class="l" colspan="15">Producto</td></tr>
-      ${fila('Facturado (central)', fProd, '', null, hayProd)}${fila('Pendiente', pProd, 'pend', antProd)}${fila('Cobrado', cob(fProd, pProd, hayProd), 'cob')}${filaEst('Situación', est(fProd, pProd, hayProd))}
+      ${fila('Facturado (central)', fProd, '', null, hayProd)}${fila('Pendiente', pProd, 'pend', antProd)}${fila('Ya no pendiente', cob(fProd, pProd, hayProd), 'cob')}${filaEst('Situación', est(fProd, pProd, hayProd))}
       ${pOtr.some(Boolean) || antOtr ? `<tr class="grp"><td class="l" colspan="15">Otros</td></tr>${fila('Pendiente', pOtr, 'pend', antOtr)}` : ''}
       ${pPlan.some(Boolean) || antPlan || despPlan ? `<tr class="grp"><td class="l" colspan="15">Plan de pagos · aparte de la deuda${despPlan ? ` · quedan además ${eur(despPlan)} en cuotas posteriores a ${Y}` : ''}</td></tr>${fila('Cuotas pendientes', pPlan, 'pend', antPlan)}` : ''}
       ${imp.some(Boolean) ? `<tr class="grp"><td class="l" colspan="15">Impagados (devoluciones del mes)</td></tr>${fila('Importe impagado', imp)}${fila('Sigue pendiente', impP, 'pend')}` : ''}
