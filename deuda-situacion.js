@@ -33,6 +33,8 @@ export function css() {
   .ds-bar i { display:block; background:#2340d0; } .ds-bar i + i { background:#9db0f5; }
   .ds-pill { display:inline-block; border-radius:999px; padding:2px 9px; font-size:12px; font-weight:600; background:var(--soft); color:var(--muted); white-space:nowrap; }
   .ds-pill.si { background:color-mix(in srgb,var(--ok) 14%,transparent); color:var(--ok); }
+  .ds-pill.mes { padding:1px 6px; font-size:11px; }
+  .ds-pill.rev { background:color-mix(in srgb,var(--warn) 16%,transparent); color:var(--warn); }
   .ds-pill.plan { background:var(--accent-soft); color:var(--accent); }
   .ds-mov { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:10px; }
   .ds-mov .rl-f .input { min-width:150px; } .ds-mov .btn[disabled] { opacity:.5; cursor:default; }
@@ -76,12 +78,13 @@ function nombresAM(locales) { return new Map(locales.filter((l) => l.responsable
 /* ---------- pestaña Situación ---------- */
 export async function pintaSituacion(el, ctx, { cs, all, cab, tabs, abreFranq }) {
   C = ctx; css();
-  const F = (C.S.ddSit ||= { corte: null, que: 'cuenta', am: '', cobro: '', q: '', sel: new Set() });
+  const F = (C.S.ddSit ||= { corte: null, que: 'cuenta', am: '', cobro: '', q: '', limpio: 'revisar', sel: new Set() });
   if (!cs.some((c) => c.id === F.corte)) F.corte = cs[0]?.id || null;
-  const D = await situacion(C, F.corte);
+  const [D, bon] = await Promise.all([situacion(C, F.corte), bonosDe(C)]);
   const AM = nombresAM(all), G = new Map(D.grupos.map((g) => [g.id, g])), hayG = D.anio != null, Y = D.anio;
   const filas = D.filas.map((r) => ({ ...r, am: AM.get(clave(r.am)) || r.am || 'Sin área manager', cob: cobroDe(r.cobro) }));
   const ams = [...new Set(filas.map((r) => r.am))].sort((a, z) => a.localeCompare(z));
+  const bonos = await filasBono(bon, F.corte, all), limpios = await salonesLimpios(F.corte, D.fecha, bon, all);
   const vivos = D.grupos.filter((g) => g.activo || filas.some((r) => r.grupo === g.id));
   const nada = '<span class="muted" title="El reporte de este corte no trae la hoja «Deuda generada»">Sin dato</span>';
   const gen = (n) => (hayG ? eur(n) : nada);
@@ -132,14 +135,16 @@ export async function pintaSituacion(el, ctx, { cs, all, cab, tabs, abreFranq })
       <div class="card ds-c"><h3>Por franquiciado</h3><p class="sub">Pulsa uno para ver sus salones.${mueve ? ' Marca varios para moverlos juntos a otro grupo.' : ''}</p>
         ${mueve ? `<div class="ds-mov">${RL.sel(C, 'ds-gr', `Mover los marcados (${sel.length}) a`, '', [['', 'Elige grupo…'], ...D.grupos.filter((x) => x.activo).map((x) => [x.id, x.nombre])], sel.length ? '' : 'disabled')}</div>` : ''}
         <div class="lc-wrap"><table class="lc-t"><thead><tr>${mueve ? '<th class="ck" aria-label="Marcar"></th>' : ''}${th('n', 'Franquiciado', '')}${th('sal', 'Salones')}${th('am', 'Área manager', '')}${th('grupo', 'Grupo', '')}${th('cob', 'Cobro', '')}${th('v', 'Vencida', 'n sep')}${hayG ? th('g', 'De ' + Y) + th('a', 'Anterior') : ''}${th('o', '+180 días')}${th('nv', 'No vencida')}${th('p', 'En plan')}</tr></thead><tbody>
-        ${fr.map((a) => `<tr data-fr="${esc(a.clave)}" style="cursor:pointer">${mueve ? `<td class="ck"><input type="checkbox" data-ck="${esc(a.clave)}" aria-label="Marcar ${esc(a.n)}" ${F.sel.has(a.clave) ? 'checked' : ''}></td>` : ''}<td><a href="#" data-ir><b>${esc(a.n)}</b></a></td><td class="n">${a.salones.size}</td><td>${esc(a.am)}</td><td class="nw">${esc(gn(a))}</td><td class="nw">${esc(a.cob)}</td><td class="n sep ${a.v > 0.5 ? 'bad' : ''}"><b>${eur(a.v)}</b></td>${hayG ? `<td class="n">${eur(a.g)}</td><td class="n">${eur(a.a)}</td>` : ''}<td class="n">${eur(a.o)}</td><td class="n">${eur(a.nv)}</td><td class="n">${a.p > 0.5 ? eur(a.p) : '<span class="muted">—</span>'}</td></tr>`).join('') || `<tr><td colspan="12"><div class="empty">Sin deuda con estos filtros.</div></td></tr>`}
+        ${fr.map((a) => `<tr data-fr="${esc(a.clave)}" style="cursor:pointer">${mueve ? `<td class="ck"><input type="checkbox" data-ck="${esc(a.clave)}" aria-label="Marcar ${esc(a.n)}" ${F.sel.has(a.clave) ? 'checked' : ''}></td>` : ''}<td><a href="#" data-ir><b>${esc(a.n)}</b></a>${marcaBono(bonos, a.clave)}</td><td class="n">${a.salones.size}</td><td>${esc(a.am)}</td><td class="nw">${esc(gn(a))}</td><td class="nw">${esc(a.cob)}</td><td class="n sep ${a.v > 0.5 ? 'bad' : ''}"><b>${eur(a.v)}</b></td>${hayG ? `<td class="n">${eur(a.g)}</td><td class="n">${eur(a.a)}</td>` : ''}<td class="n">${eur(a.o)}</td><td class="n">${eur(a.nv)}</td><td class="n">${a.p > 0.5 ? eur(a.p) : '<span class="muted">—</span>'}</td></tr>`).join('') || `<tr><td colspan="12"><div class="empty">Sin deuda con estos filtros.</div></td></tr>`}
         </tbody>${fr.length ? `<tfoot><tr>${mueve ? '<td></td>' : ''}<td>Total (${fr.length})</td><td colspan="4"></td><td class="n sep">${eur(v)}</td>${hayG ? `<td class="n">${eur(g)}</td><td class="n">${eur(v - g)}</td>` : ''}<td class="n">${eur(T('o'))}</td><td class="n">${eur(T('nv'))}</td><td class="n">${eur(T('p'))}</td></tr></tfoot>` : ''}</table></div></div>
+      ${tablaLimpios(F, limpios)}
+      ${tablaBonos(F, bonos)}
     </div>`;
     const S = (id) => el.querySelector(id);
     RL.bindBarra(el, F, draw); RL.bindOrden(el, F, draw);
     cab.bind?.(el);
     S('#ds-corte').onchange = (e) => { F.corte = +e.target.value; cab.otra(); };
-    for (const [id, k] of [['#ds-que', 'que'], ['#ds-am', 'am'], ['#ds-cobro', 'cobro']]) if (S(id)) S(id).onchange = (e) => { F[k] = e.target.value; draw(); };
+    for (const [id, k] of [['#ds-que', 'que'], ['#ds-am', 'am'], ['#ds-cobro', 'cobro'], ['#ds-limpio', 'limpio']]) if (S(id)) S(id).onchange = (e) => { F[k] = e.target.value; draw(); };
     el.querySelectorAll('tr[data-fr]').forEach((tr) => tr.onclick = (e) => { if (e.target.closest('.ck')) return; e.preventDefault(); abreFranq(tr.dataset.fr, F.corte); });
     el.querySelectorAll('[data-ck]').forEach((x) => x.onchange = () => { x.checked ? F.sel.add(x.dataset.ck) : F.sel.delete(x.dataset.ck); const y = S('.ds-c .lc-wrap').scrollTop; draw(); S('.ds-c .lc-wrap').scrollTop = y; });
     if (S('#ds-gr')) S('#ds-gr').onchange = async (e) => {
@@ -211,8 +216,8 @@ export async function pintaEvolucion(el, ctx, { cs, all, cab, tabs, abreFranq, c
   const antes = asc.filter((c) => +c.fecha_corte.slice(0, 4) < Y).pop();
   const usa = [...(antes ? [antes] : []), ...asc.filter((c) => +c.fecha_corte.slice(0, 4) === Y)];
   const ult = usa[usa.length - 1];
-  const [D, lineas] = await Promise.all([Promise.all(usa.map((c) => situacion(C, c.id))), sinPagar(ult.id, ult.fecha_corte)]);
-  const fin = D[D.length - 1], uno = D.length < 2;
+  const [D, lineas, bon] = await Promise.all([Promise.all(usa.map((c) => situacion(C, c.id))), sinPagar(ult.id, ult.fecha_corte), bonosDe(C)]);
+  const fin = D[D.length - 1], uno = D.length < 2, bonos = await filasBono(bon, ult.id, all);
   const cierre = antes?.fecha_corte.slice(5) === '12-31' && +antes.fecha_corte.slice(0, 4) === Y - 1;
   const G = new Map(fin.grupos.map((g) => [g.id, g])), AM = nombresAM(all);
   const amHoy = new Map(), grHoy = new Map();
@@ -291,7 +296,7 @@ export async function pintaEvolucion(el, ctx, { cs, all, cab, tabs, abreFranq, c
       ${uno ? '' : `<div class="card ds-c"><h3>Por franquiciado</h3>
         <div class="ds-mov"><label class="rl-f rl-q"><span>Buscar</span><input class="input" id="rl-q" placeholder="Franquiciado" value="${esc(F.q)}"></label></div>
         <div class="lc-wrap"><table class="lc-t"><thead><tr>${th('n', 'Franquiciado', '')}${th('am', 'Área manager', '')}${th('ini', 'Al empezar')}${th('fin', 'Ahora')}${th('d', 'Cambio')}${Z.sabe ? th('g', 'De ' + Y) + th('a', 'Anterior') : ''}${th('p', 'En plan')}</tr></thead><tbody>
-        ${fr.map((a) => `<tr data-fr="${esc(a.clave)}" style="cursor:pointer"><td><a href="#" data-ir><b>${esc(a.n)}</b></a></td><td>${esc(a.am)}</td><td class="n">${eur(a.ini)}</td><td class="n">${eur(a.fin)}</td><td class="n ${sube(a.d)}"><b>${signo(a.d)}</b></td>${Z.sabe ? `<td class="n">${eur(a.g)}</td><td class="n">${eur(a.a)}</td>` : ''}<td class="n">${a.p > 0.5 ? eur(a.p) : '<span class="muted">—</span>'}</td></tr>`).join('') || '<tr><td colspan="8"><div class="empty">Sin deuda con estos filtros.</div></td></tr>'}
+        ${fr.map((a) => `<tr data-fr="${esc(a.clave)}" style="cursor:pointer"><td><a href="#" data-ir><b>${esc(a.n)}</b></a>${marcaBono(bonos, a.clave)}</td><td>${esc(a.am)}</td><td class="n">${eur(a.ini)}</td><td class="n">${eur(a.fin)}</td><td class="n ${sube(a.d)}"><b>${signo(a.d)}</b></td>${Z.sabe ? `<td class="n">${eur(a.g)}</td><td class="n">${eur(a.a)}</td>` : ''}<td class="n">${a.p > 0.5 ? eur(a.p) : '<span class="muted">—</span>'}</td></tr>`).join('') || '<tr><td colspan="8"><div class="empty">Sin deuda con estos filtros.</div></td></tr>'}
         </tbody></table></div></div>`}
     </div>`;
     const S = (id) => el.querySelector(id);
@@ -372,8 +377,132 @@ export async function pintaGrupos(el, ctx, { cs, cab, tabs }) {
   await draw();
 }
 
-/* ---------- planes de pago en las fichas ---------- */
+/* ---------- bonificaciones de royalty: no son deuda y las puede tener quien no debe nada (Jaime 23/12/2026) ---------- */
 const VIVO = (a) => a.estado === 'firmado' || (a.estado === 'aprobado' && a.datos?.sin_firma);
+const EN_TRAMITE = { pendiente: 'Pendiente de aprobar', devuelto: 'Devuelta para cambios', aprobado: 'Aprobada, falta la firma', en_firma: 'En firma' };
+const cuantoBono = (a) => (+a.datos?.porcentaje ? String(a.datos.porcentaje).replace('.', ',') + ' %' : +a.datos?.importe_mes ? eur(a.datos.importe_mes) + ' al mes' : '');
+function faseBono(a) {
+  const hoy = new Date().toLocaleDateString('sv-SE'); // fecha local AAAA-MM-DD
+  if (!VIVO(a)) return EN_TRAMITE[a.estado];
+  return a.desde && a.desde > hoy ? `Acordada, empieza el ${fd(a.desde)}` : 'En vigor';
+}
+const localesBono = (a) => [...new Set([a.local_id, ...(a.locales || [])].filter(Boolean).map(Number))];
+
+/* Bonificaciones en vigor, por empezar o en trámite; las terminadas no salen. El servidor (RLS) decide cuáles ve cada uno. */
+export async function bonosDe(ctx, localId) {
+  C = ctx || C;
+  let q = C.sb.from('acuerdos').select('id,tipo,numero,estado,desde,hasta,datos,local_id,locales')
+    .eq('company_id', EMPRESA()).in('tipo', ['bonificacion', 'conjunto']).in('estado', ['firmado', ...Object.keys(EN_TRAMITE)]);
+  if (localId) q = q.or(`local_id.eq.${+localId},locales.cs.{${+localId}}`);
+  const { data } = await q; // si falla, la deuda se sigue viendo
+  const hoy = new Date().toLocaleDateString('sv-SE');
+  return (data || []).filter((a) => !a.hasta || a.hasta >= hoy).map((a) => ({ ...a, viva: VIVO(a), fase: faseBono(a), cuanto: cuantoBono(a) }))
+    .filter((a) => a.tipo === 'bonificacion' || a.cuanto); // un acuerdo conjunto puede no llevar bonificación de royalty
+}
+const pillBono = (a) => `<span class="ds-pill ${a.fase === 'En vigor' ? 'si' : a.viva ? 'plan' : ''}">${esc(a.fase)}</span>`;
+
+/* Tarjeta de la ficha del local: sale haya o no haya deuda */
+export function bonoHtml(ctx, bonos) {
+  C = ctx || C; css();
+  if (!bonos.length) return '';
+  return `<div class="card"><h3>Bonificación de royalty</h3><p class="sub">Es un acuerdo aparte de la deuda: se mantiene aunque no deba nada.</p>
+    <div class="lc-wrap"><table class="lc-t" data-nosort><thead><tr><th>Acuerdo</th><th class="n">Bonificación</th><th>Desde</th><th>Hasta</th><th>Estado</th></tr></thead><tbody>
+    ${bonos.map((a) => `<tr><td><a href="acuerdos.html?id=${a.id}">${esc(a.numero || 'Ver')}</a></td><td class="n"><b>${esc(a.cuanto)}</b></td><td class="nw">${fd(a.desde)}</td><td class="nw">${fd(a.hasta)}</td><td>${pillBono(a)}</td></tr>`).join('')}
+    </tbody></table></div></div>`;
+}
+
+/* Una fila por salón con bonificación, con su deuda al lado. deuda_situacion() solo trae salones con facturas pendientes:
+   quién es el franquiciado de los que no deben nada, y si están en el corte, sale de deuda_salon. */
+async function filasBono(bonos, corteId, all) {
+  if (!bonos.length) return [];
+  const { data } = await C.sb.from('deuda_salon').select('local_id,salon,franquiciado,razon_social,area_manager,deuda_neta')
+    .eq('company_id', EMPRESA()).eq('corte_id', corteId).in('local_id', [...new Set(bonos.flatMap(localesBono))]);
+  const filas = data || [];
+  const L = new Map(all.map((l) => [+l.id, l])), AM = nombresAM(all);
+  return bonos.flatMap((a) => localesBono(a).map((id) => {
+    const l = L.get(id), rs = filas.filter((r) => +r.local_id === id), r = rs[0];
+    const am = l?.responsable || r?.area_manager || '', fr = r ? r.franquiciado || r.razon_social || r.salon : l?.franquiciado || '';
+    return { ...a, local: id, clave: r ? clave(fr) : '', salon: l?.nombre || r?.salon || '', dni: l?.dni || '', franq: fr, am: AM.get(clave(am)) || am || 'Sin área manager', v: suma(rs, 'deuda_neta'), enCorte: !!r };
+  }));
+}
+function tablaBonos(F, lista) {
+  const l = lista.filter((b) => (!F.am || b.am === F.am) && (!F.q || norm([b.franq, b.salon, b.dni].join(' ')).includes(norm(F.q))));
+  if (!l.length) return '';
+  return `<div class="card"><h3>Bonificaciones de royalty (${l.length})</h3><p class="sub">Salones con una bonificación acordada o en trámite, tengan deuda o no. No se resta de la deuda.</p>
+    <div class="lc-wrap"><table class="lc-t"><thead><tr><th>Salón</th><th>Franquiciado</th><th>Área manager</th><th class="n">Bonificación</th><th>Desde</th><th>Hasta</th><th>Estado</th><th class="n">Deuda vencida</th></tr></thead><tbody>
+    ${l.map((b) => `<tr><td><a href="#local-${b.local}-t-acuerdos"><b>${esc(b.salon || b.dni)}</b></a></td><td>${esc(b.franq)}</td><td>${esc(b.am)}</td><td class="n"><a href="acuerdos.html?id=${b.id}">${esc(b.cuanto || 'Ver')}</a></td><td class="nw" data-v="${esc(b.desde || '')}">${fd(b.desde)}</td><td class="nw" data-v="${esc(b.hasta || '')}">${fd(b.hasta)}</td><td>${pillBono(b)}</td><td class="n ${b.v > 0.5 ? 'bad' : ''}" data-v="${Math.round(b.v)}">${b.v > 0.5 ? eur(b.v) : b.enCorte ? 'Sin deuda' : 'No está en el corte'}</td></tr>`).join('')}
+    </tbody></table></div></div>`;
+}
+/* Marca junto al nombre del franquiciado en las tablas de deuda */
+const marcaBono = (lista, k) => { const b = k && lista.find((x) => x.clave === k && x.viva); return b ? ` <span class="ds-pill plan" title="${esc(`Bonificación de royalty: ${b.cuanto}, ${b.fase.toLowerCase()}`)}">Bonificación</span>` : ''; };
+
+/* ---------- «no debe» no es «está pagando» (Jaime 23/12/2026) ----------
+   El reporte solo trae lo pendiente, no los cobros. Que un mes no tenga nada pendiente puede ser porque pagó, porque está en un
+   plan, porque se le bonificó o porque no se le factura. Aquí se dice qué lo explica y, si nada lo explica, se marca para revisar. */
+const MES_LARGO = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const DIAS_ANTIGUA = 90, MESES_LIMPIOS = 2;
+const aamm = (d) => String(d || '').slice(0, 7);
+const conPlan = (u) => enPlan(u) > 0.5 || (!!u.plan_pagos && !/^\s*(sin|no)\b/i.test(u.plan_pagos));
+/* u: fila de deuda_salon; royalty: [{mes, importe}] del año del corte; bonos: los de este salón; gestion: en manos de quién está */
+export function explica(u, royalty, bonos, gestion) {
+  const Y = String(u.fecha_corte).slice(0, 4), corte = aamm(u.fecha_corte);
+  const fact = royalty.filter((x) => +x.importe > 0 && aamm(x.mes) <= corte).map((x) => aamm(x.mes)).sort();
+  const roy = (u.facturas || []).filter((f) => /royalty/i.test(f.clase || '') && +f.vencida > 0.5 && f.vto);
+  const ultima = roy.map((f) => aamm(f.vto)).sort().pop() || '';
+  const antigua = roy.some((f) => +f.dias > DIAS_ANTIGUA);
+  const limpios = fact.filter((m) => m > ultima); // meses facturados después de lo último que debe
+  const salto = antigua && limpios.length >= MESES_LIMPIOS; // debe lo antiguo y lo nuevo sale limpio
+  const debe = +u.deuda_neta > 0.5;
+  if (debe && !salto) return null;
+  const vivo = bonos.find((b) => b.viva && b.desde && aamm(b.desde) <= corte && (!b.hasta || aamm(b.hasta) >= (limpios[0] || corte)));
+  const desde = salto ? limpios[0] : '';
+  if (gestion?.en_manos_de === 'Legal') return { tipo: 'legal', txt: gestion.nota || 'La lleva Legal', desde };
+  if (vivo) return { tipo: 'bono', txt: `Bonificación del royalty: ${vivo.cuanto}`, desde };
+  if (conPlan(u)) return { tipo: 'plan', txt: u.plan_pagos || `Quedan ${eur(enPlan(u))} en cuotas`, desde };
+  if (salto) return { tipo: 'revisar', txt: `Debe royalty antiguo, pero desde ${MES_LARGO[+desde.slice(5) - 1]} no sale nada pendiente`, desde };
+  if (!fact.length) return { tipo: 'revisar', txt: `No debe, pero no consta royalty facturado en ${Y}`, desde };
+  return { tipo: 'nada', txt: 'Se le factura y no tiene nada pendiente', desde };
+}
+const TIPOS = { revisar: 'Por revisar', plan: 'Plan de pagos', bono: 'Bonificación', legal: 'En manos de Legal', nada: 'Sin nada pendiente', fuera: 'No está en el reporte' };
+const pillTipo = (t) => `<span class="ds-pill ${t === 'revisar' ? 'rev' : t === 'nada' || t === 'fuera' ? '' : 'plan'}">${TIPOS[t]}</span>`;
+
+/* Salones franquiciados del corte que no deben, o que dejan de deber de golpe, con lo que lo explica */
+async function salonesLimpios(corteId, fecha, bon, all) {
+  const Y = fecha.slice(0, 4), roy = [];
+  const pide = C.sb.from('deuda_salon').select('local_id,salon,franquiciado,razon_social,area_manager,forma_cobro,fecha_corte,deuda_neta,plan_vencido,plan_no_vencido,plan_firmado,plan_pagos,facturas')
+    .eq('company_id', EMPRESA()).eq('corte_id', corteId);
+  for (let i = 0; ; i += 1000) {
+    const { data, error } = await C.sb.from('local_royalty').select('local_id,mes,importe').eq('company_id', EMPRESA()).gte('mes', `${Y}-01-01`).lte('mes', `${Y}-12-31`).order('local_id').order('mes').range(i, i + 999);
+    if (error) throw error;
+    roy.push(...(data || [])); if (!data || data.length < 1000) break;
+  }
+  const { data, error } = await pide; if (error) throw error;
+  const { data: ges } = await C.sb.from('deuda_gestion_local').select('local_id,en_manos_de,nota').eq('company_id', EMPRESA());
+  const G = new Map((ges || []).map((g) => [+g.local_id, g]));
+  const L = new Map(all.map((l) => [+l.id, l])), AM = nombresAM(all);
+  const enCorte = new Set((data || []).map((u) => +u.local_id));
+  const fuera = all.filter((l) => !l.propio && l.estado === 'explotacion' && !enCorte.has(+l.id)).map((l) => {
+    const n = roy.filter((x) => +x.local_id === +l.id && +x.importe > 0).length;
+    return { tipo: 'fuera', txt: n ? `Se le factura royalty (${pl(n, 'mes', 'meses')} en ${Y}), pero el reporte no lo trae` : `Sin royalty facturado en ${Y}`, local: l.id, dni: l.dni, salon: l.nombre, franq: l.franquiciado || '', am: AM.get(clave(l.responsable)) || 'Sin área manager', cob: '', v: null };
+  });
+  return (data || []).flatMap((u) => {
+    const id = +u.local_id, l = L.get(id); if (!l || l.propio || l.estado === 'cerrado') return [];
+    const e = explica({ ...u, facturas: sinPlanFirmado(u) }, roy.filter((x) => +x.local_id === id), bon.filter((b) => localesBono(b).includes(id)), G.get(id));
+    const am = l.responsable || u.area_manager || '';
+    return e ? [{ ...e, local: id, dni: l.dni, salon: l.nombre || u.salon, franq: u.franquiciado || u.razon_social || '', am: AM.get(clave(am)) || am || 'Sin área manager', cob: cobroDe(u.forma_cobro), v: +u.deuda_neta || 0 }] : [];
+  }).concat(fuera).sort((a, z) => z.v - a.v || String(a.salon).localeCompare(z.salon));
+}
+function tablaLimpios(F, lista) {
+  const base = lista.filter((b) => (!F.am || b.am === F.am) && (!F.q || norm([b.franq, b.salon, b.dni].join(' ')).includes(norm(F.q))));
+  const n = (t) => base.filter((b) => b.tipo === t).length, l = base.filter((b) => !F.limpio || b.tipo === F.limpio);
+  return `<div class="card"><h3>Parece que pagan: qué lo explica</h3><p class="sub">Salones sin deuda vencida, o que deben lo antiguo y no lo reciente. El reporte no trae los cobros: no tener nada pendiente no demuestra que hayan pagado.</p>
+    <div class="ds-mov">${RL.sel(C, 'ds-limpio', 'Ver', F.limpio, [...Object.entries(TIPOS).map(([k, t]) => [k, `${t} (${n(k)})`]), ['', `Todos (${base.length})`]])}</div>
+    <div class="lc-wrap"><table class="lc-t"><thead><tr><th>Salón</th><th>Franquiciado</th><th>Área manager</th><th>Motivo</th><th>Detalle</th><th>Cobro</th><th class="n">Deuda vencida</th></tr></thead><tbody>
+    ${l.map((b) => `<tr><td><a href="#local-${b.local}-t-deuda"><b>${esc(b.salon)}</b></a></td><td>${esc(b.franq)}</td><td>${esc(b.am)}</td><td>${pillTipo(b.tipo)}</td><td>${esc(b.txt)}</td><td class="nw">${esc(b.cob)}</td><td class="n ${b.v > 0.5 ? 'bad' : ''}" data-v="${Math.round(b.v || 0)}">${b.v == null ? 'Sin dato' : eur(b.v)}</td></tr>`).join('') || '<tr><td colspan="7"><div class="empty">Ninguno con estos filtros.</div></td></tr>'}
+    </tbody></table></div></div>`;
+}
+
+/* ---------- planes de pago en las fichas ---------- */
 
 /* Un plan firmado en Synqalia después del corte descuenta primero las facturas más antiguas (igual que deuda_lineas en el servidor) */
 export function sinPlanFirmado(u) {
