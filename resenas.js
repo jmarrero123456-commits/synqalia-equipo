@@ -14,6 +14,7 @@ import * as GG from './resenas-gestion.js?v=20261223mf';
 import * as IF from './resenas-informe.js?v=20261222a4';
 import * as MP from './resenas-mapa.js?v=20261222am';
 import * as NG from './resenas-negativas.js?v=20261223est';
+import * as VI from './resenas-visibilidad.js?v=1';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -234,7 +235,7 @@ function bindAlarmas(el, again) {
    · Los avisos y «Acciones en bloque» abren la vista de toda la zona filtrada (casos, sin responder, festivos…).
    · Equipo y Retos son vistas de red; Ajustes y Conexión, tras el engranaje. Los salones cerrados no aparecen nunca. */
 const ZONA = { negativas: 'Reseñas negativas por gestionar (1 a 3★)', auto: 'Respuestas automáticas de la IA (4-5★)', bandeja: 'Reseñas sin responder', casos: 'Casos abiertos (1 a 3★)', cambios: 'Cambios que ha hecho Google', fotos: 'Fotos de las fichas',
-  festivos: 'Festivos en bloque', posts: 'Publicaciones', stats: 'Estadísticas', temas: 'Temas de las reseñas', comp: 'Competencia cercana', qr: 'Carteles QR', equipo: 'Equipo: menciones en reseñas', retos: 'Retos', ajustes: 'Ajustes', conexion: 'Conexión con Google' };
+  festivos: 'Festivos en bloque', posts: 'Publicaciones', stats: 'Estadísticas', temas: 'Temas de las reseñas', comp: 'Competencia cercana', ia: 'Visibilidad en IA', qr: 'Carteles QR', equipo: 'Equipo: menciones en reseñas', retos: 'Retos', ajustes: 'Ajustes', conexion: 'Conexión con Google' };
 const PESTANAS = { res: 'Reseñas', hor: 'Horario y datos', fot: 'Fotos', pub: 'Publicaciones', est: 'Estadísticas', tem: 'Temas', com: 'Competencia', qr: 'QR' };
 const pesoF = (x) => (x.origen === 'gbp' ? (gbpMal(x) ? 1.5 : 3) : x.place_id ? 2 : 1);
 const estF = (f) => (!f ? 'nob' : f.origen === 'gbp' ? (gbpMal(f) ? 'sinp' : 'con') : f.place_id ? 'lec' : f.busqueda === 'descartada' ? 'sin' : 'eleg');
@@ -263,7 +264,7 @@ export async function render(el, sid, ctx) {
     gestor = isAdmin() || eg.data === true;
     if (gestor && !isAdmin()) { const { data: GL, error: eL } = await C.sb.rpc('google_locales'); if (eL) throw eL; L = GL || []; }
     amPublica = gestor || !!rg.data?.am_publica || (mg.data || []).some((x) => x.rol === 'am_publica');
-    if ((P.v === 'ajustes' && !gestor) || (P.v === 'conexion' && !isAdmin()) || (['festivos', 'posts', 'cambios'].includes(P.v) && !gestor)) P.v = '';
+    if ((P.v === 'ajustes' && !gestor) || (P.v === 'conexion' && !isAdmin()) || (['festivos', 'posts', 'cambios', 'ia'].includes(P.v) && !gestor)) P.v = '';
     const locs = new Map(L.map((l) => [l.id, l.nombre]));
     const locInfo = new Map(L.map((l) => [l.id, l]));
     // cada área manager solo ve sus salones (propios o franquiciados); el admin y marketing, todos. Nunca los cerrados.
@@ -274,7 +275,7 @@ export async function render(el, sid, ctx) {
     const q = (P.sQ || '').trim().toLowerCase();
     const enZona = (id) => { if (!enAmbito0(id)) return false; const l = locInfo.get(id);
       return (!P.sTipo || (P.sTipo === 'propio') === !!l.propio) && (!P.sMarca || l.marca === P.sMarca) && (!P.sAm || l.responsable === P.sAm) && (!P.sFr || l.franquiciado === P.sFr) && (!P.sZo || !P.zoDe || P.zoDe.get(id) === P.sZo) && (!q || [l.dni, l.nombre, l.ciudad, P.zoDe?.get(id), l.marca, l.responsable, l.franquiciado].join(' ').toLowerCase().includes(q)); };
-    const enAmbito = P.v === 'salon' ? (id) => id === +P.loc && enAmbito0(id) : P.v && !['retos', 'ajustes', 'conexion'].includes(P.v) ? enZona : enAmbito0;
+    const enAmbito = P.v === 'salon' ? (id) => id === +P.loc && enAmbito0(id) : P.v && !['retos', 'ajustes', 'conexion', 'ia'].includes(P.v) ? enZona : enAmbito0;
     C.S.grH = { C, locs, locInfo, enAmbito, gestor, amPublica, puede: (id) => gestor || !!(mios && mios.has(+id)), isAdmin, empresa: EMPRESA, esc, nf, fecha, estrellas, haceDias, menciones, revHtml, todas, fn, P };
     if (P.v === '') body = await vSalones(locInfo, enAmbito0, P, gestor, mios);
     else if (P.v === 'salon') body = await vSalon(P, locInfo, enAmbito0, gestor);
@@ -285,6 +286,7 @@ export async function render(el, sid, ctx) {
       else if (P.v === 'conexion') z = await vConexion(L);
       else if (P.v === 'negativas') z = await NG.vNegativas(C.S.grH, P);
       else if (P.v === 'auto') z = await NG.vAuto(C.S.grH, P);
+      else if (P.v === 'ia') z = await VI.vVisibilidad(C.S.grH, P);
       else z = await GG.vista(P.v === 'cambios' || P.v === 'festivos' ? 'ficha' : P.v, C.S.grH, P);
       body = cabZona(P, gestor) + z;
     }
@@ -310,6 +312,7 @@ export async function render(el, sid, ctx) {
   bindRevs(el, C.S.grRevs || [], again);
   bindAlarmas(el, again);
   if (P.v === 'retos') bindRetos(el, again);
+  if (P.v === 'ia') VI.bindVisibilidad(el, again, P);
   if (P.v === 'conexion') bindConexion(el, again, L_cache);
   const cxq = el.querySelector('#gr-cxq');
   if (cxq) cxq.oninput = () => { const q = cxq.value.trim().toLowerCase(); el.querySelectorAll('.gr-t tbody tr').forEach((tr) => { const t = [...tr.cells].slice(0, 2).map((c) => c.textContent).join(' ').toLowerCase(); tr.style.display = !q || t.includes(q) ? '' : 'none'; }); };
@@ -317,13 +320,13 @@ export async function render(el, sid, ctx) {
   if (P.v === 'salon') {
     const t = C.S.grSalonBind || [];
     t.forEach((k) => (k === 'google' ? bindFichaGoogle(el, +P.loc, C, again) : GG.bind(k, el, again, P)));
-  } else if (P.v && !['equipo', 'retos', 'conexion'].includes(P.v)) GG.bind(P.v === 'cambios' || P.v === 'festivos' ? 'ficha' : P.v, el, again, P);
+  } else if (P.v && !['equipo', 'retos', 'conexion', 'ia'].includes(P.v)) GG.bind(P.v === 'cambios' || P.v === 'festivos' ? 'ficha' : P.v, el, again, P);
 }
 let L_cache = [];
 
 // barra de Locations: Lista | Mapa y todo lo demás en «Herramientas» (Jaime 22/12: optimizar el menú)
 const HERR = [['Trabajar en bloque', [['negativas', 'Negativas por gestionar'], ['bandeja', 'Responder reseñas'], ['festivos', 'Festivos y horarios', 1], ['posts', 'Publicar en varios salones', 1], ['fotos', 'Fotos de las fichas', 1]]],
-  ['Analizar', [['auto', 'Respuestas automáticas'], ['stats', 'Estadísticas'], ['temas', 'Temas de las reseñas'], ['comp', 'Competencia cercana'], ['qr', 'Carteles QR']]],
+  ['Analizar', [['auto', 'Respuestas automáticas'], ['stats', 'Estadísticas'], ['temas', 'Temas de las reseñas'], ['comp', 'Competencia cercana'], ['ia', 'Visibilidad en IA', 1], ['qr', 'Carteles QR']]],
   ['Equipo y ajustes', [['equipo', 'Menciones al equipo'], ['retos', 'Retos'], ['ajustes', 'Ajustes', 1], ['conexion', 'Conexión con Google', 2]]]];
 function barra(P, gestor) {
   const ve = (n) => !n || (n === 1 ? gestor : isAdmin()), mapa = P.v === '' && P.sVista !== 'lista', lista = P.v === '' && !mapa;
@@ -343,7 +346,7 @@ function bindBarra(el, P, again) {
 
 // cabecera de las vistas de zona: volver, título y a qué salones afecta el filtro
 function cabZona(P, gestor) {
-  const red = ['retos', 'ajustes', 'conexion'].includes(P.v);
+  const red = ['retos', 'ajustes', 'conexion', 'ia'].includes(P.v);
   const f = [P.sTipo === 'propio' ? 'Propios' : P.sTipo === 'franq' ? 'Franquicias' : '', P.sMarca, P.sAm, P.sFr, P.sZo, P.sQ ? '«' + P.sQ + '»' : ''].filter(Boolean);
   const sub = P.v === 'ajustes' || P.v === 'conexion' ? (isAdmin() ? `<div class="gr-tabs" role="tablist" style="margin:8px 0 0"><button data-grv="ajustes" aria-selected="${P.v === 'ajustes'}">Ajustes</button><button data-grv="conexion" aria-selected="${P.v === 'conexion'}">Conexión con Google</button></div>` : '') : '';
   return `<div style="margin-bottom:8px"><a href="#" data-gr-volver style="font-weight:700;text-decoration:none">← Volver a salones</a>
