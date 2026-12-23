@@ -247,7 +247,7 @@ const ERRS = {
   firmante_no_valido: 'Revisa el nombre y el correo de los firmantes.', ya_decidido: 'Este acuerdo ya está decidido.', no_listo: 'El documento aún se está generando. Espera unos segundos.',
   falta_legal: 'Antes de enviarla a firmar, Legal tiene que dar el visto bueno a la renovación.', falta_duracion: 'Falta la duración de la renovación.',
   falta_inicio: 'Falta la fecha de inicio de la renovación.', falta_royalty: 'Falta el royalty de la renovación.', falta_local: 'Elige el salón de la lista.',
-  falta_nota: 'Escribe qué hay que cambiar.',
+  falta_nota: 'Escribe qué hay que cambiar.', no_editable: 'Ya se ha enviado a firmar: no se puede cambiar.', texto_largo: 'El texto es demasiado largo.',
 };
 const errTxt = (e) => { const m = String(e?.message || e); const k = Object.keys(ERRS).find((x) => m.includes(x)); return k ? ERRS[k] : m; };
 const main = $('#main');
@@ -437,7 +437,9 @@ function formulario(a, pre = {}) {
       <label class="f">o importe fijo al mes (€)<input id="imes" type="number" step="0.01" min="0" value="${esc(d.importe_mes ?? '')}"></label>
       <label class="f">Desde<input id="desde" type="date" value="${esc(a?.desde || '')}"></label>
       <label class="f">Hasta<input id="hasta" type="date" value="${esc(a?.hasta || '')}"></label>
-      <label class="f" style="grid-column:1/-1">Motivo<textarea id="motivo" rows="2">${esc(d.motivo)}</textarea></label></div></div>
+      <label class="f" style="grid-column:1/-1">Para qué se concede (sale en el documento)<input id="motivodoc" value="${esc(d.motivo_doc || '')}" placeholder="apoyar la actividad del Salón durante este periodo"></label>
+      <label class="f" style="grid-column:1/-1">Justificación para quien aprueba (no sale en el documento)<textarea id="motivo" rows="2">${esc(d.motivo)}</textarea></label>
+      <label class="f">Tribunales de (fuero)<input id="brjuris" value="${esc(d.jurisdiccion || '')}" placeholder="Ciudad"></label></div></div>
     <div class="card" id="gg" hidden><h2>Gestión de la ficha de Google</h2><div class="grid">
       <label class="f">Cuota mensual, sin IVA (€)<input id="ggcuota" type="number" step="0.01" min="0" value="${esc(d.cuota_mes ?? 10)}"></label>
       <label class="f">Desde<input id="gginicio" type="date" value="${esc(d.inicio || primeroMesSig())}"></label>
@@ -462,6 +464,10 @@ function formulario(a, pre = {}) {
       <label class="f">Tribunales de (fuero)<input id="rcjuris" value="${esc(d.jurisdiccion || AJ?.compania?.ciudad || '')}" placeholder="Ciudad"></label>
       <label class="f" style="grid-column:1/-1">Qué pidió el franquiciado (contraoferta), si la hubo<textarea id="rccontra" rows="2">${esc(d.contraoferta)}</textarea></label></div>
       <p class="msg" style="margin:10px 0 0">Tras tu aprobación, Legal revisa el documento antes de enviarlo a firmar. Al firmarse, la ficha del salón toma el contrato nuevo y sus fechas.</p></div>
+    <div class="card" id="txtc"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Texto del documento</h2>
+      <div class="row"><button class="b s" id="txtAj">${d.texto ? 'Volver a cargar desde la plantilla' : 'Ajustar el texto a mano'}</button>${d.texto ? '<button class="b s" id="txtQ">Usar el de la plantilla</button>' : ''}</div></div>
+      <p class="msg" style="margin:6px 0 0" id="txtm">${d.texto ? 'Este acuerdo lleva un texto ajustado a mano: es el que saldrá en el documento.' : 'Sale el texto de la plantilla con los datos de arriba. Si necesitas cambiar algo, pulsa «Ajustar el texto a mano».'}</p>
+      <textarea id="texto" rows="18" style="margin-top:8px;font-family:inherit" ${d.texto ? '' : 'hidden'}>${esc(d.texto || '')}</textarea></div>
     <div class="card"><h2>Condiciones particulares</h2><textarea id="condiciones" rows="3" placeholder="Opcional">${esc(d.condiciones)}</textarea>
       <label style="display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:14.5px"><input type="checkbox" id="confirma" ${d.sin_firma ? '' : 'checked'} style="width:20px;height:20px;margin-top:1px"><span><b>Necesita documento firmado por el franquiciado</b><br><span class="msg">Desmárcalo si basta con la aprobación (por ejemplo, mantener la bonificación un mes más). Quedará registrado en la ficha del salón, sin PDF ni firma.</span></span></label>
       <p class="err" id="err"></p>
@@ -549,6 +555,18 @@ function formulario(a, pre = {}) {
     if (!$('#ggenlace').value) $('#ggenlace').value = g.maps_uri || '';
   }
   $$('input[name=tipo]').forEach((r) => r.onchange = cambiaTipo); cambiaTipo();
+  // Texto del documento ajustado a mano (Jaime 23/12): se carga con los datos ya puestos y se edita libremente
+  const txtVer = () => { $('#txtc').hidden = !$('#confirma').checked; };
+  $('#confirma').addEventListener('change', txtVer); txtVer();
+  $('#txtAj').onclick = async (e) => {
+    if ($('#texto').value.trim() && !confirm('Se sustituye lo que has escrito por el texto de la plantilla con los datos actuales. ¿Seguir?')) return;
+    const b = e.currentTarget; b.disabled = true; b.textContent = 'Cargando…';
+    try { const p = recoger(true); p.datos.texto = null; const { texto } = await fn('texto', { acuerdo: p }); $('#texto').value = texto; $('#texto').hidden = false;
+      $('#txtm').textContent = 'Corrige lo que necesites. Lo que pongas aquí es lo que saldrá en el documento (los huecos entre corchetes están sin rellenar).'; }
+    catch (x) { $('#err').textContent = errTxt(x); }
+    b.disabled = false; b.textContent = 'Volver a cargar desde la plantilla';
+  };
+  $('#txtQ') && ($('#txtQ').onclick = () => { $('#texto').value = ''; $('#texto').hidden = true; $('#txtm').textContent = 'Saldrá el texto de la plantilla con los datos de arriba.'; });
   const pintaCal = () => {
     const box = $('#cal');
     if (!cal.length) { box.innerHTML = '<p class="msg">Pon el importe, el número de cuotas y la primera fecha para ver el calendario.</p>'; return; }
@@ -579,7 +597,7 @@ function formulario(a, pre = {}) {
     const t = tipo(), v = (s) => $(s).value.trim();
     const p = { id: a?.id || null, tipo: t, borrador, local_id: localId, local_nombre: v('#local'), tercero_x3: v('#x3'),
       franquiciado: { tipo: $('#ftipo').value, sociedad: v('#sociedad'), cif: v('#cif'), domicilio: v('#domicilio'), representante: v('#representante'), dni: v('#dni'), email: v('#email').toLowerCase(), movil: v('#movil') },
-      datos: { condiciones: v('#condiciones'), salon_direccion: v('#sdir'), contrato_fecha: v('#cfecha') || null, contrato_fin: v('#cfin') || null, franquiciador: $('#franq').value || null, sin_firma: !$('#confirma').checked } };
+      datos: { texto: $('#texto').hidden ? null : ($('#texto').value.trim() || null), condiciones: v('#condiciones'), salon_direccion: v('#sdir'), contrato_fecha: v('#cfecha') || null, contrato_fin: v('#cfin') || null, franquiciador: $('#franq').value || null, sin_firma: !$('#confirma').checked } };
     if (t === 'plan_pago') Object.assign(p, { importe: +v('#importe') || null }), Object.assign(p.datos, { entrada: +v('#entrada') || 0, calendario: cal, detalle_deuda: v('#detalle'), forma_pago: v('#forma'), quita: +v('#quita') || 0,
       facturas: fac.filter((x) => x.numero || x.importe), iban: v('#iban'), jurisdiccion: v('#juris') });
     else if (t === 'gestion_google') Object.assign(p, { importe: +v('#ggcuota') || null, desde: v('#gginicio') || null, hasta: null }), Object.assign(p.datos, { sin_firma: false, cuota_mes: +v('#ggcuota') || null, inicio: v('#gginicio') || null,
@@ -587,7 +605,7 @@ function formulario(a, pre = {}) {
     else if (t === 'renovacion') Object.assign(p, { importe: +v('#rccuota') || 0, desde: v('#rcini') || null, hasta: v('#rcfin') || null }), Object.assign(p.datos, { sin_firma: false, contrato_fin: null,
       royalty: v('#rcroy') === '' ? null : +v('#rcroy'), publicidad: v('#rcpub') === '' ? null : +v('#rcpub'), duracion: +v('#rcdur') || null, inicio: v('#rcini') || null, fin: v('#rcfin') || null,
       cuota_renovacion: +v('#rccuota') || 0, bonif_pct: +v('#rcbpct') || null, bonif_hasta: v('#rcbhasta') || null, contraoferta: v('#rccontra'), jurisdiccion: v('#rcjuris'), actual: ACT });
-    else Object.assign(p, { desde: v('#desde') || null, hasta: v('#hasta') || null, importe: null }), Object.assign(p.datos, { porcentaje: +v('#pct') || null, importe_mes: +v('#imes') || null, motivo: v('#motivo') });
+    else Object.assign(p, { desde: v('#desde') || null, hasta: v('#hasta') || null, importe: null }), Object.assign(p.datos, { porcentaje: +v('#pct') || null, importe_mes: +v('#imes') || null, motivo: v('#motivo'), motivo_doc: v('#motivodoc') || null, jurisdiccion: v('#brjuris') || null });
     return p;
   };
   const valida = (p) => {
@@ -698,6 +716,13 @@ async function ver(id) {
   } else if (a.estado === 'pendiente') {
     h += `<div class="card"><p class="msg" style="margin-top:0">Esperando la aprobación de ${esc(nombreDe(a.aprobador))}.</p><div class="row">${d.sin_firma ? '' : '<button class="b" id="previa">Ver el borrador del documento</button>'}${a.tipo === 'gestion_google' && a.local_id ? '<button class="b" id="infG">Ver el informe de la ficha</button>' : ''}</div></div>`;
   }
+  const puedoEditar = ADMIN || soyProp || soyAprob || llevo;
+  if (puedoEditar && !d.sin_firma && ['borrador', 'pendiente', 'devuelto', 'aprobado'].includes(a.estado)) h += `<div class="card" id="txtv"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Texto del documento</h2>
+      <div class="row">${a.pdf_ref ? '<button class="b s" data-pdf="documento">Abrir para imprimir</button>' : '<button class="b s" id="previa2">Ver el borrador</button>'}<button class="b s ok" id="txtE">Ajustar el texto</button></div></div>
+      <p class="msg" style="margin:6px 0 0">${d.texto ? 'Lleva un texto ajustado a mano.' : 'Sale el texto de la plantilla con los datos del acuerdo.'}${a.estado === 'aprobado' ? ' Si lo cambias, el documento se vuelve a generar' + (a.tipo === 'renovacion' ? ' y Legal tiene que revisarlo de nuevo' : '') + (soyAprob ? '' : ` y se avisa a ${esc(nombreDe(a.aprobador))}`) + '.' : ''}</p>
+      <div id="txtBox" hidden><textarea id="texto" rows="20" style="margin-top:8px;font-family:inherit"></textarea>
+      <label class="f" style="margin-top:8px">Qué has cambiado (queda en el registro)<input id="txtNota"></label><p class="err" id="errt"></p>
+      <div class="row" style="margin-top:8px"><button class="b ok" id="txtG">Guardar el texto</button><button class="b" id="txtP">Recargar desde la plantilla</button>${d.texto ? '<button class="b" id="txtQ">Usar el de la plantilla</button>' : ''}<button class="b" id="txtC">Cancelar</button></div></div></div>`;
   if (['borrador', 'devuelto'].includes(a.estado) && (soyProp || ADMIN)) h += `<div class="card"><div class="row"><button class="b ok" id="editar">Editar y pedir aprobación</button><button class="b bad" id="anular">Anular</button></div></div>`;
   if (a.estado === 'aprobado' && d.sin_firma) h += `<div class="card"><p class="msg" style="margin:0"><b style="color:var(--okd)">Aprobado sin documento a firmar.</b> Queda registrado en la ficha del salón${a.tipo === 'bonificacion' ? `: vigente del ${fd(a.desde)} al ${fd(a.hasta)}` : ''}.</p></div>`;
   if (a.estado === 'aprobado' && !a.pdf_ref && !d.sin_firma) h += `<div class="card"><p class="msg">Generando el documento… <button class="b" id="recarga">Actualizar</button></p></div>`;
@@ -738,6 +763,21 @@ async function ver(id) {
     ver(id);
   });
   $('#editar') && ($('#editar').onclick = () => formulario(a));
+  $('#previa2') && ($('#previa2').onclick = () => verPrevia(a));
+  const cargaTxt = async (plantilla) => { $('#errt').textContent = '';
+    try { $('#texto').value = !plantilla && d.texto ? d.texto : (await fn('texto', { acuerdo: { id } })).texto; } catch (x) { $('#errt').textContent = errTxt(x); } };
+  $('#txtE') && ($('#txtE').onclick = async () => { $('#txtBox').hidden = false; $('#txtE').hidden = true; await cargaTxt(false); $('#texto').focus(); });
+  $('#txtC') && ($('#txtC').onclick = () => { $('#txtBox').hidden = true; $('#txtE').hidden = false; });
+  $('#txtP') && ($('#txtP').onclick = () => cargaTxt(true));
+  const guardaTxt = async (texto) => {
+    $$('#txtBox button').forEach((x) => x.disabled = true);
+    const { error: e } = await sb.rpc('acuerdo_editar_texto', { p_id: id, p_texto: texto, p_nota: $('#txtNota').value.trim() || null });
+    if (e) { $('#errt').textContent = errTxt(e); $$('#txtBox button').forEach((x) => x.disabled = false); return; }
+    if (a.estado === 'aprobado') await procesar();
+    ver(id);
+  };
+  $('#txtG') && ($('#txtG').onclick = () => guardaTxt($('#texto').value));
+  $('#txtQ') && ($('#txtQ').onclick = () => guardaTxt(null));
   $$('[data-legal]').forEach((b) => b.onclick = async () => {
     const ok = b.dataset.legal === '1', nota = $('#lnota').value.trim();
     if (!ok && !nota) { $('#errl').textContent = 'Escribe qué hay que cambiar.'; return; }
@@ -761,7 +801,7 @@ const EVT = {
   enviado_firma: 'Enviado a firmar', enviado: 'Enlace de firma enviado', abierto: 'Abrió el documento', codigo_enviado: 'Código enviado por correo',
   codigo_ok: 'Código por correo correcto', codigo_mal: 'Código por correo incorrecto', sms_enviado: 'Código enviado por SMS', sms_ok: 'Código por SMS correcto',
   sms_mal: 'Código por SMS incorrecto', firmado: 'Firmó', firma_rechazada: 'No firma', firmado_completo: 'Firmado por todos y enviado a jurídico y financiero',
-  recordatorio: 'Recordatorio enviado', legal_ok: 'Visto bueno de Legal', legal_devuelve: 'Legal lo devuelve para cambios', caducado: 'Caducado sin firmar', anulado: 'Anulado', descargado: 'Descargado', cuota_pagada: 'Cuota pagada', cuota_pendiente: 'Cuota marcada pendiente',
+  recordatorio: 'Recordatorio enviado', texto_editado: 'Texto del documento ajustado', legal_ok: 'Visto bueno de Legal', legal_devuelve: 'Legal lo devuelve para cambios', caducado: 'Caducado sin firmar', anulado: 'Anulado', descargado: 'Descargado', cuota_pagada: 'Cuota pagada', cuota_pendiente: 'Cuota marcada pendiente',
 };
 
 /* ---------- enviar a firmar (y, la primera vez, elegir jurídico y financiero) ---------- */

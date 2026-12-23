@@ -12,7 +12,7 @@ import { env } from '../_shared/env.ts';
 import { enviarCorreo, escHtml } from '../_shared/correo-graph.ts';
 import { proveedorSms, smsDisponible } from '../_shared/sms.ts';
 import { almacenAcuerdos, sha256Hex } from '../_shared/acuerdos/storage.ts';
-import { documento, conEvidencias, eur, fecha, fechaHora, type Acuerdo, type Sobre, type Sello } from '../_shared/acuerdos/pdf.ts';
+import { documento, textoResuelto, conEvidencias, eur, fecha, fechaHora, type Acuerdo, type Sobre, type Sello } from '../_shared/acuerdos/pdf.ts';
 
 const APP = env('APP_URL') || 'https://app.synqalia.com';
 const cors = {
@@ -63,7 +63,9 @@ async function companiaDe(company: string, datos: any, general: any, firm?: any)
   if (!cod) return { ...base, ...porTipo };
   const { data: s } = await db().from('grupo_sociedades').select('*').eq('company_id', company).eq('codigo', cod).maybeSingle();
   if (!s) return { ...base, ...porTipo };
-  return { ...base, nombre: s.nombre, cif: s.cif || '', domicilio: s.domicilio || '',
+  // Ciudad del documento: la de Ajustes o, si no hay, la del domicilio de la sociedad («…, 08008 Barcelona»)
+  const ciudad = base.ciudad || (String(s.domicilio || '').match(/\b\d{5}\s+([^,]+?)\s*$/)?.[1] ?? '');
+  return { ...base, ciudad, nombre: s.nombre, cif: s.cif || '', domicilio: s.domicilio || '',
     ...(s.firmante ? { firmante: s.firmante, firmante_email: s.firmante_email, firmante_cargo: s.firmante_cargo } : {}), ...porTipo };
 }
 // Acuerdo de gestión de la ficha de Google: guía de alta como última página y dirección a la que nos invitan (Locations › Ajustes)
@@ -383,6 +385,20 @@ async function interna(req: Request, b: any) {
     const ax = await anexoDe(u.companyId, { ...b.acuerdo, id: 0, numero: null });
     const bytes = await documento(ax.a as Acuerdo, pl, await companiaDe(u.companyId, b.acuerdo?.datos, aj?.compania, aj?.firmantes?.[b.acuerdo?.tipo]), undefined, ax.anexo);
     return new Response(bytes, { headers: { ...cors, 'Content-Type': 'application/pdf' } });
+  }
+  if (b.op === 'texto') {
+    // Texto del documento con los datos puestos, para ajustarlo a mano antes de firmar (Jaime 23/12)
+    const aj = await ajustesDe();
+    const id0 = +(b.acuerdo?.id || 0);
+    const ok = u.rol === 'admin' || enLista(aj?.editores) || (id0 && await puedeVer(id0)) || await llevaLocal(b.acuerdo?.local_id);
+    if (!ok) return json({ error: 'no_autorizado' }, 403);
+    const a = id0 ? (await cargar(id0)).a : b.acuerdo;
+    if (id0 && a.company_id !== u.companyId) return json({ error: 'no_autorizado' }, 403);
+    // Siempre la plantilla activa del tipo: si Legal la ha mejorado, el texto a ajustar ya sale con la versión nueva
+    const { data: pl } = await db().from('acuerdo_plantillas').select('titulo,cuerpo,version').eq('company_id', u.companyId).eq('tipo', a.tipo).eq('activa', true).order('version', { ascending: false }).limit(1).maybeSingle();
+    if (!pl) return json({ error: 'sin_plantilla' }, 404);
+    const ax = await anexoDe(u.companyId, a);
+    return json({ texto: textoResuelto(ax.a as Acuerdo, pl, await companiaDe(u.companyId, a.datos, aj?.compania, aj?.firmantes?.[a.tipo])) });
   }
   if (b.op === 'tick') return json({ hechos: await tick() });
   if (b.op === 'config') return json({ sms: smsDisponible() });
