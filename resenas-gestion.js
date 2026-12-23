@@ -29,7 +29,7 @@ export function css() {
   .grg-hist { font-size:12px; color:var(--muted); display:grid; gap:2px; }
   .grg-b { border-top:1px solid var(--line); padding:12px 0; display:grid; grid-template-columns:28px 1fr; gap:10px; } .grg-b:first-child { border-top:0; }
   .grg-b input[type=checkbox] { width:18px; height:18px; margin-top:3px; }
-  .grg-cols { display:flex; flex-wrap:wrap; gap:12px; } .grg-cols > .card { flex:999 1 520px; min-width:0; } .grg-cols > .card.side { flex:1 1 320px; }
+  .grg-cols { display:flex; flex-wrap:wrap; gap:12px; } .grg-cols > .card { flex:999 1 520px; min-width:0; } .grg-cols > .card.lado { flex:1 1 320px; }
   .grg-form { display:grid; gap:10px; } .grg-form .two { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
   .grg-form label { display:grid; gap:4px; font-size:12px; color:var(--muted); }
   .grg-hr { display:grid; grid-template-columns:110px 1fr 1fr; gap:6px; align-items:center; font-size:13px; }
@@ -215,7 +215,7 @@ function especiales(f, FE) {
     .filter((p) => p.dia >= hoyS).sort((a, b) => a.dia.localeCompare(b.dia));
   // motivo: el último festivo nuestro que cubre ese día en este salón
   const motivo = (d) => (FE || []).filter((x) => !x.quitar && (x.salones || []).includes(f.local_id) && x.dia <= d && (x.fin || x.dia) >= d).slice(-1)[0]?.nombre || '';
-  return `<div class="card side"><h3 style="margin-top:0">Horario especial por fecha</h3>
+  return `<div class="card lado"><h3 style="margin-top:0">Horario especial por fecha</h3>
     <p class="sub" style="margin-top:0">El horario de cada día de la semana no cambia. Aquí, solo los días con horario distinto en este salón (para muchos salones a la vez, «Festivos en bloque»).</p>
     <form class="grg-form" id="grg-esp"><div class="two"><label>Desde<input class="input" type="date" name="dia" min="${hoyS}" required></label><label>Hasta<input class="input" type="date" name="fin" min="${hoyS}"></label></div>
       <div class="two"><label>Horario<select class="input" name="cerrado"><option value="0">Abierto con otro horario</option><option value="1">Cerrado</option></select></label><label>Motivo<input class="input" name="nombre" placeholder="Nochebuena, obras…" maxlength="80"></label></div>
@@ -258,7 +258,7 @@ export async function vFicha(P) {
         <div class="gr-row" style="justify-content:flex-end"><button class="btn primary">Guardar y enviar a Google</button></div></form>` : '<div class="empty">Aún no se han leído los datos de esta ficha. Pulsa «Leer ahora de Google».</div>'}
     </div>` : ''}
     ${parte === 'salon' ? especiales(f, FE) : ''}
-    ${verFest ? `<div class="card ${parte === 'festivos' ? '' : 'side'}" style="${parte === 'festivos' ? 'max-width:760px' : ''}"><h3 style="margin-top:0">Festivos en bloque</h3><p class="sub" style="margin-top:0">Un horario especial para muchos salones a la vez.</p>
+    ${verFest ? `<div class="card ${parte === 'festivos' ? '' : 'lado'}" style="${parte === 'festivos' ? 'max-width:760px' : ''}"><h3 style="margin-top:0">Festivos en bloque</h3><p class="sub" style="margin-top:0">Un horario especial para muchos salones a la vez.</p>
       <form class="grg-form" id="grg-fest"><div class="two"><label>Día<input class="input" type="date" name="dia" required></label><label>Nombre<input class="input" name="nombre" placeholder="Reyes"></label></div>
         <label>Horario<select class="input" name="cerrado"><option value="1">Cerrado</option><option value="0">Abierto con horario</option></select></label>
         <div class="two"><label>Abre<input class="input" type="time" name="abre"></label><label>Cierra<input class="input" type="time" name="cierra"></label></div>
@@ -621,7 +621,7 @@ export async function vAjustes() {
   const tono = (m) => (T || []).find((t) => t.marca === m) || {};
   const adm = H.isAdmin();
   return `<div class="grg-cols">
-    <div class="card side"><h3 style="margin-top:0">Reglas de respuesta</h3>
+    <div class="card lado"><h3 style="margin-top:0">Reglas de respuesta</h3>
       <form class="grg-form" id="grg-reglas">
         <label class="gr-row" style="font-size:13px;color:inherit"><input type="checkbox" name="auto" ${r.auto_sin_texto ? 'checked' : ''} ${adm ? '' : 'disabled'}> 4 y 5★ sin texto: se responden solas con la frase de la marca (si la marca no tiene, un «¡Muchas gracias!» estándar)</label>
         <label class="gr-row" style="font-size:13px;color:inherit"><input type="checkbox" name="ia" ${r.ia_con_texto ? 'checked' : ''} ${adm ? '' : 'disabled'}> 4 y 5★ con texto: borrador de la IA listo para aprobar</label>
