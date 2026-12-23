@@ -406,7 +406,7 @@ function formulario(a, pre = {}) {
     <div class="card"><h2>Franquiciado y salón</h2><div class="grid">
       <label class="f">Firma como<select id="ftipo"><option value="sociedad" ${f.tipo !== 'fisica' ? 'selected' : ''}>Sociedad</option><option value="fisica" ${f.tipo === 'fisica' ? 'selected' : ''}>Persona física (en su propio nombre)</option></select></label>
       <label class="f">Sociedad (o nombre, si es persona física)<input id="sociedad" value="${esc(f.sociedad)}"></label>
-      <label class="f">CIF<input id="cif" value="${esc(f.cif)}"></label>
+      <label class="f">CIF / NIF / NIE<input id="cif" value="${esc(f.cif)}"></label>
       <label class="f" style="grid-column:1/-1">Domicilio social<input id="domicilio" value="${esc(f.domicilio)}"></label>
       <label class="f">Representante (firma)<input id="representante" value="${esc(f.representante)}"></label>
       <label class="f">DNI del representante<input id="dni" value="${esc(f.dni)}"></label>
@@ -519,8 +519,8 @@ function formulario(a, pre = {}) {
     const pr = x.previo || {}, et = x.etapa || {}, ct = x.contrato || {};
     const pe = fq?.persona || {}, em = fq?.empresa || {}, auto = !!em.autonomo;
     if (pr.tipo) $('#ftipo').value = pr.tipo; else if (fq?.empresa || fq?.persona) $('#ftipo').value = auto || !fq?.empresa ? 'fisica' : 'sociedad';
-    // Autónomo: firma en su propio nombre; su NIF no se guarda en Empresas, sale del último acuerdo o se escribe aquí
-    pon('#sociedad', auto ? (pe.nombre || em.nombre) : em.nombre); if (!auto) pon('#cif', em.cif); pon('#domicilio', em.direccion);
+    // Autónomo: firma en su propio nombre; su NIF o NIE sale de la pestaña Franquiciado del local
+    pon('#sociedad', auto ? (pe.nombre || em.nombre) : em.nombre); pon('#cif', em.cif); pon('#domicilio', em.direccion);
     pon('#representante', pe.nombre); pon('#email', pe.email || em.email); pon('#movil', pe.telefono || em.telefono);
     pon('#sociedad', pr.sociedad || et.titular || ct.contraparte); pon('#cif', pr.cif || et.cif); pon('#domicilio', pr.domicilio);
     pon('#representante', pr.representante); pon('#dni', pr.dni); pon('#email', pr.email); pon('#movil', pr.movil);
@@ -534,10 +534,10 @@ function formulario(a, pre = {}) {
       if (!$('#importe').value) { $('#importe').value = (+dd.deuda_vencida).toFixed(2); regen(); }
       $('#deudaorigen').textContent = `Deuda vencida al ${fd(dd.fecha_corte)} según el reporte de deuda: ${eur(dd.deuda_vencida)} (royalty ${eur(dd.royalty)}, producto ${eur(dd.producto)}).`;
     }
-    const NOM = { '#sociedad': 'nombre o razón social', '#cif': auto ? 'NIF' : 'CIF', '#domicilio': 'domicilio', '#representante': 'representante', '#dni': 'DNI del representante', '#email': 'correo', '#movil': 'móvil' };
+    const NOM = { '#sociedad': 'nombre o razón social', '#cif': auto ? 'NIF o NIE' : 'CIF', '#domicilio': 'domicilio', '#representante': 'representante', '#dni': 'DNI del representante', '#email': 'correo', '#movil': 'móvil' };
     const faltan = Object.keys(NOM).filter((s) => !$(s).value).map((s) => NOM[s]);
     const enFicha = !fq?.empresa && !fq?.persona ? 'Este local aún no tiene enlazado su franquiciado (persona y empresa).' : '';
-    $('#faltan').innerHTML = faltan.length || enFicha ? `${esc(enFicha)} ${faltan.length ? 'Falta: ' + esc(faltan.join(', ')) + '. ' : ''}<a href="${fichaUrl(id, 'franquiciado')}" target="_blank" rel="noopener">Completar en la ficha del franquiciado</a>. El DNI${auto ? ' y el NIF' : ''} no se guardan en la ficha: escríbelos aquí y se recordarán para el siguiente acuerdo.` : '';
+    $('#faltan').innerHTML = faltan.length || enFicha ? `${esc(enFicha)} ${faltan.length ? 'Falta: ' + esc(faltan.join(', ')) + '. ' : ''}<a href="${fichaUrl(id, 'franquiciado')}" target="_blank" rel="noopener">Completar en la ficha del franquiciado</a>. El DNI del representante no se guarda en la ficha: escríbelo aquí y se recordará para el siguiente acuerdo.` : '';
   }
   const tipo = () => $('input[name=tipo]:checked').value;
   const cambiaTipo = () => { const cj = tipo() === 'conjunto'; $('#pp').hidden = tipo() !== 'plan_pago' && !cj; $('#br').hidden = tipo() !== 'bonificacion' && !cj; $('#acj').hidden = !cj;
