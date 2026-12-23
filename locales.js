@@ -1,4 +1,4 @@
-import * as DD from './deuda.js?v=20261223mf';
+import * as DD from './deuda.js?v=20261223leg';
 import * as CP from './compras.js?v=20261223mf';
 import * as SG from './seguimiento.js?v=20261223mf';
 import * as RT from './retro.js?v=3';
