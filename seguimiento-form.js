@@ -99,7 +99,7 @@ export async function abrirSeguimiento(C, o) {
       const [ci, cp, de] = await Promise.all([
         sb.from('local_cierres').select('mes,ventas,clientes,ticket_medio').eq('company_id', co).eq('local_id', l.id).in('mes', [m, m1]),
         sb.from('compras_mes').select('importe').eq('company_id', co).eq('local_id', l.id).eq('proveedor', 'central').eq('mes', m),
-        l.propio ? { data: [] } : sb.from('deuda_salon').select('deuda_vencida').eq('company_id', co).eq('local_id', l.id).order('fecha_corte', { ascending: false }).limit(1),
+        l.propio ? { data: [] } : sb.from('deuda_salon').select('deuda_vencida:deuda_neta').eq('company_id', co).eq('local_id', l.id).order('fecha_corte', { ascending: false }).limit(1),
       ]);
       const c = (ci.data || []).find((x) => x.mes === m), a = (ci.data || []).find((x) => x.mes === m1);
       if (c?.ventas != null) out.push(['Ventas', eur(c.ventas) + (a?.ventas ? ` (${c.ventas >= a.ventas ? '+' : '−'}${Math.abs(Math.round((c.ventas / a.ventas - 1) * 100))} % vs año anterior)` : '')]);

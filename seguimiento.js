@@ -5,7 +5,7 @@
    Todo cuelga del local (local_id). Quién ve y escribe lo decide el servidor (local_ve / red_permisos «historial»).
    Fotos por lib/storage (bucket privado «red», enlaces firmados que caducan). */
 import { redStorage, isRedRef } from './storage.js?v=20261222t';
-import { abrirSeguimiento, editarPreguntas, nota1, colorNota, porBloques } from './seguimiento-form.js?v=20261222frq';
+import { abrirSeguimiento, editarPreguntas, nota1, colorNota, porBloques } from './seguimiento-form.js?v=20261223deu';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -151,7 +151,7 @@ export async function renderSeguimiento(el, sid, ctx) {
     sel('local_cierres', 'id,local_id,mes,ventas,clientes,ticket_medio,comentario', (q) => q.in('mes', [m, m1])),
     sel('local_visitas', 'id,local_id,tipo,fecha,mes,nota,como', (q) => q.eq('estado', 'cerrada').order('fecha', { ascending: false })),
     sel('local_acciones', 'id,local_id,estado,fecha_limite', (q) => q.eq('estado', 'pendiente')),
-    sel('deuda_salon', 'local_id,fecha_corte,deuda_vencida', (q) => q.order('fecha_corte', { ascending: false })),
+    sel('deuda_salon', 'local_id,fecha_corte,deuda_vencida:deuda_neta', (q) => q.order('fecha_corte', { ascending: false })),
     sel('compras_mes', 'local_id,mes,importe,proveedor', (q) => q.eq('proveedor', 'central').in('mes', [m, m1])),
   ]) : [[], [], [], [], []];
   const g = (arr, id) => arr.filter((x) => x.local_id === id);
