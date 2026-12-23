@@ -57,8 +57,8 @@
     } finally { busy = false; }
   }
   function pintar(list, pend, venc) {
-    const card = slot(); if (!card) return;
-    css();
+    const card = slot(); if (!card || card.querySelector('.sq-dec[data-modo]')) return; // decidiendo una petición: no se repinta
+    css(); window.SQAvisos.css();
     card.hidden = !list.length && !pend.length && !venc.length && !verTodo;
     if (card.hidden) { card.replaceChildren(); return; }
     card.innerHTML = `<div class="in-h"><h2>Avisos${sinLeer.length ? `<span class="av-n">${sinLeer.length}</span>` : ''}</h2>
@@ -67,7 +67,7 @@
           <span class="ic" style="background:#e2445c;font-size:14px">!</span>
           <span><span class="h"><b>Te toca decidir:</b> ${esc(p.titulo)}</span>
           <span class="x" style="display:block">${esc(p.texto)}${p.de ? ' · pide ' + esc(p.de) : ''}</span></span>
-          <span class="t">${ago(p.desde)}</span></a>`).join('')}</div>` : ''}
+          <span class="t">${ago(p.desde)}</span></a>${window.SQAvisos.decidir(p)}`).join('')}</div>` : ''}
       ${venc.length ? `<div class="av-list" style="margin-bottom:8px">${venc.map((a) => `<a class="av-r${a.leido ? '' : ' nl'}"${a.tipo === 'aviso' ? ` data-aid="${a.id}"` : ''} href="${esc(a.enlace ? window.SQAvisos.href(a) : './?z=equipo')}">
           <span class="ic" style="background:#fdab3d;font-size:14px">!</span>
           <span><span class="h"><b>${esc(a.titulo)}</b></span><span class="x" style="display:block">${esc(a.texto || '')}</span></span>
