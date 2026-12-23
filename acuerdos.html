@@ -723,6 +723,9 @@ async function ver(id) {
   const lector = ADMIN || (AJ && [...AJ.juridico, ...AJ.financiero].includes(yo));
   const { data: lr } = a.local_id ? await sb.from('locales').select('responsable_email').eq('id', a.local_id).maybeSingle() : { data: null };
   const llevo = String(lr?.responsable_email || '').toLowerCase() === yo; // lleva el salón: lo envía al franquiciado
+  // El motivo que sale en el acuerdo se puede cambiar mientras no se haya enviado a firmar (Jaime 23/12)
+  const motEd = (a.tipo === 'bonificacion' || (a.tipo === 'conjunto' && (a.datos?.porcentaje || a.datos?.importe_mes))) && ['borrador', 'pendiente', 'devuelto', 'aprobado'].includes(a.estado)
+    && !(fs || []).length && !a.datos?.sin_firma && (soyAprob || soyProp || llevo);
   const nomF = new Map((fs || []).map((x) => [x.id, x.nombre]));
   let h = `<div class="card"><div class="row" style="justify-content:space-between"><div><p class="sub">${TIPO[a.tipo]}${a.numero ? ' · ' + esc(a.numero) : ''}</p>
     <h1>${esc(f.sociedad || 'Sin franquiciado')}</h1><p class="sub">${esc(a.local_nombre || '')}${a.tercero_x3 ? ' · X3 ' + esc(a.tercero_x3) : ''}${d.franquiciador && EDITOR ? ' · firma con ' + esc(socDe(d.franquiciador)?.nombre || d.franquiciador) : ''}</p></div>${pill(a.estado)}</div>
@@ -736,7 +739,10 @@ async function ver(id) {
       ? `<div>Royalty<b>${esc(String(d.royalty ?? '—'))} %</b>${d.publicidad != null ? `<span>publicidad ${esc(String(d.publicidad))} %</span>` : ''}</div><div>Duración<b>${esc(String(d.duracion || '—'))} años</b><span>${fd(d.inicio)} – ${fd(d.fin)}</span></div><div>Cuota de renovación<b>${+a.importe ? eur(a.importe) + ' + IVA' : 'Sin cuota'}</b></div><div>Bonificación<b>${d.bonif_pct ? esc(String(d.bonif_pct)) + ' %' : 'No'}</b>${d.bonif_hasta ? `<span>hasta ${fd(d.bonif_hasta)}</span>` : ''}</div><div>Legal<b>${d.legal_ok ? 'Visto bueno' : 'Pendiente'}</b>${d.legal_ok ? `<span>${esc(nombreDe(d.legal_ok.por))} · ${fd(d.legal_ok.at)}</span>` : ''}</div>`
       : `<div>Bonificación<b>${d.porcentaje ? d.porcentaje + ' %' : eur(d.importe_mes) + '/mes'}</b></div><div>Desde<b>${fd(a.desde)}</b></div><div>Hasta<b>${fd(a.hasta)}</b></div>`}</div>
     ${d.sin_firma ? '<p class="msg" style="margin:10px 0 0">Sin documento a firmar: basta con la aprobación.</p>' : ''}
-    ${d.motivo_doc ? `<p class="msg" style="margin:6px 0 0">Motivo en el acuerdo: «${esc(d.motivo_doc)}»</p>` : ''}${d.motivo ? `<p class="msg" style="margin:6px 0 0">Comentario interno (no sale en el acuerdo): «${esc(d.motivo)}»</p>` : ''}
+    ${motEd ? `<div id="motE" style="margin-top:10px"><label class="f">Motivo en el acuerdo (sale tras «la Compañía la concede con el fin de…»)<textarea id="motDoc" rows="2" placeholder="Escribe el motivo que debe figurar en el acuerdo">${esc(d.motivo_doc || '')}</textarea></label>
+      ${!d.motivo_doc ? '<p class="msg" style="margin:4px 0 0">Ahora sale el genérico: «apoyar la actividad del Salón durante este periodo».</p>' : ''}${d.texto ? '<p class="msg" style="margin:4px 0 0;color:var(--warn)">Este acuerdo tiene el texto ajustado a mano: el motivo nuevo sustituirá al anterior dentro de ese texto si lo encuentra; si no, revísalo en «Ajustar el texto».</p>' : ''}
+      <p class="err" id="errMot"></p><div class="row" style="margin-top:6px"><button class="b ok" id="motG">Guardar el motivo</button></div></div>`
+      : d.motivo_doc ? `<p class="msg" style="margin:6px 0 0">Motivo en el acuerdo: «${esc(d.motivo_doc)}»</p>` : ''}${d.motivo ? `<p class="msg" style="margin:6px 0 0">Comentario interno (no sale en el acuerdo): «${esc(d.motivo)}»</p>` : ''}
     ${a.tipo === 'renovacion' && d.actual ? `<p class="msg" style="margin:6px 0 0">Contrato actual: ${d.actual.inicio ? 'desde el ' + fd(d.actual.inicio) : ''}${d.actual.fin ? ' · vence el ' + fd(d.actual.fin) : ''}${d.actual.renta ? ' · ' + esc(d.actual.renta) : ''}</p>` : ''}
     ${d.contraoferta ? `<p class="msg" style="margin:6px 0 0">Contraoferta del franquiciado: «${esc(d.contraoferta)}»</p>` : ''}
     <p class="msg" style="margin:12px 0 0">Propuesto por ${esc(nombreDe(a.propuesto_por))}${a.propuesto_at ? ' el ' + fd(a.propuesto_at) : ''} · aprueba ${esc(nombreDe(a.aprobador))}${a.revision_juridica ? ' · <b style="color:var(--warn)">requiere revisión de jurídico</b>' : ''}${a.plantilla_version ? ' · plantilla v' + a.plantilla_version : ''}</p>
@@ -785,6 +791,15 @@ async function ver(id) {
   }
   h += `<div class="card"><h2>Registro</h2>${(evs || []).map((e) => `<div class="ev"><time>${fh(e.at)}</time><span>${esc(EVT[e.tipo] || e.tipo)}${e.firmante_id ? ' · ' + esc(nomF.get(e.firmante_id) || '') : e.actor && e.actor !== 'synqalia' ? ' · ' + esc(nombreDe(e.actor)) : ''}${e.detalle?.nota ? ' · «' + esc(e.detalle.nota) + '»' : ''}${e.detalle?.motivo ? ' · «' + esc(e.detalle.motivo) + '»' : ''}</span></div>`).join('') || '<p class="msg">Sin pasos todavía.</p>'}</div>`;
   main.innerHTML = h;
+  $('#motG') && ($('#motG').onclick = async () => {
+    const m = $('#motDoc').value.trim(); $('#errMot').textContent = '';
+    if (!m) { $('#errMot').textContent = 'Escribe el motivo.'; return; }
+    $('#motG').disabled = true;
+    const { error: e } = await sb.rpc('acuerdo_editar_motivo', { p_id: id, p_motivo: m });
+    if (e) { $('#errMot').textContent = errTxt(e); $('#motG').disabled = false; return; }
+    if (a.estado === 'aprobado') await procesar();
+    ver(id);
+  });
   if (a.local_id) { apuntar(a); salonResumen(a); }
   // Enlaces
   $('#previa') && ($('#previa').onclick = () => verPrevia(a));
@@ -838,7 +853,7 @@ const EVT = {
   enviado_firma: 'Enviado a firmar', enviado: 'Enlace de firma enviado', abierto: 'Abrió el documento', codigo_enviado: 'Código enviado por correo',
   codigo_ok: 'Código por correo correcto', codigo_mal: 'Código por correo incorrecto', sms_enviado: 'Código enviado por SMS', sms_ok: 'Código por SMS correcto',
   sms_mal: 'Código por SMS incorrecto', firmado: 'Firmó', firma_rechazada: 'No firma', firmado_completo: 'Firmado por todos y enviado a jurídico y financiero',
-  recordatorio: 'Recordatorio enviado', texto_editado: 'Texto del documento ajustado', legal_ok: 'Visto bueno de Legal', legal_devuelve: 'Legal lo devuelve para cambios', caducado: 'Caducado sin firmar', anulado: 'Anulado', descargado: 'Descargado', cuota_pagada: 'Cuota pagada', cuota_pendiente: 'Cuota marcada pendiente', datos_actualizados: 'Datos del franquiciado traídos de su ficha',
+  recordatorio: 'Recordatorio enviado', texto_editado: 'Texto del documento ajustado', legal_ok: 'Visto bueno de Legal', legal_devuelve: 'Legal lo devuelve para cambios', caducado: 'Caducado sin firmar', anulado: 'Anulado', descargado: 'Descargado', cuota_pagada: 'Cuota pagada', cuota_pendiente: 'Cuota marcada pendiente', datos_actualizados: 'Datos del franquiciado traídos de su ficha', motivo_editado: 'Motivo del acuerdo cambiado',
 };
 
 /* ---------- enviar a firmar (y, la primera vez, elegir jurídico y financiero) ---------- */
