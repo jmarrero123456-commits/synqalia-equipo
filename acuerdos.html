@@ -213,7 +213,7 @@ button:disabled{opacity:.5;cursor:default}
 </head>
 <body class="sq-has-bar">
 <!--franja--><header class="sq-bar"><a class="sq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></a><nav class="sq-switch sq-switch-bar" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav></header><!--/franja-->
-<div class="pag"><button id="volver" type="button" class="vuelve">← Volver</button><b>Acuerdos y firmas</b><nav id="nav" aria-label="Acuerdos"><button data-v="lista">Acuerdos</button><button data-v="nuevo">Nuevo acuerdo</button><button data-v="ajustes" id="navAj" hidden>Ajustes y plantillas</button></nav></div>
+<div class="pag"><button id="volver" type="button" class="vuelve">← Volver</button><b>Acuerdos y firmas</b><nav id="nav" aria-label="Acuerdos"><button data-v="lista">Acuerdos</button><button data-v="renov">Renovaciones</button><button data-v="nuevo">Nuevo acuerdo</button><button data-v="ajustes" id="navAj" hidden>Ajustes y plantillas</button></nav></div>
 <main id="main"><div class="card"><p class="msg">Cargando…</p></div></main>
 <script src="sesion.js"></script>
 <script src="acceso.js?v=3"></script>
@@ -233,7 +233,7 @@ const eur = (n) => (n == null || n === '' ? '—' : new Intl.NumberFormat('es-ES
 const fd = (d) => (d ? new Date(String(d).length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('es-ES') : '');
 const fh = (d) => (d ? new Date(d).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '');
 const primeroMesSig = () => { const x = new Date(); x.setMonth(x.getMonth() + 1, 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-01`; };
-const TIPO = { plan_pago: 'Plan de pago', bonificacion: 'Bonificación de royalty', gestion_google: 'Gestión de la ficha de Google' };
+const TIPO = { plan_pago: 'Plan de pago', bonificacion: 'Bonificación de royalty', gestion_google: 'Gestión de la ficha de Google', renovacion: 'Renovación de contrato' };
 const EST = {
   borrador: ['Borrador', '#5B6675', '#EEF1F5'], pendiente: ['Pendiente de aprobar', '#8A4B08', '#FFF1DC'], devuelto: ['Devuelto para cambios', '#8A4B08', '#FFF1DC'],
   rechazado: ['Rechazado', '#B4233A', '#FCE8EC'], aprobado: ['Aprobado', '#0F5F58', '#E6F4F1'], en_firma: ['En firma', '#1D4ED8', '#E7EEFE'],
@@ -245,6 +245,9 @@ const ERRS = {
   calendario_no_cuadra: 'La entrada más las cuotas no suman el importe de la deuda.', no_autorizado: 'No tienes permiso para hacer esto.',
   faltan_destinatarios: 'Antes de enviar a firmar hay que elegir los correos de jurídico y de financiero.', falta_movil: 'La firma reforzada necesita el móvil de cada firmante.',
   firmante_no_valido: 'Revisa el nombre y el correo de los firmantes.', ya_decidido: 'Este acuerdo ya está decidido.', no_listo: 'El documento aún se está generando. Espera unos segundos.',
+  falta_legal: 'Antes de enviarla a firmar, Legal tiene que dar el visto bueno a la renovación.', falta_duracion: 'Falta la duración de la renovación.',
+  falta_inicio: 'Falta la fecha de inicio de la renovación.', falta_royalty: 'Falta el royalty de la renovación.', falta_local: 'Elige el salón de la lista.',
+  falta_nota: 'Escribe qué hay que cambiar.',
 };
 const errTxt = (e) => { const m = String(e?.message || e); const k = Object.keys(ERRS).find((x) => m.includes(x)); return k ? ERRS[k] : m; };
 const main = $('#main');
@@ -313,7 +316,7 @@ async function init() {
   };
   const qs = new URLSearchParams(location.search), id = +qs.get('id');
   // Desde la ficha del salón: acuerdos.html?nuevo=bonificacion&local=LC-01190
-  if (!id && qs.get('nuevo')) { $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === 'nuevo')); return formulario(null, { tipo: ['plan_pago', 'gestion_google'].includes(qs.get('nuevo')) ? qs.get('nuevo') : 'bonificacion', dni: qs.get('local') || '' }); }
+  if (!id && qs.get('nuevo')) { $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === 'nuevo')); return formulario(null, { tipo: ['plan_pago', 'gestion_google', 'renovacion'].includes(qs.get('nuevo')) ? qs.get('nuevo') : 'bonificacion', dni: qs.get('local') || '' }); }
   id ? ver(id) : ir('lista');
 }
 let DENTRO = false, VISTA = '';
@@ -321,7 +324,7 @@ function ir(v, arg) {
   VISTA = v;
   $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
   history.replaceState(null, '', location.pathname + (v === 'ver' ? '?id=' + arg : ''));
-  ({ lista, nuevo: () => formulario(null), ajustes })[v]?.();
+  ({ lista, renov: renovaciones, nuevo: () => formulario(null), ajustes })[v]?.();
 }
 const etiqueta = (l) => [l.dni, l.nombre, l.ciudad].filter(Boolean).join(' · ');
 const nombreDe = (e) => CONTACTOS.find((c) => c.email === String(e || '').toLowerCase())?.nombre || e || '';
@@ -334,15 +337,47 @@ async function lista() {
   const yo = YO.email.toLowerCase(), porDecidir = data.filter((a) => a.estado === 'pendiente' && String(a.aprobador || '').toLowerCase() === yo);
   const salon = (a) => a.local_id ? `<a href="${fichaUrl(a.local_id)}" title="Abrir la ficha del salón">${esc(a.local_nombre || 'Ficha del salón')}</a>` : esc(a.local_nombre || '');
   main.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><div><h1>Acuerdos de franquicia</h1>
-    <p class="sub">Planes de pago, bonificaciones de royalty y gestión de fichas de Google: propuesta, aprobación, firma y envío a jurídico y financiero.</p></div>
+    <p class="sub">Planes de pago, bonificaciones de royalty, gestión de fichas de Google y renovaciones de contrato: propuesta, aprobación, firma y envío a jurídico y financiero.</p></div>
     <button class="b ok" id="nuevo">Nuevo acuerdo</button></div></div>
     ${porDecidir.length ? `<div class="card" style="overflow-x:auto"><h2>Te toca decidir · ${porDecidir.length}</h2><table><thead><tr><th>Tipo</th><th>Franquiciado · salón</th><th>Propuesto</th><th></th></tr></thead><tbody>${porDecidir.map((a) => `<tr class="click" data-id="${a.id}"><td><b>${TIPO[a.tipo]}</b></td><td>${esc(a.franquiciado?.sociedad || '')}<div class="msg">${salon(a)}</div></td><td>${esc(nombreDe(a.propuesto_por))}<div class="msg">${fd(a.created_at)}</div></td><td class="n"><button class="b ok">Estudiar y decidir</button></td></tr>`).join('')}</tbody></table></div>` : ''}
     <div class="card" style="overflow-x:auto">${porDecidir.length ? '<h2>Todos los acuerdos</h2>' : ''}${data.length ? `<table><thead><tr><th>Número</th><th>Tipo</th><th>Franquiciado · salón</th><th class="n">Importe</th><th>Estado</th><th>Propuesto</th></tr></thead><tbody>
     ${data.map((a) => `<tr class="click" data-id="${a.id}"><td><b>${esc(a.numero || '—')}</b></td><td>${TIPO[a.tipo]}</td><td>${esc(a.franquiciado?.sociedad || '')}<div class="msg">${salon(a)}</div></td>
-      <td class="n">${a.tipo === 'plan_pago' ? eur(a.importe) : a.tipo === 'gestion_google' ? eur(a.importe) + '/mes' : esc(fd(a.desde) + ' – ' + fd(a.hasta))}</td><td>${pill(a.estado)}</td><td>${esc(nombreDe(a.propuesto_por))}<div class="msg">${fd(a.created_at)}</div></td></tr>`).join('')}
+      <td class="n">${a.tipo === 'plan_pago' ? eur(a.importe) : a.tipo === 'gestion_google' ? eur(a.importe) + '/mes' : a.tipo === 'renovacion' ? (+a.importe ? eur(a.importe) : '—') : esc(fd(a.desde) + ' – ' + fd(a.hasta))}</td><td>${pill(a.estado)}</td><td>${esc(nombreDe(a.propuesto_por))}<div class="msg">${fd(a.created_at)}</div></td></tr>`).join('')}
     </tbody></table>` : '<p class="msg">Aún no hay acuerdos. Pulsa «Nuevo acuerdo» para proponer un plan de pago o una bonificación.</p>'}</div>`;
   $('#nuevo').onclick = () => { DENTRO = true; ir('nuevo'); };
   $$('tr[data-id]').forEach((r) => r.onclick = (e) => { if (e.target.closest('a')) return; DENTRO = true; ver(+r.dataset.id); });
+}
+
+/* ---------- renovaciones: contratos de franquicia que vencen ---------- */
+async function renovaciones() {
+  main.innerHTML = '<div class="card"><p class="msg">Cargando…</p></div>';
+  const meses = +(sessionStorage.getItem('sq-renov-meses') || 12);
+  const { data, error } = await sb.rpc('acuerdo_renovaciones', { p_meses: meses });
+  if (error) { main.innerHTML = `<div class="card err">${esc(errTxt(error))}</div>`; return; }
+  const hoy = new Date().toISOString().slice(0, 10), en90 = new Date(Date.now() + 90 * 864e5).toISOString().slice(0, 10);
+  const l = data || [], estado = (x) => !x.acuerdo ? 'sin' : x.acuerdo.estado === 'firmado' ? 'firmada' : x.acuerdo.estado === 'aprobado' && !x.acuerdo.legal_ok ? 'legal' : 'curso';
+  const ET = { sin: ['Sin propuesta', '#B4233A', '#FCE8EC'], curso: ['En curso', '#8A4B08', '#FFF1DC'], legal: ['En Legal', '#1D4ED8', '#E7EEFE'], firmada: ['Renovada', '#0F5F58', '#D5EFEA'] };
+  const amL = [...new Set(l.map((x) => x.responsable).filter(Boolean))].sort(), mcL = [...new Set(l.map((x) => x.marca).filter(Boolean))].sort();
+  main.innerHTML = `<div class="card"><h1>Renovaciones de contrato</h1><p class="sub">Franquicias abiertas cuyo contrato vence en los próximos meses (y las ya vencidas). Pulsa «Proponer» para preparar las condiciones nuevas.</p>
+    <div class="kp" style="margin-top:14px"><div>Vencidos<b style="color:var(--bad)">${l.filter((x) => x.fin_contrato < hoy).length}</b></div><div>Vencen en 90 días<b>${l.filter((x) => x.fin_contrato >= hoy && x.fin_contrato <= en90).length}</b></div>
+      <div>Sin propuesta<b>${l.filter((x) => estado(x) === 'sin').length}</b></div><div>En curso o en Legal<b>${l.filter((x) => ['curso', 'legal'].includes(estado(x))).length}</b></div><div>Renovadas<b>${l.filter((x) => estado(x) === 'firmada').length}</b></div></div>
+    <div class="grid" style="margin-top:14px"><label class="f">Vencen en<select id="rmes">${[3, 6, 12, 24].map((m) => `<option value="${m}" ${m === meses ? 'selected' : ''}>${m} meses</option>`).join('')}</select></label>
+      <label class="f">Área manager<select id="ram"><option value="">Todos</option>${amL.map((x) => `<option>${esc(x)}</option>`).join('')}</select></label>
+      <label class="f">Marca<select id="rmc"><option value="">Todas</option>${mcL.map((x) => `<option>${esc(x)}</option>`).join('')}</select></label>
+      <label class="f">Situación<select id="rst"><option value="">Todas</option>${Object.entries(ET).map(([k, [t]]) => `<option value="${k}">${t}</option>`).join('')}</select></label></div></div>
+    <div class="card" style="overflow-x:auto" id="rtab"></div>`;
+  const pinta = () => {
+    const am = $('#ram').value, mc = $('#rmc').value, st = $('#rst').value;
+    const f = l.filter((x) => (!am || x.responsable === am) && (!mc || x.marca === mc) && (!st || estado(x) === st));
+    $('#rtab').innerHTML = f.length ? `<table><thead><tr><th>ID de salón</th><th>Salón</th><th>Franquiciado</th><th>Lo lleva</th><th>Vence</th><th>Situación</th><th></th></tr></thead><tbody>
+      ${f.map((x) => { const e = estado(x), [t, c, bg] = ET[e]; return `<tr><td>${esc(x.dni)}</td><td><a href="${fichaUrl(x.local_id, 'contratos')}">${esc(x.nombre)}</a><div class="msg">${esc(x.marca || '')}</div></td><td>${esc(x.franquiciado || '')}</td><td>${esc(x.responsable || '')}</td>
+        <td style="color:${x.fin_contrato < hoy ? 'var(--bad)' : x.fin_contrato <= en90 ? 'var(--warn)' : 'inherit'};font-weight:600">${fd(x.fin_contrato)}</td><td><span class="pill" style="color:${c};background:${bg}">${t}</span>${x.acuerdo?.numero ? `<div class="msg">${esc(x.acuerdo.numero)}</div>` : ''}</td>
+        <td class="n">${x.acuerdo ? `<a class="b s enl" href="acuerdos.html?id=${x.acuerdo.id}">Ver</a>` : `<a class="b s ok enl" href="acuerdos.html?nuevo=renovacion&local=${encodeURIComponent(x.dni)}">Proponer</a>`}</td></tr>`; }).join('')}</tbody></table>`
+      : '<p class="msg">No hay contratos que venzan con estos filtros.</p>';
+  };
+  ['#ram', '#rmc', '#rst'].forEach((s) => $(s).onchange = pinta);
+  $('#rmes').onchange = () => { sessionStorage.setItem('sq-renov-meses', $('#rmes').value); renovaciones(); };
+  pinta();
 }
 
 /* ---------- nuevo / editar ---------- */
@@ -365,7 +400,8 @@ function formulario(a, pre = {}) {
     ${a?.nota_decision ? `<p class="aviso" style="margin-top:10px">Comentario de ${esc(nombreDe(a.decidido_por))}: «${esc(a.nota_decision)}»</p>` : ''}
     <div class="tabs" style="margin-top:14px"><label><input type="radio" name="tipo" value="plan_pago" ${tipo0 === 'plan_pago' ? 'checked' : ''}>Plan de pago de deuda</label>
     <label><input type="radio" name="tipo" value="bonificacion" ${tipo0 === 'bonificacion' ? 'checked' : ''}>Bonificación de royalty</label>
-    <label><input type="radio" name="tipo" value="gestion_google" ${tipo0 === 'gestion_google' ? 'checked' : ''}>Gestión de la ficha de Google</label></div></div>
+    <label><input type="radio" name="tipo" value="gestion_google" ${tipo0 === 'gestion_google' ? 'checked' : ''}>Gestión de la ficha de Google</label>
+    <label><input type="radio" name="tipo" value="renovacion" ${tipo0 === 'renovacion' ? 'checked' : ''}>Renovación de contrato de franquicia</label></div></div>
     <div class="card"><h2>Franquiciado y salón</h2><div class="grid">
       <label class="f">Firma como<select id="ftipo"><option value="sociedad" ${f.tipo !== 'fisica' ? 'selected' : ''}>Sociedad</option><option value="fisica" ${f.tipo === 'fisica' ? 'selected' : ''}>Persona física (en su propio nombre)</option></select></label>
       <label class="f">Sociedad (o nombre, si es persona física)<input id="sociedad" value="${esc(f.sociedad)}"></label>
@@ -412,6 +448,20 @@ function formulario(a, pre = {}) {
       <label class="f">Cuenta con la que la gestionamos<input id="ggcuenta" value="${esc(d.cuenta_gestion || AJ?.cuenta_google || '')}" placeholder="correo de la cuenta de gestión"></label>
       <label class="f">Tribunales de (fuero)<input id="ggjuris" value="${esc(d.jurisdiccion || AJ?.compania?.ciudad || '')}" placeholder="Ciudad"></label></div>
       <label style="display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:14.5px"><input type="checkbox" id="ggauto" ${d.respuestas_auto === false ? '' : 'checked'} style="width:20px;height:20px;margin-top:1px"><span><b>Acepta que respondamos solos las reseñas de 4 y 5 estrellas</b><br><span class="msg">Las de 1 a 3 estrellas nunca se contestan solas: pasan por su área manager.</span></span></label></div>
+    <div class="card" id="rc" hidden><h2>Renovación del contrato de franquicia</h2>
+      <div id="rcact" class="aviso" style="margin-bottom:12px">Elige el salón para ver el contrato actual.</div>
+      <div class="grid">
+      <label class="f">Royalty nuevo (% de la facturación)<input id="rcroy" type="number" step="0.1" min="0" max="30" value="${esc(d.royalty ?? '')}"></label>
+      <label class="f">Canon de publicidad (%, vacío si no hay)<input id="rcpub" type="number" step="0.1" min="0" max="30" value="${esc(d.publicidad ?? '')}"></label>
+      <label class="f">Duración (años)<input id="rcdur" type="number" min="1" max="20" value="${esc(d.duracion ?? 5)}"></label>
+      <label class="f">Empieza el<input id="rcini" type="date" value="${esc(d.inicio || '')}"></label>
+      <label class="f">Termina el<input id="rcfin" type="date" value="${esc(d.fin || '')}" readonly title="Se calcula con la duración"></label>
+      <label class="f">Cuota de renovación, sin IVA (€)<input id="rccuota" type="number" step="0.01" min="0" value="${esc(d.cuota_renovacion ?? (AJ?.limites?.cuota_renovacion ?? 150))}"></label>
+      <label class="f">Bonificación del royalty (%, opcional)<input id="rcbpct" type="number" step="0.5" min="0" max="100" value="${esc(d.bonif_pct ?? '')}"></label>
+      <label class="f">Bonificación hasta<input id="rcbhasta" type="date" value="${esc(d.bonif_hasta || '')}"></label>
+      <label class="f">Tribunales de (fuero)<input id="rcjuris" value="${esc(d.jurisdiccion || AJ?.compania?.ciudad || '')}" placeholder="Ciudad"></label>
+      <label class="f" style="grid-column:1/-1">Qué pidió el franquiciado (contraoferta), si la hubo<textarea id="rccontra" rows="2">${esc(d.contraoferta)}</textarea></label></div>
+      <p class="msg" style="margin:10px 0 0">Tras tu aprobación, Legal revisa el documento antes de enviarlo a firmar. Al firmarse, la ficha del salón toma el contrato nuevo y sus fechas.</p></div>
     <div class="card"><h2>Condiciones particulares</h2><textarea id="condiciones" rows="3" placeholder="Opcional">${esc(d.condiciones)}</textarea>
       <label style="display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:14.5px"><input type="checkbox" id="confirma" ${d.sin_firma ? '' : 'checked'} style="width:20px;height:20px;margin-top:1px"><span><b>Necesita documento firmado por el franquiciado</b><br><span class="msg">Desmárcalo si basta con la aprobación (por ejemplo, mantener la bonificación un mes más). Quedará registrado en la ficha del salón, sin PDF ni firma.</span></span></label>
       <p class="err" id="err"></p>
@@ -432,6 +482,7 @@ function formulario(a, pre = {}) {
       if (elegido.franquiciador) $('#franq').value = elegido.franquiciador;
       rellenar(elegido.id);
       if (tipo() === 'gestion_google') fichaGoogle();
+      if (tipo() === 'renovacion') contratoActual();
       return;
     }
     tBus = setTimeout(async () => {
@@ -469,7 +520,26 @@ function formulario(a, pre = {}) {
   }
   const tipo = () => $('input[name=tipo]:checked').value;
   const cambiaTipo = () => { $('#pp').hidden = tipo() !== 'plan_pago'; $('#br').hidden = tipo() !== 'bonificacion'; $('#gg').hidden = tipo() !== 'gestion_google'; $('#infG').hidden = tipo() !== 'gestion_google';
-    $('#confirma').closest('label').hidden = tipo() === 'gestion_google'; if (tipo() === 'gestion_google') { $('#confirma').checked = true; fichaGoogle(); } };
+    $('#rc').hidden = tipo() !== 'renovacion'; $('#cfin').closest('label').hidden = tipo() === 'renovacion';
+    $('#confirma').closest('label').hidden = ['gestion_google', 'renovacion'].includes(tipo()); if (['gestion_google', 'renovacion'].includes(tipo())) $('#confirma').checked = true;
+    if (tipo() === 'gestion_google') fichaGoogle(); if (tipo() === 'renovacion') contratoActual(); };
+  // Renovación: fecha de fin = inicio + años − 1 día; y el contrato vigente del salón para comparar
+  const finRc = () => { const n = +$('#rcdur').value, i = $('#rcini').value; if (!(n > 0) || !i) { $('#rcfin').value = ''; return; }
+    const x = new Date(i + 'T12:00:00Z'); x.setUTCFullYear(x.getUTCFullYear() + n); x.setUTCDate(x.getUTCDate() - 1); $('#rcfin').value = x.toISOString().slice(0, 10); };
+  $('#rcdur').oninput = finRc; $('#rcini').onchange = finRc; finRc();
+  let ACT = d.actual || null;
+  async function contratoActual() {
+    if (!localId) return;
+    const [dl, ct] = await Promise.all([sb.rpc('acuerdo_datos_local', { p_local: localId }),
+      sb.from('contratos').select('titulo,inicio,vencimiento,renta,condiciones,estado').eq('local_id', localId).eq('clase', 'franquicia').order('inicio', { ascending: false, nullsFirst: false }).limit(1)]);
+    const et = dl.data?.etapa || {}, c = ct.data?.[0] || {};
+    const fin = et.fin_contrato || c.vencimiento;
+    ACT = { inicio: et.inicio_contrato || c.inicio || null, fin: fin || null, renta: c.renta || null, condiciones: (c.condiciones || []).slice(0, 6) };
+    if (!$('#rcini').value && fin) { const x = new Date(fin + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); $('#rcini').value = x.toISOString().slice(0, 10); finRc(); }
+    $('#rcact').innerHTML = `<b>Contrato actual</b>: ${ACT.inicio ? 'desde el ' + fd(ACT.inicio) : 'inicio sin fecha'} · ${fin ? 'vence el <b>' + fd(fin) + '</b>' : 'sin fecha de fin en la ficha'}${ACT.renta ? ' · ' + esc(ACT.renta) : ''}
+      ${ACT.condiciones.length ? `<div class="msg" style="margin-top:4px">${ACT.condiciones.map((x) => esc(x.t) + ': ' + esc(x.v)).join(' · ')}</div>` : ''}`;
+  }
+  if (ACT) $('#rcact').innerHTML = `<b>Contrato anterior</b>: ${ACT.inicio ? 'desde el ' + fd(ACT.inicio) : ''}${ACT.fin ? ' · vencía el ' + fd(ACT.fin) : ''}${ACT.renta ? ' · ' + esc(ACT.renta) : ''}`;
   // Gestión de Google: nombre y enlace de la ficha ya casada con el salón
   async function fichaGoogle() {
     if (!localId || ($('#ggficha').value && $('#ggenlace').value)) return;
@@ -514,6 +584,9 @@ function formulario(a, pre = {}) {
       facturas: fac.filter((x) => x.numero || x.importe), iban: v('#iban'), jurisdiccion: v('#juris') });
     else if (t === 'gestion_google') Object.assign(p, { importe: +v('#ggcuota') || null, desde: v('#gginicio') || null, hasta: null }), Object.assign(p.datos, { sin_firma: false, cuota_mes: +v('#ggcuota') || null, inicio: v('#gginicio') || null,
       dia_pago: +v('#ggdia') || 15, iban: v('#ggiban'), ficha_nombre: v('#ggficha'), ficha_enlace: v('#ggenlace'), cuenta_gestion: v('#ggcuenta'), jurisdiccion: v('#ggjuris'), respuestas_auto: $('#ggauto').checked });
+    else if (t === 'renovacion') Object.assign(p, { importe: +v('#rccuota') || 0, desde: v('#rcini') || null, hasta: v('#rcfin') || null }), Object.assign(p.datos, { sin_firma: false, contrato_fin: null,
+      royalty: v('#rcroy') === '' ? null : +v('#rcroy'), publicidad: v('#rcpub') === '' ? null : +v('#rcpub'), duracion: +v('#rcdur') || null, inicio: v('#rcini') || null, fin: v('#rcfin') || null,
+      cuota_renovacion: +v('#rccuota') || 0, bonif_pct: +v('#rcbpct') || null, bonif_hasta: v('#rcbhasta') || null, contraoferta: v('#rccontra'), jurisdiccion: v('#rcjuris'), actual: ACT });
     else Object.assign(p, { desde: v('#desde') || null, hasta: v('#hasta') || null, importe: null }), Object.assign(p.datos, { porcentaje: +v('#pct') || null, importe_mes: +v('#imes') || null, motivo: v('#motivo') });
     return p;
   };
@@ -521,7 +594,9 @@ function formulario(a, pre = {}) {
     if (!p.franquiciado.sociedad) return 'Falta la sociedad del franquiciado.';
     if (ADMIN && SOCS.length && !p.datos.franquiciador && !p.datos.sin_firma) return 'Elige la empresa del grupo con la que el franquiciado tiene el contrato.';
     if (p.tipo === 'plan_pago' && (!p.importe || !p.datos.calendario.length)) return 'Falta el importe o el calendario.';
-    if (p.tipo === 'gestion_google' && !p.local_id) return 'Elige el salón de la lista.';
+    if (['gestion_google', 'renovacion'].includes(p.tipo) && !p.local_id) return 'Elige el salón de la lista.';
+    if (p.tipo === 'renovacion' && (p.datos.royalty == null || !p.datos.duracion || !p.datos.inicio)) return 'Falta el royalty, la duración o la fecha de inicio.';
+    if (p.tipo === 'renovacion' && p.datos.bonif_pct && !p.datos.bonif_hasta) return 'Pon hasta cuándo dura la bonificación.';
     if (p.tipo === 'gestion_google' && (!p.datos.cuota_mes || !p.datos.inicio)) return 'Falta la cuota o la fecha de inicio.';
     if (p.tipo === 'bonificacion' && (!p.desde || !p.hasta || !(p.datos.porcentaje || p.datos.importe_mes))) return 'Falta el periodo o la bonificación.';
     if (p.tipo === 'bonificacion' && p.desde > p.hasta) return 'La fecha «hasta» es anterior a «desde».';
@@ -604,9 +679,13 @@ async function ver(id) {
       ? `<div>Deuda reconocida<b>${eur(a.importe)}</b></div><div>Entrada<b>${eur(d.entrada || 0)}</b></div><div>Cuotas<b>${(d.calendario || []).length}</b></div><div>Primera cuota<b>${fd(d.calendario?.[0]?.vence)}</b></div>`
       : a.tipo === 'gestion_google'
       ? `<div>Cuota<b>${eur(d.cuota_mes)}/mes + IVA</b></div><div>Desde<b>${fd(d.inicio)}</b></div><div>Respuestas 4-5★<b>${d.respuestas_auto === false ? 'Manuales' : 'Automáticas'}</b></div><div>Ficha<b>${d.ficha_enlace ? `<a href="${esc(d.ficha_enlace)}" target="_blank" rel="noopener">${esc(d.ficha_nombre || 'Ver')}</a>` : esc(d.ficha_nombre || '—')}</b></div>`
+      : a.tipo === 'renovacion'
+      ? `<div>Royalty<b>${esc(String(d.royalty ?? '—'))} %</b>${d.publicidad != null ? `<span>publicidad ${esc(String(d.publicidad))} %</span>` : ''}</div><div>Duración<b>${esc(String(d.duracion || '—'))} años</b><span>${fd(d.inicio)} – ${fd(d.fin)}</span></div><div>Cuota de renovación<b>${+a.importe ? eur(a.importe) + ' + IVA' : 'Sin cuota'}</b></div><div>Bonificación<b>${d.bonif_pct ? esc(String(d.bonif_pct)) + ' %' : 'No'}</b>${d.bonif_hasta ? `<span>hasta ${fd(d.bonif_hasta)}</span>` : ''}</div><div>Legal<b>${d.legal_ok ? 'Visto bueno' : 'Pendiente'}</b>${d.legal_ok ? `<span>${esc(nombreDe(d.legal_ok.por))} · ${fd(d.legal_ok.at)}</span>` : ''}</div>`
       : `<div>Bonificación<b>${d.porcentaje ? d.porcentaje + ' %' : eur(d.importe_mes) + '/mes'}</b></div><div>Desde<b>${fd(a.desde)}</b></div><div>Hasta<b>${fd(a.hasta)}</b></div>`}</div>
     ${d.sin_firma ? '<p class="msg" style="margin:10px 0 0">Sin documento a firmar: basta con la aprobación.</p>' : ''}
     ${d.motivo ? `<p class="msg" style="margin:6px 0 0">Motivo: «${esc(d.motivo)}»</p>` : ''}
+    ${a.tipo === 'renovacion' && d.actual ? `<p class="msg" style="margin:6px 0 0">Contrato actual: ${d.actual.inicio ? 'desde el ' + fd(d.actual.inicio) : ''}${d.actual.fin ? ' · vence el ' + fd(d.actual.fin) : ''}${d.actual.renta ? ' · ' + esc(d.actual.renta) : ''}</p>` : ''}
+    ${d.contraoferta ? `<p class="msg" style="margin:6px 0 0">Contraoferta del franquiciado: «${esc(d.contraoferta)}»</p>` : ''}
     <p class="msg" style="margin:12px 0 0">Propuesto por ${esc(nombreDe(a.propuesto_por))}${a.propuesto_at ? ' el ' + fd(a.propuesto_at) : ''} · aprueba ${esc(nombreDe(a.aprobador))}${a.revision_juridica ? ' · <b style="color:var(--warn)">requiere revisión de jurídico</b>' : ''}${a.plantilla_version ? ' · plantilla v' + a.plantilla_version : ''}</p>
     ${a.nota_decision ? `<p class="msg" style="margin:6px 0 0">Comentario de ${esc(nombreDe(a.decidido_por))}: «${esc(a.nota_decision)}»</p>` : ''}</div>`;
   if (a.local_id) h += `<div class="card" id="salon"><div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="margin:0">${a.estado === 'pendiente' ? 'Estudia el salón' : 'El salón'}</h2><a class="b enl" href="${fichaUrl(a.local_id, 'resumen')}">Abrir la ficha del salón</a></div>
@@ -622,7 +701,14 @@ async function ver(id) {
   if (['borrador', 'devuelto'].includes(a.estado) && (soyProp || ADMIN)) h += `<div class="card"><div class="row"><button class="b ok" id="editar">Editar y pedir aprobación</button><button class="b bad" id="anular">Anular</button></div></div>`;
   if (a.estado === 'aprobado' && d.sin_firma) h += `<div class="card"><p class="msg" style="margin:0"><b style="color:var(--okd)">Aprobado sin documento a firmar.</b> Queda registrado en la ficha del salón${a.tipo === 'bonificacion' ? `: vigente del ${fd(a.desde)} al ${fd(a.hasta)}` : ''}.</p></div>`;
   if (a.estado === 'aprobado' && !a.pdf_ref && !d.sin_firma) h += `<div class="card"><p class="msg">Generando el documento… <button class="b" id="recarga">Actualizar</button></p></div>`;
-  if (a.estado === 'aprobado' && a.pdf_ref && (soyAprob || soyProp || llevo)) h += formFirma(a, f);
+  const esLegal = ADMIN || EDITOR || (AJ?.juridico || []).includes(yo);
+  const faltaLegal = a.tipo === 'renovacion' && !d.legal_ok;
+  if (a.estado === 'aprobado' && a.pdf_ref && faltaLegal) h += esLegal
+    ? `<div class="card" id="legal"><h2>Revisión de Legal</h2><p class="msg" style="margin-top:0">Revisa el documento. Con tu visto bueno, quien lleva el salón lo podrá enviar a firmar; si hay que cambiar algo, devuélvelo con una nota.</p>
+      <label class="f">Nota (obligatoria para devolver)<textarea id="lnota" rows="2"></textarea></label><p class="err" id="errl"></p>
+      <div class="row" style="margin-top:10px"><button class="b" data-pdf="documento">Revisar el PDF</button><button class="b ok" data-legal="1">Dar el visto bueno</button><button class="b" data-legal="0">Devolver para cambios</button></div></div>`
+    : `<div class="card"><p class="msg" style="margin:0">Aprobada. <b>Esperando el visto bueno de Legal</b> antes de enviarla a firmar.</p></div>`;
+  if (a.estado === 'aprobado' && a.pdf_ref && !faltaLegal && (soyAprob || soyProp || llevo)) h += formFirma(a, f);
   if (['en_firma', 'firmado', 'caducado', 'aprobado'].includes(a.estado) && (fs || []).length) {
     h += `<div class="card"><h2>Firmas</h2><table><tbody>${fs.map((x) => `<tr><td><b>${esc(x.nombre)}</b><div class="msg">${x.parte === 'compania' ? 'Compañía' : 'Franquiciado'} · ${esc(x.email)}${x.movil ? ' · ' + esc(x.movil) : ''}</div></td>
       <td>${x.estado === 'firmado' ? '<b style="color:var(--okd)">Firmado</b> ' + fh(x.firmado_at) : x.estado === 'rechazado' ? '<b style="color:var(--bad)">No firma</b>: «' + esc(x.motivo_rechazo) + '»' : x.estado === 'abierto' ? 'Lo ha abierto ' + fh(x.abierto_at) : x.estado === 'enviado' ? 'Enviado ' + fh(x.enviado_at) : 'Espera su turno'}</td></tr>`).join('')}</tbody></table>
@@ -652,6 +738,14 @@ async function ver(id) {
     ver(id);
   });
   $('#editar') && ($('#editar').onclick = () => formulario(a));
+  $$('[data-legal]').forEach((b) => b.onclick = async () => {
+    const ok = b.dataset.legal === '1', nota = $('#lnota').value.trim();
+    if (!ok && !nota) { $('#errl').textContent = 'Escribe qué hay que cambiar.'; return; }
+    $$('[data-legal]').forEach((x) => x.disabled = true);
+    const { error: e } = await sb.rpc('acuerdo_legal', { p_id: id, p_ok: ok, p_nota: nota || null });
+    if (e) { $('#errl').textContent = errTxt(e); $$('[data-legal]').forEach((x) => x.disabled = false); return; }
+    ver(id);
+  });
   $('#recarga') && ($('#recarga').onclick = async () => { await procesar(); ver(id); });
   $$('#anular').forEach((b) => b.onclick = async () => {
     const nota = prompt('¿Por qué lo anulas?'); if (nota === null) return;
@@ -659,7 +753,7 @@ async function ver(id) {
   });
   $$('[data-pdf]').forEach((b) => b.onclick = async () => { const w = window.open('', '_blank'); try { const { url } = await fn('url', { id, cual: b.dataset.pdf }); if (w) w.location = url; } catch (e) { w?.close(); alert(errTxt(e)); } });
   $$('[data-cuota]').forEach((x) => x.onchange = async () => { const { error: e } = await sb.rpc('acuerdo_cuota_pagada', { p_cuota: +x.dataset.cuota, p_pagada: x.checked }); if (e) { alert(errTxt(e)); x.checked = !x.checked; } });
-  if (a.estado === 'aprobado' && a.pdf_ref) engancharFirma(a);
+  if (a.estado === 'aprobado' && a.pdf_ref && !faltaLegal && $('#ff')) engancharFirma(a);
   if (a.estado === 'aprobado' && !a.pdf_ref && !d.sin_firma) setTimeout(async () => { if (new URLSearchParams(location.search).get('id') == id) { await procesar(); ver(id); } }, 4000);
 }
 const EVT = {
@@ -667,7 +761,7 @@ const EVT = {
   enviado_firma: 'Enviado a firmar', enviado: 'Enlace de firma enviado', abierto: 'Abrió el documento', codigo_enviado: 'Código enviado por correo',
   codigo_ok: 'Código por correo correcto', codigo_mal: 'Código por correo incorrecto', sms_enviado: 'Código enviado por SMS', sms_ok: 'Código por SMS correcto',
   sms_mal: 'Código por SMS incorrecto', firmado: 'Firmó', firma_rechazada: 'No firma', firmado_completo: 'Firmado por todos y enviado a jurídico y financiero',
-  recordatorio: 'Recordatorio enviado', caducado: 'Caducado sin firmar', anulado: 'Anulado', descargado: 'Descargado', cuota_pagada: 'Cuota pagada', cuota_pendiente: 'Cuota marcada pendiente',
+  recordatorio: 'Recordatorio enviado', legal_ok: 'Visto bueno de Legal', legal_devuelve: 'Legal lo devuelve para cambios', caducado: 'Caducado sin firmar', anulado: 'Anulado', descargado: 'Descargado', cuota_pagada: 'Cuota pagada', cuota_pendiente: 'Cuota marcada pendiente',
 };
 
 /* ---------- enviar a firmar (y, la primera vez, elegir jurídico y financiero) ---------- */

@@ -22,7 +22,7 @@ const cors = {
 };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, 'Content-Type': 'application/json' } });
 const db = () => clienteServicio();
-const TIPO = { plan_pago: 'Plan de pago', bonificacion: 'Bonificación de royalty', gestion_google: 'Gestión de la ficha de Google' } as const;
+const TIPO = { plan_pago: 'Plan de pago', bonificacion: 'Bonificación de royalty', gestion_google: 'Gestión de la ficha de Google', renovacion: 'Renovación del contrato de franquicia' } as const;
 const DIAS_ENLACE = 30, MIN_CODIGO = 10, MAX_INTENTOS = 5;
 
 const rnd = (n: number) => { const b = new Uint8Array(n); crypto.getRandomValues(b); return b; };
@@ -181,7 +181,9 @@ async function cerrar(id: number, company: string) {
       html: marco('Nuevo giro bancario', resumen + `<p>Hay que dar de alta un recibo mensual de <b>${escHtml(eur(+d.cuota_mes || 0))} más IVA</b>, desde el ${escHtml(fecha(d.inicio))}, con cargo el día ${escHtml(String(d.dia_pago || 15))} de cada mes, como concepto separado en factura («Gestión de la ficha de Google»). El IBAN y los datos de la sociedad están en el documento adjunto.</p>` + enlace) });
   } else if (internos.length) {
     await enviarCorreo(rem, { para: internos, asunto: `Para vuestro conocimiento: ${doc} firmado`, adjuntos: adj,
-      html: marco('Acuerdo firmado', resumen + `<p>Se adjunta el documento firmado con su hoja de evidencias. También está en Synqalia: <a href="${APP}/acuerdos.html?id=${a.id}">abrir el acuerdo</a>.</p>`) });
+      html: marco('Acuerdo firmado', resumen + (a.tipo === 'renovacion'
+        ? `<p>Contrato de franquicia renovado: ${escHtml(String(a.datos?.duracion || ''))} años desde el ${escHtml(fecha(a.datos?.inicio))}, royalty ${escHtml(String(a.datos?.royalty ?? ''))} %${a.datos?.bonif_pct ? `, bonificación del ${escHtml(String(a.datos.bonif_pct))} %${a.datos.bonif_hasta ? ' hasta el ' + escHtml(fecha(a.datos.bonif_hasta)) : ''}` : ''}.${+a.importe > 0 ? ` <b>Financiero: hay que facturar la cuota de renovación de ${escHtml(eur(+a.importe))} más IVA.</b>` : ''} La ficha del salón ya tiene las fechas nuevas.</p>`
+        : '') + `<p>Se adjunta el documento firmado con su hoja de evidencias. También está en Synqalia: <a href="${APP}/acuerdos.html?id=${a.id}">abrir el acuerdo</a>.</p>`) });
   }
   await db().from('acuerdos').update({ estado: 'firmado', enviado_a: internos, updated_at: new Date().toISOString() }).eq('id', id);
   await evento(id, 'firmado_completo', { actor: 'synqalia', detalle: { enviado_a: internos } });
