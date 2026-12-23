@@ -247,7 +247,7 @@ const ERRS = {
   firmante_no_valido: 'Revisa el nombre y el correo de los firmantes.', ya_decidido: 'Este acuerdo ya está decidido.', no_listo: 'El documento aún se está generando. Espera unos segundos.',
   falta_legal: 'Antes de enviarla a firmar, Legal tiene que dar el visto bueno a la renovación.', falta_duracion: 'Falta la duración de la renovación.',
   falta_inicio: 'Falta la fecha de inicio de la renovación.', falta_royalty: 'Falta el royalty de la renovación.', falta_local: 'Elige el salón de la lista.',
-  falta_nota: 'Escribe qué hay que cambiar.', falta_periodo: 'Falta el periodo de la bonificación de royalty.', falta_importe: 'Falta la deuda reconocida.', no_editable: 'Ya se ha enviado a firmar: no se puede cambiar.', texto_largo: 'El texto es demasiado largo.',
+  falta_nota: 'Escribe qué hay que cambiar.', falta_motivo: 'Escribe el motivo de la bonificación: es el que sale en el acuerdo.', falta_periodo: 'Falta el periodo de la bonificación de royalty.', falta_importe: 'Falta la deuda reconocida.', no_editable: 'Ya se ha enviado a firmar: no se puede cambiar.', texto_largo: 'El texto es demasiado largo.',
 };
 const errTxt = (e) => { const m = String(e?.message || e); const k = Object.keys(ERRS).find((x) => m.includes(x)); return k ? ERRS[k] : m; };
 const main = $('#main');
@@ -445,8 +445,8 @@ function formulario(a, pre = {}) {
       <label class="f">o importe fijo al mes (€)<input id="imes" type="number" step="0.01" min="0" value="${esc(d.importe_mes ?? '')}"></label>
       <label class="f">Desde<input id="desde" type="date" value="${esc(a?.desde || '')}"></label>
       <label class="f">Hasta<input id="hasta" type="date" value="${esc(a?.hasta || '')}"></label>
-      <label class="f" style="grid-column:1/-1">Para qué se concede (sale en el documento)<input id="motivodoc" value="${esc(d.motivo_doc || '')}" placeholder="apoyar la actividad del Salón durante este periodo"></label>
-      <label class="f" style="grid-column:1/-1">Justificación para quien aprueba (no sale en el documento)<textarea id="motivo" rows="2">${esc(d.motivo)}</textarea></label>
+      <label class="f" style="grid-column:1/-1">Motivo (sale en el acuerdo: «la Compañía la concede con el fin de…»)<textarea id="motivodoc" rows="2" placeholder="Por ejemplo: apoyar la actividad del Salón mientras se concentra la actividad en un único centro">${esc(d.motivo_doc || '')}</textarea></label>
+      <label class="f" style="grid-column:1/-1">Comentario para quien aprueba (no sale en el acuerdo, opcional)<textarea id="motivo" rows="2">${esc(d.motivo)}</textarea></label>
       <label class="f">Tribunales de (fuero)<input id="brjuris" value="${esc(d.jurisdiccion || '')}" placeholder="Ciudad"></label></div></div>
     <div class="card" id="gg" hidden><h2>Gestión de la ficha de Google</h2><div class="grid">
       <label class="f">Cuota mensual, sin IVA (€)<input id="ggcuota" type="number" step="0.01" min="0" value="${esc(d.cuota_mes ?? 10)}"></label>
@@ -627,7 +627,7 @@ function formulario(a, pre = {}) {
     if (t === 'conjunto') Object.assign(p, { importe: +v('#importe') || null, desde: v('#desde') || null, hasta: v('#hasta') || null }), Object.assign(p.datos, { sin_firma: false,
       entrada: +v('#entrada') || 0, calendario: cal, detalle_deuda: v('#detalle'), forma_pago: v('#forma'), quita: +v('#quita') || 0,
       facturas: fac.filter((x) => x.numero || x.importe), iban: v('#iban'), jurisdiccion: v('#juris'),
-      porcentaje: +v('#pct') || null, importe_mes: +v('#imes') || null, motivo: v('#motivo'), vinc_quita: $('#vq').checked, vinc_royalty: $('#vr').checked });
+      porcentaje: +v('#pct') || null, importe_mes: +v('#imes') || null, motivo: v('#motivo'), motivo_doc: v('#motivodoc') || null, vinc_quita: $('#vq').checked, vinc_royalty: $('#vr').checked });
     else if (t === 'plan_pago') Object.assign(p, { importe: +v('#importe') || null }), Object.assign(p.datos, { entrada: +v('#entrada') || 0, calendario: cal, detalle_deuda: v('#detalle'), forma_pago: v('#forma'), quita: +v('#quita') || 0,
       facturas: fac.filter((x) => x.numero || x.importe), iban: v('#iban'), jurisdiccion: v('#juris') });
     else if (t === 'gestion_google') Object.assign(p, { importe: +v('#ggcuota') || null, desde: v('#gginicio') || null, hasta: null }), Object.assign(p.datos, { sin_firma: false, cuota_mes: +v('#ggcuota') || null, inicio: v('#gginicio') || null,
@@ -649,6 +649,7 @@ function formulario(a, pre = {}) {
     if (p.tipo === 'renovacion' && p.datos.bonif_pct && !p.datos.bonif_hasta) return 'Pon hasta cuándo dura la bonificación.';
     if (p.tipo === 'gestion_google' && (!p.datos.cuota_mes || !p.datos.inicio)) return 'Falta la cuota o la fecha de inicio.';
     if (p.tipo === 'bonificacion' && (!p.desde || !p.hasta || !(p.datos.porcentaje || p.datos.importe_mes))) return 'Falta el periodo o la bonificación.';
+    if ((p.tipo === 'bonificacion' || (p.tipo === 'conjunto' && (p.datos.porcentaje || p.datos.importe_mes))) && !p.datos.motivo_doc) return 'Escribe el motivo de la bonificación: es el que sale en el acuerdo.';
     if (p.tipo === 'bonificacion' && p.desde > p.hasta) return 'La fecha «hasta» es anterior a «desde».';
     return '';
   };
@@ -735,7 +736,7 @@ async function ver(id) {
       ? `<div>Royalty<b>${esc(String(d.royalty ?? '—'))} %</b>${d.publicidad != null ? `<span>publicidad ${esc(String(d.publicidad))} %</span>` : ''}</div><div>Duración<b>${esc(String(d.duracion || '—'))} años</b><span>${fd(d.inicio)} – ${fd(d.fin)}</span></div><div>Cuota de renovación<b>${+a.importe ? eur(a.importe) + ' + IVA' : 'Sin cuota'}</b></div><div>Bonificación<b>${d.bonif_pct ? esc(String(d.bonif_pct)) + ' %' : 'No'}</b>${d.bonif_hasta ? `<span>hasta ${fd(d.bonif_hasta)}</span>` : ''}</div><div>Legal<b>${d.legal_ok ? 'Visto bueno' : 'Pendiente'}</b>${d.legal_ok ? `<span>${esc(nombreDe(d.legal_ok.por))} · ${fd(d.legal_ok.at)}</span>` : ''}</div>`
       : `<div>Bonificación<b>${d.porcentaje ? d.porcentaje + ' %' : eur(d.importe_mes) + '/mes'}</b></div><div>Desde<b>${fd(a.desde)}</b></div><div>Hasta<b>${fd(a.hasta)}</b></div>`}</div>
     ${d.sin_firma ? '<p class="msg" style="margin:10px 0 0">Sin documento a firmar: basta con la aprobación.</p>' : ''}
-    ${d.motivo ? `<p class="msg" style="margin:6px 0 0">Motivo: «${esc(d.motivo)}»</p>` : ''}
+    ${d.motivo_doc ? `<p class="msg" style="margin:6px 0 0">Motivo en el acuerdo: «${esc(d.motivo_doc)}»</p>` : ''}${d.motivo ? `<p class="msg" style="margin:6px 0 0">Comentario interno (no sale en el acuerdo): «${esc(d.motivo)}»</p>` : ''}
     ${a.tipo === 'renovacion' && d.actual ? `<p class="msg" style="margin:6px 0 0">Contrato actual: ${d.actual.inicio ? 'desde el ' + fd(d.actual.inicio) : ''}${d.actual.fin ? ' · vence el ' + fd(d.actual.fin) : ''}${d.actual.renta ? ' · ' + esc(d.actual.renta) : ''}</p>` : ''}
     ${d.contraoferta ? `<p class="msg" style="margin:6px 0 0">Contraoferta del franquiciado: «${esc(d.contraoferta)}»</p>` : ''}
     <p class="msg" style="margin:12px 0 0">Propuesto por ${esc(nombreDe(a.propuesto_por))}${a.propuesto_at ? ' el ' + fd(a.propuesto_at) : ''} · aprueba ${esc(nombreDe(a.aprobador))}${a.revision_juridica ? ' · <b style="color:var(--warn)">requiere revisión de jurídico</b>' : ''}${a.plantilla_version ? ' · plantilla v' + a.plantilla_version : ''}</p>
