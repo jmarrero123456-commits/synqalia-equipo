@@ -889,15 +889,15 @@ function selectorContactos(id, elegidos) {
   return `<div data-sel="${id}"><div class="chips">${elegidos.map((e) => `<span class="chip">${esc(nombreDe(e))}<button aria-label="Quitar ${esc(nombreDe(e))}" data-q="${esc(e)}">×</button></span>`).join('')}</div>
     <input list="lc-${id}" placeholder="Busca por nombre o correo y pulsa Intro" style="margin-top:6px"><datalist id="lc-${id}">${CONTACTOS.map((c) => `<option value="${esc(c.email)}">${esc(c.nombre)}</option>`).join('')}</datalist></div>`;
 }
-function engancharSelector(box, lista, repintar) {
+function engancharSelector(box, lista, repintar, libre = false) {
   const inp = $('input', box);
-  inp.onkeydown = (ev) => { if (ev.key !== 'Enter') return; ev.preventDefault(); const v = inp.value.trim().toLowerCase(); if (CONTACTOS.some((c) => c.email === v) && !lista.includes(v)) { lista.push(v); repintar(); } else inp.value = ''; };
+  const vale = (v) => CONTACTOS.some((c) => c.email === v) || (libre && /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(v));
+  inp.onkeydown = (ev) => { if (ev.key !== 'Enter') return; ev.preventDefault(); const v = inp.value.trim().toLowerCase(); if (vale(v) && !lista.includes(v)) { lista.push(v); repintar(); } else inp.value = ''; };
   inp.onchange = () => { const v = inp.value.trim().toLowerCase(); if (CONTACTOS.some((c) => c.email === v) && !lista.includes(v)) { lista.push(v); repintar(); } };
   $$('[data-q]', box).forEach((b) => b.onclick = () => { lista.splice(lista.indexOf(b.dataset.q), 1); repintar(); });
 }
 function formFirma(a, f) {
   const prueba = !!a.prueba_de;
-  const faltan = !prueba && (!AJ || !AJ.juridico?.length || !AJ.financiero?.length);
   if (prueba) f = { ...f, representante: f.representante && f.email === YO.email.toLowerCase() ? f.representante : nombreDe(YO.email.toLowerCase()), email: YO.email.toLowerCase(), movil: '' };
   const s0 = socDe(a.datos?.franquiciador) || {};
   const ft = AJ?.firmantes?.[a.tipo] || {};
@@ -908,9 +908,9 @@ function formFirma(a, f) {
       <label class="f">Móvil${a.nivel_firma === 'reforzada' ? '' : ' (opcional)'}<input id="f1m" type="tel" value="${esc(f.movil)}"></label>
       <label class="f">2 · Firma por la compañía<select id="f2">${CONTACTOS.map((c) => `<option value="${esc(c.email)}" ${c.email === (comp.firmante_email || a.aprobador) ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select></label>
       <label class="f">Cargo<input id="f2c" value="${esc(comp.firmante_cargo || '')}"></label><label class="f">Móvil${a.nivel_firma === 'reforzada' ? '' : ' (opcional)'}<input id="f2m" type="tel"></label></div>
-    ${faltan ? `<div class="aviso" style="margin-top:14px"><b>Es el primer envío: elige a quién llega el documento firmado.</b> Podrás cambiarlo o ampliarlo cuando quieras en Ajustes.
-      ${ADMIN ? `<div class="grid" style="margin-top:10px"><label class="f">Jurídico<span id="sj"></span></label><label class="f">Financiero<span id="sf"></span></label></div>` : '<p style="margin:6px 0 0">Pide a un administrador que los configure en Ajustes.</p>'}
-      <p style="margin:8px 0 0">¿Solo quieres probar? Usa «Probar antes con mi correo»: no pide estos correos ni deja rastro en el acuerdo.</p></div>` : prueba ? '<p class="msg" style="margin:12px 0 0">Es una prueba: el firmado no va a jurídico ni a financiero.</p>' : `<p class="msg" style="margin:12px 0 0">El firmado irá también a jurídico (${esc(AJ.juridico.map(nombreDe).join(', '))}) y financiero (${esc(AJ.financiero.map(nombreDe).join(', '))}).</p>`}
+    ${prueba ? '<p class="msg" style="margin:12px 0 0">Es una prueba: el firmado no va a jurídico ni a financiero.</p>' : `<div class="aviso" style="margin-top:14px"><b>Cuando firmen todos, el firmado irá también a:</b> (opcional; busca a la persona o escribe su correo y pulsa Intro; puedes poner varias personas o ninguna)
+      <div class="grid" style="margin-top:10px"><label class="f">Jurídico<span id="sj"></span></label><label class="f">Financiero<span id="sf"></span></label></div>
+      ${ADMIN ? '<label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:600"><input type="checkbox" id="guardaDest" style="width:auto">Guardar para siguientes ocasiones</label>' : ''}</div>`}
     <p class="err" id="errf"></p><div class="row"><button class="b" data-pdf="documento">Revisar el PDF</button><button class="b ok" id="enviarF">${prueba ? 'Enviar la prueba' : 'Enviar a firmar'}</button>${prueba ? '' : '<button class="b" id="probarF">Probar antes con mi correo</button>'}</div></div>`;
 }
 // Firmante del franquiciado: si el acuerdo no lo trae (aprobado antes de que se rellenara solo), sale de su ficha
@@ -931,7 +931,6 @@ async function firmanteDeFicha(a) {
 }
 function engancharFirma(a) {
   if (!a.prueba_de) firmanteDeFicha(a);
-  const faltan = !a.prueba_de && (!AJ || !AJ.juridico?.length || !AJ.financiero?.length);
   // Copia de prueba (Jaime 23/12): mismo documento con marca PRUEBA, oculta en todo; el acuerdo real no cambia
   $('#probarF') && ($('#probarF').onclick = async () => {
     $('#probarF').disabled = true; $('#errf').textContent = '';
@@ -939,22 +938,16 @@ function engancharFirma(a) {
     if (error) { $('#errf').textContent = errTxt(error); $('#probarF').disabled = false; return; }
     await procesar(); location.href = 'acuerdos.html?id=' + nid;
   });
-  const J = [...(AJ?.juridico || [])], F = [...(AJ?.financiero || [])];
+  // Destinatarios del firmado (Jaime 23/12): los de este acuerdo si ya se eligieron; si no, los de Ajustes
+  const J = [...(a.datos?.destinatarios?.juridico || AJ?.juridico || [])], F = [...(a.datos?.destinatarios?.financiero || AJ?.financiero || [])];
   const pinta = () => {
     if (!$('#sj')) return;
     $('#sj').innerHTML = selectorContactos('j', J); $('#sf').innerHTML = selectorContactos('f', F);
-    engancharSelector($('#sj'), J, pinta); engancharSelector($('#sf'), F, pinta);
+    engancharSelector($('#sj'), J, pinta, true); engancharSelector($('#sf'), F, pinta, true);
   };
-  if (faltan && ADMIN) pinta();
+  if (!a.prueba_de) pinta();
   $('#enviarF').onclick = async () => {
     $('#errf').textContent = '';
-    if (faltan) {
-      if (!ADMIN) { $('#errf').textContent = ERRS.faltan_destinatarios; return; }
-      if (!J.length || !F.length) { $('#errf').textContent = 'Elige al menos una persona de jurídico y una de financiero.'; return; }
-      const { error: e } = await sb.rpc('acuerdo_guardar_ajustes', { p: { juridico: J, financiero: F, compania: AJ?.compania || {}, limites: AJ?.limites || null } });
-      if (e) { $('#errf').textContent = errTxt(e); return; }
-      AJ = (await sb.from('acuerdo_ajustes').select('*').maybeSingle()).data;
-    }
     const e2 = $('#f2').value;
     const firm = [
       { parte: 'franquiciado', nombre: $('#f1n').value, email: $('#f1e').value, movil: $('#f1m').value, cargo: 'Representante' },
@@ -962,6 +955,12 @@ function engancharFirma(a) {
     ];
     if (!confirm(`Se enviará el enlace de firma a ${firm[0].nombre} (${firm[0].email}). Cuando firme, le llegará a ${firm[1].nombre}. ¿Enviar?`)) return;
     $('#enviarF').disabled = true;
+    if (!a.prueba_de) {
+      const guardar = !!$('#guardaDest')?.checked;
+      const { error: ed } = await sb.rpc('acuerdo_destinatarios', { p_id: a.id, p: { juridico: J, financiero: F }, p_guardar: guardar });
+      if (ed) { $('#errf').textContent = errTxt(ed); $('#enviarF').disabled = false; return; }
+      if (guardar) AJ = (await sb.from('acuerdo_ajustes').select('*').maybeSingle()).data;
+    }
     const { error } = await sb.rpc('acuerdo_enviar_firma', { p_id: a.id, p_firmantes: firm });
     if (error) { $('#errf').textContent = errTxt(error); $('#enviarF').disabled = false; return; }
     await procesar(); ver(a.id);
