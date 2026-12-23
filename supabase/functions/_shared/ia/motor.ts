@@ -13,7 +13,7 @@ import { env } from '../env.ts';
 import { ErrorIA, MOTIVOS_NIVEL } from './errores.ts';
 import { anthropic } from './proveedores/anthropic.ts';
 import { bedrock } from './proveedores/bedrock.ts';
-import { FUNCIONES, type BaseDatos, type EventoModelo, type Funcion, type Nivel, type PeticionModelo, type Proveedor, type RespuestaModelo } from './tipos.ts';
+import { FUNCIONES, type BaseDatos, type ContextoUso, type EventoModelo, type Funcion, type Nivel, type PeticionModelo, type Proveedor, type RespuestaModelo } from './tipos.ts';
 
 export * from './tipos.ts';
 export { ErrorIA, MENSAJES, MOTIVOS_NIVEL, cuerpoError } from './errores.ts';
@@ -41,6 +41,7 @@ export interface Contexto {
 export interface Opciones {
   funcion: Funcion | string;
   nivel?: Nivel;
+  contexto?: ContextoUso; // a qué ficha de Google se apunta (bolsa aparte, con su aviso y su tope)
   peticion: PeticionModelo;
   alEvento?: (e: EventoModelo) => void; // respuesta en directo (texto según se escribe, búsquedas en internet)
 }
@@ -84,6 +85,7 @@ export async function preguntar(ctx: Contexto, o: Opciones): Promise<Resultado> 
     p_company: ctx.companyId, p_usuario: ctx.email, p_funcion: funcion, p_nivel: nivelPedido, p_peticion: ctx.peticionId ?? null,
     p_proveedor: prov.nombre, p_modelo_basico: prov.modelo('basico'), p_modelo_avanzado: prov.modelo('avanzado'),
     p_tokens_entrada: estimarTokens(peticion) + extraBusqueda, p_tokens_salida: Math.min(peticion.max_tokens || 1000, 4000),
+    ...(o.contexto ? { p_contexto: o.contexto } : {}),
   }).catch((e: unknown) => { throw new ErrorIA('interno', 'ia_reservar: ' + String((e as Error)?.message || e)); });
   if (!res?.ok) {
     if (res?.codigo === 'configuracion') console.error('motor-ia: configuración', res.detalle);
