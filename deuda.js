@@ -2,11 +2,11 @@
    Cada mes se carga el «Reporte de deuda» de contabilidad (cartera Sage X3). Se lee en el navegador
    la hoja «Deuda por Salón» y se guarda una fila por salón y fecha de corte (deuda_cortes / deuda_salon).
    Vista mensual con una fila por local (ID de salón), su evolución y «En manos de» (Financiero, Legal, Franquicias, En plan de pago).
-   La deuda vencida se enseña siempre sin lo que está en plan de pagos (deuda_neta). Situación y Grupos: deuda-situacion.js.
+   La deuda vencida se enseña siempre sin lo que está en plan de pagos (deuda_neta). Situación, Evolución y Grupos: deuda-situacion.js.
    La ficha del local muestra la deuda de ese salón. Quién ve qué lo decide el servidor (RLS). */
 
 import * as RL from './red-lista.js?v=20261223am';
-import * as DS from './deuda-situacion.js?v=20261223deu';
+import * as DS from './deuda-situacion.js?v=20261223evo';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -73,8 +73,8 @@ async function gestionLocal() {
   return Object.fromEntries((data || []).map((g) => [g.local_id, g]));
 }
 
-/* ---------- pestañas: Situación, Grupos y Por salón ---------- */
-const TABS = { situacion: 'Situación', grupos: 'Grupos', salon: 'Por salón' };
+/* ---------- pestañas: Situación, Evolución, Grupos y Por salón ---------- */
+const TABS = { situacion: 'Situación', evolucion: 'Evolución', grupos: 'Grupos', salon: 'Por salón' };
 export async function renderDeuda(el, sid, ctx) {
   C = ctx || C; css(); RL.css();
   if (C.S.ddFranq) C.S.ddTab = 'salon'; // desde el Resumen se entra a la deuda de un franquiciado
@@ -88,8 +88,10 @@ export async function renderDeuda(el, sid, ctx) {
   try {
     const [cs, all] = await Promise.all([cortes(), RL.locales(C, EMPRESA())]);
     if (!cs.length) return ir('salon'); // sin ninguna carga, la pantalla que explica cómo cargar el reporte
-    if (T === 'grupos') await DS.pintaGrupos(el, C, { cs, cab, tabs });
-    else await DS.pintaSituacion(el, C, { cs, all, cab, tabs, abreFranq: (clave, corte) => { C.S.ddFranq = { clave, corte, de: 'situacion' }; renderDeuda(el, sid, C); } });
+    const abreFranq = (clave, corte) => { C.S.ddFranq = { clave, corte, de: T }; renderDeuda(el, sid, C); };
+    if (T === 'evolucion') await DS.pintaEvolucion(el, C, { cs, all, cab, tabs, abreFranq, cargar: () => ir('salon') });
+    else if (T === 'grupos') await DS.pintaGrupos(el, C, { cs, cab, tabs });
+    else await DS.pintaSituacion(el, C, { cs, all, cab, tabs, abreFranq });
   } catch (e) { el.innerHTML = `<div class="page">${cab('')}${tabs}<div class="card"><h3>No puedes ver la deuda</h3><p class="sub">${esc(e.message || '')}</p></div></div>`; pon(el); }
 }
 
@@ -141,7 +143,7 @@ async function renderSalones(el, sid, tabs, pon) {
     const nI = RL.nColsIzq(ctxL);
     el.innerHTML = `<div class="page">${C.headHtml('Deuda de franquiciados', c ? `Corte ${fd(c.fecha_corte)} · ${list.length} locales` : 'Aún no hay ninguna carga', isAdmin() ? '<button class="btn primary" id="dd-up">Cargar reporte del mes</button><input type="file" id="dd-file" accept=".xlsx,.xlsm,.xls" hidden>' : '')}${tabs}
       ${RL.barra(C, F, ctxL, franq, { placeholder: 'Local, ID de salón, franquiciado o código', antes: cs.length ? RL.sel(C, 'dd-corte', 'Corte', F.corte, cs.map((x) => [x.id, fd(x.fecha_corte)])) : '', extra: RL.sel(C, 'dd-fr', 'Franquiciado', F.fr || '', [['', 'Todos'], ...franqs, ...(F.fr && !franqs.some(([k]) => k === F.fr) ? [[F.fr, F.fr]] : [])], 'style="max-width:240px"') + RL.sel(C, 'dd-solo', 'Mostrar', F.solo, [['deuda', 'Con deuda'], ['todos', 'Todos'], ['sinlocal', 'Sin local']]) })}
-      ${F.fr ? `<div class="sub" style="margin:0 0 10px;font-size:13px">${F.deResumen === 'situacion' ? '<a href="#" id="dd-sit">← Volver a Situación</a> · ' : F.deResumen ? `<a href="#space-${sid}" id="dd-volver">← Volver a Resumen</a> · ` : ''}Solo la deuda de <b>${esc(franqs.find(([k]) => k === F.fr)?.[1] || F.fr)}</b>. <a href="#" id="dd-fr-x">Ver la de todos</a></div>` : ''}
+      ${F.fr ? `<div class="sub" style="margin:0 0 10px;font-size:13px">${TABS[F.deResumen] ? `<a href="#" id="dd-sit">← Volver a ${TABS[F.deResumen]}</a> · ` : F.deResumen ? `<a href="#space-${sid}" id="dd-volver">← Volver a Resumen</a> · ` : ''}Solo la deuda de <b>${esc(franqs.find(([k]) => k === F.fr)?.[1] || F.fr)}</b>. <a href="#" id="dd-fr-x">Ver la de todos</a></div>` : ''}
       ${c ? `<div class="rl-kpis">
         <div><span>Deuda vencida</span><b class="${T('deuda_vencida') > 0 ? 'bad' : ''}">${eur(T('deuda_vencida'))}</b>${tPrev != null ? `<small>${T('deuda_vencida') - tPrev > 0 ? '+' : ''}${eur(T('deuda_vencida') - tPrev)} desde el ${fd(prev.fecha_corte)}</small>` : '<small>royalty ' + eur(T('royalty')) + ' · producto ' + eur(T('producto')) + '</small>'}</div>
         <div><span>Más de 180 días</span><b class="${T('mas_180') > 0 ? 'bad' : ''}">${eur(T('mas_180'))}</b><small>${list.filter((a) => a.mas_180 > 0).length} locales</small></div>
@@ -162,7 +164,7 @@ async function renderSalones(el, sid, tabs, pon) {
     const quitaFr = () => { F.fr = ''; F.estado = 'vivos'; F.deResumen = false; };
     if (S('#dd-fr-x')) S('#dd-fr-x').onclick = (e) => { e.preventDefault(); quitaFr(); draw(); };
     if (S('#dd-volver')) S('#dd-volver').onclick = quitaFr;
-    if (S('#dd-sit')) S('#dd-sit').onclick = (e) => { e.preventDefault(); quitaFr(); C.S.ddTab = 'situacion'; renderDeuda(el, sid, C); };
+    if (S('#dd-sit')) S('#dd-sit').onclick = (e) => { e.preventDefault(); C.S.ddTab = F.deResumen; quitaFr(); renderDeuda(el, sid, C); };
     S('#dd-solo').onchange = (e) => { F.solo = e.target.value; draw(); };
     el.querySelectorAll('tr[data-l]').forEach((tr) => tr.onclick = (e) => { if (e.target.closest('select')) return; C.S.lcTab = 'deuda'; location.hash = 'local-' + tr.dataset.l; });
     el.querySelectorAll('[data-manos]').forEach((s) => { s.onclick = (e) => e.stopPropagation(); s.onchange = async () => {
