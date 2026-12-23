@@ -24,7 +24,7 @@ export const fecha = (d: unknown) => {
 export const fechaHora = (d: unknown) => d ? new Date(String(d)).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
 
 export interface Acuerdo {
-  id: number; tipo: 'plan_pago' | 'bonificacion' | 'gestion_google' | 'renovacion'; numero?: string | null; local_nombre?: string | null;
+  id: number; tipo: 'plan_pago' | 'bonificacion' | 'gestion_google' | 'renovacion' | 'conjunto'; numero?: string | null; local_nombre?: string | null;
   franquiciado: Record<string, string>; datos: Record<string, any>; importe?: number | null; desde?: string | null; hasta?: string | null;
 }
 export interface Plantilla { titulo: string; cuerpo: string; version: number }
@@ -105,6 +105,25 @@ export function valores(a: Acuerdo, c: Compania): Record<string, string> {
   v.entrada_texto = +d.entrada ? `un primer pago de ${eurosEnLetras(d.entrada)} (${eur(d.entrada)}) a la firma de este Acuerdo y el resto ` : '';
   v['franquiciado.iban'] = d.iban || '[IBAN]';
   v.jurisdiccion = d.jurisdiccion || c.ciudad || '[CIUDAD]';
+  if (a.tipo === 'conjunto') {
+    // Acuerdo conjunto: deuda reconocida (importe), quita, plan de lo que queda, bonificación de royalty y vinculación
+    const total = +a.importe || 0, quita = Math.min(+d.quita || 0, total), pagar = Math.round((total - quita) * 100) / 100;
+    const pq = total ? Math.round(quita / total * 10000) / 100 : 0;
+    v.importe_pagar = eur(pagar); v.importe_pagar_letras = eurosEnLetras(pagar);
+    v.quita_texto = quita > 0
+      ? `La Compañía condona al Franquiciado ${eurosEnLetras(quita)} (${eur(quita)}), equivalente al ${String(pq).replace('.', ',')} % de la deuda reconocida, de forma que el importe a abonar queda en ${eurosEnLetras(pagar)} (${eur(pagar)}).${d.vinc_quita === false ? '' : ' Esta condonación queda condicionada al cumplimiento íntegro del Pacto Segundo.'}`
+      : `No se aplica condonación alguna sobre la deuda reconocida, que se abonará íntegramente en los términos del Pacto Segundo.`;
+    const hayB = +d.porcentaje > 0 || +d.importe_mes > 0;
+    v.bonif_texto = hayB
+      ? `La Compañía bonifica al Franquiciado ${v.bonificacion} del royalty del Salón durante el periodo del ${fecha(a.desde)} al ${fecha(a.hasta)}, ambos incluidos. Esta bonificación es excepcional y temporal, no modifica el royalty pactado en el Contrato de Franquicia, que se aplicará en su integridad al terminar el periodo, ni crea derecho a bonificaciones futuras.`
+      : 'No se aplica bonificación sobre el royalty.';
+    const pierde: string[] = [];
+    if (quita > 0 && d.vinc_quita !== false) pierde.push('quedará sin efecto la condonación del Pacto Primero, siendo exigible la totalidad de la deuda reconocida en el Manifiesto Segundo, minorada en lo ya pagado');
+    if (hayB && d.vinc_royalty !== false) pierde.push('quedará sin efecto la bonificación del Pacto Cuarto desde el mes en que se produzca el incumplimiento');
+    v.vinculacion_texto = pierde.length
+      ? `Las PARTES acuerdan que las condiciones de este Acuerdo forman un todo. En caso de que el Franquiciado incumpla el pago de cualquiera de las cuotas del Pacto Segundo en su vencimiento, ${pierde.join(', y ')}, sin perjuicio de lo previsto en el Pacto Sexto.`
+      : 'El incumplimiento del Pacto Segundo se regirá por lo previsto en el Pacto Sexto.';
+  }
   if (a.tipo === 'renovacion') {
     // Anexo de renovación del contrato de franquicia
     const n = Math.max(1, Math.round(+d.duracion || 0));

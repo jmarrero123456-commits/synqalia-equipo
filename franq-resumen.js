@@ -15,7 +15,7 @@ const fd = (d) => (d ? C.fmtD(String(d).slice(0, 10)) : '');
 const nota1 = (n) => (+n).toFixed(1).replace('.', ',');
 const pl = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 const PROV = { central: 'Central de compras', loreal: "L'Oréal", wella: 'Wella', ghd: 'GHD' };
-const ACUERDO = { bonificacion: 'Bonificación de royalty', plan_pago: 'Plan de pago', gestion_google: 'Gestión de la ficha de Google' };
+const ACUERDO = { bonificacion: 'Bonificación de royalty', plan_pago: 'Plan de pago', gestion_google: 'Gestión de la ficha de Google', renovacion: 'Renovación de contrato', conjunto: 'Acuerdo conjunto' };
 const PETICION = { alta: 'Alta de salón', apertura: 'Apertura', cierre: 'Cierre' };
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
