@@ -115,7 +115,7 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && e.target.matches && e.target.matches('.sq-dec input')) { e.preventDefault(); e.target.closest('.sq-dec').querySelector('[data-dec="no-ya"]').click(); }
   });
-  window.SQAvisos = { tono: tono, href: href, ago: ago, leer: leer, marcar: marcar, decidir: decidir, css: css, depto: depto, deptos: deptos, redondo: redondo, abrir: abrir };
+  window.SQAvisos = { tono: tono, href: href, ago: ago, leer: leer, marcar: marcar, decidir: decidir, css: css, depto: depto, deptos: deptos, redondo: redondo, abrir: abrir, encaja: encaja };
 
   function css() {
     if (document.getElementById('sq-bell-css')) return;
@@ -290,6 +290,11 @@ button.sq-bell-s { width: 100%; border-width: 1px 0 0; background: #fff; font: 6
     D.sin_leer = []; pinta(); avisa();
   }
 
+  // El panel se abre hacia la izquierda de su icono; si no cabe, se corre lo justo para verse entero. Lo usa también mejoras.js
+  function encaja(m) {
+    m.style.right = ''; if (getComputedStyle(m).position !== 'absolute') return;
+    var r = m.getBoundingClientRect(); if (r.left < 10) m.style.right = (r.left - 10) / (r.width / m.offsetWidth) + 'px';
+  }
   function pieza(k, dep) {
     var c = { k: k, tab: 'pet', dep: dep || '', fil: '' }, s = dep ? { clase: 'sq-dep', nombre: DEP[dep][0], icono: DEP[dep][3] } : SITIO[k] || { clase: 'sq-uno', nombre: 'Avisos', icono: SITIO.ala.icono };
     var box = c.box = document.createElement('div'); box.className = 'sq-bell ' + s.clase;
@@ -303,7 +308,7 @@ button.sq-bell-s { width: 100%; border-width: 1px 0 0; background: #fff; font: 6
       cajas.forEach(function (o) { if (o !== c) o.cierra(); });
       m.hidden = false; b.setAttribute('aria-expanded', 'true'); c.todas = false; c.fil = fil || '';
       if (!k) c.tab = fil ? 'pet' : CLAVES.filter(cuantos)[0] || 'pet';
-      pinta(); m.scrollTop = 0; visto(); carga();
+      pinta(); encaja(m); m.scrollTop = 0; visto(); carga();
     };
     c.cierra = cierra;
     b.onclick = function () { if (m.hidden) c.abre(); else cierra(); };

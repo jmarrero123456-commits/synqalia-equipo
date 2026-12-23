@@ -459,7 +459,7 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
     if (ref) bar.insertBefore(box, ref); else bar.appendChild(box);
     var b = box.querySelector('.sq-mej-b'), m = box.querySelector('.sq-mej-m');
     var cierra = function () { m.hidden = true; b.setAttribute('aria-expanded', 'false'); };
-    b.onclick = function () { m.hidden = !m.hidden; b.setAttribute('aria-expanded', String(!m.hidden)); if (!m.hidden) carga(); };
+    b.onclick = function () { m.hidden = !m.hidden; b.setAttribute('aria-expanded', String(!m.hidden)); if (!m.hidden) { if (window.SQAvisos) window.SQAvisos.encaja(m); carga(); } };
     document.addEventListener('click', function (e) { if (!e.composedPath().includes(box)) cierra(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') cierra(); });
     m.addEventListener('click', function (e) {
