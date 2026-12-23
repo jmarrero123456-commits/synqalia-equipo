@@ -75,6 +75,7 @@ export function valores(a: Acuerdo, c: Compania): Record<string, string> {
     // Lo que figura en el documento (el «motivo» del formulario es la justificación interna del área manager)
     motivo_doc: motivoDoc(d.motivo_doc) || 'apoyar la actividad del Salón durante este periodo',
     bonificacion: d.porcentaje ? `un ${String(d.porcentaje).replace('.', ',')} %` : d.importe_mes ? `${eur(d.importe_mes)} al mes` : '',
+    objetivos_texto: objetivosTexto(d),
   };
   for (const k of ['sociedad', 'cif', 'domicilio', 'representante', 'dni']) v['franquiciado.' + k] = f[k] || `[${k.toUpperCase()}]`;
   // Partes, contrato y calendario con la redacción de los planes de pago ya firmados
@@ -280,6 +281,8 @@ export async function documento(a: Acuerdo, pl: Plantilla, c: Compania, sobre?: 
   bloqueFirmas(m, a, c, v, sobre);
   if (anexo?.cuerpo?.trim()) { m.nueva(); pintar(anexo.cuerpo); }
   if (sobre?.id) for (const p of pdf.getPages()) p.drawText(ansi(`Synqalia · ID del documento: ${sobre.id}`), { x: M, y: A4[1] - 34, size: 7.5, font: m.reg, color: gris });
+  // Envío de prueba (Jaime 23/12): copia oculta del acuerdo, marcada en cada página
+  if (a.datos?.prueba) for (const p of pdf.getPages()) p.drawText('PRUEBA - SIN VALIDEZ', { x: 70, y: 330, size: 60, font: m.neg, color: rgb(0.85, 0.2, 0.2), opacity: 0.25, rotate: { type: 'degrees', angle: 35 } as any });
   if (!a.numero) {
     for (const p of pdf.getPages()) p.drawText('BORRADOR', { x: 150, y: 400, size: 90, font: m.neg, color: rgb(0.85, 0.85, 0.85), opacity: 0.35, rotate: { type: 'degrees', angle: 35 } as any });
   }
@@ -368,4 +371,17 @@ export async function conEvidencias(original: Uint8Array, a: { numero: string; t
 // El motivo sale tal cual lo escribe quien pide el acuerdo; solo se quita el punto final (va en mitad de la frase)
 function motivoDoc(m: unknown): string {
   return String(m || '').trim().replace(/\s+/g, ' ').replace(/[.\s]+$/, '');
+}
+
+// Objetivos de compra de una bonificación (Jaime 23/12): si no se cumplen, lo bonificado pasa a deuda.
+// Por defecto se devuelve la parte proporcional a lo no alcanzado; en cada acuerdo se puede pedir la devolución total.
+function objetivosTexto(d: any): string {
+  const obj = String(d.objetivos || '').trim().replace(/\s+/g, ' ').replace(/[.\s]+$/, '');
+  if (!obj) return 'Esta bonificación no está sujeta a objetivos de compra.';
+  const total = d.devolucion === 'total';
+  return `Como contrapartida de la bonificación, el Franquiciado se compromete a alcanzar durante el periodo bonificado los siguientes objetivos de compra: ${obj}. `
+    + 'Al terminar el periodo, la Compañía comprobará su cumplimiento con los datos de compra facilitados por los proveedores y comunicará el resultado al Franquiciado. '
+    + `Si no se alcanzan, el Franquiciado deberá abonar a la Compañía ${total ? 'la totalidad del importe bonificado'
+      : 'la parte del importe bonificado proporcional al objetivo no alcanzado (por ejemplo, si alcanza el 80 % del objetivo, abonará el 20 % de lo bonificado)'}, `
+    + 'cantidad que tendrá la consideración de deuda líquida, vencida y exigible y se facturará dentro de los treinta (30) días siguientes a dicha comunicación.';
 }
