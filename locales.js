@@ -288,11 +288,12 @@ export async function renderFicha(el, id, ctx) {
   const st = redStorage(sb);
   const editaArch = isAdmin() || puede.has('datos') || puede.has('historial');
   let body = '', petHtml = '', accHtml = '';
+  // Lo que espera decisión se ve en cualquier pestaña: quien llega desde el aviso no tiene que buscarlo
+  const { data: pets } = await sb.from('local_peticiones').select('*').eq('company_id', EMPRESA()).eq('local_id', id).eq('estado', 'pendiente');
+  petHtml = ((pets || []).length ? `<div class="lc-note" style="display:block">${MS.peticionesHtml(pets, new Map([[id, l]]), C)}</div>` : '');
   if (tab === 'resumen') {
-    const { data: pets } = await sb.from('local_peticiones').select('*').eq('company_id', EMPRESA()).eq('local_id', id).eq('estado', 'pendiente');
     const pidePuede = isAdmin() || puede.has('datos') || puede.has('historial');
     const pendTipos = new Set((pets || []).map((p) => p.tipo));
-    petHtml = ((pets || []).length ? `<div class="lc-note" style="display:block">${MS.peticionesHtml(pets, new Map([[id, l]]), C)}</div>` : '');
     accHtml = (pidePuede ? `<div class="acts">${['estudio', 'apertura'].includes(l.estado) && !pendTipos.has('apertura') ? `<button class="btn" data-pedir="apertura">${isAdmin() ? 'Abrir el salón' : 'Pedir apertura'}</button>` : ''}${['explotacion', 'apertura'].includes(l.estado) && !pendTipos.has('cierre') ? `<button class="btn" data-pedir="cierre">${isAdmin() ? 'Cerrar el salón' : 'Pedir cierre'}</button>` : ''}</div>` : '');
     const { data: planos } = await sb.from('local_archivos').select('*').eq('company_id', EMPRESA()).eq('local_id', id).eq('tipo', 'plano').order('created_at', { ascending: false });
     const plano = (planos || [])[0];
@@ -332,7 +333,7 @@ export async function renderFicha(el, id, ctx) {
           <p class="sub" style="margin:8px 0 0">Se da de baja por escrito con 15 días de preaviso, y termina sola si acaba la franquicia o el salón deja de estar en explotación.</p></div>`;
       }
     }
-    body = `${petHtml}${servHtml}<div class="card"><h3>Datos del local</h3><div class="lc-grid">
+    body = `${servHtml}<div class="card"><h3>Datos del local</h3><div class="lc-grid">
       ${V('nombre', 'Nombre comercial')}
       <label>Situación${isAdmin() ? `<select class="input" data-k="estado">${Object.entries(ESTADO).map(([k, [t]]) => `<option value="${k}" ${k === l.estado ? 'selected' : ''}>${t}</option>`).join('')}</select>` : `<span class="v">${esc(et_t)}</span>`}</label>
       <label>Ubicación${puede.has('datos') ? `<select class="input" data-k="ubicacion"><option value="">— Sin indicar —</option><option value="centro_comercial" ${esCC ? 'selected' : ''}>Centro comercial</option><option value="calle" ${l.ubicacion === 'calle' ? 'selected' : ''}>Calle</option></select>` : `<span class="v">${esCC ? 'Centro comercial' : l.ubicacion === 'calle' ? 'Calle' : ''}</span>`}</label>
@@ -435,7 +436,7 @@ export async function renderFicha(el, id, ctx) {
     ${acHtml}
     ${l.revisar ? `<div class="lc-note"><span><b>Por revisar.</b> ${esc(l.revisar_nota || '')}</span>${puede.has('datos') ? '<button class="btn sm" id="lc-revok">Ya está revisado</button>' : ''}</div>` : ''}
     <div id="fq-av"></div>
-    <div class="lc-nav"><div class="lc-tabs" role="tablist">${tabs.map(([k, t]) => `<button data-tab="${k}" aria-selected="${k === tab}">${esc(t)}</button>`).join('')}</div>${accHtml}</div>${body}</div>`;
+    <div class="lc-nav"><div class="lc-tabs" role="tablist">${tabs.map(([k, t]) => `<button data-tab="${k}" aria-selected="${k === tab}">${esc(t)}</button>`).join('')}</div>${accHtml}</div>${petHtml}${body}</div>`;
   // volver con el historial del navegador (mantiene filtros, orden y posición de la pantalla anterior)
   const bk = el.querySelector('#lc-back'); if (bk) bk.onclick = (e) => { if (C.S.lcBackHist && history.length > 1) { e.preventDefault(); history.back(); } };
   const again = () => renderFicha(el, id, C);
