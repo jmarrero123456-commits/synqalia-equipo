@@ -72,6 +72,8 @@ export function valores(a: Acuerdo, c: Compania): Record<string, string> {
     intereses: d.intereses || 'El aplazamiento no devenga intereses, salvo los de demora en caso de impago.',
     condiciones: d.condiciones || 'ninguna adicional',
     motivo: d.motivo || '', desde: fecha(a.desde), hasta: fecha(a.hasta),
+    // Lo que figura en el documento (el «motivo» del formulario es la justificación interna del área manager)
+    motivo_doc: d.motivo_doc || 'apoyar la actividad del Salón durante este periodo',
     bonificacion: d.porcentaje ? `un ${String(d.porcentaje).replace('.', ',')} %` : d.importe_mes ? `${eur(d.importe_mes)} al mes` : '',
   };
   for (const k of ['sociedad', 'cif', 'domicilio', 'representante', 'dni']) v['franquiciado.' + k] = f[k] || `[${k.toUpperCase()}]`;
@@ -254,7 +256,8 @@ export async function documento(a: Acuerdo, pl: Plantilla, c: Compania, sobre?: 
     else if (t.startsWith('## ')) m.texto(t.slice(3), { negrita: true, tam: 10.5, antes: 8 });
     else m.texto(t, { antes: 5 });
   } };
-  pintar(pl.cuerpo);
+  // Texto ajustado a mano para este acuerdo (Jaime 23/12): sustituye al de la plantilla
+  pintar(String(a.datos?.texto || '').trim() ? a.datos.texto : pl.cuerpo);
   bloqueFirmas(m, a, c, v, sobre);
   if (anexo?.cuerpo?.trim()) { m.nueva(); pintar(anexo.cuerpo); }
   if (sobre?.id) for (const p of pdf.getPages()) p.drawText(ansi(`Synqalia · ID del documento: ${sobre.id}`), { x: M, y: A4[1] - 34, size: 7.5, font: m.reg, color: gris });
@@ -263,6 +266,12 @@ export async function documento(a: Acuerdo, pl: Plantilla, c: Compania, sobre?: 
   }
   m.pies();
   return pdf.save();
+}
+
+// Texto del documento con los datos ya puestos, para ajustarlo a mano. Las tablas se dejan como marcas.
+export function textoResuelto(a: Acuerdo, pl: Plantilla, c: Compania): string {
+  const v = valores(a, c);
+  return String(pl.cuerpo || '').replace(/\r/g, '').replace(/\{\{\s*([\w.]+)\s*\}\}/g, (x, k) => k.startsWith('tabla_') ? x : (v[k] ?? `[${k}]`));
 }
 
 export interface Evento { at: string; tipo: string; actor?: string | null; ip?: string | null; user_agent?: string | null; detalle?: any; hash: string; firmante?: string }
