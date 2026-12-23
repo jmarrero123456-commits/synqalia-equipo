@@ -447,11 +447,16 @@ function formulario(a, pre = {}) {
   // Todo lo que Synqalia ya sabe del salón: ficha, etapa abierta, contrato (DiliTrust), deuda del último corte
   // y los datos del franquiciado de su último acuerdo. Solo rellena lo que está vacío.
   async function rellenar(id) {
-    const { data: x, error } = await sb.rpc('acuerdo_datos_local', { p_local: id });
+    // Ficha del franquiciado (Red › Personas y Empresas enlazadas al local) primero: es la fuente buena (Jaime 23/12)
+    const [{ data: x, error }, { data: fq }] = await Promise.all([sb.rpc('acuerdo_datos_local', { p_local: id }), sb.rpc('local_franquiciado', { p_local: id }).then((r) => r, () => ({ data: null }))]);
     if (error || !x) return;
     const pon = (sel, v) => { const el = $(sel); if (el && !el.value && v != null && v !== '') el.value = v; };
     const pr = x.previo || {}, et = x.etapa || {}, ct = x.contrato || {};
-    if (pr.tipo) $('#ftipo').value = pr.tipo;
+    const pe = fq?.persona || {}, em = fq?.empresa || {}, auto = !!em.autonomo;
+    if (pr.tipo) $('#ftipo').value = pr.tipo; else if (fq?.empresa || fq?.persona) $('#ftipo').value = auto || !fq?.empresa ? 'fisica' : 'sociedad';
+    // Autónomo: firma en su propio nombre; su NIF no se guarda en Empresas, sale del último acuerdo o se escribe aquí
+    pon('#sociedad', auto ? (pe.nombre || em.nombre) : em.nombre); if (!auto) pon('#cif', em.cif); pon('#domicilio', em.direccion);
+    pon('#representante', pe.nombre); pon('#email', pe.email || em.email); pon('#movil', pe.telefono || em.telefono);
     pon('#sociedad', pr.sociedad || et.titular || ct.contraparte); pon('#cif', pr.cif || et.cif); pon('#domicilio', pr.domicilio);
     pon('#representante', pr.representante); pon('#dni', pr.dni); pon('#email', pr.email); pon('#movil', pr.movil);
     pon('#x3', et.tercero_x3); pon('#sdir', x.local?.direccion);
@@ -464,8 +469,10 @@ function formulario(a, pre = {}) {
       if (!$('#importe').value) { $('#importe').value = (+dd.deuda_vencida).toFixed(2); regen(); }
       $('#deudaorigen').textContent = `Deuda vencida al ${fd(dd.fecha_corte)} según el reporte de deuda: ${eur(dd.deuda_vencida)} (royalty ${eur(dd.royalty)}, producto ${eur(dd.producto)}).`;
     }
-    const falta = ['#domicilio', '#representante', '#dni', '#email'].filter((s) => !$(s).value).length;
-    $('#faltan').textContent = falta ? 'Synqalia aún no tiene el domicilio social ni el representante de este franquiciado: rellénalos una vez y se recordarán para los siguientes acuerdos.' : '';
+    const NOM = { '#sociedad': 'nombre o razón social', '#cif': auto ? 'NIF' : 'CIF', '#domicilio': 'domicilio', '#representante': 'representante', '#dni': 'DNI del representante', '#email': 'correo', '#movil': 'móvil' };
+    const faltan = Object.keys(NOM).filter((s) => !$(s).value).map((s) => NOM[s]);
+    const enFicha = !fq?.empresa && !fq?.persona ? 'Este local aún no tiene enlazado su franquiciado (persona y empresa).' : '';
+    $('#faltan').innerHTML = faltan.length || enFicha ? `${esc(enFicha)} ${faltan.length ? 'Falta: ' + esc(faltan.join(', ')) + '. ' : ''}<a href="${fichaUrl(id, 'franquiciado')}" target="_blank" rel="noopener">Completar en la ficha del franquiciado</a>. El DNI${auto ? ' y el NIF' : ''} no se guardan en la ficha: escríbelos aquí y se recordarán para el siguiente acuerdo.` : '';
   }
   const tipo = () => $('input[name=tipo]:checked').value;
   const cambiaTipo = () => { $('#pp').hidden = tipo() !== 'plan_pago'; $('#br').hidden = tipo() !== 'bonificacion'; $('#gg').hidden = tipo() !== 'gestion_google'; $('#infG').hidden = tipo() !== 'gestion_google';
