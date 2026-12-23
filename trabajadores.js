@@ -863,8 +863,8 @@ function filasDelIndice(csv, files, lineas) {
 
 export async function renderCarga(el, sid, ctx) {
   C = ctx || C; css();
-  if (!isAdmin()) { el.innerHTML = `<div class="page">${C.headHtml('Carga de nóminas', '')}<div class="card"><div class="empty">Solo el administrador carga nóminas.</div></div></div>`; return; }
-  el.innerHTML = `<div class="page">${C.headHtml('Carga de nóminas', 'Elige la carpeta «por-trabajador» (Descargas › nominas-2026 o nominas-canarias-2026): una carpeta por trabajador, un PDF por mes y el índice.', '<button class="btn" id="tr-ver">Ver trabajadores</button>')}
+  if (!isAdmin()) { el.innerHTML = `<div class="page">${C.headHtml('', '')}<div class="card"><div class="empty">Solo el administrador carga nóminas.</div></div></div>`; return; }
+  el.innerHTML = `<div class="page">${C.headHtml('', 'Elige la carpeta «por-trabajador» (Descargas › nominas-2026 o nominas-canarias-2026): una carpeta por trabajador, un PDF por mes y el índice.', '<button class="btn" id="tr-ver">Ver trabajadores</button>')}
     <label class="tr-drop"><input type="file" id="tr-dir" webkitdirectory directory multiple hidden><b>Elegir la carpeta «por-trabajador»</b><br><span class="sub">Se suben los PDF a un almacén privado (solo tú) y se guarda cada nómina en la ficha de su trabajador. Si vuelves a cargar, se actualiza sin duplicar.</span></label>
     <div id="tr-prev" style="margin-top:10px"></div>
     <label class="tr-drop" style="margin-top:10px"><input type="file" id="tr-com" accept=".json" hidden><b>Cargar la comprobación de comisiones</b><br><span class="sub">Archivo comisiones-canarias-2026.json (ventas de Dunasoft por estilista y mes, variante de cálculo y lo pagado).</span></label>

@@ -4,7 +4,7 @@
    Todo llega en una sola lectura (franq_resumen). El servidor decide qué salones ve cada uno; aquí solo se agrupa. */
 
 import * as RL from './red-lista.js?v=20261223am';
-import { trimTxt, abrirObjetivos } from './compras-objetivos.js?v=1';
+import { trimTxt, abrirObjetivos } from './compras-objetivos.js?v=20261223mf';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -104,7 +104,7 @@ function css() {
 export async function renderResumenFranquicias(el, sid, ctx) {
   C = ctx || C; css(); RL.css();   // el desplegable de área manager usa los estilos comunes de las listas
   C.S.cobAbre = false;   // Compras vuelve a abrirse por su lista, no por los objetivos
-  const titulo = 'Franquicias · Resumen';
+  const titulo = C.space(sid)?.name || 'Franquicias';
   if (!el.querySelector('#fr-pend')) el.innerHTML = `<div class="page">${C.headHtml(titulo, 'Cargando…')}</div>`;   // si ya se ve, se refresca sin parpadeo
   const [{ data: D, error }, GC] = await Promise.all([C.sb.rpc('franq_resumen'), C.sb.rpc('google_cerrados_lista').then((r) => r, () => ({ data: [] }))]);
   const CERR = Array.isArray(GC?.data) ? GC.data : [];   // salones cerrados con la ficha de Google abierta (Jaime 22/12)

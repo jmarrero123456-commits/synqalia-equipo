@@ -628,9 +628,9 @@
   .nav .mylink { display:grid; text-decoration:none; color:#fff; font-weight:700; font-size:14px; padding:9px 10px; margin:4px 0 6px; border-radius:10px; border:1px solid rgba(95,224,207,.35); background:rgba(95,224,207,.08); }
   .nav .mylink span { font-size:11.5px; font-weight:500; color:rgba(255,255,255,.55); }
   .nav .mylink:hover { background:rgba(95,224,207,.16); }
-  .ttl-ok .band .head h2 { cursor:text; border-radius:6px; padding:0 4px; margin-left:-4px; }
-  .ttl-ok .band .head h2:hover { box-shadow:inset 0 0 0 1px rgba(255,255,255,.35); }
-  .band .head h2[contenteditable="true"] { box-shadow:inset 0 0 0 2px #5fe0cf; outline:0; }
+  .ttl-ok .band .head h2 .ttl { cursor:text; border-radius:6px; padding:0 4px; margin-left:-4px; }
+  .ttl-ok .band .head h2 .ttl:hover { box-shadow:inset 0 0 0 1px rgba(255,255,255,.35); }
+  .band .head h2 .ttl[contenteditable="true"] { box-shadow:inset 0 0 0 2px #5fe0cf; outline:0; }
 </style>
 <style id="sq-bar-css">
 /* (Se copia dentro de cada página con tools/barra.py; no se enlaza.)
@@ -750,26 +750,27 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import * as RS from './resumen.js?v=20261222esp';
 import * as FS from './storage.js?v=20261222t';
-import * as CM from './comunicaciones.js?v=20261223b';
+import * as CM from './comunicaciones.js?v=20261223mf';
 import * as OB from './obras.js?v=20261222esp';
 import * as UP from './actualizaciones.js?v=1';
 import * as ORD from './ordenar.js?v=3';
-import * as LC from './locales.js?v=20261223nif';
+import * as LC from './locales.js?v=20261223mf';
 import * as MS from './maestro.js?v=20261222rep';
-import * as PG from './pyg.js?v=20261222esp';
-import * as SK from './stock.js?v=20261222esp';
-import * as DD from './deuda.js?v=20261223acj';
-import * as EQ from './equipo.js?v=20261223cmp';
-import * as TR from './trabajadores.js?v=20261222esp';
-import * as GR from './resenas.js?v=20261222am';
-import * as CP from './compras.js?v=20261223grp';
-import * as SG from './seguimiento.js?v=20261223avc';
+import * as PG from './pyg.js?v=20261223mf';
+import * as SK from './stock.js?v=20261223mf';
+import * as DD from './deuda.js?v=20261223mf';
+import * as EQ from './equipo.js?v=20261223mf';
+import * as TR from './trabajadores.js?v=20261223mf';
+import * as GR from './resenas.js?v=20261223mf';
+import * as CP from './compras.js?v=20261223mf';
+import * as SG from './seguimiento.js?v=20261223mf';
 import * as RT from './retro.js?v=3';
-import * as RR from './red-resumen.js?v=20261223acj';
+import * as RR from './red-resumen.js?v=20261223mf';
 import * as AQ from './adquisiciones.js?v=20261222esp';
 import * as MO from './menu-orden.js?v=1';
 import * as MI from './menu-iconos.js?v=5';
 import * as ED from './educacion.js?v=20261223am';
+import * as CF from './cabecera-fija.js?v=20261223mf';
 import * as PR from './precarga.js?v=11';
 { const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
 LC.css();         // estilos comunes de las listas de locales: hacen falta aunque se entre directo a otra pantalla
@@ -1176,6 +1177,14 @@ function go(v) { S.view = v; S.sideOpen = false; location.hash = v.kind === 'boa
 /* Pantalla desde la que se abre la ficha de un local: la ficha muestra «← Volver a …» y vuelve con los mismos
    filtros, orden y posición (también con el botón atrás del navegador). */
 const VUELTA = { deuda: 'Deuda', compras: 'Compras y objetivos', seguimiento: 'Seguimiento', maestro: 'Maestro de salones', locales: 'Locales', pyg: 'Dashboard de salones', equipo: 'Equipo de salones', stock: 'Stock', retro: 'Plantillas de retroplanning', adquisiciones: 'Adquisiciones', resenas: 'Locations', edu: 'Educación', space: 'Resumen', board: 'el tablero', com: 'Comunicaciones', presupuesto: 'Presupuesto', pagos: 'Pagos', peticiones: 'Peticiones' };
+/* Módulo desde el que se abrió la ficha de un local. Entrando con un enlace, la lista de locales de su grupo. */
+function origenLocal() {
+  const defecto = { kind: 'locales', id: esAM() ? grupoAM() : 'agenda' };
+  const b = S.lcBack || ''; const i = b.indexOf('-'); if (i < 0) return defecto;
+  const o = b.startsWith('com-') ? CM.parseHash(b) : { kind: b.slice(0, i), id: b.slice(i + 1) };
+  if (o.kind === 'edu') return o;
+  return o.kind === 'board' ? (board(+o.id) ? { kind: 'board', id: +o.id } : defecto) : space(o.id) ? o : defecto;
+}
 function route() {
   const h = location.hash.slice(1);
   const prev = S.curHash; S.curHash = h;
@@ -1209,12 +1218,14 @@ function renderShell() {
 function renderSide() {
   const el = document.getElementById('side'); if (!el) return;
   const v = S.view;
-  const cur = (k, id) => v.kind === k && (id == null || v.id === id);
+  // en la ficha de un local sigue marcado el módulo desde el que se abrió (Jaime 23/12)
+  const orig = v.kind === 'local' ? origenLocal() : null;
+  const cur = (k, id) => (orig || v).kind === k && (id == null || String((orig || v).id) === String(id));
   let h = `<div class="brand">${logo(36)}<div class="wordmark"><h1>Synq<span class="alia">alia</span></h1><div class="tagline">Una sola inteligencia</div></div><button class="side-x" id="sidex" title="${S.sideCollapsed ? 'Ensanchar el menú' : 'Recoger el menú (solo iconos)'}" aria-label="${S.sideCollapsed ? 'Ensanchar el menú' : 'Recoger el menú'}">${S.sideCollapsed ? '»' : '«'}</button></div><nav class="nav">
     <div class="sq-switch" role="navigation" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></div>
     ${esAM() ? '' : `<button data-go="home" aria-current="${cur('home')}">Grupos de trabajo</button>`}`;
   // selector de grupo de trabajo: el que estás viendo, o el último elegido
-  const here = ['space', 'presupuesto', 'pagos', 'peticiones', 'locales', 'redpermisos', 'deuda', 'compras', 'seguimiento', 'retro', 'pyg', 'pygcarga', 'equipo', 'equipocarga', 'stock', 'stockcarga', 'trabajadores', 'nominascarga', 'resenas', 'adquisiciones', 'maestro', 'com'].includes(v.kind) ? v.id : v.kind === 'edu' ? ED.ES : v.kind === 'local' ? (esAM() ? grupoAM() : 'agenda') : v.kind === 'board' ? board(v.id)?.space_id : null;
+  const here = ['space', 'presupuesto', 'pagos', 'peticiones', 'locales', 'redpermisos', 'deuda', 'compras', 'seguimiento', 'retro', 'pyg', 'pygcarga', 'equipo', 'equipocarga', 'stock', 'stockcarga', 'trabajadores', 'nominascarga', 'resenas', 'adquisiciones', 'maestro', 'com'].includes(v.kind) ? v.id : v.kind === 'edu' ? ED.ES : orig ? (orig.kind === 'board' ? board(orig.id)?.space_id : orig.kind === 'edu' ? ED.ES : orig.id) : v.kind === 'board' ? board(v.id)?.space_id : null;
   let last = null; try { last = localStorage.getItem('sq-cur-grp'); } catch {}
   const curG = S.spaces.find((x) => x.id === here) || (esAM() ? space(grupoAM()) : S.spaces.find((x) => x.id === last)) || S.spaces[0];
   if (here) { try { localStorage.setItem('sq-cur-grp', here); } catch {} }
@@ -1268,7 +1279,7 @@ function renderSide() {
   if (curG) MO.aplicar(el.querySelector('.nav'), curG.id, { S, sb, err, renderSide });
 }
 function headHtml(title, sub, right = '') {
-  return `<div class="band"><a class="mi-switch" href="mi.html" title="Volver a Mi trabajo (correo, reuniones, tareas)">← Mi trabajo</a><div class="head"><button class="btn menu-btn" id="menu" aria-label="Menú">☰</button><div class="grow"><h2>${esc(title)}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${right}</div></div>`;
+  return `<div class="band"><a class="mi-switch" href="mi.html" title="Volver a Mi trabajo (correo, reuniones, tareas)">← Mi trabajo</a><div class="head"><button class="btn menu-btn" id="menu" aria-label="Menú">☰</button><div class="grow"><h2>${S.view?.kind === 'home' ? `<span class="ttl">${esc(title)}</span>` : CF.titulo(title, esc, S.view?.kind === 'local')}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${right}</div></div>`;
 }
 function toggleSide() {
   if (innerWidth <= 860) { S.sideOpen = !S.sideOpen; document.getElementById('side').classList.toggle('open', S.sideOpen); const bd = document.getElementById('side-bd'); if (bd) { bd.classList.toggle('open', S.sideOpen); bd.onclick = () => { if (S.sideOpen) toggleSide(); }; } return; }
@@ -1293,6 +1304,7 @@ function renderMain() {
     if (!S._eqPre) S._eqPre = setInterval(() => { if (document.visibilityState === 'visible') { try { EQ.precargar?.(CTX(), 240000); } catch { /* opcional */ } } }, 240000);
   }
   const el = document.getElementById('main'); if (!el) return;
+  CF.fija(el);
   const v = S.view; const vk = viewKey(v);
   if (S.lastVK && S.lastVK !== vk) { (S.scrolls ||= {})[S.lastVK] = el.scrollTop; (S.wscrolls ||= {})[S.lastVK] = [...el.querySelectorAll('.lc-wrap, .tablewrap')].map((x) => [x.scrollTop, x.scrollLeft]); }
   const volviendo = S.lastVK && S.lastVK !== vk && (S.scrolls?.[vk] || S.wscrolls?.[vk]?.some(([t, l]) => t || l));
@@ -1350,7 +1362,7 @@ function tituloEditable(el, v) {
   el.classList.toggle('ttl-ok', !!saver(v));
   if (el.dataset.ttlBound) return; el.dataset.ttlBound = '1';
   el.addEventListener('click', (e) => {
-    const h = e.target.closest('.band .head h2'); if (!h || h.isContentEditable) return;
+    const h = e.target.closest('.band .head h2')?.querySelector('.ttl'); if (!h || h.isContentEditable) return;
     const save = saver(S.view); if (!save) return;
     const old = h.textContent; S.cellEdit = true;
     h.contentEditable = 'true'; h.focus();
@@ -2806,7 +2818,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* ---------------- grupos de trabajo ---------------- */
-function CTX() { return { S, sb, esc, bindMenu, salonName: OB.salonName, fmtE, fmtD, ago, board, space, member, topItems, groupOf, optColor, pill, avatar, headHtml, go, openItem, toast, err, saveBoard, renderMain, renderHomeInto, updateItem, setField, createItem, ask, confirmBox, renderDrawer }; }
+function CTX() { return { S, sb, esc, bindMenu, salonName: OB.salonName, fmtE, fmtD, ago, board, space, member, topItems, groupOf, optColor, pill, avatar, headHtml, modulo: CF.modulo, espera: CF.espera, remide: CF.remide, go, openItem, toast, err, saveBoard, renderMain, renderHomeInto, updateItem, setField, createItem, ask, confirmBox, renderDrawer }; }
 const MARCAS = [{ label: 'OMC', color: '#ff007f' }, { label: 'JLD', color: '#ffcb00' }, { label: 'LLONGUERAS', color: '#037f4c' }, { label: 'FP', color: '#007eb5' }, { label: 'TBC', color: '#cab641' }];
 const SPACE_TEMPLATES = {
   expansion: { label: 'Expansión (leads + proyectos con canon y objetivo)', boards: [
