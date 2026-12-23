@@ -35,3 +35,20 @@ export async function usuarioDePeticion(req: Request, { bloqueada = false } = {}
     companyId: String((m as any).company_id || ''), rol: String((m as any).role || 'member'),
   };
 }
+
+// Pone la contraseña de una cuenta y la crea si todavía no existe. Nunca borra la cuenta: sus tareas y notas cuelgan de ella.
+export async function ponerClave(email: string, clave: string): Promise<void> {
+  const admin = clienteServicio();
+  const { data: id, error: e0 } = await admin.rpc('acuerdo_uid_de_email', { p_email: email });
+  if (e0) throw e0;
+  const { error } = id ? await admin.auth.admin.updateUserById(String(id), { password: clave })
+    : await admin.auth.admin.createUser({ email, password: clave, email_confirm: true });
+  if (error) throw error;
+}
+// La contraseña actual deja de valer y se cierran las sesiones abiertas (entrar con Microsoft sigue funcionando).
+export async function anularClave(email: string): Promise<void> {
+  const azar = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('');
+  await ponerClave(email, azar);
+  const { error } = await clienteServicio().rpc('acceso_cerrar_sesiones', { p_email: email });
+  if (error) throw error;
+}
