@@ -101,7 +101,7 @@
       card.innerHTML = `<div class="b"><span class="k${x.min <= 0 ? ' now' : ''}">${esc(k)}</span><button type="button" class="x" title="Cerrar el aviso" aria-label="Cerrar el aviso">×</button></div>
         <div class="t">${esc(clean(x.e.titulo))}</div>
         <div class="s">${esc(x.e.inicio + (x.e.fin ? '–' + x.e.fin : '') + (x.e.lugar ? ' · ' + x.e.lugar : '') + (x.e.organiza ? ' · convoca ' + x.e.organiza : ''))}</div>
-        <div class="b">${u ? '<button type="button" class="join" title="Abre Teams en esta reunión y sus notas en Synqalia">Unirse</button>' : ''}<button type="button" class="notes">Abrir notas</button>${u && !isMobile ? `<a class="web" href="${esc(u)}" target="_blank" rel="noopener" title="Por si no tienes la app de Teams">en el navegador</a>` : ''}</div>`;
+        <div class="b">${u ? '<button type="button" class="join" title="Abre Teams en esta reunión y sus notas en Silaquia">Unirse</button>' : ''}<button type="button" class="notes">Abrir notas</button>${u && !isMobile ? `<a class="web" href="${esc(u)}" target="_blank" rel="noopener" title="Por si no tienes la app de Teams">en el navegador</a>` : ''}</div>`;
       card.querySelector('.x').addEventListener('click', () => { if (!mem.cerradas.includes(x.key)) mem.cerradas.push(x.key); saveMem(); paint(proximas()); });
       card.querySelector('.join')?.addEventListener('click', () => join(x));
       card.querySelector('.notes').addEventListener('click', () => openRoom(x));
@@ -122,7 +122,7 @@
     mem.notificadas.push(x.key); saveMem();
     lastList.set(x.key, x);
     const title = x.min > 1 ? `Reunión en ${x.min} min` : 'La reunión empieza ahora';
-    const opts = { body: clean(x.e.titulo) + ' · ' + x.e.inicio + '\nToca para unirte desde Synqalia', tag: 'sq-meet-' + x.key, icon: '/icons/icon-192-r.png', badge: '/icons/icon-192-r.png', data: { key: x.key }, requireInteraction: true };
+    const opts = { body: clean(x.e.titulo) + ' · ' + x.e.inicio + '\nToca para unirte desde Silaquia', tag: 'sq-meet-' + x.key, icon: '/icons/icon-192-r.png', badge: '/icons/icon-192-r.png', data: { key: x.key }, requireInteraction: true };
     try {
       const reg = await navigator.serviceWorker?.getRegistration();
       if (reg) { await reg.showNotification(title, opts); return; }

@@ -2,7 +2,7 @@
    Para ti · Comunicados (leído / «Entendido») · Chat del equipo · Encuestas · Validaciones · Peticiones con aprobación · Registro.
    Todo pasa por funciones SQL com_* (comprueban empresa y grupo); los archivos, por lib/storage (comStorage, enlaces firmados).
    Se carga desde index.html (import) y recibe el contexto C. Ruta: #com-<grupo>~<sección>~<id>. */
-import { comStorage } from './storage.js?v=20261222t';
+import { comStorage } from './storage.js?v=20261224sil';
 
 let C; // contexto de index.html
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -427,7 +427,7 @@ async function abrir(sid, id) {
       <button class="btn ghost" id="cm-exp">Exportar acuse</button></div>
       <div class="cm-meta">${ds.length} personas · primero las que faltan</div>
       <div>${orden.map((d) => { const [t, c, w] = est(d); return `<div class="cm-row">${C.avatar(d.email)}<span class="nm">${esc(d.nombre)}</span><span class="cm-chip ${c}">${t}</span><span class="t">${w && /^\d{4}-/.test(w) ? fdt(w) : esc(w || '—')}</span></div>${d.comentario ? `<div class="cm-cmt">«${esc(d.comentario)}»</div>` : ''}`; }).join('') || '<div class="cm-meta">Sin destinatarios</div>'}</div>
-      <div class="cm-meta">«Leído» = lo abrió en Synqalia. «Entendido» = pulsó el botón. Todo queda en el registro con fecha y hora.</div></div>`;
+      <div class="cm-meta">«Leído» = lo abrió en Silaquia. «Entendido» = pulsó el botón. Todo queda en el registro con fecha y hora.</div></div>`;
     if (det.decisiones_antes?.length) h += `<div class="cm-box"><b>Versiones anteriores</b>${det.decisiones_antes.map((x) => `<div class="cm-row"><span class="nm">v${x.version} · ${esc(x.nombre)}</span><span class="cm-chip ${x.decision === 'aprueba' ? 'ok' : 'wa'}">${x.decision === 'aprueba' ? 'Aprobó' : 'Pidió cambios'}</span><span class="t">${fdt(x.at)}</span></div>${x.comentario ? `<div class="cm-cmt">«${esc(x.comentario)}»</div>` : ''}`).join('')}</div>`;
   }
   if (det.respuestas?.length) h += `<div class="cm-box"><b>Respuestas${g ? '' : ' (las tuyas)'}</b>${det.respuestas.map((r) => `<div><div class="cm-meta">${esc(r.nombre)} · ${fdt(r.at)}</div><div class="cm-body" style="font-size:14px">${esc(r.texto)}</div></div>`).join('')}</div>`;
@@ -471,7 +471,7 @@ async function abrirArchivo(ref) {
 }
 function csv(rows) { return rows.map((r) => r.map((v) => { const s = String(v ?? ''); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';')).join('\n'); }
 async function descargar(nombre, texto) {
-  const A = await import('./archivos.js?v=2'); if (!(await A.puedeExportar('comunicaciones-' + nombre.split('-')[0], nombre))) return;
+  const A = await import('./archivos.js?v=20261224sil'); if (!(await A.puedeExportar('comunicaciones-' + nombre.split('-')[0], nombre))) return;
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + texto], { type: 'text/csv;charset=utf-8' })); a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 function exportarAcuse(sid, det) {

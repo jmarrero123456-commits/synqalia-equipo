@@ -2,7 +2,7 @@
    Todo lo que Synqalia hace solo, en una lista: cuándo salta, a quién llega, si funciona, y sus plazos para cambiarlos.
    Los textos y límites salen del servidor (automatizacion_catalogo); auto_panel lee, auto_guardar y auto_volver escriben
    (comprueban que eres administrador, guardan la versión anterior y lo apuntan en audit_log). Ruta: #automatizaciones */
-import * as CM from './comunicaciones.js?v=20261223mf';
+import * as CM from './comunicaciones.js?v=20261224sil';
 
 let C, P = null, EL = null, SEC = 'lista', TXT = '', AREA = '', NIV = '';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -60,7 +60,7 @@ export async function render(el, ctx) {
 }
 
 function pinta(cuerpo) {
-  EL.innerHTML = `<div class="page">${C.headHtml('Automatizaciones', 'Lo que Synqalia hace solo: cuándo salta, a quién le llega y qué puedes ajustar.')}${cuerpo || `
+  EL.innerHTML = `<div class="page">${C.headHtml('Automatizaciones', 'Lo que Silaquia hace solo: cuándo salta, a quién le llega y qué puedes ajustar.')}${cuerpo || `
     <nav class="au-tabs" role="tablist">${[['lista', 'Todas'], ['tipos', 'Peticiones con aprobación'], ['registro', 'Registro']].map(([k, t]) => `<button role="tab" data-sec="${k}" aria-selected="${SEC === k}">${t}</button>`).join('')}</nav><div id="au-b"></div>`}</div>`;
   C.bindMenu?.(EL);
   if (cuerpo) return;

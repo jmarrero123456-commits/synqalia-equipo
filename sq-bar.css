@@ -26,11 +26,10 @@ html.sq-xima-on .sq-switch a.sq-x { display: block; }
   height: calc(var(--sq-bar) + env(safe-area-inset-top, 0px));
   padding: env(safe-area-inset-top, 0px) 18px 0; margin: 0; display: flex; align-items: center; gap: 16px;
   background: #0b0e13; border-bottom: 1px solid rgba(255,255,255,.08); color: #fff; letter-spacing: -.003em; -webkit-font-smoothing: antialiased; }
-.sq-logo { display: flex; align-items: center; gap: 6px; text-decoration: none; color: #fff; flex: none; }
-.sq-logo svg.mark { width: 32px; height: 32px; color: #fff; }
+.sq-logo { display: flex; align-items: center; text-decoration: none; color: #fff; flex: none; }
+.sq-logo svg.nombre { display: block; width: auto; height: 30px; }
+.sq-logo svg.mark { display: none; width: 30px; height: 30px; color: #fff; }
 .sq-logo svg.mark .mark-dot { fill: #5fe0cf; }
-.sq-logo span { font: 800 22px/1 "Manrope", system-ui, sans-serif; letter-spacing: -.02em; color: #fff; }
-.sq-logo span b { font-weight: 800; color: #5fe0cf; }
 .sq-switch-bar { margin-left: auto; width: 250px; box-sizing: border-box; }
 body.sq-has-bar { padding-top: calc(var(--sq-bar) + env(safe-area-inset-top, 0px)); }
 body.sq-has-bar:has(.login) { padding-top: 0; }
@@ -39,8 +38,7 @@ body:has(.login) .sq-bar { display: none; }
 @media (max-width: 699px) {
   :root { --sq-bar: 52px; }
   .sq-bar { padding-left: 14px; padding-right: 10px; gap: 10px; }
-  .sq-logo { gap: 5px; } .sq-logo svg.mark { width: 30px; height: 30px; }
-  .sq-logo span { display: none; } /* en el móvil, solo la «q» (igual en las tres zonas) */
+  .sq-logo svg.nombre { display: none; } .sq-logo svg.mark { display: block; } /* en el móvil, solo la «q» (igual en las tres zonas) */
   .sq-switch-bar { flex: 0 0 auto; width: auto; }
   .sq-switch-bar a { padding: 6px 10px; font-size: 12.5px; }
 }

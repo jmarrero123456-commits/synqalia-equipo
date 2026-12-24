@@ -118,7 +118,7 @@ async function conSesion() {
   const v = document.createElement('a'); v.href = './'; v.textContent = '← Volver a Synqalia'; v.style.cssText = 'margin-left:auto;color:#fff;font-size:14px';
   v.onclick = (e) => { if (history.length > 1) { e.preventDefault(); history.back(); } };
   document.querySelector('header').append(v);
-  const [{ createClient }] = await Promise.all([import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'), suelto('sesion.js'), suelto('acceso.js?v=4')]);
+  const [{ createClient }] = await Promise.all([import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'), suelto('sesion.js'), suelto('acceso.js?v=20261224sil')]);
   window.__sb = createClient(new URL(FN).origin, KEY);
   if (!await window.__sqSesion.usuario()) return false;
   await window.__sqAcceso(window.__sb);

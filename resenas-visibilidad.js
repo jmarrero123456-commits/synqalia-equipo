@@ -126,7 +126,7 @@ export function bindVisibilidad(el, again, P) {
   el.querySelectorAll('[data-visz]').forEach((b) => b.onclick = () => { P.visZ = b.dataset.visz; again(); });
   el.querySelector('[data-visinf]')?.addEventListener('click', async (e) => { // de la marca elegida en el filtro, con todos los asistentes
     const b = e.currentTarget; b.disabled = true;
-    try { await (await import('./visibilidad-informe.js?v=1')).bajarInforme(DAT, P.visM || '', H, { filtra, sale, pc, quien, citas, cuentaPregunta }); } catch (er) { C.err(er); }
+    try { await (await import('./visibilidad-informe.js?v=20261224sil')).bajarInforme(DAT, P.visM || '', H, { filtra, sale, pc, quien, citas, cuentaPregunta }); } catch (er) { C.err(er); }
     b.disabled = false;
   });
   el.querySelectorAll('[data-vis]').forEach((b) => b.onclick = async (e) => {

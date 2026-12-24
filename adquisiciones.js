@@ -6,7 +6,7 @@
      estándar adq_plantilla copiada a adq_docs) e interacciones con el vendedor (adq_interacciones).
    Todo cambio pasa por funciones adq_* del servidor, que comprueban empresa y acceso al tablero y lo apuntan en
    audit_log. Los archivos van por lib/storage (teamStorage: bucket privado, enlaces firmados que caducan). */
-import * as FS from './storage.js?v=20261222t';
+import * as FS from './storage.js?v=20261224sil';
 
 let C;
 const esc = (s) => C.esc(s);

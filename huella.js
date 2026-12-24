@@ -2,7 +2,7 @@
    Estándar WebAuthn / FIDO2: el dispositivo firma un reto y la función «llave» lo comprueba. La huella no sale del dispositivo.
    - confirmar(registrada): pide la huella (o registra la primera); true si la sesión queda confirmada 10 minutos
    - registrar(): añade otro dispositivo · lista() y quitar(id): para la pantalla de seguridad */
-import { cliente, llamar, monta, cuadro, el } from './archivos.js?v=2';
+import { cliente, llamar, monta, cuadro, el } from './archivos.js?v=20261224sil';
 
 const de64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 const a64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -38,7 +38,7 @@ export async function firmarSinRed() {
 }
 
 async function dialogo({ titulo, ayuda, boton, campo, accion }) {
-  if (!hay()) { await cuadro('Este navegador no permite usar la huella', 'Abre Synqalia en Chrome, Edge o Safari actualizados.'); return false; }
+  if (!hay()) { await cuadro('Este navegador no permite usar la huella', 'Abre Silaquia en Chrome, Edge o Safari actualizados.'); return false; }
   const er = el('div', { className: 'e' }); er.setAttribute('role', 'alert');
   const no = el('button', { type: 'button', textContent: 'Cancelar' }), si = el('button', { className: 'p', textContent: boton }); const pie = el('div', { className: 'f' }); pie.append(no, si);
   const partes = [el('p', { textContent: ayuda })]; let i;
@@ -54,7 +54,7 @@ async function dialogo({ titulo, ayuda, boton, campo, accion }) {
   await m.fin; return ok;
 }
 const usar = () => dialogo({ titulo: 'Confirma que eres tú', ayuda: 'Las nóminas y los contratos se abren con tu huella, tu cara o tu llave de seguridad. Te servirá para los próximos 10 minutos.', boton: 'Confirmar', accion: () => firmar() });
-const alta = () => dialogo({ titulo: 'Registra tu huella o llave', ayuda: 'Las nóminas y los contratos se abren con la huella, la cara o el PIN de tu dispositivo, o con una llave de seguridad. Synqalia no recibe tu huella.', boton: 'Registrar', campo: true, accion: crear });
+const alta = () => dialogo({ titulo: 'Registra tu huella o llave', ayuda: 'Las nóminas y los contratos se abren con la huella, la cara o el PIN de tu dispositivo, o con una llave de seguridad. Silaquia no recibe tu huella.', boton: 'Registrar', campo: true, accion: crear });
 
 // con llaves en otros dispositivos pero no en este, se puede usar la de otro (el navegador enseña un QR) o registrar este tras escribir el código
 export const confirmar = (registrada) => registrada ? usar() : alta();

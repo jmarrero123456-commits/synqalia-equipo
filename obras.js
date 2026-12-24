@@ -23,10 +23,10 @@ const hoy = () => new Date().toISOString().slice(0, 10);
 const fd = (d) => (d ? C.fmtD(String(d).slice(0, 10)) : '');
 const quien = (e) => (e ? C.member(e)?.name || e : '');
 const uid = () => Math.random().toString(36).slice(2, 10);
-import { teamStorage, obrasStorage, isObraRef, isRef, refName } from './storage.js?v=20261222t';
+import { teamStorage, obrasStorage, isObraRef, isRef, refName } from './storage.js?v=20261224sil';
 /* Todo lo que se pasa a pago va a este buzón de financiero (Jaime, 18/12/2026), siempre con el PDF validado adjunto. */
 export const FACTURAS_MAIL = 'facturas@correo-provalliance.es';
-import * as OC from './obra-coste.js?v=20261222t';
+import * as OC from './obra-coste.js?v=20261224sil';
 
 const TIPOS = ['obras', 'mantenimiento', 'clima'];
 export const isWorksBoard = (b) => TIPOS.includes(b?.settings?.tipo);

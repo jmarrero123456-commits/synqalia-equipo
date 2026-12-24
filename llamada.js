@@ -91,7 +91,7 @@
     menuEl.className = 'sqv-menu';
     menuEl.setAttribute('role', 'menu');
     menuEl.innerHTML = `
-      <button type="button" role="menuitem" data-sqv="synqalia" ${c.synqalia ? '' : 'disabled'}>${I.video}<span><b>Videollamada en Synqalia</b><small>${c.synqalia ? (opts.grupo ? 'Con todo el grupo, aquí mismo' : 'Aquí mismo, con cámara y micro') : 'Falta configurar el servidor de vídeo'}</small></span></button>
+      <button type="button" role="menuitem" data-sqv="synqalia" ${c.synqalia ? '' : 'disabled'}>${I.video}<span><b>Videollamada en Silaquia</b><small>${c.synqalia ? (opts.grupo ? 'Con todo el grupo, aquí mismo' : 'Aquí mismo, con cámara y micro') : 'Falta configurar el servidor de vídeo'}</small></span></button>
       <button type="button" role="menuitem" data-sqv="teams" ${opts.graph ? '' : 'disabled'}>${I.teams}<span><b>Reunión de Teams ahora</b><small>${opts.graph ? 'Deja el enlace en el chat y abre Teams' : 'Conecta Microsoft 365 para usarla'}</small></span></button>`;
     document.body.appendChild(menuEl);
     const r = btn.getBoundingClientRect();
