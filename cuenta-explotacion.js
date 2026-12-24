@@ -410,3 +410,17 @@ async function cierra() {
   const { data, error: e2 } = await C.sb.from('ce_cuentas').select('id,estado,datos,referencia,autor_email,updated_at,cerrada_at,visita_id').eq('company_id', EMPRESA()).eq('local_id', X.id).order('id', { ascending: false }); if (e2) throw e2;
   X.lista = data; elige(id);
 }
+
+/* ---------- en la ficha general: lo último que dijo el franquiciado ---------- */
+export async function datosFicha(id, ctx) {
+  const { data, error } = await ctx.sb.rpc('ce_datos_salon', { p_local: id }); if (error) throw error; return data;
+}
+export function negocioHtml(x, ctx) {
+  C = ctx; css();
+  const boton = `<button class="btn${x ? '' : ' primary'}" data-explota>${x ? 'Actualizar en Cuenta de explotación' : 'Preguntar en Cuenta de explotación'}</button>`;
+  if (!x) return `<div class="card" data-sec="datos"><h3>Negocio del salón</h3><p class="sub">Todavía no hay datos. La renta, los FTE, las ventas y los precios se rellenan solos al cerrar la conversación de la Cuenta de explotación.</p><div>${boton}</div></div>`;
+  const pago = (e, v, cada) => ({ si: v == null ? 'Aparte, sin importe' : `${E(v)} ${cada}`, inc: 'Dentro de la renta', no: 'No paga' }[e]);
+  const L = [['Equipo', `${N(x.fte, x.fte % 1 ? 2 : 0)} FTE, ${x.personas} ${x.personas === 1 ? 'persona' : 'personas'}`], ['Estilistas', x.estilistas], ['Renta', x.renta == null ? '' : E(x.renta) + ' al mes'], ['Comunidad', pago(x.comE, x.com, 'al mes')], ['IBI', pago(x.ibiE, x.ibi, 'al año')],
+    ['Ventas de un mes medio, sin IVA', E(x.ventas)], ['Tickets al mes', x.tk ? N(x.tk) : ''], ['Ticket medio, con IVA', x.tk && x.ventas ? E(x.ventas * K.IVA / x.tk, 2) : ''], ['Venta de producto', P(x.pprod)], ['Tickets con tratamiento capilar', P(x.psc)], ['Sistema de comisiones', K.SISTEMAS[x.sis]], ...(x.servicios || []).map((s) => ['Precio de ' + s.nombre.toLowerCase(), E(s.precio, 2)])];
+  return `<div class="card" data-sec="datos"><h3>Negocio del salón</h3><p class="sub">Lo dijo el franquiciado en la conversación del ${fecha(x.fecha)}.</p><div class="lc-grid">${L.filter(([, v]) => v).map(([t, v]) => `<label>${esc(t)}<span class="v">${esc(v)}</span></label>`).join('')}</div><div style="margin-top:10px">${boton}</div></div>`;
+}
