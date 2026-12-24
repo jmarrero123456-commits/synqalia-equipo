@@ -28,7 +28,7 @@ export async function traer(ref, op, nombre) {
   try { return await pide(); }
   catch (e) {
     // nóminas y contratos: huella o llave, y se vuelve a pedir
-    if (e.codigo !== 'llave' || !(await (await import('./huella.js?v=20261224sil')).confirmar(e.registrada))) throw e;
+    if (e.codigo !== 'llave' || !(await (await import('./huella.js?v=20261224blq')).confirmar(e.registrada))) throw e;
     return pide();
   }
 }

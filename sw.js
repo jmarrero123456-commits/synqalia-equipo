@@ -5,7 +5,7 @@
 const CACHE = 'sq-app-v357';
 const LIBS = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'];
 // Páginas que se guardan al instalar (06/12: faltaba esta lista y la instalación fallaba con «SHELL is not defined»)
-const SHELL = ['/mi.html', '/index.html', '/acceso.js?v=20261224sil', '/instalar.js?v=20261224sil', '/bloqueo.js?v=20261224sil', '/huella.js?v=20261224sil', '/archivos.js?v=20261224sil'];
+const SHELL = ['/mi.html', '/index.html', '/acceso.js?v=20261224blq', '/instalar.js?v=20261224sil', '/bloqueo.js?v=20261224blq', '/huella.js?v=20261224sil', '/archivos.js?v=20261224sil'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {

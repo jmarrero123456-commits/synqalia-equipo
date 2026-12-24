@@ -1,5 +1,5 @@
 // Synqalia · función llave: huella, cara o llave física (WebAuthn / FIDO2) para nóminas y contratos (22/12/2026).
-//   POST { op: 'alta' } → opciones para registrar · { op: 'alta_fin', respuesta, nombre } → la guarda
+//   POST { op: 'alta', propio } → opciones para registrar (propio: solo este dispositivo, no una llave física) · { op: 'alta_fin', respuesta, nombre } → la guarda
 //   POST { op: 'uso' }  → opciones para confirmar · { op: 'uso_fin', respuesta } → pase de 10 minutos para nóminas y contratos
 //   POST { op: 'app' }  → igual para desbloquear Synqalia · { op: 'app_fin', respuesta }
 // Registrar exige la doble verificación en la sesión; si la persona ya tiene una llave, haberla usado o acabar de escribir el código del móvil.
@@ -47,7 +47,8 @@ Deno.serve(async (req) => {
     if (b.op === 'alta') {
       const o = await generateRegistrationOptions({
         rpName: 'Silaquia', rpID: DOMINIO, userName: u.email, userDisplayName: u.nombre, userID: new TextEncoder().encode(u.id),
-        attestationType: 'none', excludeCredentials: conocidas, authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
+        attestationType: 'none', excludeCredentials: conocidas, // discouraged: la llave se queda en el dispositivo (Windows Hello, sensor del móvil) en vez de copiarse a un gestor de contraseñas en la nube
+        authenticatorSelection: { residentKey: 'discouraged', userVerification: 'required', ...(b.propio ? { authenticatorAttachment: 'platform' as const } : {}) },
       });
       await rpc('llave_reto_guardar', { p_user: u.id, p_sesion: sesion, p_tipo: 'alta', p_reto: o.challenge });
       return json(o);
