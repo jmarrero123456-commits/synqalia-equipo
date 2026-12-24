@@ -316,8 +316,15 @@ const TXT: Record<string, string> = {
   propuesto: 'Propuesto', aprobado: 'Aprobado', documento_generado: 'Documento generado', enviado_firma: 'Enviado a firmar',
   enviado: 'Enlace de firma enviado', abierto: 'Documento abierto', codigo_enviado: 'Código enviado por correo',
   codigo_ok: 'Código por correo correcto', codigo_mal: 'Código por correo incorrecto', sms_enviado: 'Código enviado por SMS',
-  sms_ok: 'Código por SMS correcto', firmado: 'Firma', recordatorio: 'Recordatorio enviado',
+  sms_ok: 'Código por SMS correcto', sms_mal: 'Código por SMS incorrecto', firmado: 'Firma', recordatorio: 'Recordatorio enviado',
 };
+
+// Lo que sale en la hoja de evidencias, que reciben las dos partes: del último envío a firmar en adelante (Jaime 24/12). Propuesta,
+// aprobación, borradores, descargas y envíos retirados son trabajo interno: siguen en el «Registro» del acuerdo, dentro de Synqalia.
+const PASOS_FIRMA = new Set(['enviado_firma', 'enviado', 'recordatorio', 'abierto', 'codigo_enviado', 'codigo_ok', 'codigo_mal', 'sms_enviado', 'sms_ok', 'sms_mal', 'firmado']);
+export function pasosDeFirma<T extends { tipo: string }>(evs: T[]): T[] {
+  return evs.slice(Math.max(0, evs.findLastIndex((e) => e.tipo === 'enviado_firma'))).filter((e) => PASOS_FIRMA.has(e.tipo));
+}
 
 export interface Sello { parte: string; nombre: string; firmado_at: string; png: Uint8Array | null; id: string }
 
@@ -376,12 +383,12 @@ export async function conEvidencias(original: Uint8Array, a: { numero: string; t
   m.tabla(['Firmante', 'Parte', 'Firmó (hora de Madrid)', 'Verificación'],
     firmantes.map((f) => [`${f.nombre} <${f.email}>`, f.parte === 'compania' ? 'Compañía' : 'Franquiciado', fechaHora(f.firmado_at), (f.sms ? 'Correo + SMS' : 'Código por correo') + (f.firma ? ` · firma ${f.firma}` : '')]),
     [205, 70, 115, ANCHO - 390]);
-  m.texto('Registro de pasos', { negrita: true, tam: 10.5, antes: 6 });
+  m.texto('Registro de pasos desde el envío a firmar', { negrita: true, tam: 10.5, antes: 6 });
   m.tabla(['Fecha y hora', 'Paso', 'Quién / desde dónde'],
     eventos.map((e) => [fechaHora(e.at), TXT[e.tipo] || e.tipo, [e.firmante || e.actor || '', e.ip ? 'IP ' + e.ip : ''].filter(Boolean).join(' · ').slice(0, 60)]),
     [120, 140, ANCHO - 260]);
   m.texto('Cómo se ha firmado', { negrita: true, tam: 10.5, antes: 6 });
-  m.texto('Cada firmante recibió un enlace personal por correo, leyó el documento completo, aceptó su contenido y confirmó la firma con un código de un solo uso enviado a su dirección de correo. Synqalia guarda cada paso con su fecha, hora, dirección IP y navegador en un registro encadenado: cada paso incluye la huella del anterior, de forma que no se puede alterar sin que se note. La huella de arriba identifica el archivo exacto que se firmó: cualquier cambio en él daría otra huella. Cada firmante adoptó su firma (un estilo manuscrito con su nombre o dibujada a mano) y, al completarse todas las firmas, Synqalia la estampó en el hueco de su parte con su identificador de firma (el comienzo de la huella del paso «Firma» de ese firmante) y la fecha y hora.', { tam: 9 });
+  m.texto('Cada firmante recibió un enlace personal por correo, leyó el documento completo, aceptó su contenido y confirmó la firma con un código de un solo uso enviado a su dirección de correo. Synqalia guarda cada paso, también los de preparación del documento, con su fecha, hora, dirección IP y navegador en un registro encadenado: cada paso incluye la huella del anterior, de forma que no se puede alterar sin que se note. La huella de arriba identifica el archivo exacto que se firmó: cualquier cambio en él daría otra huella. Cada firmante adoptó su firma (un estilo manuscrito con su nombre o dibujada a mano) y, al completarse todas las firmas, Synqalia la estampó en el hueco de su parte con su identificador de firma (el comienzo de la huella del paso «Firma» de ese firmante) y la fecha y hora.', { tam: 9 });
   m.texto(`Último eslabón del registro: ${eventos.at(-1)?.hash || ''}`, { tam: 7.5, color: gris, antes: 6 });
   // El pie solo en la hoja nueva (en las páginas firmadas solo se añaden los sellos)
   const ps = pdf.getPages(); const ult = ps[ps.length - 1];
