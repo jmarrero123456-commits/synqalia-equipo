@@ -616,7 +616,7 @@ export async function renderCarga(el, sid, ctx) {
   if (pub) pub.onclick = async () => {
     if (!(await C.confirmBox('Publicar y avisar', 'Se manda un comunicado en Salones propios a las área managers diciendo que ya tienen el P&L de sus salones.'))) return;
     const mes = ult.hasta ? MESES[+ult.hasta.slice(5, 7) - 1].toLowerCase() + ' ' + ult.hasta.slice(0, 4) : (ult.periodo || '');
-    const { error } = await C.sb.rpc('com_publicar', { p: { space_id: 'propios', tipo: 'comunicado', titulo: `P&L de salones cargado (${mes})`, cuerpo: `Ya tienes en Synqalia el P&L de tus salones hasta ${mes}: en Salones propios › Dashboard y en la pestaña «Dashboard» de cada ficha (ventas, alquiler, tasa de esfuerzo, FTE, producto, visitas y comisiones). Solo ves tus salones.` } });
+    const { error } = await C.sb.rpc('com_publicar', { p: { space_id: 'propios', tipo: 'comunicado', titulo: `P&L de salones cargado (${mes})`, cuerpo: `Ya tienes en Silaquia el P&L de tus salones hasta ${mes}: en Salones propios › Dashboard y en la pestaña «Dashboard» de cada ficha (ventas, alquiler, tasa de esfuerzo, FTE, producto, visitas y comisiones). Solo ves tus salones.` } });
     if (error) return C.err(error);
     await C.sb.from('pyg_cargas').update({ publicado_at: new Date().toISOString() }).eq('id', ult.id);
     await C.sb.rpc('pyg_renta_etapas');

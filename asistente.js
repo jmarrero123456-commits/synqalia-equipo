@@ -323,7 +323,7 @@
         '<span class="sqa-sp"></span>' +
         (hasSR ? '<button type="button" class="sqa-mic" title="Dictar" aria-label="Dictar">' + IC.mic + '</button>' : '') +
         '<button type="submit" class="sqa-send" title="Preguntar" aria-label="Preguntar"' + (S.busy ? ' disabled' : '') + '>' + IC.send + '</button></div></form>' +
-        '<p class="sqa-foot">Mira tu Synqalia o busca en internet según lo que preguntes. La IA puede equivocarse: revisa los datos importantes en las fuentes.</p>') +
+        '<p class="sqa-foot">Mira tu Silaquia o busca en internet según lo que preguntes. La IA puede equivocarse: revisa los datos importantes en las fuentes.</p>') +
       '</section>';
     view.appendChild(root);
     S.inp = root.querySelector('textarea');
@@ -365,8 +365,8 @@
       (S.rec ? '<p>● Te escucho… pulsa el micrófono para terminar y te respondo.</p>' : '') + '</div>';
   }
   function sinIa() {
-    return '<div class="sqa-intro"><div class="sqa-orb">' + IC.spark + '</div><h3>No tienes la IA de Synqalia activada</h3>' +
-      '<div class="sqa-sub">Con ella puedes chatear con la IA, buscar en internet, subir documentos y preguntar por todo lo que pasa en tu Synqalia. La activa el administrador de tu empresa.</div>' +
+    return '<div class="sqa-intro"><div class="sqa-orb">' + IC.spark + '</div><h3>No tienes la IA de Silaquia activada</h3>' +
+      '<div class="sqa-sub">Con ella puedes chatear con la IA, buscar en internet, subir documentos y preguntar por todo lo que pasa en tu Silaquia. La activa el administrador de tu empresa.</div>' +
       '<p><a class="btn" href="#ia">Ver IA y saldo</a></p></div>';
   }
   function msgHtml(m, i) {

@@ -7,7 +7,7 @@
    Datos personales: solo el administrador (RLS + reglas del bucket). Cada apertura pasa por nomina_abrir(), que
    deja constancia en el registro de auditoría, y se abre con un enlace firmado que caduca en 2 minutos.
    Más adelante cada trabajador verá solo las suyas desde su app. */
-import { nominasStorage } from './storage.js?v=20261222t';
+import { nominasStorage } from './storage.js?v=20261224sil';
 import { calcular, calcularSistema, VARIANTES, MODOS, VAC_DEF } from './comisiones.js?v=6';
 import { prevision, hastaDeCarga } from './comisiones-mes.js?v=3';
 
@@ -148,7 +148,7 @@ export async function renderLista(el, sid, ctx) {
   </div>`;
   C.bindMenu?.(el);
   el.querySelector('#tr-carga').onclick = () => { location.hash = 'nominascarga-' + sid; };
-  el.querySelector('#tr-irpf').onclick = async () => { try { await (await import('./nominas-irpf.js?v=1')).descargar(T, N, C); } catch (e) { C.err(e); } };
+  el.querySelector('#tr-irpf').onclick = async () => { try { await (await import('./nominas-irpf.js?v=20261224sil')).descargar(T, N, C); } catch (e) { C.err(e); } };
   el.querySelector('#tr-sis').onclick = () => { F.vista = 'sis'; F.sis = null; renderLista(el, sid, C); };
   el.querySelector('#tr-pre').onclick = () => { F.vista = 'pre'; renderLista(el, sid, C); };
   if (!T.length) return;
@@ -636,10 +636,10 @@ function renderPrenomina(el, sid, D, X) {
   }).join('') || `<tr><td class="l" colspan="${9 + otrosK.length}"><div class="empty">Nadie en este filtro.</div></td></tr>`;
   const sumK = (k) => vis.reduce((a, f) => a + f.vr.filter((v) => v.concepto === k).reduce((x, v) => x + +v.importe, 0), 0);
   const pie = vis.length ? `<tfoot><tr><td class="l"><b>Total · ${nf(vis.length, 0)}</b></td>${conSalon ? '<td></td>' : ''}<td><b>${n2(totV.serv)}</b></td><td><b>${n2(totV.prod)}</b></td><td><b>${n2(tot.cs)}</b></td><td><b>${n2(tot.cp)}</b></td><td><b>${n2(tot.inc + tot.ajI)}</b></td>${otrosK.map((k) => `<td><b>${n2(sumK(k))}</b></td>`).join('')}<td></td><td></td></tr></tfoot>` : '';
-  const thead = `<tr><th class="l">Trabajador</th>${conSalon ? '<th class="l">Salón</th>' : ''}<th title="Servicios sin IVA ni IGIC (€)">Serv.<br>s/tax</th><th title="Productos sin IVA ni IGIC (€)">Prod.<br>s/tax</th><th title="Comisión de servicios de Synqalia; ✓ = igual que RRHH (±${TOL} €)">Com. serv.</th><th title="Comisión de producto de Synqalia; ✓ = igual que RRHH (±${TOL} €)">Com. prod.</th><th title="Incentivos, descuentos y abonos anotados en Synqalia">Incent.</th>${otrosK.map((k) => `<th title="Concepto ${k} del Excel de RRHH: ${esc(conceptoTxt(k))}. La letra junto al importe es su columna en ese Excel.">${k}<br>${esc(conceptoTxt(k))}</th>`).join('')}<th class="l">Estado</th><th class="l">Notas</th></tr>`;
+  const thead = `<tr><th class="l">Trabajador</th>${conSalon ? '<th class="l">Salón</th>' : ''}<th title="Servicios sin IVA ni IGIC (€)">Serv.<br>s/tax</th><th title="Productos sin IVA ni IGIC (€)">Prod.<br>s/tax</th><th title="Comisión de servicios de Silaquia; ✓ = igual que RRHH (±${TOL} €)">Com. serv.</th><th title="Comisión de producto de Silaquia; ✓ = igual que RRHH (±${TOL} €)">Com. prod.</th><th title="Incentivos, descuentos y abonos anotados en Silaquia">Incent.</th>${otrosK.map((k) => `<th title="Concepto ${k} del Excel de RRHH: ${esc(conceptoTxt(k))}. La letra junto al importe es su columna en ese Excel.">${k}<br>${esc(conceptoTxt(k))}</th>`).join('')}<th class="l">Estado</th><th class="l">Notas</th></tr>`;
   const opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(t)}</option>`;
   const nA3 = (cif) => (D.A3 || []).filter((p) => p.empresa_cif === cif).length;
-  el.innerHTML = `<div class="page">${C.headHtml(F.preMes ? `Comisiones de ${mesTxt(venta).toLowerCase()} · nómina de ${mesTxt(F.preMes).toLowerCase()}` : 'Comisiones', 'Cálculo de Synqalia comparado con el archivo de variables de RRHH. Solo lo ves tú; no se envía a nadie desde aquí.', '<button class="btn" id="pn-csv">Descargar para Excel</button> <button class="btn" id="pn-back">‹ Volver</button>')}
+  el.innerHTML = `<div class="page">${C.headHtml(F.preMes ? `Comisiones de ${mesTxt(venta).toLowerCase()} · nómina de ${mesTxt(F.preMes).toLowerCase()}` : 'Comisiones', 'Cálculo de Silaquia comparado con el archivo de variables de RRHH. Solo lo ves tú; no se envía a nadie desde aquí.', '<button class="btn" id="pn-csv">Descargar para Excel</button> <button class="btn" id="pn-back">‹ Volver</button>')}
     ${F.preMes ? `<div class="pn-bar">
       <label>Mes de las comisiones<select id="pn-mes">${meses.map((m) => opt(m, `${mesTxt(mesAnt(m))}${mesAnt(m).slice(0, 7) < hoyMes ? '' : ' (en curso)'} · nómina de ${mesTxt(m).toLowerCase()}`, F.preMes)).join('')}</select></label>
       <label>Sociedad<select id="pn-soc">${opt('*', 'Todas', F.preSoc == null ? '*' : '')}${socs.map((c) => opt(c, socTxt(c), F.preSoc)).join('')}</select></label>
@@ -648,9 +648,9 @@ function renderPrenomina(el, sid, D, X) {
       <label class="pn-chk"><input type="checkbox" id="pn-solo" ${F.preSolo ? 'checked' : ''}> Solo con incidencias o avisos</label>
     </div>
     <p class="pn-est">${cerrado ? `<span class="pg-ok">Mes cerrado</span> Ventas de ${mesTxt(venta).toLowerCase()} completas: cálculo definitivo.` : `<span class="tr-menos">Mes en curso</span> Las ventas de ${mesTxt(venta).toLowerCase()} aún no están cerradas.`} <span class="sub">Ventas sin IVA ni IGIC. Salen todos los que vendieron en los últimos 3 meses, aunque este mes tengan 0.</span></p>
-    <div class="tr-k pn-k"><div><div class="t">Trabajadores</div><div class="v">${nf(vis.length, 0)}</div></div><div><div class="t">Ventas servicios / productos</div><div class="v">${eur(totV.serv)} <span class="sub">/ ${eur(totV.prod)}</span></div></div><div><div class="t">Comisión servicios / producto</div><div class="v">${eur(tot.cs)} <span class="sub">/ ${eur(tot.cp)}</span></div></div><div><div class="t">Total Synqalia / RRHH</div><div class="v">${eur(totCom)} <span class="sub">/ ${eur(totRR)}</span></div></div><div><div class="t">Coinciden con RRHH</div><div class="v">${nf(nVer('ok'), 0)} <span class="sub">de ${nf(vis.length - nVer('sin') - nVer('na'), 0)}</span></div></div><div><div class="t">Sin sistema</div><div class="v ${nPend ? 'tr-menos' : ''}">${nf(nPend, 0)}</div></div></div>
+    <div class="tr-k pn-k"><div><div class="t">Trabajadores</div><div class="v">${nf(vis.length, 0)}</div></div><div><div class="t">Ventas servicios / productos</div><div class="v">${eur(totV.serv)} <span class="sub">/ ${eur(totV.prod)}</span></div></div><div><div class="t">Comisión servicios / producto</div><div class="v">${eur(tot.cs)} <span class="sub">/ ${eur(tot.cp)}</span></div></div><div><div class="t">Total Silaquia / RRHH</div><div class="v">${eur(totCom)} <span class="sub">/ ${eur(totRR)}</span></div></div><div><div class="t">Coinciden con RRHH</div><div class="v">${nf(nVer('ok'), 0)} <span class="sub">de ${nf(vis.length - nVer('sin') - nVer('na'), 0)}</span></div></div><div><div class="t">Sin sistema</div><div class="v ${nPend ? 'tr-menos' : ''}">${nf(nPend, 0)}</div></div></div>
     <details class="pn-soc" ${F.preSoc == null && !F.preSalon ? 'open' : ''}><summary>Por sociedad y Excel para la asesoría</summary>
-    <div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Sociedad</th><th>Trab.</th><th>Synqalia</th><th>RRHH</th><th>Diferencia</th><th>Coinciden</th><th>No coinciden</th><th class="l">Archivo RRHH</th><th class="l">Excel asesoría</th></tr></thead><tbody>
+    <div class="tr-wrap"><table class="tr-t"><thead><tr><th class="l">Sociedad</th><th>Trab.</th><th>Silaquia</th><th>RRHH</th><th>Diferencia</th><th>Coinciden</th><th>No coinciden</th><th class="l">Archivo RRHH</th><th class="l">Excel asesoría</th></tr></thead><tbody>
     ${socResumen.map((x) => `<tr data-soc="${esc(x.cif)}" class="${F.preSoc === x.cif ? 'sel' : ''}"><td class="l"><b>${esc(socTxt(x.cif))}</b></td><td>${nf(x.n, 0)}</td><td data-v="${x.com}">${eur(x.com)}</td><td data-v="${x.rr}">${x.sin === x.n ? '—' : eur(x.rr)}</td><td data-v="${x.com - x.rr}">${x.sin === x.n ? '—' : eur(x.com - x.rr)}</td><td><span class="pg-ok">${nf(x.ok, 0)}</span></td><td class="${x.dif ? 'tr-menos' : ''}">${nf(x.dif, 0)}</td><td class="l">${x.sin === x.n ? '<span class="sub">Falta</span>' : 'Cargado'}</td><td class="l">${nA3(x.cif) ? `<button class="tr-open" data-a3="${esc(x.cif)}">Descargar ${nA3(x.cif)} ${nA3(x.cif) === 1 ? 'archivo' : 'archivos'} + comparación</button>` : '<span class="sub">Sin formato</span>'}</td></tr>`).join('')}
     </tbody></table></div></details>
     <div class="tr-wrap pn-wrap"><table class="tr-t pn-t"><thead>${thead}</thead><tbody>${body}</tbody>${pie}</table></div>
@@ -669,12 +669,12 @@ function renderPrenomina(el, sid, D, X) {
   el.querySelectorAll('[data-a3]').forEach((b) => b.onclick = async (ev) => {
     ev.stopPropagation();
     const cif = b.dataset.a3, nom = socTxt(cif);
-    const A = await import('./archivos.js?v=2'); if (!(await A.puedeExportar('variables_a3', `Variables ${nom} ${F.preMes.slice(0, 7)}`))) return;
+    const A = await import('./archivos.js?v=20261224sil'); if (!(await A.puedeExportar('variables_a3', `Variables ${nom} ${F.preMes.slice(0, 7)}`))) return;
     const fs = todasF.filter((f) => (f.empresa || '') === cif);
     const { error } = await C.sb.rpc('prenomina_exportar', { p_mes: F.preMes, p_filas: fs.length, p_total: Math.round(fs.reduce((s, f) => s + (f.com || 0), 0) * 100) / 100 });
     if (error) return C.err(error);
     try {
-      const E = await import('./a3-export.js?v=2');
+      const E = await import('./a3-export.js?v=20261224sil');
       const r = await E.descargarSociedad(cif, nom, todasF, D.A3, D.VAR, F.preMes);
       C.toast?.(`${r.archivos} archivos, ${r.trabajadores} trabajadores${r.sinCodigo ? ` · ${r.sinCodigo} sin código A3 (ver Comparación)` : ''}`);
     } catch (e) { C.err(e); }
@@ -688,7 +688,7 @@ function renderPrenomina(el, sid, D, X) {
   el.querySelectorAll('tr[data-t]').forEach((tr) => tr.onclick = () => { F.vista = null; F.sel = +tr.dataset.t; D.refrescar(); el.scrollTop = 0; });
   el.querySelector('#pn-csv').onclick = async () => {
     if (!vis.length) return C.toast?.('No hay filas que descargar');
-    const A = await import('./archivos.js?v=2'); if (!(await A.puedeExportar('prenomina', 'Prenómina ' + F.preMes.slice(0, 7)))) return;
+    const A = await import('./archivos.js?v=20261224sil'); if (!(await A.puedeExportar('prenomina', 'Prenómina ' + F.preMes.slice(0, 7)))) return;
     const { error } = await C.sb.rpc('prenomina_exportar', { p_mes: F.preMes, p_filas: vis.length, p_total: Math.round(tot.total * 100) / 100 });
     if (error) return C.err(error);
     const n2 = (v) => v == null ? '' : (Math.round(v * 100) / 100).toFixed(2).replace('.', ',');

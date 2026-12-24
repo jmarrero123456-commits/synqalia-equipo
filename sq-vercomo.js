@@ -46,16 +46,16 @@
     var prev = bar.querySelector('.sq-vc'); if (prev) { if (!prev.dataset.prov) return; prev.remove(); }
     var vc = lee('sq-vercomo');
     var box = document.createElement('div'); box.className = 'sq-vc' + (vc ? ' on' : '');
-    box.innerHTML = '<button type="button" class="sq-vc-b" aria-haspopup="menu" aria-expanded="false" title="Ver Synqalia como otra persona">'
+    box.innerHTML = '<button type="button" class="sq-vc-b" aria-haspopup="menu" aria-expanded="false" title="Ver Silaquia como otra persona">'
       + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>'
       + '<span>' + (vc ? 'Viendo como ' + esc(vc.name.split(' ')[0]) : 'Ver como') + '</span>' + (vc ? '<i aria-hidden="true">✕</i>' : '<i aria-hidden="true">▾</i>') + '</button>'
-      + '<div class="sq-vc-m" role="menu" hidden><div class="sq-vc-h">Ver Synqalia como…</div>'
+      + '<div class="sq-vc-m" role="menu" hidden><div class="sq-vc-h">Ver Silaquia como…</div>'
       + '<button type="button" role="menuitem" data-e=""' + (!vc ? ' aria-current="true"' : '') + '><b>Yo</b><small>Administrador · todo</small></button>'
       + gente.map(function (p) {
           var g = grupos.filter(function (x) { return x.email.toLowerCase() === p.email.toLowerCase(); }).map(function (x) { return x.nombre; });
           return '<button type="button" role="menuitem" data-e="' + esc(p.email) + '"' + (vc && vc.email === p.email ? ' aria-current="true"' : '') + '><b>' + esc(p.name) + '</b><small>' + esc(g.join(' · ') || 'Sin grupo de trabajo') + (p.activated ? '' : ' · aún no ha entrado') + '</small></button>';
         }).join('')
-      + '<p class="sq-vc-n">Ves su Synqalia tal cual (sus tareas, notas, listas, mensajes y grupos) <b>solo en lectura</b>: no se puede cambiar ni enviar nada. Para configurar durante la puesta en marcha' + (hasta ? ', hasta el ' + hasta : '') + '. Cada uso queda registrado.</p></div>';
+      + '<p class="sq-vc-n">Ves su Silaquia tal cual (sus tareas, notas, listas, mensajes y grupos) <b>solo en lectura</b>: no se puede cambiar ni enviar nada. Para configurar durante la puesta en marcha' + (hasta ? ', hasta el ' + hasta : '') + '. Cada uso queda registrado.</p></div>';
     var sw = bar.querySelector(':scope > .sq-switch-bar'); if (sw) bar.insertBefore(box, sw); else bar.appendChild(box);
     var b = box.querySelector('.sq-vc-b'), m = box.querySelector('.sq-vc-m');
     var cierra = function () { m.hidden = true; b.setAttribute('aria-expanded', 'false'); };
@@ -108,7 +108,7 @@
     var d = document.createElement('div');
     d.setAttribute('role', 'status');
     d.style.cssText = 'position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:80;max-width:min(560px,calc(100vw - 24px));background:#111827;color:#fff;border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.25);font:500 13.5px/1.4 Manrope,system-ui,sans-serif';
-    d.innerHTML = '<span>Mientras ponemos en marcha Synqalia, el administrador puede ver tu espacio <b>en modo lectura</b> para configurarlo. No puede cambiar ni enviar nada en tu nombre.</span><button type="button" style="flex:none;border:0;border-radius:8px;padding:8px 12px;background:#5fe0cf;color:#062b27;font:700 13px Manrope,system-ui,sans-serif;cursor:pointer">Entendido</button>';
+    d.innerHTML = '<span>Mientras ponemos en marcha Silaquia, el administrador puede ver tu espacio <b>en modo lectura</b> para configurarlo. No puede cambiar ni enviar nada en tu nombre.</span><button type="button" style="flex:none;border:0;border-radius:8px;padding:8px 12px;background:#5fe0cf;color:#062b27;font:700 13px Manrope,system-ui,sans-serif;cursor:pointer">Entendido</button>';
     d.querySelector('button').onclick = function () { guarda('sq-aviso-vercomo-v1', 1); d.remove(); };
     document.body.appendChild(d);
   }

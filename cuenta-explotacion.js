@@ -5,7 +5,7 @@
    referencias de los salones propios llegan de ce_ficha(), sin sus ventas. Sin datos de negocio en este archivo.
    Las hojas de menú que dibuja Synqalia son una propuesta: el administrador carga aquí las de cada marca. */
 import * as K from './cuenta-calc.js?v=1';
-import { plantillasStorage } from './storage.js?v=20261223ce';
+import { plantillasStorage } from './storage.js?v=20261224sil';
 
 let C, X = null; // X = conversación abierta: { id, el, ref, prev, plant, lista, d, cerrada, … }
 const EMPRESA = () => C.S.me?.company_id || 'provalliance';
@@ -288,7 +288,7 @@ function informeHtml(o) {
 function admPlantilla(c, fmt, p) {
   const a = { ...MIA, co: fmt === 'a5' ? 1 : 2, ...(p?.ajuste || {}) }, r = (k, t, mn, mx, st) => `<label class="f">${t}<input type="range" id="ce-aj${k}" data-aj="${k}" min="${mn}" max="${mx}" step="${st}" value="${a[k]}"></label>`;
   return `<div class="card"><h3>${p ? 'Actualizar la plantilla' : 'Cargar tu plantilla'}</h3><p class="sub">Para ${esc(X.ref.marca)}, en ${fmt === 'a4' ? 'DIN A4' : 'formato de mostrador (A5)'}. PDF, JPG o PNG; de un PDF se usa la primera página. Solo la ves y la cambias tú; la usan todos los salones de la marca.</p>
-    <label style="display:flex;gap:8px;align-items:flex-start"><input type="radio" name="ce-tipo" value="fondo" ${X.tipo !== 'hoja' ? 'checked' : ''}><span><b>Diseño sin precios.</b> Synqalia escribe encima los servicios y los precios de cada clúster.</span></label>
+    <label style="display:flex;gap:8px;align-items:flex-start"><input type="radio" name="ce-tipo" value="fondo" ${X.tipo !== 'hoja' ? 'checked' : ''}><span><b>Diseño sin precios.</b> Silaquia escribe encima los servicios y los precios de cada clúster.</span></label>
     <label style="display:flex;gap:8px;align-items:flex-start"><input type="radio" name="ce-tipo" value="hoja" ${X.tipo === 'hoja' ? 'checked' : ''}><span><b>Hoja terminada,</b> con sus precios, solo para ${nomCl(c)}.</span></label>
     <div class="ce-bot"><button class="btn primary" data-sube>${p ? 'Cargar una nueva' : 'Cargar plantilla'}</button><input type="file" id="ce-arch" accept="application/pdf,image/png,image/jpeg" hidden>${p ? `<button class="btn" data-quitapl="${p.id}">Quitar esta y volver a la propuesta</button>` : ''}</div>
     ${p?.tipo === 'fondo' ? `<h4>Dónde van los precios</h4><div class="ce-g">${r('ar', 'Margen de arriba', 0, 70, 1)}${r('ab', 'Margen de abajo', 0, 50, 1)}${r('la', 'Márgenes laterales', 0, 35, 1)}${r('ta', 'Tamaño de la letra', .6, 1.8, .05)}<label class="f">Columnas<select class="input" id="ce-ajco" data-aj="co"><option value="1" ${+a.co === 1 ? 'selected' : ''}>Una</option><option value="2" ${+a.co === 2 ? 'selected' : ''}>Dos</option></select></label><label class="f">Color de la letra<select class="input" id="ce-ajtx" data-aj="tx"><option value="#141414">Negra</option><option value="#ffffff" ${a.tx === '#ffffff' ? 'selected' : ''}>Blanca</option></select></label></div>` : ''}</div>`;
@@ -328,8 +328,8 @@ async function recarga() { const { data, error } = await C.sb.rpc('ce_ficha', { 
 /* ---------- imprimir ---------- */
 async function imprime(que) {
   const w = window.open('', '_blank'); if (!w) return C.toast('El navegador ha bloqueado la ventana: permite las ventanas emergentes');
-  w.document.write('<!DOCTYPE html><title>Synqalia</title><p style="font:16px system-ui;padding:24px">Preparando…</p>');
-  const A = await import('./archivos.js?v=2'); const nombre = que === 'hoja' ? `Hoja de menú · ${X.l.nombre}` : `Informe · ${X.l.nombre}`;
+  w.document.write('<!DOCTYPE html><title>Silaquia</title><p style="font:16px system-ui;padding:24px">Preparando…</p>');
+  const A = await import('./archivos.js?v=20261224sil'); const nombre = que === 'hoja' ? `Hoja de menú · ${X.l.nombre}` : `Informe · ${X.l.nombre}`;
   if (!(await A.puedeExportar(que === 'hoja' ? 'cuenta-menu' : 'cuenta-informe', nombre))) { w.close(); return; }
   const o = K.calcula(X.d, X.R), a5 = X.d.fmt === 'a5'; await traeVistas();
   const cuerpo = que === 'hoja' ? hojaHtml(o.c, X.d.fmt) : `<div class="ce-inf">${informeHtml(o)}</div>`;
@@ -383,7 +383,7 @@ function enlaza() {
       if (k.ir) return X.el.querySelector(`.sub2 [data-sub="${k.ir}"]`)?.click();
       if (k.impr) return await imprime(k.impr);
       if (k.sube != null) return r.querySelector('#ce-arch').click();
-      if (k.quitapl) { if (!(await C.confirmBox('Quitar la plantilla', 'La hoja volverá a la propuesta de Synqalia en todos los salones de la marca.'))) return; const p = X.plant.find((x) => x.id === +k.quitapl); const { error } = await C.sb.from('ce_plantillas').delete().eq('company_id', EMPRESA()).eq('id', p.id); if (error) throw error; X.plant = X.plant.filter((x) => x !== p); for (const x of new Set([p.ref, p.vista])) plantillasStorage(C.sb).remove(x).catch(() => {}); C.toast('Plantilla quitada'); return pinta(); }
+      if (k.quitapl) { if (!(await C.confirmBox('Quitar la plantilla', 'La hoja volverá a la propuesta de Silaquia en todos los salones de la marca.'))) return; const p = X.plant.find((x) => x.id === +k.quitapl); const { error } = await C.sb.from('ce_plantillas').delete().eq('company_id', EMPRESA()).eq('id', p.id); if (error) throw error; X.plant = X.plant.filter((x) => x !== p); for (const x of new Set([p.ref, p.vista])) plantillasStorage(C.sb).remove(x).catch(() => {}); C.toast('Plantilla quitada'); return pinta(); }
       if (k.equita) { const s = X.ref.servicios.find((x) => x.id === +k.equita); if (!(await C.confirmBox('Quitar servicio', `«${s.nombre}» dejará de salir en el menú y en las hojas.`))) return; await cambiaServicio(s.id, { activo: false }); X.verServ = true; return recarga(); }
       if (k.emas != null) { X.verServ = true; let i = 1, n; do { n = 'Servicio nuevo' + (i > 1 ? ' ' + i : ''); i++; } while (X.ref.servicios.some((s) => s.nombre === n)); const { error } = await C.sb.from('ce_servicios').insert({ company_id: EMPRESA(), marca: X.ref.referencia, nombre: n, apartado: X.ref.servicios.at(-1)?.apartado || 'Otros', orden: 10 + Math.max(0, ...X.ref.servicios.map((s) => s.orden || 0)) }); if (error) throw error; await recarga(); return C.toast('Ponle nombre y tarifa: sin precio no sale en la hoja'); }
       if (k.recalc != null) { const m = r.querySelector('#ce-mes').value; if (!m) return C.toast('Elige el mes'); b.disabled = true; b.textContent = 'Calculando…'; X.verServ = true; const { data, error } = await C.sb.rpc('ce_recalcular', { p_hasta: m + '-01' }); if (error) { b.disabled = false; b.textContent = 'Actualizar las medias'; throw error; } await recarga(); return C.toast(`Medias actualizadas con ${data.salones} salones`); }

@@ -6,7 +6,7 @@
    La ficha del local muestra la deuda de ese salón. Quién ve qué lo decide el servidor (RLS). */
 
 import * as RL from './red-lista.js?v=20261223am';
-import { clubDeLocal } from './club100.js?v=20261224c1';
+import { clubDeLocal } from './club100.js?v=20261224sil';
 import * as DS from './deuda-situacion.js?v=20261223leg';
 
 let C;

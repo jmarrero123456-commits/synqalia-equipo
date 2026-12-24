@@ -112,13 +112,13 @@ function hojaA3(X, A, fecha) {
 }
 
 function hojaComparacion(X, S, socNombre) {
-  const filas = [['Archivo', 'Código A3', 'Trabajador', 'Concepto', 'Synqalia', 'RRHH', 'Diferencia', 'Nota']];
+  const filas = [['Archivo', 'Código A3', 'Trabajador', 'Concepto', 'Silaquia', 'RRHH', 'Diferencia', 'Nota']];
   for (const A of S.archivos) for (const f of A.filas) {
     const cods = [...new Set([...Object.keys(f.syn), ...Object.keys(f.rr)])].filter((k) => f.calc.has(k)).sort();
     for (const k of cods) {
       const s = f.syn[k] || 0, r = f.rr[k] || 0;
       filas.push([A.p.nombre_archivo, f.codigo, f.nombre, (A.p.conceptos.find((c) => c.codigo === k) || {}).literal || k, f.pendiente ? null : s, r, f.pendiente ? null : r2(s - r),
-        f.pendiente ? 'Sin cálculo en Synqalia (sistema pendiente o sin ventas)' : Math.abs(s - r) <= 1 ? 'Coincide' : 'Diferencia']);
+        f.pendiente ? 'Sin cálculo en Silaquia (sistema pendiente o sin ventas)' : Math.abs(s - r) <= 1 ? 'Coincide' : 'Diferencia']);
     }
   }
   for (const f of S.sinCodigo) filas.push(['—', null, f.t.nombre, 'Comisión total', r2(f.r?.total || 0), null, null, 'Sin código A3 en esta sociedad: falta en el archivo de RRHH (¿alta o cambio de sociedad?)']);

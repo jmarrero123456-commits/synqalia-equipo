@@ -585,7 +585,7 @@ function formSesion(res, fecha, editId, dup) {
   <label class="field"><span>Horas que computan por día</span><input type="number" id="nHd" value="${s ? s.hDia : 7}" min="0.5" step="0.25"></label></div>
   <div class="ed-tz" id="tzPrev"></div>
   <div class="ed-sec">3 · ¿A quién va dirigida?</div>
-  ${!E.SAL.length ? '<div class="rl-aviso">No hay salones en explotación en Synqalia: irá dirigida a toda la red.</div>' : ''}<div id="ed-aud"></div>
+  ${!E.SAL.length ? '<div class="rl-aviso">No hay salones en explotación en Silaquia: irá dirigida a toda la red.</div>' : ''}<div id="ed-aud"></div>
   <div class="ed-sec">4 · Plazas y requisitos</div>
   <div class="ed-g2"><label class="field"><span>Plazas máximas</span><input type="number" id="nMax" value="${s ? s.max : 10}" min="1"></label>
   <label class="field"><span>Mínimo para celebrarla</span><input type="number" id="nMin" value="${s ? s.min : 5}" min="0"></label></div>
@@ -832,7 +832,7 @@ function vSalones(el) {
     && (!f.marca || l.marca === f.marca) && (!f.zona || l.zona === f.zona) && (!f.modelo || (f.modelo === 'propio') === l.propio)
     && (!f.contacto || (f.contacto === 'sin' ? !l.encargado_email : !!l.encargado_email)));
   const sin = E.SAL.filter((l) => !l.encargado_email).length;
-  el.innerHTML = `<p class="ed-intro">Los salones son los locales de Synqalia en explotación (ficha del local). Aquí solo se añade el encargado/a de cada salón y su email, que recibe las convocatorias junto con su área manager.</p>
+  el.innerHTML = `<p class="ed-intro">Los salones son los locales de Silaquia en explotación (ficha del local). Aquí solo se añade el encargado/a de cada salón y su email, que recibe las convocatorias junto con su área manager.</p>
   <div class="rl-bar"><label class="rl-f rl-q"><span>Buscar</span><input class="input" id="ed-sq" value="${esc(E.salQ)}" placeholder="Salón, ID de salón, AM, encargado…"></label>
     ${sel('ed-sm', 'Marca', f.marca, [['', 'Todas'], ...marcas().map((m) => [m, m])])}${sel('ed-sz', 'Zona', f.zona, [['', 'Todas'], ...zonas().map((z) => [z, z])])}
     ${sel('ed-so', 'Tipo', f.modelo, [['', 'Propios y franquicias'], ['propio', 'Propios'], ['franquicia', 'Franquicias']])}

@@ -72,7 +72,7 @@ function fitMailSplit() { const sp = document.getElementById('mail-split'); if (
   sp.style.height = Math.max(360, Math.floor(window.innerHeight - (r.top + y) - below - 2)) + 'px'; }
 addEventListener('resize', () => requestAnimationFrame(fitMailSplit));
 addEventListener('DOMContentLoaded', () => { const c = document.querySelector('#view-correo > .card'); if (c && window.ResizeObserver) { let lastH = 0; new ResizeObserver(() => { const h = document.getElementById('mail-split')?.getBoundingClientRect().top || 0; if (h !== lastH) { lastH = h; fitMailSplit(); } }).observe(c); } });</script>
-<title>Synqalia · Mi trabajo</title>
+<title>Silaquia · Mi trabajo</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2215%22 fill=%22%23121821%22/%3E%3Cg transform=%22translate%287 7%29%22%3E%3Ccircle cx=%2221%22 cy=%2220%22 r=%229.5%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%226%22/%3E%3Cpath d=%22M30.5 20v16%22 stroke=%22%23fff%22 stroke-width=%226%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2230.5%22 cy=%2244%22 r=%223.6%22 fill=%22%235fe0cf%22/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1485,11 +1485,10 @@ html.sq-xima-on .sq-switch a.sq-x { display: block; }
   height: calc(var(--sq-bar) + env(safe-area-inset-top, 0px));
   padding: env(safe-area-inset-top, 0px) 18px 0; margin: 0; display: flex; align-items: center; gap: 16px;
   background: #0b0e13; border-bottom: 1px solid rgba(255,255,255,.08); color: #fff; letter-spacing: -.003em; -webkit-font-smoothing: antialiased; }
-.sq-logo { display: flex; align-items: center; gap: 6px; text-decoration: none; color: #fff; flex: none; }
-.sq-logo svg.mark { width: 32px; height: 32px; color: #fff; }
+.sq-logo { display: flex; align-items: center; text-decoration: none; color: #fff; flex: none; }
+.sq-logo svg.nombre { display: block; width: auto; height: 30px; }
+.sq-logo svg.mark { display: none; width: 30px; height: 30px; color: #fff; }
 .sq-logo svg.mark .mark-dot { fill: #5fe0cf; }
-.sq-logo span { font: 800 22px/1 "Manrope", system-ui, sans-serif; letter-spacing: -.02em; color: #fff; }
-.sq-logo span b { font-weight: 800; color: #5fe0cf; }
 .sq-switch-bar { margin-left: auto; width: 250px; box-sizing: border-box; }
 body.sq-has-bar { padding-top: calc(var(--sq-bar) + env(safe-area-inset-top, 0px)); }
 body.sq-has-bar:has(.login) { padding-top: 0; }
@@ -1498,8 +1497,7 @@ body:has(.login) .sq-bar { display: none; }
 @media (max-width: 699px) {
   :root { --sq-bar: 52px; }
   .sq-bar { padding-left: 14px; padding-right: 10px; gap: 10px; }
-  .sq-logo { gap: 5px; } .sq-logo svg.mark { width: 30px; height: 30px; }
-  .sq-logo span { display: none; } /* en el móvil, solo la «q» (igual en las tres zonas) */
+  .sq-logo svg.nombre { display: none; } .sq-logo svg.mark { display: block; } /* en el móvil, solo la «q» (igual en las tres zonas) */
   .sq-switch-bar { flex: 0 0 auto; width: auto; }
   .sq-switch-bar a { padding: 6px 10px; font-size: 12.5px; }
 }
@@ -1571,18 +1569,18 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <link rel="stylesheet" href="ia-saldo.css?v=20261223c">
 <link rel="stylesheet" href="inicio.css?v=20261206a">
 <link rel="manifest" href="/manifest.webmanifest">
-<script src="instalar.js?v=1"></script>
+<script src="instalar.js?v=20261224sil"></script>
 <meta name="theme-color" content="#121821">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192-r.png">
 <script>if("serviceWorker" in navigator) addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));</script>
 </head>
 <body class="sq-has-bar">
-<header class="sq-bar"><a class="sq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></a><nav class="sq-switch sq-switch-bar" aria-label="Zona de Synqalia"><a href="mi.html" aria-current="page">Mi trabajo</a><a href="./?z=equipo">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav></header>
+<header class="sq-bar"><a class="sq-logo" href="mi.html" aria-label="Silaquia"><svg class="nombre" width="92" height="30" viewBox="8.822 5.5 82.798 27" aria-hidden="true"><path fill="#ffffff" d="M16.004 24.33Q13.76 24.33 12.38 23.312Q10.999 22.295 10.702 20.436L13.76 19.974Q13.947 20.81 14.591 21.283Q15.234 21.756 16.224 21.756Q17.038 21.756 17.478 21.443Q17.918 21.129 17.918 20.568Q17.918 20.216 17.742 20.002Q17.566 19.787 16.956 19.578Q16.345 19.369 15.058 19.028Q13.606 18.654 12.737 18.192Q11.868 17.73 11.483 17.087Q11.098 16.443 11.098 15.53Q11.098 14.386 11.681 13.545Q12.264 12.703 13.326 12.247Q14.387 11.79 15.828 11.79Q17.225 11.79 18.303 12.219Q19.381 12.648 20.047 13.44Q20.712 14.232 20.866 15.31L17.808 15.86Q17.731 15.2 17.236 14.815Q16.741 14.43 15.894 14.364Q15.069 14.309 14.569 14.584Q14.068 14.859 14.068 15.376Q14.068 15.684 14.283 15.893Q14.497 16.102 15.174 16.322Q15.85 16.542 17.236 16.894Q18.589 17.246 19.409 17.714Q20.228 18.181 20.602 18.836Q20.976 19.49 20.976 20.414Q20.976 22.24 19.656 23.285Q18.336 24.33 16.004 24.33ZM23.176 24V12.12H26.168V24ZM29.248 24V7.83H32.24V24ZM38.4 24.33Q37.124 24.33 36.239 23.84Q35.353 23.351 34.897 22.532Q34.44 21.712 34.44 20.722Q34.44 19.897 34.693 19.215Q34.946 18.533 35.513 18.011Q36.079 17.488 37.036 17.136Q37.696 16.894 38.609 16.707Q39.522 16.52 40.677 16.349Q41.832 16.179 43.218 15.97L42.14 16.564Q42.14 15.508 41.634 15.013Q41.128 14.518 39.94 14.518Q39.28 14.518 38.565 14.837Q37.85 15.156 37.564 15.97L34.858 15.112Q35.309 13.638 36.552 12.714Q37.795 11.79 39.94 11.79Q41.513 11.79 42.734 12.274Q43.955 12.758 44.582 13.946Q44.934 14.606 45 15.266Q45.066 15.926 45.066 16.74V24H42.448V21.558L42.822 22.064Q41.953 23.263 40.947 23.797Q39.94 24.33 38.4 24.33ZM39.038 21.976Q39.863 21.976 40.43 21.684Q40.996 21.393 41.332 21.019Q41.667 20.645 41.788 20.392Q42.019 19.908 42.058 19.265Q42.096 18.621 42.096 18.192L42.976 18.412Q41.645 18.632 40.82 18.781Q39.995 18.929 39.489 19.05Q38.983 19.171 38.598 19.314Q38.158 19.49 37.889 19.694Q37.619 19.897 37.492 20.139Q37.366 20.381 37.366 20.678Q37.366 21.085 37.57 21.377Q37.773 21.668 38.147 21.822Q38.521 21.976 39.038 21.976Z"/><g transform="translate(42.321 8.275) scale(0.49)"><circle cx="21" cy="20" r="9.5" fill="none" stroke="#ffffff" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/><circle cx="30.5" cy="44" r="3.6" fill="#5fe0cf"/></g><circle cx="24.672" cy="9.45" r="1.85" fill="#ffffff"/><path fill="#5fe0cf" d="M65.448 24.352Q64.051 24.352 63.171 23.879Q62.291 23.406 61.802 22.68Q61.312 21.954 61.103 21.168Q60.894 20.381 60.85 19.732Q60.806 19.083 60.806 18.786V12.12H63.842V17.73Q63.842 18.137 63.886 18.77Q63.93 19.402 64.161 20.04Q64.392 20.678 64.915 21.107Q65.437 21.536 66.394 21.536Q66.779 21.536 67.219 21.415Q67.659 21.294 68.044 20.947Q68.429 20.601 68.677 19.925Q68.924 19.248 68.924 18.148L70.64 18.962Q70.64 20.37 70.068 21.602Q69.496 22.834 68.347 23.593Q67.197 24.352 65.448 24.352ZM69.298 24V20.062H68.924V12.12H71.938V24ZM74.798 24V12.12H77.79V24ZM83.95 24.33Q82.674 24.33 81.789 23.84Q80.903 23.351 80.447 22.532Q79.99 21.712 79.99 20.722Q79.99 19.897 80.243 19.215Q80.496 18.533 81.063 18.011Q81.629 17.488 82.586 17.136Q83.246 16.894 84.159 16.707Q85.072 16.52 86.227 16.349Q87.382 16.179 88.768 15.97L87.69 16.564Q87.69 15.508 87.184 15.013Q86.678 14.518 85.49 14.518Q84.83 14.518 84.115 14.837Q83.4 15.156 83.114 15.97L80.408 15.112Q80.859 13.638 82.102 12.714Q83.345 11.79 85.49 11.79Q87.063 11.79 88.284 12.274Q89.505 12.758 90.132 13.946Q90.484 14.606 90.55 15.266Q90.616 15.926 90.616 16.74V24H87.998V21.558L88.372 22.064Q87.503 23.263 86.497 23.797Q85.49 24.33 83.95 24.33ZM84.588 21.976Q85.413 21.976 85.98 21.684Q86.546 21.393 86.882 21.019Q87.217 20.645 87.338 20.392Q87.569 19.908 87.608 19.265Q87.646 18.621 87.646 18.192L88.526 18.412Q87.195 18.632 86.37 18.781Q85.545 18.929 85.039 19.05Q84.533 19.171 84.148 19.314Q83.708 19.49 83.439 19.694Q83.169 19.897 83.043 20.139Q82.916 20.381 82.916 20.678Q82.916 21.085 83.12 21.377Q83.323 21.668 83.697 21.822Q84.071 21.976 84.588 21.976Z"/><circle cx="76.294" cy="9.45" r="1.85" fill="#5fe0cf"/></svg><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg></a><nav class="sq-switch sq-switch-bar" aria-label="Zona de Silaquia"><a href="mi.html" aria-current="page">Mi trabajo</a><a href="./?z=equipo">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav></header>
 <div class="app">
   <aside class="sq-side" aria-label="Navegación">
-    <div class="sq-brand"><svg class="mark" width="36" height="36" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><div class="wordmark"><h1>Synq<span class="alia">alia</span></h1><div class="tagline">Una sola inteligencia</div></div></div>
-    <nav class="sq-switch" aria-label="Zona de Synqalia"><a href="mi.html" aria-current="page">Mi trabajo</a><a href="./?z=equipo">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav>
+    <div class="sq-brand"><div class="wordmark"><h1 aria-label="Silaquia"><!--logo-nombre--><svg class="nombre" width="92" height="30" viewBox="8.822 5.5 82.798 27" aria-hidden="true"><path fill="#ffffff" d="M16.004 24.33Q13.76 24.33 12.38 23.312Q10.999 22.295 10.702 20.436L13.76 19.974Q13.947 20.81 14.591 21.283Q15.234 21.756 16.224 21.756Q17.038 21.756 17.478 21.443Q17.918 21.129 17.918 20.568Q17.918 20.216 17.742 20.002Q17.566 19.787 16.956 19.578Q16.345 19.369 15.058 19.028Q13.606 18.654 12.737 18.192Q11.868 17.73 11.483 17.087Q11.098 16.443 11.098 15.53Q11.098 14.386 11.681 13.545Q12.264 12.703 13.326 12.247Q14.387 11.79 15.828 11.79Q17.225 11.79 18.303 12.219Q19.381 12.648 20.047 13.44Q20.712 14.232 20.866 15.31L17.808 15.86Q17.731 15.2 17.236 14.815Q16.741 14.43 15.894 14.364Q15.069 14.309 14.569 14.584Q14.068 14.859 14.068 15.376Q14.068 15.684 14.283 15.893Q14.497 16.102 15.174 16.322Q15.85 16.542 17.236 16.894Q18.589 17.246 19.409 17.714Q20.228 18.181 20.602 18.836Q20.976 19.49 20.976 20.414Q20.976 22.24 19.656 23.285Q18.336 24.33 16.004 24.33ZM23.176 24V12.12H26.168V24ZM29.248 24V7.83H32.24V24ZM38.4 24.33Q37.124 24.33 36.239 23.84Q35.353 23.351 34.897 22.532Q34.44 21.712 34.44 20.722Q34.44 19.897 34.693 19.215Q34.946 18.533 35.513 18.011Q36.079 17.488 37.036 17.136Q37.696 16.894 38.609 16.707Q39.522 16.52 40.677 16.349Q41.832 16.179 43.218 15.97L42.14 16.564Q42.14 15.508 41.634 15.013Q41.128 14.518 39.94 14.518Q39.28 14.518 38.565 14.837Q37.85 15.156 37.564 15.97L34.858 15.112Q35.309 13.638 36.552 12.714Q37.795 11.79 39.94 11.79Q41.513 11.79 42.734 12.274Q43.955 12.758 44.582 13.946Q44.934 14.606 45 15.266Q45.066 15.926 45.066 16.74V24H42.448V21.558L42.822 22.064Q41.953 23.263 40.947 23.797Q39.94 24.33 38.4 24.33ZM39.038 21.976Q39.863 21.976 40.43 21.684Q40.996 21.393 41.332 21.019Q41.667 20.645 41.788 20.392Q42.019 19.908 42.058 19.265Q42.096 18.621 42.096 18.192L42.976 18.412Q41.645 18.632 40.82 18.781Q39.995 18.929 39.489 19.05Q38.983 19.171 38.598 19.314Q38.158 19.49 37.889 19.694Q37.619 19.897 37.492 20.139Q37.366 20.381 37.366 20.678Q37.366 21.085 37.57 21.377Q37.773 21.668 38.147 21.822Q38.521 21.976 39.038 21.976Z"/><g transform="translate(42.321 8.275) scale(0.49)"><circle cx="21" cy="20" r="9.5" fill="none" stroke="#ffffff" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/><circle cx="30.5" cy="44" r="3.6" fill="#5fe0cf"/></g><circle cx="24.672" cy="9.45" r="1.85" fill="#ffffff"/><path fill="#5fe0cf" d="M65.448 24.352Q64.051 24.352 63.171 23.879Q62.291 23.406 61.802 22.68Q61.312 21.954 61.103 21.168Q60.894 20.381 60.85 19.732Q60.806 19.083 60.806 18.786V12.12H63.842V17.73Q63.842 18.137 63.886 18.77Q63.93 19.402 64.161 20.04Q64.392 20.678 64.915 21.107Q65.437 21.536 66.394 21.536Q66.779 21.536 67.219 21.415Q67.659 21.294 68.044 20.947Q68.429 20.601 68.677 19.925Q68.924 19.248 68.924 18.148L70.64 18.962Q70.64 20.37 70.068 21.602Q69.496 22.834 68.347 23.593Q67.197 24.352 65.448 24.352ZM69.298 24V20.062H68.924V12.12H71.938V24ZM74.798 24V12.12H77.79V24ZM83.95 24.33Q82.674 24.33 81.789 23.84Q80.903 23.351 80.447 22.532Q79.99 21.712 79.99 20.722Q79.99 19.897 80.243 19.215Q80.496 18.533 81.063 18.011Q81.629 17.488 82.586 17.136Q83.246 16.894 84.159 16.707Q85.072 16.52 86.227 16.349Q87.382 16.179 88.768 15.97L87.69 16.564Q87.69 15.508 87.184 15.013Q86.678 14.518 85.49 14.518Q84.83 14.518 84.115 14.837Q83.4 15.156 83.114 15.97L80.408 15.112Q80.859 13.638 82.102 12.714Q83.345 11.79 85.49 11.79Q87.063 11.79 88.284 12.274Q89.505 12.758 90.132 13.946Q90.484 14.606 90.55 15.266Q90.616 15.926 90.616 16.74V24H87.998V21.558L88.372 22.064Q87.503 23.263 86.497 23.797Q85.49 24.33 83.95 24.33ZM84.588 21.976Q85.413 21.976 85.98 21.684Q86.546 21.393 86.882 21.019Q87.217 20.645 87.338 20.392Q87.569 19.908 87.608 19.265Q87.646 18.621 87.646 18.192L88.526 18.412Q87.195 18.632 86.37 18.781Q85.545 18.929 85.039 19.05Q84.533 19.171 84.148 19.314Q83.708 19.49 83.439 19.694Q83.169 19.897 83.043 20.139Q82.916 20.381 82.916 20.678Q82.916 21.085 83.12 21.377Q83.323 21.668 83.697 21.822Q84.071 21.976 84.588 21.976Z"/><circle cx="76.294" cy="9.45" r="1.85" fill="#5fe0cf"/></svg><!--/logo-nombre--></h1><div class="tagline">Una sola inteligencia</div></div></div>
+    <nav class="sq-switch" aria-label="Zona de Silaquia"><a href="mi.html" aria-current="page">Mi trabajo</a><a href="./?z=equipo">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav>
     <div class="sq-sec"><span>Mi trabajo</span><button type="button" class="sq-collapse" id="sq-collapse" aria-label="Recoger el menú" title="Recoger el menú">«</button></div>
     <nav class="tabs" role="tablist" aria-label="Secciones">
     <button role="tab" id="tab-hoy" data-view="hoy" aria-selected="true"><span class="ti" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 10.5 12 4l8.5 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-4v-6h-6v6H5A1.5 1.5 0 0 1 3.5 19z"/></svg></span><span class="tlab">Inicio</span></button>
@@ -1599,7 +1597,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     <button type="button" id="tab-mas" class="tab-mas" aria-haspopup="true" aria-expanded="false" aria-controls="sq-more"><span class="ti" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg></span><span class="tlab">Más</span><span class="odot" id="dot-mas" hidden></span><span class="count" id="count-mas"></span></button>
     </nav>
     <button type="button" class="ms-side ms-trigger" id="ms-side" title="Conectar tu correo, agenda y Teams"><span class="dot"></span><span class="ms-lab">Conectar Microsoft 365</span></button>
-    <button type="button" class="sq-inst sq-inst-side" title="Instalar Synqalia en este equipo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15"/></svg><span>Instalar Synqalia</span></button>
+    <button type="button" class="sq-inst sq-inst-side" title="Instalar Silaquia en este equipo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15"/></svg><span>Instalar Silaquia</span></button>
     <div class="sq-me" id="sq-me"></div>
   </aside>
   <div class="sq-more" id="sq-more" hidden>
@@ -1612,13 +1610,12 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       <button type="button" role="menuitem" data-go="asistente">Asistente</button>
       <button type="button" role="menuitem" data-go="ia">IA y saldo</button>
       <button type="button" role="menuitem" class="ms-more ms-trigger" id="ms-more"><span class="dot"></span><span class="ms-lab">Conectar Microsoft 365</span></button>
-      <button type="button" role="menuitem" class="sq-inst">Instalar Synqalia</button>
+      <button type="button" role="menuitem" class="sq-inst">Instalar Silaquia</button>
     </div>
   </div>
   <header class="top">
     <div class="brand">
-      <svg class="mark" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg>
-      <div class="wordmark"><h1>Synq<span class="alia">alia</span></h1><div class="tagline">Tu trabajo, una sola inteligencia</div></div><nav class="sq-switch sq-switch-m" aria-label="Zona de Synqalia"><a href="mi.html" aria-current="page">Mi trabajo</a><a href="./?z=equipo">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav><button type="button" class="ms-link" id="ms-link" title="Microsoft 365"><span class="dot"></span><span id="ms-label">Microsoft 365</span></button>
+      <div class="wordmark"><h1 aria-label="Silaquia"><!--logo-nombre--><svg class="nombre" width="92" height="30" viewBox="8.822 5.5 82.798 27" aria-hidden="true"><path fill="#ffffff" d="M16.004 24.33Q13.76 24.33 12.38 23.312Q10.999 22.295 10.702 20.436L13.76 19.974Q13.947 20.81 14.591 21.283Q15.234 21.756 16.224 21.756Q17.038 21.756 17.478 21.443Q17.918 21.129 17.918 20.568Q17.918 20.216 17.742 20.002Q17.566 19.787 16.956 19.578Q16.345 19.369 15.058 19.028Q13.606 18.654 12.737 18.192Q11.868 17.73 11.483 17.087Q11.098 16.443 11.098 15.53Q11.098 14.386 11.681 13.545Q12.264 12.703 13.326 12.247Q14.387 11.79 15.828 11.79Q17.225 11.79 18.303 12.219Q19.381 12.648 20.047 13.44Q20.712 14.232 20.866 15.31L17.808 15.86Q17.731 15.2 17.236 14.815Q16.741 14.43 15.894 14.364Q15.069 14.309 14.569 14.584Q14.068 14.859 14.068 15.376Q14.068 15.684 14.283 15.893Q14.497 16.102 15.174 16.322Q15.85 16.542 17.236 16.894Q18.589 17.246 19.409 17.714Q20.228 18.181 20.602 18.836Q20.976 19.49 20.976 20.414Q20.976 22.24 19.656 23.285Q18.336 24.33 16.004 24.33ZM23.176 24V12.12H26.168V24ZM29.248 24V7.83H32.24V24ZM38.4 24.33Q37.124 24.33 36.239 23.84Q35.353 23.351 34.897 22.532Q34.44 21.712 34.44 20.722Q34.44 19.897 34.693 19.215Q34.946 18.533 35.513 18.011Q36.079 17.488 37.036 17.136Q37.696 16.894 38.609 16.707Q39.522 16.52 40.677 16.349Q41.832 16.179 43.218 15.97L42.14 16.564Q42.14 15.508 41.634 15.013Q41.128 14.518 39.94 14.518Q39.28 14.518 38.565 14.837Q37.85 15.156 37.564 15.97L34.858 15.112Q35.309 13.638 36.552 12.714Q37.795 11.79 39.94 11.79Q41.513 11.79 42.734 12.274Q43.955 12.758 44.582 13.946Q44.934 14.606 45 15.266Q45.066 15.926 45.066 16.74V24H42.448V21.558L42.822 22.064Q41.953 23.263 40.947 23.797Q39.94 24.33 38.4 24.33ZM39.038 21.976Q39.863 21.976 40.43 21.684Q40.996 21.393 41.332 21.019Q41.667 20.645 41.788 20.392Q42.019 19.908 42.058 19.265Q42.096 18.621 42.096 18.192L42.976 18.412Q41.645 18.632 40.82 18.781Q39.995 18.929 39.489 19.05Q38.983 19.171 38.598 19.314Q38.158 19.49 37.889 19.694Q37.619 19.897 37.492 20.139Q37.366 20.381 37.366 20.678Q37.366 21.085 37.57 21.377Q37.773 21.668 38.147 21.822Q38.521 21.976 39.038 21.976Z"/><g transform="translate(42.321 8.275) scale(0.49)"><circle cx="21" cy="20" r="9.5" fill="none" stroke="#ffffff" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/><circle cx="30.5" cy="44" r="3.6" fill="#5fe0cf"/></g><circle cx="24.672" cy="9.45" r="1.85" fill="#ffffff"/><path fill="#5fe0cf" d="M65.448 24.352Q64.051 24.352 63.171 23.879Q62.291 23.406 61.802 22.68Q61.312 21.954 61.103 21.168Q60.894 20.381 60.85 19.732Q60.806 19.083 60.806 18.786V12.12H63.842V17.73Q63.842 18.137 63.886 18.77Q63.93 19.402 64.161 20.04Q64.392 20.678 64.915 21.107Q65.437 21.536 66.394 21.536Q66.779 21.536 67.219 21.415Q67.659 21.294 68.044 20.947Q68.429 20.601 68.677 19.925Q68.924 19.248 68.924 18.148L70.64 18.962Q70.64 20.37 70.068 21.602Q69.496 22.834 68.347 23.593Q67.197 24.352 65.448 24.352ZM69.298 24V20.062H68.924V12.12H71.938V24ZM74.798 24V12.12H77.79V24ZM83.95 24.33Q82.674 24.33 81.789 23.84Q80.903 23.351 80.447 22.532Q79.99 21.712 79.99 20.722Q79.99 19.897 80.243 19.215Q80.496 18.533 81.063 18.011Q81.629 17.488 82.586 17.136Q83.246 16.894 84.159 16.707Q85.072 16.52 86.227 16.349Q87.382 16.179 88.768 15.97L87.69 16.564Q87.69 15.508 87.184 15.013Q86.678 14.518 85.49 14.518Q84.83 14.518 84.115 14.837Q83.4 15.156 83.114 15.97L80.408 15.112Q80.859 13.638 82.102 12.714Q83.345 11.79 85.49 11.79Q87.063 11.79 88.284 12.274Q89.505 12.758 90.132 13.946Q90.484 14.606 90.55 15.266Q90.616 15.926 90.616 16.74V24H87.998V21.558L88.372 22.064Q87.503 23.263 86.497 23.797Q85.49 24.33 83.95 24.33ZM84.588 21.976Q85.413 21.976 85.98 21.684Q86.546 21.393 86.882 21.019Q87.217 20.645 87.338 20.392Q87.569 19.908 87.608 19.265Q87.646 18.621 87.646 18.192L88.526 18.412Q87.195 18.632 86.37 18.781Q85.545 18.929 85.039 19.05Q84.533 19.171 84.148 19.314Q83.708 19.49 83.439 19.694Q83.169 19.897 83.043 20.139Q82.916 20.381 82.916 20.678Q82.916 21.085 83.12 21.377Q83.323 21.668 83.697 21.822Q84.071 21.976 84.588 21.976Z"/><circle cx="76.294" cy="9.45" r="1.85" fill="#5fe0cf"/></svg><!--/logo-nombre--></h1><div class="tagline">Tu trabajo, una sola inteligencia</div></div><nav class="sq-switch sq-switch-m" aria-label="Zona de Silaquia"><a href="mi.html" aria-current="page">Mi trabajo</a><a href="./?z=equipo">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav><button type="button" class="ms-link" id="ms-link" title="Microsoft 365"><span class="dot"></span><span id="ms-label">Microsoft 365</span></button>
     </div>
     <div class="vt"><h2 id="view-title">Inicio</h2></div>
     <div class="date"><div class="date-row"><div id="today-label"></div><button type="button" id="btn-refresh" class="refresh-btn" title="Actualizar ahora" aria-label="Actualizar ahora"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 5.2A5.6 5.6 0 1 0 13.6 9"/><path d="M13.6 2.4v3h-3"/></svg></button></div><div id="sync-label" class="status">Conectando…</div><div id="olk-label" class="olk"></div></div>
@@ -1812,7 +1809,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   <main id="view-ia" class="view" hidden></main>
 </div>
 
-<script src="acceso.js?v=4"></script>
+<script src="acceso.js?v=20261224sil"></script>
 <script>
 /* Synqalia · capa de plataforma para «Mi trabajo».
    Ofrece la misma interfaz que usaba el artifact (claude.use('db' | 'assets' | 'dictation' | 'downloads' | 'sample'))
@@ -1969,7 +1966,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   /* ---------- descargas ---------- */
   const downloads = {
     async save({ filename, data }) {
-      const A = await import('./archivos.js?v=2'); if (!(await A.puedeExportar('mi', filename || 'Mi espacio'))) return;
+      const A = await import('./archivos.js?v=20261224sil'); if (!(await A.puedeExportar('mi', filename || 'Mi espacio'))) return;
       const blob = data instanceof Blob ? data : new Blob([data]);
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename || 'archivo';
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -2041,7 +2038,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       if (error || !data || data.error) {
         const code = (data && data.code) || 'ia';
         // 28/11: el Motor IA ya devuelve el motivo redactado en «error»; este mapa es solo por si llega sin texto
-        const MSG = {tope: 'Tu empresa ha llegado al límite de gasto de IA de este mes. Habla con el administrador de tu empresa.', sin_plan: 'Tu empresa no tiene un plan de IA activo.', no_autorizado: 'Tu usuario no tiene acceso a la IA de Synqalia.', servicio_no_disponible: 'La IA de Synqalia no está disponible ahora mismo. Vuelve a probar más tarde.', configuracion: 'La IA de Synqalia no está bien configurada.', demasiadas_peticiones: 'Demasiadas peticiones seguidas a la IA. Espera un momento y vuelve a probar.', saturada: 'La IA está saturada en este momento. Vuelve a probar en un minuto.', modelo: 'El modelo de IA configurado no está disponible.', formato: 'La IA ha contestado algo que no he podido leer. Vuelve a probar.'};
+        const MSG = {tope: 'Tu empresa ha llegado al límite de gasto de IA de este mes. Habla con el administrador de tu empresa.', sin_plan: 'Tu empresa no tiene un plan de IA activo.', no_autorizado: 'Tu usuario no tiene acceso a la IA de Silaquia.', servicio_no_disponible: 'La IA de Silaquia no está disponible ahora mismo. Vuelve a probar más tarde.', configuracion: 'La IA de Silaquia no está bien configurada.', demasiadas_peticiones: 'Demasiadas peticiones seguidas a la IA. Espera un momento y vuelve a probar.', saturada: 'La IA está saturada en este momento. Vuelve a probar en un minuto.', modelo: 'El modelo de IA configurado no está disponible.', formato: 'La IA ha contestado algo que no he podido leer. Vuelve a probar.'};
         const err = new Error((data && data.code && data.error) || MSG[code] || ('La IA no ha respondido: ' + ((data && data.error) || (error && error.message) || 'sin detalle')));
         err.code = code; err.detail = data && data.error; throw err;
       }
@@ -2101,7 +2098,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 
   const PRIO = {Mega: -1, Alta: 0, Media: 1, Baja: 2};
   const state = {taskMode: (() => { try { return localStorage.getItem('sq-tk-mode') || 'lista'; } catch (e) { return 'lista'; } })(), tkSort: (() => { try { return JSON.parse(localStorage.getItem('sq-tk-sort')) || {k: 'vence', dir: 1}; } catch (e) { return {k: 'vence', dir: 1}; } })(), tkExp: null, taskG: 'persona', taskQ: '', taskP: '', editTask: null, editDraft: null, progTask: null, progDraft: {}, taskW: 'mia', taskPr: '', mailGroup: false, mailP: '', mailSort: 'fecha', tasks: [], mails: [], replies: {}, brief: null, view: 'hoy', taskF: 'hoy', empF: '', mailC: 'todos', mailQ: '', proposals: [], openReply: null, drafts: {}, asks: {}, autoSum: {}, summaries: {}, decisions: {}, agenda: {}, agendaDay: null, autoDraft: {}, team: [], catchups: [], cuSel: null, cuOpen: null, cuDraft: {}, cuSugg: {}, cuPrep: {}, cuHist: {}, members: []};
-  const RLABEL = {borrador: 'Borrador en Synqalia', lista: 'En cola → Borradores de Outlook', cola_borrador: 'En cola → Borradores de Outlook', en_outlook: 'En Borradores de Outlook', enviando: 'Enviando…', enviada: 'Enviada', error: 'Revisar'};
+  const RLABEL = {borrador: 'Borrador en Silaquia', lista: 'En cola → Borradores de Outlook', cola_borrador: 'En cola → Borradores de Outlook', en_outlook: 'En Borradores de Outlook', enviando: 'Enviando…', enviada: 'Enviada', error: 'Revisar'};
   let db = null, sample = null, assets = null;
 
   // ---------- vistas ----------
@@ -2377,7 +2374,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
         const goMail = () => openMailInApp(src, t);
         mailAct = {fn: goMail};
         if (!compact) {
-          const lk = chip('link', 'mail', 'Abrir correo', 'button'); lk.type = 'button'; lk.title = 'Abrir en Synqalia el correo de ' + personaDe(src.de) + ': «' + (src.asunto || '') + '»';
+          const lk = chip('link', 'mail', 'Abrir correo', 'button'); lk.type = 'button'; lk.title = 'Abrir en Silaquia el correo de ' + personaDe(src.de) + ': «' + (src.asunto || '') + '»';
           lk.addEventListener('click', goMail);
           meta.appendChild(lk);
         }
@@ -2718,7 +2715,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     const a = el('button', 'ts-mail te-mail'); a.type = 'button';
     a.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m4 7 8 6 8-6"/></svg>';
     a.appendChild(el('span', null, 'Abrir correo'));
-    a.title = 'Abrir en Synqalia el correo de ' + personaDe(src.de) + ': «' + (src.asunto || '') + '»';
+    a.title = 'Abrir en Silaquia el correo de ' + personaDe(src.de) + ': «' + (src.asunto || '') + '»';
     a.addEventListener('click', () => openMailInApp(src, t));
     return a;
   }
@@ -3046,7 +3043,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     let aviso = '';
     if (!to && (p.asignar === true || (!sample && /\basign/i.test(raw))) && persona) {
       to = memberFor(persona);
-      if (!to) aviso = firstName(persona) + ' aún no tiene Synqalia: la guardo en tu lista con ' + firstName(persona) + ' (no se le ha enviado).';
+      if (!to) aviso = firstName(persona) + ' aún no tiene Silaquia: la guardo en tu lista con ' + firstName(persona) + ' (no se le ha enviado).';
     }
     if (to) persona = to.name;
     const data = {titulo: p.titulo, persona, empresa: $('#tf-empresa').value || p.empresa || 'Provalliance', prioridad: $('#tf-prio').value || p.prioridad || 'Media', vence: state.tfNoDate ? null : ($('#tf-vence').value || p.vence || null), origen: 'manual', detalle: p.titulo !== raw ? 'Nota original: ' + raw : ''};
@@ -3056,7 +3053,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       st.textContent = 'Enviándosela a ' + firstName(to.name) + '…';
       const res = await sendAssigned(ok, to, data);
       if (!res.ok) aviso = 'No se ha podido enviar a ' + firstName(to.name) + ' (' + res.error + '). Queda en tu lista; prueba otra vez desde «Editar».';
-      else aviso = res.pendiente ? firstName(to.name) + ' la verá en su Synqalia la primera vez que entre.' : '';
+      else aviso = res.pendiente ? firstName(to.name) + ' la verá en su Silaquia la primera vez que entre.' : '';
     }
     btn.disabled = false;
     if (ok) { st.textContent = TF_HELP; ntOpen(false); $('#nt-saved').textContent = (to && !aviso.startsWith('No se') ? 'Asignada a ' + to.name + ': «' + p.titulo + '».' : 'Guardada: «' + p.titulo + '»' + (persona ? ' · ' + persona : '') + '.') + (aviso ? ' ' + aviso : ''); ['#tf-titulo', '#tf-vence', '#tf-persona'].forEach((q) => { $(q).value = ''; }); state.tfNoDate = false; tfWhenPaint(); $('#tf-empresa').value = ''; $('#tf-prio').value = ''; $('#tf-asig').value = ''; }
@@ -4167,7 +4164,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
         field.value = base + f + (f && it ? ' ' : '') + it; if (onChange) onChange(field.value);
       };
       rec.onend = () => { if (!rec) return; rec = null; micActivos.delete(stop); field.value = field.value.replace(/\s+$/, ''); if (onChange) onChange(field.value); reset(); };
-      rec.onerror = (e) => { if (e.error === 'not-allowed') setSync('Sin permiso de micrófono para Synqalia.', true); };
+      rec.onerror = (e) => { if (e.error === 'not-allowed') setSync('Sin permiso de micrófono para Silaquia.', true); };
       try { rec.start(); micActivos.add(stop); b.classList.add('on'); b.textContent = '■ Parar'; } catch (e) { rec = null; }
     });
     return b;
@@ -4584,7 +4581,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       }
       if (direct) box.appendChild(ccRow);
       bar.appendChild(btns); box.appendChild(bar); box.appendChild(review);
-      if (r.estado === 'lista' || r.estado === 'cola_borrador') { const n = el('div', 'bar'); n.appendChild(el('span', 'note', 'En cola: Synqalia la dejará en tus Borradores de Outlook, dentro de su hilo. Si la cambias, vuelve a pulsar «Enviar a Borradores de Outlook».')); const sb = el('button', 'btn', 'Ya la he enviado'); sb.type = 'button'; sb.addEventListener('click', () => markSent(m)); n.appendChild(sb); box.appendChild(n); }
+      if (r.estado === 'lista' || r.estado === 'cola_borrador') { const n = el('div', 'bar'); n.appendChild(el('span', 'note', 'En cola: Silaquia la dejará en tus Borradores de Outlook, dentro de su hilo. Si la cambias, vuelve a pulsar «Enviar a Borradores de Outlook».')); const sb = el('button', 'btn', 'Ya la he enviado'); sb.type = 'button'; sb.addEventListener('click', () => markSent(m)); n.appendChild(sb); box.appendChild(n); }
       tLbl = el('div', 'section-label', 'Pasar a tarea'); box.appendChild(tLbl);
       tSug = taskSuggester(m, setStatus); box.appendChild(tSug);
       if (r.estado === 'error' && r.nota) { const n = el('p', 'status err', r.nota); box.appendChild(n); }
@@ -5060,7 +5057,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     }
     if (q) rows = rows.filter((m) => (m.de + ' ' + m.asunto + ' ' + m.accion).toLowerCase().includes(q));
     if (state.mailC !== 'respuestas') rows.sort(sortMails);
-    if (!rows.length) list.appendChild(el('div', 'empty', state.mailC === 'respuestas' ? 'Aún no has enviado nada desde Synqalia.' : state.mailC === 'pospuestos' ? 'No tienes correos programados para otro día.' : 'Nada pendiente en esta categoría.'));
+    if (!rows.length) list.appendChild(el('div', 'empty', state.mailC === 'respuestas' ? 'Aún no has enviado nada desde Silaquia.' : state.mailC === 'pospuestos' ? 'No tienes correos programados para otro día.' : 'Nada pendiente en esta categoría.'));
     if (state.mailGroup && (state.mailC === 'mias' || state.mailC === 'urgente' || state.mailC === 'decision' || state.mailC === 'general' || state.mailC === 'todos')) {
       const groups = new Map();
       rows.forEach((m) => { const k = personaDe(m.de); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(m); });
@@ -5577,7 +5574,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     if (sample) {
       try {
         const people = knownPeople();
-        const out = await sample.json('Eres el secretario de ' + (inMyName() || 'la persona usuaria') + ' en Synqalia. Hoy es ' + todayISO + ' (' + fmtLong.format(now) + '). Separa lo que ha dictado o escrito en piezas. ' +
+        const out = await sample.json('Eres el secretario de ' + (inMyName() || 'la persona usuaria') + ' en Silaquia. Hoy es ' + todayISO + ' (' + fmtLong.format(now) + '). Separa lo que ha dictado o escrito en piezas. ' +
           (IN.kind === 'tarea' ? 'TODO son tareas (tipo "tarea"). ' : 'Cada pieza es una "tarea" (algo que hacer o que encarga a otra persona, una llamada, un recordatorio con fecha) o una "nota" (idea, pensamiento o algo que quiere guardar sin acción). ') +
           'Devuelve SOLO JSON {"items":[{"tipo":"tarea"|"nota","titulo":"verbo en infinitivo + objeto para tareas (máx. 90 caracteres, primera letra en mayúscula); para notas, un título corto","texto":"para notas: el texto completo y bien escrito; para tareas: \\"\\"","persona":"nombre de la otra persona (nunca la persona usuaria) o null","asignar":true si pide asignar o encargar la tarea a esa persona («asigna a», «que X haga», «encárgale», «que X me mande»…), si no false,"empresa":"Provalliance","NEUPAREDIS","MSH","MIG" o "Personal","prioridad":"Mega" si dice mega o muy importante, "Alta" si urgente/hoy, "Baja" si cuando pueda, si no "Media","vence":"YYYY-MM-DD" si da o implica fecha (mañana, el viernes…) o null}]}. ' +
           'Si la tarea se asigna, el título es lo que tiene que hacer esa persona. Si una persona coincide con alguien de esta lista, usa exactamente ese nombre: ' + people.slice(0, 120).join(', ') + '.\n\nTEXTO: ' + raw);
@@ -5606,7 +5603,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       const bits = [];
       if (x.tipo === 'tarea') {
         const to = x.persona && !isMe(x.persona) ? memberFor(x.persona) : null;
-        if (x.asignar && x.persona) bits.push(to ? 'Asignada a ' + to.name + ' · quedará en «Esperando a otros»' : 'Con ' + x.persona + ' (aún no tiene Synqalia: queda en tu lista)');
+        if (x.asignar && x.persona) bits.push(to ? 'Asignada a ' + to.name + ' · quedará en «Esperando a otros»' : 'Con ' + x.persona + ' (aún no tiene Silaquia: queda en tu lista)');
         else if (x.persona) bits.push('Con ' + x.persona);
         bits.push(x.vence ? dueLabel(x.vence) || x.vence : 'sin fecha');
         if (x.prioridad && x.prioridad !== 'Media' && x.prioridad !== 'Mega' && !IN.mega) bits.push('prioridad ' + x.prioridad.toLowerCase());
@@ -5704,7 +5701,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     },
     async asignar(a) {
       const to = state.members.find((m) => String(m.email || '').toLowerCase() === String(a.para.email || '').toLowerCase());
-      if (!to) throw new Error((a.para.nombre || 'esa persona') + ' no usa Synqalia');
+      if (!to) throw new Error((a.para.nombre || 'esa persona') + ' no usa Silaquia');
       const data = {titulo: a.titulo, persona: to.name, empresa: 'Provalliance', prioridad: a.prioridad || 'Media', vence: a.vence || null, origen: 'voz', espera: 'tercero',
         extra: {esperaA: to.name, asignadaA: {email: to.email, nombre: to.name, fecha: new Date().toISOString()}}};
       const id = await addTask(data); if (!id) throw new Error('no se ha podido guardar');
@@ -6878,7 +6875,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       if (st !== 'idle' && !DICT.tick) DICT.tick = setInterval(recPaint, 1000);
       if (st === 'idle') {
         clearInterval(DICT.tick); DICT.tick = null; DICT.t0 = 0;
-        const msg = {viewer_stopped: 'Grabación parada.', hidden: 'La grabación se ha parado al salir de la pestaña. Pulsa «Grabar» para seguir.', time_limit: 'Llevas 60 minutos: pulsa «Grabar» otra vez para seguir.', not_granted: 'No hay permiso para el micrófono. Puedes activarlo en el menú de permisos de Synqalia.', unavailable: 'La transcripción no está disponible en este navegador o cuenta.', rate_limited: 'Demasiadas transcripciones a la vez; prueba en unos segundos.', upstream_error: 'Ha fallado el micrófono o la transcripción. Vuelve a pulsar «Grabar».'}[reason];
+        const msg = {viewer_stopped: 'Grabación parada.', hidden: 'La grabación se ha parado al salir de la pestaña. Pulsa «Grabar» para seguir.', time_limit: 'Llevas 60 minutos: pulsa «Grabar» otra vez para seguir.', not_granted: 'No hay permiso para el micrófono. Puedes activarlo en el menú de permisos de Silaquia.', unavailable: 'La transcripción no está disponible en este navegador o cuenta.', rate_limited: 'Demasiadas transcripciones a la vez; prueba en unos segundos.', upstream_error: 'Ha fallado el micrófono o la transcripción. Vuelve a pulsar «Grabar».'}[reason];
         if (msg) setSync(msg, reason !== 'viewer_stopped');
       }
       recPaint();
@@ -6895,7 +6892,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
       if (mine && DICT.state !== 'idle') { dict.stop().catch(() => {}); return; }
       DICT.target = {id, pre, started: false, mo: pre === 'mt' && state.mtOpen && state.mtOpen.id === id ? state.mtOpen : null};
       const pr = dict.start(); recPaint();
-      pr.catch((e) => { const c = e && e.code; if (c === 'unavailable') { setSync('La transcripción no está disponible en este navegador o cuenta.', true); recPaint(); return; } if (c && c !== 'stopped') setSync(c === 'not_granted' ? 'Sin permiso de micrófono: actívalo en el menú de permisos de Synqalia.' : c === 'dismissed' ? 'No se ha empezado a grabar.' : 'No se ha podido empezar a grabar.', true); recPaint(); });
+      pr.catch((e) => { const c = e && e.code; if (c === 'unavailable') { setSync('La transcripción no está disponible en este navegador o cuenta.', true); recPaint(); return; } if (c && c !== 'stopped') setSync(c === 'not_granted' ? 'Sin permiso de micrófono: actívalo en el menú de permisos de Silaquia.' : c === 'dismissed' ? 'No se ha empezado a grabar.' : 'No se ha podido empezar a grabar.', true); recPaint(); });
     });
     setTimeout(recPaint, 0);
     return b;
@@ -6936,7 +6933,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     if (direct) { ol.className = 'btn ghost'; ol.textContent = 'Outlook ↗'; [regen, cp, ol, snd].forEach((b) => bb.appendChild(b)); }
     else [regen, cp, ml, ol].forEach((b) => bb.appendChild(b));
     body.appendChild(bb);
-    body.appendChild(el('p', 'note', direct ? 'Al pulsar «Enviar» sale desde tu cuenta de Outlook con tu firma (queda en Elementos enviados). Separa varios destinatarios con «;».' : 'Synqalia no envía nada: el correo se abre en Outlook para que lo revises y lo envíes tú.'));
+    body.appendChild(el('p', 'note', direct ? 'Al pulsar «Enviar» sale desde tu cuenta de Outlook con tu firma (queda en Elementos enviados). Separa varios destinatarios con «;».' : 'Silaquia no envía nada: el correo se abre en Outlook para que lo revises y lo envíes tú.'));
     snd.addEventListener('click', async () => {
       st.classList.remove('err');
       if (!/@/.test(to.value)) { st.classList.add('err'); st.textContent = 'Pon al menos un destinatario en «Para».'; to.focus(); return; }
@@ -7084,7 +7081,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     claude.use('dictation').then((ns) => { if (ns) dictInit(ns); }).catch(() => {});
     assets = await claude.use('assets').catch(() => null);
     db = await claude.use('db').catch(() => null);
-    if (!db) { setSync('Inicia sesión en Synqalia para ver tus datos.', true); return; }
+    if (!db) { setSync('Inicia sesión en Silaquia para ver tus datos.', true); return; }
     loadMembers();
     let pending = 8;
     const timer = setTimeout(() => setSync('Tus datos tardan en llegar. Comprueba la conexión.', true), 10000);
@@ -7184,7 +7181,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     { const sh = document.getElementById('sq-more'); if (sh && !sh.hidden) { sh.hidden = true; document.getElementById('tab-mas')?.setAttribute('aria-expanded', 'false'); } }
     if (!st) await refresh();
     if (!st.connected) {
-      const d = pop(`<h4>Conectar con Microsoft 365</h4><p>Synqalia leerá tu correo, tu agenda y tus chats de Teams cada pocos minutos, sin depender de tu ordenador. También podrá dejar tus respuestas como <b>borradores</b> en Outlook (nunca envía nada por ti).</p><p>Microsoft te pedirá aceptar estos permisos con tu cuenta de Provalliance.</p><div class="row"><button class="pri" data-a="go">Conectar</button><button data-a="x">Ahora no</button></div>`);
+      const d = pop(`<h4>Conectar con Microsoft 365</h4><p>Silaquia leerá tu correo, tu agenda y tus chats de Teams cada pocos minutos, sin depender de tu ordenador. También podrá dejar tus respuestas como <b>borradores</b> en Outlook (nunca envía nada por ti).</p><p>Microsoft te pedirá aceptar estos permisos con tu cuenta de Provalliance.</p><div class="row"><button class="pri" data-a="go">Conectar</button><button data-a="x">Ahora no</button></div>`);
       d.querySelector('[data-a=go]').onclick = connect; d.querySelector('[data-a=x]').onclick = () => d.remove();
       return;
     }
@@ -7193,7 +7190,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
     const d = pop(`<h4>Microsoft 365 conectado</h4><p>Cuenta: <b>${st.upn}</b><br>Última sincronización: <b>${hora(st.last_ok)}</b>${typeof c === 'object' && c.nuevos != null ? `<br>Última pasada: ${c.nuevos} correos nuevos, ${c.actualizados || 0} actualizados` : ''}</p>${st.last_error ? `<p style="color:#b45309">Aviso: ${String(st.last_error).replace(/</g,'&lt;').slice(0,300)}</p>` : ''}<p>Se actualiza sola cada 10 minutos.</p><div class="row"><button class="pri" data-a="sync">Sincronizar ahora</button><button data-a="re">Volver a conectar</button><button data-a="off">Desconectar</button></div>`);
     d.querySelector('[data-a=sync]').onclick = async (e) => { e.target.disabled = true; e.target.textContent = 'Sincronizando…'; try { const r = await call('sync'); await refresh(); d.remove(); if (r.error) alert('Error: ' + r.error); } catch (er) { alert(er.message); e.target.disabled = false; e.target.textContent = 'Sincronizar ahora'; } };
     d.querySelector('[data-a=re]').onclick = connect;
-    d.querySelector('[data-a=off]').onclick = async () => { if (!confirm('¿Desconectar Microsoft 365? Synqalia dejará de actualizar tu correo, agenda y Teams.')) return; await call('disconnect'); await refresh(); d.remove(); };
+    d.querySelector('[data-a=off]').onclick = async () => { if (!confirm('¿Desconectar Microsoft 365? Silaquia dejará de actualizar tu correo, agenda y Teams.')) return; await call('disconnect'); await refresh(); d.remove(); };
   };
   trig.forEach((b) => b.addEventListener('click', onTrig));
   // vuelta de Microsoft
@@ -7211,27 +7208,27 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 })();
 </script>
 <script src="notas.js?v=20261222v" defer></script>
-<script src="lista.js?v=20261119f" defer></script>
-<script src="graph-live.js?v=20261125a" defer></script>
-<script src="aviso-reunion.js?v=20261130a" defer></script>
-<script src="nueva-reunion.js?v=20261202a" defer></script>
-<script src="plaud.js?v=20261127a" defer></script>
+<script src="lista.js?v=20261224sil" defer></script>
+<script src="graph-live.js?v=20261224sil" defer></script>
+<script src="aviso-reunion.js?v=20261224sil" defer></script>
+<script src="nueva-reunion.js?v=20261224sil" defer></script>
+<script src="plaud.js?v=20261224sil" defer></script>
 <script src="chat-storage.js?v=1" defer></script>
-<script src="mensajes.js?v=20261204c" defer></script>
-<script src="llamada.js?v=20261221a" defer></script>
+<script src="mensajes.js?v=20261224sil" defer></script>
+<script src="llamada.js?v=20261224sil" defer></script>
 <script src="correo.js?v=20261124a" defer></script>
 <script src="firma.js?v=20261202c" defer></script>
 <script src="firma-storage.js?v=20261202a" defer></script>
-<script src="buzon.js?v=20261203a2" defer></script>
+<script src="buzon.js?v=20261224sil" defer></script>
 <script src="sesion.js?v=20261207a" defer></script>
-<script src="asistente.js?v=20261207b" defer></script>
-<script src="ia-saldo.js?v=20261223c" defer></script>
-<script src="voz.js?v=20261206a" defer></script>
+<script src="asistente.js?v=20261224sil" defer></script>
+<script src="ia-saldo.js?v=20261224sil" defer></script>
+<script src="voz.js?v=20261224sil" defer></script>
 <script src="compartir.js?v=20261128a" defer></script>
 <script src="obras-aprobar.js?v=20261223a" defer></script>
 <script src="avisos-inicio.js?v=20261224a" defer></script>
 <script src="campana.js?v=20261224a" defer></script>
-<script src="mejoras.js?v=20261223m" defer></script>
+<script src="mejoras.js?v=20261224sil" defer></script>
 <script>/* Fold abierto y pantallas medianas (561–699 px): la barra de secciones va abajo, igual que en el móvil.
    Copia en tiempo de carga las reglas del móvil (max-width: 560px) de la barra de abajo, «Más» y la franja de arriba. */
 (function () {
@@ -7256,7 +7253,7 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
   build(); // ya, antes de pintar (las hojas de estilo ya están cargadas): la franja no cambia después de abrir
 })();</script>
 <script src="xima-nav.js?v=20261130b" defer></script>
-<script src="sq-vercomo.js?v=20261222a" defer></script>
+<script src="sq-vercomo.js?v=20261224sil" defer></script>
 <script>window.SQ_AGENTE_NOMBRE = 'Vera'; /* nombre de la asistente: cambiarlo aquí (y AGENTE_NOMBRE en el servidor) */</script>
 <script src="vera.js?v=20261206a" defer></script>
 <script>

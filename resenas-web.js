@@ -49,7 +49,7 @@ export async function vWeb(h, P) {
   const R = await H.fn('panel', { sitio: P.webSitio || null, dias: +P.webDias || 28, refrescar }, 'web-metricas');
   const s = R.sitios.find((x) => x.id === R.sitio), adm = H.isAdmin();
   if (!s) return '<div class="card"><div class="empty">Todavía no hay ninguna web dada de alta.</div></div>';
-  if (!R.conexion) return `<div class="card gw"><h3>Conecta Google Analytics</h3><p>Falta dar permiso para leer las visitas de ${esc(s.dominio)}. Synqalia solo podrá leer Analytics y Search Console, sin cambiar nada.</p>
+  if (!R.conexion) return `<div class="card gw"><h3>Conecta Google Analytics</h3><p>Falta dar permiso para leer las visitas de ${esc(s.dominio)}. Silaquia solo podrá leer Analytics y Search Console, sin cambiar nada.</p>
     ${adm ? '<button class="btn primary" data-gw="conectar">Conectar cuenta de Google</button><p class="sub">Usa la cuenta con la que entras en Google Analytics y deja marcadas las dos casillas de permiso.</p>' : '<p class="sub">Lo tiene que conectar un administrador.</p>'}</div>`;
   const op = (l, v) => l.map(([k, t]) => `<option value="${k}" ${+k === +v ? 'selected' : ''}>${esc(t)}</option>`).join('');
   const cab = `<div class="gr-f">${R.sitios.length > 1 ? `<label>Web<select class="input" data-grd="webSitio">${op(R.sitios.map((x) => [x.id, x.nombre]), R.sitio)}</select></label>` : ''}
@@ -78,7 +78,7 @@ export function bindWeb(el, again, P) {
     e.preventDefault();
     const op = b.dataset.gw;
     if (op === 'ya') { P.webYa = true; b.disabled = true; return again(); }
-    if (op === 'desconectar' && !(await C.confirmBox('Desconectar Google Analytics', 'Synqalia deja de leer las visitas de la web. Puedes volver a conectarla cuando quieras.'))) return;
+    if (op === 'desconectar' && !(await C.confirmBox('Desconectar Google Analytics', 'Silaquia deja de leer las visitas de la web. Puedes volver a conectarla cuando quieras.'))) return;
     b.disabled = true;
     try { const r = await H.fn(op, {}, 'web-metricas'); if (op === 'conectar') location.href = r.url; else { C.toast('Cuenta desconectada'); again(); } } catch (er) { C.err(er); b.disabled = false; }
   });

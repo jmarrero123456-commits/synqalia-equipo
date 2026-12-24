@@ -206,10 +206,10 @@
   /* ---------- enviar a otra persona de Synqalia ---------- */
   function sentState(l) {
     const n = first(l.enviadaA && l.enviadaA.nombre), c = counts(l);
-    return ({ pendiente: 'le llegará cuando entre en Synqalia', entregada: c.hechos ? c.hechos + ' de ' + c.total + ' ' + V(l).adj : 'recibida', cerrada: n + ' la ha cerrado' + (c.total ? ' (' + c.hechos + ' de ' + c.total + ')' : ''), borrada: n + ' la ha borrado' })[l.envEstado || 'pendiente'] || '';
+    return ({ pendiente: 'le llegará cuando entre en Silaquia', entregada: c.hechos ? c.hechos + ' de ' + c.total + ' ' + V(l).adj : 'recibida', cerrada: n + ' la ha cerrado' + (c.total ? ' (' + c.hechos + ' de ' + c.total + ')' : ''), borrada: n + ' la ha borrado' })[l.envEstado || 'pendiente'] || '';
   }
   function cancelSend(l) {
-    if (!confirm('¿Anular el envío a ' + first(l.enviadaA.nombre) + '? La lista desaparece de su Synqalia y vuelve a tus listas.')) return;
+    if (!confirm('¿Anular el envío a ' + first(l.enviadaA.nombre) + '? La lista desaparece de su Silaquia y vuelve a tus listas.')) return;
     delete l.enviadaA; delete l.envEstado; delete l.envAct; l.items.forEach((it) => { it.hecho = false; });
     save(l); render(); toast('Envío anulado: la lista vuelve a ser solo tuya');
   }
@@ -240,7 +240,7 @@
     S.lists.set(l.id, l); S.dirty.delete(l.id); persistLocal();
     const f = freqMap(); f[p.email] = (f[p.email] || 0) + 1; try { localStorage.setItem(FREQ, JSON.stringify(f)); } catch (e) {}
     S.open = null; render(); window.scrollTo(0, 0);
-    toast('Enviada a ' + first(p.name) + (data === 'pendiente' ? ': le llegará cuando entre en Synqalia' : '') + '. Te queda en «Enviadas».');
+    toast('Enviada a ' + first(p.name) + (data === 'pendiente' ? ': le llegará cuando entre en Silaquia' : '') + '. Te queda en «Enviadas».');
     return true;
   }
   function shareText(l) {
@@ -263,7 +263,7 @@
     const res = h('div', { class: 'ls-people' });
     const row = (p) => h('button', { type: 'button', class: 'ls-person', onclick: async (e) => { e.currentTarget.disabled = true; if (await sendTo(l, p)) close(); else e.currentTarget.disabled = false; } },
       h('span', { class: 'ls-av', text: (p.name || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase() }),
-      h('span', { class: 'ls-pn' }, h('b', { text: p.name }), h('small', { text: p.on ? 'En Synqalia' : 'Le llegará cuando entre en Synqalia' })),
+      h('span', { class: 'ls-pn' }, h('b', { text: p.name }), h('small', { text: p.on ? 'En Silaquia' : 'Le llegará cuando entre en Silaquia' })),
       h('span', { class: 'ls-pgo', html: svg(I.send) }));
     const q = h('input', { class: 'ls-search', type: 'search', placeholder: 'Buscar persona del equipo', 'aria-label': 'Buscar persona', enterkeyhint: 'search' });
     const paint = () => {
@@ -272,7 +272,7 @@
       if (!S.people.length) { res.append(h('p', { class: 'ls-empty', text: navigator.onLine ? 'Cargando personas…' : 'Sin conexión.' })); return; }
       if (!t) { res.append(h('div', { class: 'ls-sheet-sub', text: 'Frecuentes' })); frequent().forEach((p) => res.append(row(p))); return; }
       const hits = S.people.filter((p) => norm(p.name).includes(t) || p.email.includes(t));
-      if (!hits.length) res.append(h('p', { class: 'ls-empty', text: 'Nadie con ese nombre en Synqalia.' }));
+      if (!hits.length) res.append(h('p', { class: 'ls-empty', text: 'Nadie con ese nombre en Silaquia.' }));
       hits.slice(0, 8).forEach((p) => res.append(row(p)));
     };
     q.addEventListener('input', paint);
@@ -280,7 +280,7 @@
       h('span', { class: 'ls-av ic', html: svg(I.share) }), h('span', { class: 'ls-pn' }, h('b', { text: tipoOf(l) === 'pedido' ? 'Enviar el pedido por WhatsApp, correo…' : 'Otras apps' }), h('small', { text: tipoOf(l) === 'pedido' ? 'Va como mensaje de pedido, agrupado' : 'WhatsApp, correo… (solo el texto)' })));
     bg.append(h('div', { class: 'ls-sheet', role: 'dialog', 'aria-label': 'Enviar la lista' },
       h('div', { class: 'ls-sheet-h' }, h('b', { text: 'Enviar a…' }), h('button', { type: 'button', class: 'ls-sheet-x', 'aria-label': 'Cerrar', html: svg(I.x), onclick: close })),
-      h('p', { class: 'ls-sheet-p', text: 'Le llega «' + (l.titulo || 'Lista') + '» a sus Listas y un mensaje en Synqalia. Tú la sigues como propietario en «Enviadas».' }),
+      h('p', { class: 'ls-sheet-p', text: 'Le llega «' + (l.titulo || 'Lista') + '» a sus Listas y un mensaje en Silaquia. Tú la sigues como propietario en «Enviadas».' }),
       h('label', { class: 'ls-search-w', html: svg(I.search) }, q), res, other));
     document.body.append(bg); paint();
     if (!S.people.length) loadPeople().then(paint);

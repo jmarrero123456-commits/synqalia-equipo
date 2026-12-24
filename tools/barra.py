@@ -1,11 +1,13 @@
 """Copia sq-bar.css dentro de mi.html, index.html y xima.html (bloque <style id="sq-bar-css">).
 La franja de arriba no depende así de ningún archivo aparte: siempre sale bien, aunque la tablet
 tenga guardada una copia vieja o fallida. Ejecutar después de cambiar sq-bar.css:  python3 tools/barra.py
-También pone el logo (la «q» y Synq·alia en dos colores), idéntico al de la franja, en las páginas sueltas: entre
-<!--logo--> y <!--/logo--> de cada una. El logo nunca se escribe a mano en una página.
+También pone el logo (icons/logo.svg, ver tools/marca.py) en la franja, en las páginas sueltas, entre <!--logo--> y <!--/logo-->,
+y en el acceso y los menús, entre <!--logo-nombre--> y <!--/logo-nombre-->. El logo nunca se escribe a mano en una página.
 Las pantallas internas que no son un módulo (Acuerdos, Seguridad, aprobación de obra) llevan la franja entera, copiada de
 index.html: logo, sobre, campana, «Ver como» y Mi trabajo | Equipo | Xima, para que siempre haya salida. Van en CON_FRANJA."""
 import re, pathlib
+from marca import NOMBRE, logo
+NOMBRE_SVG, Q_SVG = logo()
 raiz = pathlib.Path(__file__).resolve().parent.parent
 css = (raiz / 'sq-bar.css').read_text().strip()
 bloque = '<style id="sq-bar-css">\n' + css + '\n</style>'
@@ -17,22 +19,22 @@ for nombre in ('mi.html', 'index.html', 'xima.html'):
         n = t.count('<link rel="stylesheet" href="sq-bar.css?v=')
         assert n == 1, (nombre, n)
         t = re.sub(r'<link rel="stylesheet" href="sq-bar\.css\?v=[^"]*">', lambda m: bloque, t, count=1)
+    t, n = re.subn(r'<a class="sq-logo"[^>]*>.*?</a>', lambda m: f'<a class="sq-logo" href="mi.html" aria-label="{NOMBRE}">{NOMBRE_SVG}{Q_SVG}</a>', t, flags=re.S)
+    assert n == 1, (nombre, n)
+    t = re.sub(r'<!--logo-nombre-->.*?<!--/logo-nombre-->', lambda m: '<!--logo-nombre-->' + NOMBRE_SVG + '<!--/logo-nombre-->', t, flags=re.S)
     p.write_text(t); print('ok', nombre)
 
 # Logo de las páginas sueltas: mismas reglas .sq-logo de la franja (con más peso, para que el estilo de la página no lo cambie)
 reglas = [l for l in css.split('@media')[0].splitlines() if l.startswith('.sq-logo')]
-assert len(reglas) == 5, reglas
-# La letra del logo (Manrope 800) se pide aquí: sin ella el nombre sale con otra letra y no parece el mismo logo
+assert len(reglas) == 4, reglas
 LETRA = '<link id="sq-logo-font" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=block">'
-logo_css = '<style id="sq-logo-css">\n' + '\n'.join(l.replace('.sq-logo', '.sq-logo.sq-logo', 1) for l in reglas) + \
-    '\n.sq-logo.sq-logo span b { font-size: inherit; }\n</style>'
-marca = re.search(r'<a class="sq-logo"[^>]*>(.*?)</a>', (raiz / 'index.html').read_text(), re.S).group(1)
+logo_css = '<style id="sq-logo-css">\n' + '\n'.join(l.replace('.sq-logo', '.sq-logo.sq-logo', 1) for l in reglas) + '\n</style>'
 CON_ENLACE = ('ver.html',)
-SIN_ENLACE = ('firmar.html', 'comprobar.html', 'proveedores.html', 'portal-franquiciado-provalliance.html', 'formacion.html', 'aprobacion.html', 'condiciones.html', 'privacidad.html')  # las ve gente de fuera
+SIN_ENLACE = ('proveedores.html', 'portal-franquiciado-provalliance.html', 'formacion.html')  # las ve gente de fuera (las de marca.APARTE conservan su logo)
 for nombre in CON_ENLACE + SIN_ENLACE:
     p = raiz / nombre; t = p.read_text()
-    abre, cierra = ('<a class="sq-logo" href="mi.html" aria-label="Synqalia">', '</a>') if nombre in CON_ENLACE else ('<span class="sq-logo" role="img" aria-label="Synqalia">', '</span>')
-    t, n = re.subn(r'<!--logo-->.*?<!--/logo-->', lambda m: '<!--logo-->' + abre + marca + cierra + '<!--/logo-->', t, flags=re.S)
+    abre, cierra = ('<a class="sq-logo" href="mi.html" aria-label="' + NOMBRE + '">', '</a>') if nombre in CON_ENLACE else ('<span class="sq-logo" role="img" aria-label="' + NOMBRE + '">', '</span>')
+    t, n = re.subn(r'<!--logo-->.*?<!--/logo-->', lambda m: '<!--logo-->' + abre + NOMBRE_SVG + cierra + '<!--/logo-->', t, flags=re.S)
     assert n == 1, (nombre, n)
     if '<style id="sq-logo-css">' in t: t = re.sub(r'<style id="sq-logo-css">.*?</style>', lambda m: logo_css, t, count=1, flags=re.S)
     else: t = t.replace('</head>', logo_css + '\n</head>', 1)

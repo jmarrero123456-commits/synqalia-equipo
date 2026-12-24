@@ -122,7 +122,7 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
     var h = datos.dev ? GRUPOS.map(function (G) { return g(G[1], L.filter(function (x) { return grupo(x) === G; })); }).join('') : g('Te toca a ti', L.filter(meToca)) + g('En circulación', L.filter(function (x) { return abierta(x) && !meToca(x); }))
       + g('Cerradas', L.filter(function (x) { return !abierta(x) && !meToca(x); }));
     box.querySelector('.sq-mej-m').innerHTML = '<div class="sq-mej-h"><b>Mejoras</b><button type="button" class="sqmj-bt" data-nueva>Proponer mejora</button></div>'
-      + (h || '<div class="sq-mej-v">' + (datos.dev ? 'No hay nada por atender.' : 'Cuéntanos qué mejorarías de Synqalia.') + '</div>')
+      + (h || '<div class="sq-mej-v">' + (datos.dev ? 'No hay nada por atender.' : 'Cuéntanos qué mejorarías de Silaquia.') + '</div>')
       + '<div class="sq-mej-f"><button type="button" class="sqmj-bt" data-todas>Ver todas</button></div>';
   }
   async function carga() {
@@ -169,7 +169,7 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
       if (!ab.dataset.seguro) { ab.dataset.seguro = '1'; ab.textContent = datos.abierto ? 'Confirmar: ocultar' : 'Confirmar: abrir a todos'; return; }
       ab.disabled = true; var a = !datos.abierto, r = await sb.rpc('mejoras_abrir', { p_abierto: a });
       if (r.error) { ab.disabled = false; ab.parentElement.querySelector('.sqmj-er').textContent = r.error.message; return; }
-      lista(a ? 'Buzón abierto. Los usuarios verán la campana la próxima vez que carguen Synqalia.' : 'Buzón oculto para los usuarios.');
+      lista(a ? 'Buzón abierto. Los usuarios verán la campana la próxima vez que carguen Silaquia.' : 'Buzón oculto para los usuarios.');
     };
     dlg.querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function () { st.tab = b.dataset.tab; dlg.querySelectorAll('[data-tab]').forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); }); tabla(); }; });
     dlg.querySelectorAll('[data-f]').forEach(function (i) { i.oninput = function () { st[i.dataset.f] = i.value; tabla(); }; });
@@ -209,7 +209,7 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
       + '<div class="sqmj-ms">' + burbuja(!dev, dev ? m.de : 'Tú', m.creada, bl(com ? 'Comentario' : 'Qué pasa hoy', m.problema) + bl(dev ? 'Qué le gustaría que hiciera' : 'Qué te gustaría que hiciera', m.deseo) + bl('Con qué frecuencia y cuánto tiempo quita', m.impacto)
         + (m.archivos.length ? '<h4>Archivos</h4><div class="sqmj-bs" style="margin-top:4px">' + m.archivos.map(function (a, i) { return '<button type="button" class="sqmj-bt" data-arch="' + i + '">' + esc(a.nombre) + '</button>'; }).join('') + '</div>' : ''))
       + m.mensajes.map(function (x) { return burbuja(x.dev === dev, x.dev ? 'Desarrollador' : dev ? m.de : 'Tú', x.fecha, (QUE[x.accion] ? '<i>' + QUE[x.accion] + '</i>' : '') + '<p class="tx">' + esc(x.texto) + '</p>'); }).join('') + '</div>'
-      + (prueba ? '<div class="sqmj-ok sqmj-re"><b>Ya está hecha. Compruébala y dinos cómo ha quedado.</b><span>Cierra y abre Synqalia para ver el cambio. Con «De acuerdo» se cierra; para otra cosa, propón una mejora nueva.</span>'
+      + (prueba ? '<div class="sqmj-ok sqmj-re"><b>Ya está hecha. Compruébala y dinos cómo ha quedado.</b><span>Cierra y abre Silaquia para ver el cambio. Con «De acuerdo» se cierra; para otra cosa, propón una mejora nueva.</span>'
         + '<form data-ok><p class="sqmj-er" role="alert"></p><div class="sqmj-bs" style="margin:0"><button class="sqmj-bt p">De acuerdo, funciona</button><button type="button" class="sqmj-bt" data-falla aria-expanded="false">No, sigue fallando</button></div></form>'
         + '<form data-re class="sqmj-re" style="margin:0" hidden><label>Qué falla o qué hace ahora<textarea name="t" rows="3" maxlength="4000" required></textarea></label>' + hablar('t') + '<p class="sqmj-er" role="alert"></p><div><button class="sqmj-bt p">Enviar al Desarrollador</button></div></form></div>' : '')
       + (recuerda ? '<form data-rec class="sqmj-re"><label>Recordárselo a ' + esc(m.de) + '<small>Le saldrá en su icono de Mejoras. Lo leerá firmado por «Desarrollador»</small><textarea name="t" rows="3" maxlength="4000" required>'
@@ -219,7 +219,7 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
       + (claude ? '</div><div data-c="claude"><p class="me">Solo lo ves tú. Avisa a Claude en el proyecto cuando le escribas: lo leerá y te contestará aquí.</p><div class="sqmj-ms">' + m.claude.map(function (x) { return burbuja(!x.claude, x.claude ? 'Claude' : 'Tú', x.fecha, '<p class="tx">' + esc(x.texto) + '</p>' + (x.espera ? '<small class="me">Sin leer todavía</small>' : '')); }).join('') + '</div>'
         + '<form data-cl class="sqmj-re"><label>Escribir a Claude<textarea name="t" rows="3" maxlength="4000" required></textarea></label>' + hablar('t') + '<p class="sqmj-er" role="alert"></p><div><button class="sqmj-bt p">Enviar a Claude</button></div></form></div>' : '') + '</div>';
     marco('Mejora nº ' + m.id, (aviso ? '<p class="sqmj-ok" role="status">' + esc(aviso) + '</p>' : '') + '<div class="sqmj-d' + (dev ? ' dos' : '') + '">' + izq + (dev ? '<div class="sqmj-ac" data-ac></div>' : '') + '</div>', true);
-    dlg.querySelectorAll('[data-arch]').forEach(function (b) { b.onclick = async function () { var a = m.archivos[+b.dataset.arch], A = await import('./archivos.js?v=1'); window.open(A.verUrl(a.ref, a.nombre), '_blank', 'noopener'); }; });
+    dlg.querySelectorAll('[data-arch]').forEach(function (b) { b.onclick = async function () { var a = m.archivos[+b.dataset.arch], A = await import('./archivos.js?v=20261224sil'); window.open(A.verUrl(a.ref, a.nombre), '_blank', 'noopener'); }; });
     var ok = dlg.querySelector('[data-ok]'), re = dlg.querySelector('[data-re]');
     if (ok) {
       ok.onsubmit = function (e) { e.preventDefault(); calla(); manda(ok, 'mejora_conforme', { p_id: id }, function () { detalle(id, 'Cerrada. Gracias por comprobarlo.'); }); };
@@ -280,7 +280,7 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
   async function hecha(m, b) {
     if (!b.dataset.seguro) { b.dataset.seguro = '1'; b.textContent = 'Confirmar: ya está hecha'; return; }
     if (b.disabled) return; b.disabled = true;
-    var r; try { r = await sb.rpc('mejora_decidir', { p_id: m.id, p_accion: 'publicar', p_texto: 'Ya está hecho. Cierra y abre Synqalia para verlo.' }); } catch (e) { r = { error: e }; }
+    var r; try { r = await sb.rpc('mejora_decidir', { p_id: m.id, p_accion: 'publicar', p_texto: 'Ya está hecho. Cierra y abre Silaquia para verlo.' }); } catch (e) { r = { error: e }; }
     if (r.error) { b.closest('[data-ac]').querySelector('.sqmj-er').textContent = r.error.message || 'No se ha podido guardar'; b.disabled = false; return; }
     await carga(); if (st.id === m.id) detalle(m.id, FORM.publicar[3]);
   }
@@ -398,7 +398,7 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
       b.disabled = true; b.textContent = 'Enviando…';
       try {
         var refs = [];
-        if (F.length) { var S = (await import('./storage.js?v=20261222m')).mejorasStorage(sb); for (var x of F) refs.push({ ref: await S.upload(x), nombre: x.name }); }
+        if (F.length) { var S = (await import('./storage.js?v=20261224sil')).mejorasStorage(sb); for (var x of F) refs.push({ ref: await S.upload(x), nombre: x.name }); }
         var r = await sb.rpc('mejora_crear', { p: { tipo: f.tipo.value, titulo: f.titulo.value, problema: f.problema.value, deseo: f.deseo.value, impacto: f.impacto.value, modulo: MODULO, pantalla: (location.pathname.split('/').pop() || 'index.html') + location.hash.slice(0, 200), archivos: refs } });
         if (r.error) throw r.error;
         borrador = null; st.tab = datos.dev ? 'toca' : 'abiertas'; lista('Enviada. Te avisaremos en esta campana cuando responda el Desarrollador.');
@@ -471,7 +471,7 @@ dialog.sqmj{width:100vw;height:100dvh;border-radius:0}.sqmj-h{padding:10px 12px}
   async function arranca(n) {
     // En Mi trabajo y Xima el cliente de la página llega un poco después
     if (!window.__sb && /(mi|xima)\.html/.test(location.pathname) && n < 8) { setTimeout(function () { arranca(n + 1); }, 700); return; }
-    try { sb = await (await import('./archivos.js?v=1')).cliente(); } catch (e) { return; }
+    try { sb = await (await import('./archivos.js?v=20261224sil')).cliente(); } catch (e) { return; }
     var s = await sb.auth.getSession(); if (!s.data || !s.data.session) { if (n < 20) setTimeout(function () { arranca(n + 1); }, 3000); return; }
     // Si la base de datos aún no tiene el buzón, la campana no aparece
     var r = await sb.rpc('mejoras_lista'); if (r.error || !r.data) return;

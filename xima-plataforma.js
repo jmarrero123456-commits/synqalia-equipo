@@ -32,10 +32,10 @@
       await window.__sqAcceso(sb);
       const [{ data: puede }, { data: adm }] = await Promise.all([sb.rpc('xima_puede'), sb.rpc('app_es_admin_empresa')]);
       admin = !!adm;
-      if (!puede) { aviso('Xima está disponible para los equipos de Expansión y Works. Pide acceso al administrador de Synqalia.'); readyReject(new Error('sin acceso')); return; }
+      if (!puede) { aviso('Xima está disponible para los equipos de Expansión y Works. Pide acceso al administrador de Silaquia.'); readyReject(new Error('sin acceso')); return; }
       readyResolve();
     } catch (e) {
-      aviso('No se ha podido conectar con Synqalia. Comprueba la conexión y vuelve a cargar la página.');
+      aviso('No se ha podido conectar con Silaquia. Comprueba la conexión y vuelve a cargar la página.');
       readyReject(e);
     }
   })();
@@ -138,7 +138,7 @@
   /* ---------- descargas ---------- */
   const downloads = {
     async save({ filename, data }) {
-      const A = await import('./archivos.js?v=2'); if (!(await A.puedeExportar('xima', filename || 'Xima'))) return;
+      const A = await import('./archivos.js?v=20261224sil'); if (!(await A.puedeExportar('xima', filename || 'Xima'))) return;
       const blob = data instanceof Blob ? data : new Blob([data]);
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename || 'archivo';
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
