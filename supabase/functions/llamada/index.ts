@@ -59,7 +59,7 @@ const caducada = (c: any) => {
   return !!c.ended_at || h > (c.proveedor === "teams" ? TEAMS_H : ACTIVA_H);
 };
 async function entrar(c: any, email: string, name: string) {
-  if (!lkOk()) throw new Error("La videollamada de Synqalia aún no está configurada");
+  if (!lkOk()) throw new Error("La videollamada de Silaquia aún no está configurada");
   const { data, error } = await db.rpc("call_join", { p_call: c.id, p_email: email });
   if (error) throw error;
   const call = Array.isArray(data) ? data[0] : data;
@@ -89,7 +89,7 @@ Deno.serve(async (req) => {
       const proveedor = b.proveedor === "teams" ? "teams" : "synqalia";
       if (!UUID.test(chat)) throw new Error("Chat no válido");
       if (!(await isMember(chat, email))) return json({ error: "No estás en este chat" }, 403);
-      if (proveedor === "synqalia" && !lkOk()) throw new Error("La videollamada de Synqalia aún no está configurada");
+      if (proveedor === "synqalia" && !lkOk()) throw new Error("La videollamada de Silaquia aún no está configurada");
       let joinUrl: string | null = null;
       if (proveedor === "teams") {
         try { const u = new URL(String(b.join_url || "")); if (u.protocol === "https:" && /(^|\.)teams\.(microsoft|live)\.com$/i.test(u.hostname)) joinUrl = u.href; } catch { /* no válido */ }

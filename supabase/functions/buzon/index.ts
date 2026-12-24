@@ -511,7 +511,7 @@ async function boxAgenda(ctx: Ctx, b: any) {
 /* ---------- Pendientes al día con lo que haces en Outlook (25/11) ----------
    conciliar: cierra (gestionado) los correos de Pendientes que en Outlook ya has respondido o reenviado, que has archivado,
    borrado o movido fuera de la Bandeja de entrada, o que has leído si no te piden nada. Lo pide la app al abrirse y cada pocos minutos.
-   leidoPend: al marcar «Gestionado» en Synqalia, el hilo queda leído también en Outlook. */
+   leidoPend: al marcar «Gestionado» en Silaquia, el hilo queda leído también en Outlook. */
 const VERB = "Integer 0x1081"; // PidTagLastVerbExecuted: 102 responder, 103 responder a todos, 104 reenviar
 async function gBatch(ctx: Ctx, urls: string[]) {
   const out: any[] = new Array(urls.length).fill(null);
@@ -649,10 +649,10 @@ Deno.serve(async (req) => {
   const user = await userFrom(req);
   if (!user) return json({ error: "Inicia sesión" }, 401);
   const { data: member } = await db.from("members").select("email").eq("email", (user.email || "").toLowerCase()).maybeSingle();
-  if (!member) return json({ error: "No eres miembro de Synqalia" }, 403);
+  if (!member) return json({ error: "No eres miembro de Silaquia" }, 403);
   const { data: a } = await db.from("graph_accounts").select("*").eq("owner", user.id).maybeSingle();
   if (!a) return json({ error: "Microsoft 365 no está conectado" }, 400);
-  if (body.cuenta === "gmail") return json({ error: "Gmail todavía no está conectado a Synqalia" }, 400);
+  if (body.cuenta === "gmail") return json({ error: "Gmail todavía no está conectado a Silaquia" }, 400);
   try {
     const r: any = await boxAction(await ctxBox(a), body, a);
     if (body.op === "carpetas") r.cuenta = a.upn || null;

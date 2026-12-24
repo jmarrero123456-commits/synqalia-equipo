@@ -101,14 +101,14 @@ const CAMPOS: Record<string, (v: any) => string> = {
   nivel: (v) => (v === 'ninguno' ? 'sin IA' : `nivel ${v === 'avanzado' ? 'avanzada' : 'básica'}`), nivel_defecto: (v) => `personas nuevas: ${v === 'basico' ? 'IA básica' : 'sin IA'}`, limite_eur: (v) => `límite ${eur(v)}`,
   al_tope: (v) => `al 100 %: ${v === 'pausar' ? 'pausar la IA' : 'modo ahorro'}`, aviso_80: (v) => `aviso 80 % ${v ? 'sí' : 'no'}`, aviso_100: (v) => `aviso 100 % ${v ? 'sí' : 'no'}`,
   aviso_saldo_usd: (v) => `aviso de saldo de Anthropic ${v} US$`, gasto_disparado_pct: (v) => `gasto disparado ${v} %`, margen_min_pct: (v) => `margen mínimo ${v} %`,
-  tarifa_eur: (v) => `tarifa de Synqalia ${eur(v)} por ficha`, uberall_eur: (v) => `precio de Uberall ${eur(v)} por ficha`, aviso_eur: (v) => `aviso por ficha ${eur(v)}`, tope_eur: (v) => `tope por ficha ${eur(v)}`,
+  tarifa_eur: (v) => `tarifa de Silaquia ${eur(v)} por ficha`, uberall_eur: (v) => `precio de Uberall ${eur(v)} por ficha`, aviso_eur: (v) => `aviso por ficha ${eur(v)}`, tope_eur: (v) => `tope por ficha ${eur(v)}`,
   bolsa_ficha_eur: (v) => `bolsa por ficha ${eur(v)}`, personas: (v) => `con IA solo en las fichas: ${(v || []).length ? v.join(', ') : 'nadie'}`,
-  uberall: (v) => (v === true ? 'sigue en Uberall' : v === false ? 'solo Synqalia' : 'sin confirmar'), tarifa_desde: (v) => (v ? `tarifa desde ${String(v).slice(0, 7)}` : 'sin tarifa'),
+  uberall: (v) => (v === true ? 'sigue en Uberall' : v === false ? 'solo Silaquia' : 'sin confirmar'), tarifa_desde: (v) => (v ? `tarifa desde ${String(v).slice(0, 7)}` : 'sin tarifa'),
   anthropic_saldo_usd: (v) => `saldo de Anthropic apuntado ${v} US$`, anthropic_recarga_auto: (v) => `recarga automática ${v ? 'sí' : 'no'}`,
 };
 function frase(a: any, quien: (e: string) => string): { texto: string; por?: string } | null {
   const d = a.detalle || {}, t = String(a.accion);
-  if (t === 'ia_saldo_bolsa_mensual') return { texto: `Saldo del plan del mes: ${eur(d.importe_eur)}`, por: 'Synqalia' };
+  if (t === 'ia_saldo_bolsa_mensual') return { texto: `Saldo del plan del mes: ${eur(d.importe_eur)}`, por: 'Silaquia' };
   if (t === 'ia_saldo_recarga') return { texto: `Recarga de ${eur(d.importe_eur)}${d.motivo ? ' · ' + d.motivo : ''}`, por: d.hecho_por };
   if (t === 'ia_saldo_ajuste') return { texto: `Ajuste de saldo de ${eur(d.importe_eur)}${d.motivo ? ' · ' + d.motivo : ''}`, por: d.hecho_por };
   if (t === 'ia_limites') {
@@ -117,7 +117,7 @@ function frase(a: any, quien: (e: string) => string): { texto: string; por?: str
     if (d.antes?.usuario !== d.despues?.usuario) c.push(`límite por persona: ${eur(d.antes?.usuario)} → ${eur(d.despues?.usuario)}`);
     return c.length ? { texto: c.join(' · ') } : null;
   }
-  if (/^ia_aviso_\d+$/.test(t)) return { texto: `Aviso del ${t.slice(9)} %: la empresa lleva el ${Math.round(num(d.porcentaje))} % del saldo`, por: 'Synqalia' };
+  if (/^ia_aviso_\d+$/.test(t)) return { texto: `Aviso del ${t.slice(9)} %: la empresa lleva el ${Math.round(num(d.porcentaje))} % del saldo`, por: 'Silaquia' };
   if (t === 'empresa_plan') return { texto: `Plan: ${d.plan_antes ?? '—'} → ${d.plan_despues ?? '—'}${d.activa === false ? ' · IA desactivada' : ''}` };
   if (t === 'ia_plan_cambio') return { texto: `Plan «${d.plan}» modificado (bolsa ${eur(d.despues?.bolsa_mensual_eur)}, multiplicador ${d.despues?.multiplicador})` };
   if (t === 'ia.tarifa') return { texto: `Nueva tarifa para «${d.patron}»: ${d.usd_entrada_mtok} / ${d.usd_salida_mtok} US$ por millón de tokens`, por: d.por };
@@ -146,12 +146,12 @@ async function registro(db: Db, company: string | null, limite = 30) {
   if (company) q = q.eq('company_id', company).not('accion', 'like', 'ia.ia_locations%').neq('accion', 'ia.locations_exportar');
   const { data } = await q;
   const gente = await miembros(db, company);
-  const quien = (e: string) => gente.find((g) => g.email.toLowerCase() === String(e || '').toLowerCase())?.name || e || 'Synqalia';
+  const quien = (e: string) => gente.find((g) => g.email.toLowerCase() === String(e || '').toLowerCase())?.name || e || 'Silaquia';
   return (data || []).map((a: any) => {
     const f = frase(a, quien);
     if (!f) return null;
     const por = f.por ?? a.detalle?.por;
-    return { fecha: a.created_at, company_id: a.company_id, por: !por || por === 'sistema' ? 'Synqalia' : por === 'stripe' ? 'Stripe' : quien(por), texto: f.texto };
+    return { fecha: a.created_at, company_id: a.company_id, por: !por || por === 'sistema' ? 'Silaquia' : por === 'stripe' ? 'Stripe' : quien(por), texto: f.texto };
   }).filter(Boolean).slice(0, limite);
 }
 const acceso = (db: Db, u: Usuario, accion: string, detalle: Record<string, unknown>) =>
@@ -163,7 +163,7 @@ async function hmacHex(secret: string, msg: string) {
   return [...new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(msg)))].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 async function abonar(db: Db, sol: any, por: string) {
-  await rpc(db, 'ia_recargar', { p_company: sol.company_id, p_importe: num(sol.importe_eur), p_motivo: sol.tipo === 'tarjeta' ? 'Pago con tarjeta (Stripe)' : 'Solicitud aprobada por Synqalia', p_hecho_por: por });
+  await rpc(db, 'ia_recargar', { p_company: sol.company_id, p_importe: num(sol.importe_eur), p_motivo: sol.tipo === 'tarjeta' ? 'Pago con tarjeta (Stripe)' : 'Solicitud aprobada por Silaquia', p_hecho_por: por });
 }
 async function webhook(db: Db, req: Request) {
   const secret = env('STRIPE_WEBHOOK_SECRET');
@@ -193,7 +193,7 @@ async function checkout(db: Db, u: Usuario, euros: number) {
     client_reference_id: sol.id, customer_email: u.email, 'metadata[solicitud]': sol.id, 'metadata[company_id]': u.companyId,
     'line_items[0][quantity]': '1', 'line_items[0][price_data][currency]': 'eur',
     'line_items[0][price_data][unit_amount]': String(Math.round(euros * (1 + IVA() / 100) * 100)),
-    'line_items[0][price_data][product_data][name]': `Saldo de IA Synqalia · ${euros.toFixed(2).replace('.', ',')} € + IVA ${IVA()} %`,
+    'line_items[0][price_data][product_data][name]': `Saldo de IA Silaquia · ${euros.toFixed(2).replace('.', ',')} € + IVA ${IVA()} %`,
     expires_at: String(Math.floor(Date.now() / 1000) + 3600),
   });
   const r = await fetch('https://api.stripe.com/v1/checkout/sessions', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: f });
@@ -352,7 +352,7 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { return json({ error: 'Petición no válida' }, 400); }
   const esAdmin = u.rol === 'admin', esDueno = propietarios().includes(u.email);
   const soloAdmin = () => json({ error: 'Solo el administrador de tu empresa puede hacer esto' }, 403);
-  const soloDueno = () => json({ error: 'Solo el propietario de Synqalia puede hacer esto' }, 403);
+  const soloDueno = () => json({ error: 'Solo el propietario de Silaquia puede hacer esto' }, 403);
   const ahora = new Date().toISOString();
 
   try {
@@ -488,7 +488,7 @@ Deno.serve(async (req) => {
         const f = (v: unknown, d = 2) => num(v).toFixed(d).replace('.', ',');
         const lineas = (inf.fichas || []).map((x: any) => [x.dni, x.nombre, x.franquiciado, x.responsable, x.acuerdo, f(x.cuota), f(x.tarifa), f(x.uberall_eur), f(num(x.cuota) - num(x.tarifa) - num(x.uberall_eur)), x.consultas, f(x.ia, 4), f(num(x.tarifa) - num(x.ia))]);
         await acceso(db, u, 'ia.locations_exportar', { mes });
-        return json({ nombre: `ia-fichas-google-${mes}.csv`, csv: '\ufeff' + csv([['ID de salón', 'Salón', 'Franquiciado', 'Área manager', 'Acuerdo', 'Cuota €', 'Tarifa Synqalia €', 'Uberall €', 'Queda a la empresa €', 'Consultas', 'Coste de IA €', 'Queda a Synqalia €'], ...lineas]) });
+        return json({ nombre: `ia-fichas-google-${mes}.csv`, csv: '\ufeff' + csv([['ID de salón', 'Salón', 'Franquiciado', 'Área manager', 'Acuerdo', 'Cuota €', 'Tarifa Silaquia €', 'Uberall €', 'Queda a la empresa €', 'Consultas', 'Coste de IA €', 'Queda a Silaquia €'], ...lineas]) });
       }
 
       case 'propietario': if (!esDueno) return soloDueno(); return json(await vistaPropietario(db, u));
@@ -511,7 +511,7 @@ Deno.serve(async (req) => {
         if (!esDueno) return soloDueno();
         const n = Number(String(body.importe ?? '').replace(',', '.'));
         if (!isFinite(n) || n === 0 || Math.abs(n) > 50000) return json({ error: 'Importe no válido' }, 400);
-        await rpc(db, 'ia_recargar', { p_company: String(body.company_id || ''), p_importe: r2(n), p_motivo: String(body.nota || 'Ajuste de Synqalia').slice(0, 200), p_hecho_por: u.email });
+        await rpc(db, 'ia_recargar', { p_company: String(body.company_id || ''), p_importe: r2(n), p_motivo: String(body.nota || 'Ajuste de Silaquia').slice(0, 200), p_hecho_por: u.email });
         return json({ ok: true });
       }
 
