@@ -1,5 +1,5 @@
-import * as DD from './deuda.js?v=20261223leg';
-import * as CP from './compras.js?v=20261223mf';
+import * as DD from './deuda.js?v=20261224c1';
+import * as CP from './compras.js?v=20261224c1';
 import * as SG from './seguimiento.js?v=20261224lc';
 import * as RT from './retro.js?v=3';
 import * as PG from './pyg.js?v=20261223mf';
@@ -103,6 +103,7 @@ export function sideButtons(sid, cur, ctx) {
   if (sid === 'franquicias' || (sid === 'agenda' && (isAdmin() || (C.S.spaces || []).some((x) => x.id === 'franquicias')))) h += `<button data-lcv="deuda" aria-current="${cur('deuda', sid)}">Deuda</button>`;
   h += `<button data-lcv="seguimiento" aria-current="${cur('seguimiento', sid)}">Seguimiento</button>`;
   if (sid !== 'agenda' || isAdmin()) h += `<button data-lcv="compras" aria-current="${cur('compras', sid)}">Compras y objetivos</button>`;
+  if (sid === 'franquicias' || (sid === 'agenda' && isAdmin())) h += `<button data-lcv="club" aria-current="${cur('club', sid)}">Club 100</button>`;
   if (sid === 'agenda' && isAdmin()) h += `<button data-lcv="redpermisos" aria-current="${cur('redpermisos', sid)}">Permisos de la ficha</button>`;
   return h;
 }

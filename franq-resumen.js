@@ -4,7 +4,7 @@
    Todo llega en una sola lectura (franq_resumen). El servidor decide qué salones ve cada uno; aquí solo se agrupa. */
 
 import * as RL from './red-lista.js?v=20261223am';
-import { trimTxt, abrirObjetivos } from './compras-objetivos.js?v=20261223mf';
+import { trimTxt, abrirObjetivos } from './compras-objetivos.js?v=20261224c1';
 
 let C;
 const esc = (s) => C.esc(s);
