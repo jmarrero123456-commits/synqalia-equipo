@@ -13,7 +13,7 @@ import { env } from '../_shared/env.ts';
 import { enviarCorreo, escHtml } from '../_shared/correo-graph.ts';
 import { proveedorSms, smsDisponible } from '../_shared/sms.ts';
 import { almacenAcuerdos, sha256Hex } from '../_shared/acuerdos/storage.ts';
-import { documento, textoResuelto, conEvidencias, conFirmas, pasosDeFirma, eur, fecha, fechaHora, type Acuerdo, type Sobre, type Sello } from '../_shared/acuerdos/pdf.ts';
+import { documento, textoResuelto, conEvidencias, conFirmas, eur, fecha, fechaHora, type Acuerdo, type Sobre, type Sello } from '../_shared/acuerdos/pdf.ts';
 
 const APP = env('APP_URL') || 'https://app.synqalia.com';
 const cors = {
@@ -223,13 +223,10 @@ async function cerrar(id: number, company: string) {
   if (!ref) {
     const original = await almacenAcuerdos.leer(a.pdf_ref);
     if (await sha256Hex(original) !== a.pdf_sha256) throw new Error('el documento guardado no coincide con su huella');
-    const { data: evs } = await db().from('acuerdo_eventos').select('at,tipo,actor,ip,user_agent,detalle,hash,firmante_id').eq('acuerdo_id', id).order('id');
-    const nom = new Map(fs.map((f: any) => [f.id, f.nombre]));
-    const sellos = sellosDe(fs, evs || []);
-    bytes = await conEvidencias(original, { numero: a.numero, titulo: pl!.titulo, sha256: a.pdf_sha256, sobre: a.firma_cajas },
-      fs.map((f: any) => ({ nombre: f.nombre, email: f.email, parte: f.parte, firmado_at: f.firmado_at, ip: f.ip, sms: !!f.sms_ok_at,
-        firma: f.firma_tipo === 'dibujo' ? 'dibujada' : f.firma_tipo === 'estilo' ? 'con estilo' : undefined })),
-      pasosDeFirma(evs || []).map((e: any) => ({ ...e, firmante: e.firmante_id ? nom.get(e.firmante_id) : undefined })), sellos);
+    const { data: evs } = await db().from('acuerdo_eventos').select('tipo,hash,firmante_id').eq('acuerdo_id', id).order('id');
+    bytes = await conEvidencias(original, { numero: a.numero, titulo: pl!.titulo, sobre: a.firma_cajas },
+      fs.map((f: any) => ({ nombre: f.nombre, email: f.email, parte: f.parte, enviado_at: f.enviado_at, abierto_at: f.abierto_at, firmado_at: f.firmado_at, ip: f.ip, sms: !!f.sms_ok_at,
+        firma: f.firma_tipo === 'dibujo' ? 'dibujada' : f.firma_tipo === 'estilo' ? 'estilo elegido' : undefined })), sellosDe(fs, evs || []));
     const sha = await sha256Hex(bytes);
     ref = await almacenAcuerdos.guardar(a.company_id, a.id, 'firmado', bytes);
     await db().from('acuerdos').update({ firmado_ref: ref, firmado_sha256: sha, firmado_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', id);
