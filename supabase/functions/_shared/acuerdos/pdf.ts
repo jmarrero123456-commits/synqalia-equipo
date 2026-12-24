@@ -478,7 +478,7 @@ export async function conEvidencias(original: Uint8Array, a: { numero: string; t
 
   const total = pdf.getPageCount() - paginas;
   primera.drawText(ansi(`Páginas del certificado: ${total}`), { x: c1, y: yCert, size: T, font: m.reg, color: tinta });
-  pdf.getPages().slice(paginas).forEach((p, i) => p.drawText(ansi(`${a.numero} · Emitido por Synqalia Firma, un servicio de NEUPAREDIS, S.L.${total > 1 ? ` · Certificado ${i + 1} de ${total}` : ''}`),
+  pdf.getPages().slice(paginas).forEach((p, i) => p.drawText(ansi(`${a.numero} · Emitido por Synqalia Firma${total > 1 ? ` · Certificado ${i + 1} de ${total}` : ''}`),
     { x: c1, y: 30, size: 8, font: m.reg, color: gris }));
   return pdf.save();
 }
