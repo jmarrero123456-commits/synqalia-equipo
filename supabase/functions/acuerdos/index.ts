@@ -2,6 +2,7 @@
 // Desplegar con verify_jwt = false: la página de firma la abre el franquiciado sin cuenta (se identifica con su enlace
 // personal + código por correo). Las acciones internas comprueban la sesión con lib/auth (_shared/auth.ts).
 // Rutas (POST, cuerpo JSON con «op»):
+//   Pública sin enlace: comprobar (huella de un PDF → si es el original).
 //   Públicas por enlace: ver · vista (PDF con las firmas ya puestas) · codigo · verificar · firmar · rechazar. Con «acuerdo» en lugar de «t», quien firma se
 //   identifica con su sesión (icono «Firmas»); el código por correo se pide igual.
 //   Con sesión: url (enlace firmado de un PDF) · vista · previa (PDF de vista previa) · tick (procesar la cola ahora) · estado_firma
@@ -221,21 +222,21 @@ async function cerrar(id: number, company: string) {
   const { data: fs } = await db().from('acuerdo_firmantes').select('*').eq('acuerdo_id', id).order('orden');
   if (!fs?.length || fs.some((f: any) => f.estado !== 'firmado')) return;
   const { data: pl } = await db().from('acuerdo_plantillas').select('titulo').eq('id', a.plantilla_id).single();
-  let ref = a.firmado_ref, bytes: Uint8Array;
+  let ref = a.firmado_ref, bytes: Uint8Array, shaFinal = a.firmado_sha256;
   if (!ref) {
     const original = await almacenAcuerdos.leer(a.pdf_ref);
     if (await sha256Hex(original) !== a.pdf_sha256) throw new Error('el documento guardado no coincide con su huella');
-    const { data: evs } = await db().from('acuerdo_eventos').select('at,tipo,actor,ip,user_agent,detalle,hash,firmante_id').eq('acuerdo_id', id).order('id');
-    const nom = new Map(fs.map((f: any) => [f.id, f.nombre]));
-    const sellos = sellosDe(fs, evs || []);
-    bytes = await conEvidencias(original, { numero: a.numero, titulo: pl!.titulo, sha256: a.pdf_sha256, sobre: a.firma_cajas },
-      fs.map((f: any) => ({ nombre: f.nombre, email: f.email, parte: f.parte, firmado_at: f.firmado_at, ip: f.ip, sms: !!f.sms_ok_at,
-        firma: f.firma_tipo === 'dibujo' ? 'dibujada' : f.firma_tipo === 'estilo' ? 'con estilo' : undefined })),
-      (evs || []).map((e: any) => ({ ...e, firmante: e.firmante_id ? nom.get(e.firmante_id) : undefined })), sellos);
-    const sha = await sha256Hex(bytes);
+    const { data: evs } = await db().from('acuerdo_eventos').select('tipo,hash,firmante_id').eq('acuerdo_id', id).order('id');
+    bytes = await conEvidencias(original, { numero: a.numero, titulo: pl!.titulo, sobre: a.firma_cajas },
+      fs.map((f: any) => ({ nombre: f.nombre, email: f.email, parte: f.parte, enviado_at: f.enviado_at, abierto_at: f.abierto_at, firmado_at: f.firmado_at, ip: f.ip, sms: !!f.sms_ok_at,
+        firma: f.firma_tipo === 'dibujo' ? 'dibujada' : f.firma_tipo === 'estilo' ? 'estilo elegido' : undefined })), sellosDe(fs, evs || []));
+    const sha = shaFinal = await sha256Hex(bytes);
     ref = await almacenAcuerdos.guardar(a.company_id, a.id, 'firmado', bytes);
     await db().from('acuerdos').update({ firmado_ref: ref, firmado_sha256: sha, firmado_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', id);
-  } else bytes = await almacenAcuerdos.leer(ref);
+  } else {
+    bytes = await almacenAcuerdos.leer(ref);
+    if (shaFinal && await sha256Hex(bytes) !== shaFinal) throw new Error('el documento firmado no coincide con su huella');
+  }
   const nombre = `${a.numero} firmado.pdf`;
   const doc = `${TIPO[a.tipo as keyof typeof TIPO]} ${a.numero}`;
   const resumen = `<p><b>${escHtml(doc)}</b> · ${escHtml(a.franquiciado?.sociedad || '')}${a.local_nombre ? ' · ' + escHtml(a.local_nombre) : ''}${a.importe ? ' · ' + escHtml(eur(a.importe)) : ''}</p>
@@ -269,7 +270,7 @@ async function cerrar(id: number, company: string) {
         : '') + `<p>Se adjunta el documento firmado con su hoja de evidencias. También está en Synqalia: <a href="${APP}/acuerdos.html?id=${a.id}">abrir el acuerdo</a>.</p>`) });
   }
   await db().from('acuerdos').update({ estado: 'firmado', enviado_a: internos, updated_at: new Date().toISOString() }).eq('id', id);
-  await evento(id, 'firmado_completo', { actor: 'synqalia', detalle: { enviado_a: internos } });
+  await evento(id, 'firmado_completo', { actor: 'synqalia', detalle: { enviado_a: internos, sha256: shaFinal } });
   if (!a.datos?.prueba) await db().rpc('acuerdo_tras_firma', { p_id: id });
 }
 
@@ -333,6 +334,22 @@ async function firmantePorSesion(req: Request, acuerdo: number) {
   if (!f) return null;
   if (f.estado !== 'firmado' && f.token_caduca && new Date(f.token_caduca).getTime() < Date.now()) return { caducado: true } as any;
   return f;
+}
+
+// Comprobar un documento (comprobar.html), sin cuenta: llega la huella que calcula el navegador, nunca el archivo.
+// Quien tiene el PDF exacto ve de qué documento es; si solo coincide el ID impreso en él, es que el archivo no es idéntico.
+async function comprobar(b: any) {
+  const sha = String(b.sha256 || '').toLowerCase(), id = String(b.id || '').toUpperCase();
+  if (!/^[0-9a-f]{64}$/.test(sha)) return json({ error: 'huella_no_valida' }, 400);
+  const por = async (k: string, v: string) => (await db().from('acuerdos').select('id,numero,tipo,estado,firmado_at,firma_cajas,datos').eq(k, v).limit(1).maybeSingle()).data;
+  const final = await por('firmado_sha256', sha), a = final || await por('pdf_sha256', sha);
+  if (!a) {
+    const conocido = /^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/.test(id) && await por('firma_cajas->>id', id);
+    return json({ resultado: conocido ? 'distinto' : 'desconocido' });
+  }
+  const { data: fs } = await db().from('acuerdo_firmantes').select('parte,firmado_at').eq('acuerdo_id', a.id).not('firmado_at', 'is', null).order('orden');
+  return json({ resultado: final ? 'firmado' : 'sin_firmas', documento: `${TIPO[a.tipo as keyof typeof TIPO]} ${a.numero}`, id: a.firma_cajas?.id || null,
+    anulado: a.estado === 'anulado', prueba: !!a.datos?.prueba, firmado_at: final ? a.firmado_at : null, firmas: final ? (fs || []) : [] });
 }
 
 async function publica(req: Request, b: any) {
@@ -520,6 +537,7 @@ export async function manejar(req: Request): Promise<Response> {
       if (b.op === 'mantenimiento') { await mantenimiento(); return json({ ok: true }); }
       return json({ hechos: await tick() });
     }
+    if (b.op === 'comprobar') return await comprobar(b);
     if (['ver', 'codigo', 'sms', 'verificar', 'verificar_sms', 'firmar', 'rechazar'].includes(b.op) || (b.op === 'vista' && (b.t || b.acuerdo))) return await publica(req, b);
     return await interna(req, b);
   } catch (e) {
