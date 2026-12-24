@@ -396,7 +396,8 @@ export async function conEvidencias(original: Uint8Array, a: { numero: string; t
     m.y -= alto;
   }
   linea();
-  m.pag.drawText(ansi(`${a.numero} · Certificado de firma · Synqalia`), { x: M, y: 30, size: 8, font: m.reg, color: gris });
+  m.pag.drawText(ansi('Para saber si este archivo es el original, súbelo en app.synqalia.com/comprobar.html'), { x: M, y: m.y - 16, size: 8, font: m.reg, color: gris });
+  m.pag.drawText(ansi(`${a.numero} · Emitido por Synqalia Firma, un servicio de NEUPAREDIS, S.L.`), { x: M, y: 30, size: 8, font: m.reg, color: gris });
   return pdf.save();
 }
 

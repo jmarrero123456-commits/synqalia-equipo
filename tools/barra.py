@@ -28,7 +28,7 @@ logo_css = '<style id="sq-logo-css">\n' + '\n'.join(l.replace('.sq-logo', '.sq-l
     '\n.sq-logo.sq-logo span b { font-size: inherit; }\n</style>'
 marca = re.search(r'<a class="sq-logo"[^>]*>(.*?)</a>', (raiz / 'index.html').read_text(), re.S).group(1)
 CON_ENLACE = ('ver.html',)
-SIN_ENLACE = ('firmar.html', 'proveedores.html', 'portal-franquiciado-provalliance.html', 'formacion.html', 'aprobacion.html', 'condiciones.html', 'privacidad.html')  # las ve gente de fuera
+SIN_ENLACE = ('firmar.html', 'comprobar.html', 'proveedores.html', 'portal-franquiciado-provalliance.html', 'formacion.html', 'aprobacion.html', 'condiciones.html', 'privacidad.html')  # las ve gente de fuera
 for nombre in CON_ENLACE + SIN_ENLACE:
     p = raiz / nombre; t = p.read_text()
     abre, cierra = ('<a class="sq-logo" href="mi.html" aria-label="Synqalia">', '</a>') if nombre in CON_ENLACE else ('<span class="sq-logo" role="img" aria-label="Synqalia">', '</span>')
