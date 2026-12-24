@@ -44,7 +44,7 @@ const P = {
 
 const POR_VISTA = {
   locales: 'tienda', pyg: 'tendencia', equipo: 'barras', stock: 'caja', resenas: 'pinestrella', trabajadores: 'personas',
-  deuda: 'euro', seguimiento: 'check', retro: 'plan', compras: 'carro', redpermisos: 'candado', maestro: 'libro',
+  deuda: 'euro', seguimiento: 'check', retro: 'plan', club: 'apreton', compras: 'carro', redpermisos: 'candado', maestro: 'libro',
   pygcarga: 'subir', equipocarga: 'subir', stockcarga: 'subir', nominascarga: 'subir',
   pagos: 'tarjeta', presupuesto: 'calculadora', peticiones: 'martillo',
   planning: 'plan', formaciones: 'birrete', convocatorias: 'megafono', recursos: 'persona', salones: 'tienda', horas: 'reloj', permisos: 'candado',
