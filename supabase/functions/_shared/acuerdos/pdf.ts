@@ -352,6 +352,14 @@ async function sellar(pdf: PDFDocument, cajas: CajaFirma[], sellos: Sello[]) {
   }
 }
 
+// Copia para leer mientras faltan firmas: el original con los sellos de quienes ya han firmado (sin hoja de evidencias).
+// No se guarda ni sustituye al original: lo que se firma es siempre la huella del original.
+export async function conFirmas(original: Uint8Array, cajas: CajaFirma[], sellos: Sello[]): Promise<Uint8Array> {
+  const pdf = await PDFDocument.load(original);
+  await sellar(pdf, cajas, sellos);
+  return pdf.save();
+}
+
 export async function conEvidencias(original: Uint8Array, a: { numero: string; titulo: string; sha256: string; sobre?: Sobre | null },
   firmantes: FirmanteEv[], eventos: Evento[], sellos: Sello[] = []): Promise<Uint8Array> {
   const pdf = await PDFDocument.load(original);

@@ -2,9 +2,9 @@
 // Desplegar con verify_jwt = false: la página de firma la abre el franquiciado sin cuenta (se identifica con su enlace
 // personal + código por correo). Las acciones internas comprueban la sesión con lib/auth (_shared/auth.ts).
 // Rutas (POST, cuerpo JSON con «op»):
-//   Públicas por enlace: ver · codigo · verificar · firmar · rechazar. Con «acuerdo» en lugar de «t», quien firma se
+//   Públicas por enlace: ver · vista (PDF con las firmas ya puestas) · codigo · verificar · firmar · rechazar. Con «acuerdo» en lugar de «t», quien firma se
 //   identifica con su sesión (icono «Firmas»); el código por correo se pide igual.
-//   Con sesión: url (enlace firmado de un PDF) · previa (PDF de vista previa) · tick (procesar la cola ahora) · estado_firma
+//   Con sesión: url (enlace firmado de un PDF) · vista · previa (PDF de vista previa) · tick (procesar la cola ahora) · estado_firma
 //   Cron (cabecera x-cron-secret): tick · mantenimiento
 // Trabajos en segundo plano (tabla trabajos, tipos «acuerdos.*»): generar · enviar · cerrar · mantenimiento.
 // Portable: solo Request/Response estándar; lib/storage, lib/correo, lib/sms y lib/auth son los únicos puntos de contacto.
@@ -13,7 +13,7 @@ import { env } from '../_shared/env.ts';
 import { enviarCorreo, escHtml } from '../_shared/correo-graph.ts';
 import { proveedorSms, smsDisponible } from '../_shared/sms.ts';
 import { almacenAcuerdos, sha256Hex } from '../_shared/acuerdos/storage.ts';
-import { documento, textoResuelto, conEvidencias, eur, fecha, fechaHora, type Acuerdo, type Sobre, type Sello } from '../_shared/acuerdos/pdf.ts';
+import { documento, textoResuelto, conEvidencias, conFirmas, eur, fecha, fechaHora, type Acuerdo, type Sobre, type Sello } from '../_shared/acuerdos/pdf.ts';
 
 const APP = env('APP_URL') || 'https://app.synqalia.com';
 const cors = {
@@ -204,6 +204,22 @@ async function mandarEnlace(a: any, aj: any, f: any, recordatorio: boolean) {
   await evento(a.id, recordatorio ? 'recordatorio' : 'enviado', { actor: 'synqalia', firmante: f.id, detalle: { email: f.email } });
 }
 
+// Sello de cada firmante: su firma adoptada y, como identificador, el comienzo de la huella de su paso «Firma»
+const sellosDe = (fs: any[], evs: any[]): Sello[] => fs.map((f: any) => ({
+  parte: f.parte, nombre: f.nombre, firmado_at: f.firmado_at, png: dePng(f.firma_img),
+  id: String(evs.filter((e: any) => e.tipo === 'firmado' && e.firmante_id === f.id).at(-1)?.hash || '').slice(0, 16).toUpperCase(),
+}));
+// El documento con las firmas que ya están puestas, para que quien firma después las vea (Jaime 24/12). null: todavía ninguna
+async function vista(a: any): Promise<Response | null> {
+  if (a.estado !== 'en_firma' || !a.pdf_ref || !a.firma_cajas?.cajas?.length) return null;
+  const { data: fs } = await db().from('acuerdo_firmantes').select('id,parte,nombre,firmado_at,firma_img').eq('acuerdo_id', a.id).eq('estado', 'firmado').order('orden');
+  if (!fs?.length) return null;
+  const { data: evs } = await db().from('acuerdo_eventos').select('tipo,hash,firmante_id').eq('acuerdo_id', a.id).order('id');
+  const original = await almacenAcuerdos.leer(a.pdf_ref);
+  if (await sha256Hex(original) !== a.pdf_sha256) throw new Error('el documento guardado no coincide con su huella');
+  return new Response(await conFirmas(original, a.firma_cajas.cajas, sellosDe(fs, evs || [])), { headers: { ...cors, 'Content-Type': 'application/pdf' } });
+}
+
 async function cerrar(id: number, company: string) {
   const { a, aj } = await cargar(id);
   if (a.company_id !== company || a.estado !== 'en_firma') return;
@@ -216,11 +232,7 @@ async function cerrar(id: number, company: string) {
     if (await sha256Hex(original) !== a.pdf_sha256) throw new Error('el documento guardado no coincide con su huella');
     const { data: evs } = await db().from('acuerdo_eventos').select('at,tipo,actor,ip,user_agent,detalle,hash,firmante_id').eq('acuerdo_id', id).order('id');
     const nom = new Map(fs.map((f: any) => [f.id, f.nombre]));
-    // Sello de cada firmante: su firma adoptada y, como identificador, el comienzo de la huella de su paso «Firma»
-    const sellos: Sello[] = fs.map((f: any) => ({
-      parte: f.parte, nombre: f.nombre, firmado_at: f.firmado_at, png: dePng(f.firma_img),
-      id: String((evs || []).filter((e: any) => e.tipo === 'firmado' && e.firmante_id === f.id).at(-1)?.hash || '').slice(0, 16).toUpperCase(),
-    }));
+    const sellos = sellosDe(fs, evs || []);
     bytes = await conEvidencias(original, { numero: a.numero, titulo: pl!.titulo, sha256: a.pdf_sha256, sobre: a.firma_cajas },
       fs.map((f: any) => ({ nombre: f.nombre, email: f.email, parte: f.parte, firmado_at: f.firmado_at, ip: f.ip, sms: !!f.sms_ok_at,
         firma: f.firma_tipo === 'dibujo' ? 'dibujada' : f.firma_tipo === 'estilo' ? 'con estilo' : undefined })),
@@ -355,6 +367,7 @@ async function publica(req: Request, b: any) {
       reforzada, sms_disponible: smsDisponible(), firmantes: fs, pdf: ref ? await almacenAcuerdos.enlace(ref, 900) : null, sha256: a.pdf_sha256,
     });
   }
+  if (b.op === 'vista') return (await vista(a)) || json({ error: 'sin_firmas' }, 404);
   if (!abierta) return json({ error: 'no_esta_en_firma' }, 409);
   if (f.estado === 'firmado' || f.estado === 'rechazado') return json({ error: 'ya_' + f.estado }, 409);
 
@@ -463,6 +476,12 @@ async function interna(req: Request, b: any) {
     await evento(a.id, 'descargado', { actor: u.email, detalle: { cual: b.cual || 'documento' } });
     return json({ url });
   }
+  if (b.op === 'vista') {
+    if (!await puedeVer(+b.id)) return json({ error: 'no_autorizado' }, 403);
+    const { a } = await cargar(+b.id), r = await vista(a);
+    if (r) await evento(a.id, 'descargado', { actor: u.email, detalle: { cual: 'documento' } });
+    return r || json({ error: 'sin_firmas' }, 404);
+  }
   if (b.op === 'previa') {
     // Vista previa del borrador antes de proponer (no se guarda)
     const { data: pl } = await db().from('acuerdo_plantillas').select('titulo,cuerpo,version').eq('company_id', u.companyId).eq('tipo', b.acuerdo?.tipo).eq('activa', true).order('version', { ascending: false }).limit(1).maybeSingle();
@@ -508,7 +527,7 @@ export async function manejar(req: Request): Promise<Response> {
       if (b.op === 'mantenimiento') { await mantenimiento(); return json({ ok: true }); }
       return json({ hechos: await tick() });
     }
-    if (['ver', 'codigo', 'sms', 'verificar', 'verificar_sms', 'firmar', 'rechazar'].includes(b.op)) return await publica(req, b);
+    if (['ver', 'codigo', 'sms', 'verificar', 'verificar_sms', 'firmar', 'rechazar'].includes(b.op) || (b.op === 'vista' && (b.t || b.acuerdo))) return await publica(req, b);
     return await interna(req, b);
   } catch (e) {
     console.error(b.op, e);

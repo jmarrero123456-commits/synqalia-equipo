@@ -93,13 +93,20 @@ const ERR = {
 const main = $('#main');
 let S = null, paso = 1, leido = false, firma = null;
 
-async function llamar(op, extra = {}) {
+async function pedirA(op, extra = {}) {
   const quien = acuerdo ? { acuerdo } : { t }, cab = { 'Content-Type': 'application/json', apikey: KEY };
   if (acuerdo) cab.Authorization = 'Bearer ' + await window.__sqSesion.token();
   const r = await fetch(FN, { method: 'POST', headers: cab, body: JSON.stringify({ op, ...quien, ...extra }) });
+  if (r.ok) return r;
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(ERR[j.error] || j.error || 'Error ' + r.status); e.code = j.error; e.quedan = j.quedan; throw e; }
-  return j;
+  const e = new Error(ERR[j.error] || j.error || 'Error ' + r.status); e.code = j.error; e.quedan = j.quedan; throw e;
+}
+const llamar = async (op, extra) => (await pedirA(op, extra)).json();
+const firmados = () => (S.firmantes || []).filter((f) => f.estado === 'firmado');
+// Si alguien ha firmado ya, el documento se lee con su firma puesta; si falla, el original
+async function conFirmas() {
+  if (S.estado_acuerdo !== 'en_firma' || !firmados().length) return;
+  try { S.pdf = URL.createObjectURL(await (await pedirA('vista')).blob()); } catch (e) { /* queda el original */ }
 }
 const aviso = (txt) => { main.innerHTML = `<div class="card"><p class="msg">${txt}</p></div>`; };
 
@@ -119,7 +126,7 @@ async function conSesion() {
 async function cargar() {
   if (acuerdo) { try { if (!await conSesion()) return aviso(ERR.sin_sesion); } catch (e) { return aviso('No se ha podido abrir. Comprueba la conexión y recarga la página.'); } }
   else if (!t) return aviso(ERR.enlace_no_valido);
-  try { S = await llamar('ver'); } catch (e) { return aviso(esc(e.message)); }
+  try { S = await llamar('ver'); await conFirmas(); } catch (e) { return aviso(esc(e.message)); }
   const f = S.firmante;
   if (f.estado === 'firmado' || S.estado_acuerdo === 'firmado') return pintarHecho();
   if (S.estado_acuerdo !== 'en_firma') return aviso(ERR.no_esta_en_firma);
@@ -133,6 +140,7 @@ function cabecera() {
   return `<div class="card"><h1>${esc(S.documento)}</h1>
     <p class="sub">${esc(S.sociedad)}${S.local ? ' · ' + esc(S.local) : ''}${S.importe ? ' · ' + eur(S.importe) : ''}</p>
     <p class="sub" style="margin-top:6px">Firmas como <b>${esc(S.firmante.nombre)}</b> (${esc(S.firmante.email)})</p>
+    ${firmados().filter(() => S.firmante.estado !== 'firmado').map((f) => `<p class="sub st-firmado" style="margin-top:6px">✓ ${esc(f.nombre)} (${f.parte === 'compania' ? 'compañía' : 'franquiciado'}) ya ha firmado · ${fh(f.firmado_at)}</p>`).join('')}
     <div class="pasos" style="margin-top:14px">${Array.from({ length: total }, (_, i) => `<i class="${i < actual ? 'on' : ''}"></i>`).join('')}</div></div>`;
 }
 
@@ -266,7 +274,7 @@ function pintar() {
 
 async function firmar() {
   await llamar('firmar', { acepto: true, sha256: S.sha256, firma });
-  S = await llamar('ver');
+  S = await llamar('ver'); await conFirmas();
   pintarHecho();
 }
 
