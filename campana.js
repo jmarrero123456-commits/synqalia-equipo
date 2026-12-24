@@ -3,7 +3,7 @@
    - Peticiones (rojo): lo que espera tu decisión, de cualquier módulo. Solo baja cuando se decide. Un icono por departamento
      (casco = Obras, tienda = Franquicias…; «depto», 20261223140000_peticiones_departamento.sql), y solo los que tienen algo.
      Por debajo de 1080 px no caben: queda un icono con el total y, dentro, el filtro por departamento.
-   - Firmas (rojo): documentos que esperan tu firma (mis_firmas, 20261224120000_firmas_pendientes.sql). El icono solo sale si hay
+   - Firmas (rojo): documentos que esperan tu firma (mis_firmas, 20261224150000_firmas_pendientes.sql). El icono solo sale si hay
      alguno, y se va al firmar. Lleva a firmar.html con tu sesión, sin buscar el enlace del correo.
    - Mensajes (gris): comunicados, respuestas, menciones, notas y decisiones sobre lo que pediste. A cero al abrirlo.
    - Alarmas (gris): vencimientos y tus tareas y notas con fecha, solo lo de hoy y lo vencido, agrupado en una línea.

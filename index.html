@@ -760,25 +760,26 @@ import * as OB from './obras.js?v=20261222esp';
 import * as AC from './accesos.js?v=20261223';
 import * as UP from './actualizaciones.js?v=1';
 import * as ORD from './ordenar.js?v=3';
-import * as LC from './locales.js?v=20261224lc';
+import * as LC from './locales.js?v=20261224am2';
 import * as MS from './maestro.js?v=20261222rep';
 import * as PG from './pyg.js?v=20261223mf';
 import * as SK from './stock.js?v=20261223mf';
-import * as DD from './deuda.js?v=20261223leg';
+import * as DD from './deuda.js?v=20261224c1';
 import * as EQ from './equipo.js?v=20261223mf';
 import * as TR from './trabajadores.js?v=20261223mf';
 import * as GR from './resenas.js?v=20261224inf';
-import * as CP from './compras.js?v=20261223mf';
+import * as CP from './compras.js?v=20261224c1';
+import * as C1 from './club100.js?v=20261224c1';
 import * as SG from './seguimiento.js?v=20261224lc';
 import * as RT from './retro.js?v=3';
-import * as RR from './red-resumen.js?v=20261223mf';
+import * as RR from './red-resumen.js?v=20261224c1';
 import * as AQ from './adquisiciones.js?v=20261222esp';
 import * as MO from './menu-orden.js?v=1';
-import * as MI from './menu-iconos.js?v=6';
+import * as MI from './menu-iconos.js?v=7';
 import * as ED from './educacion.js?v=20261223am';
 import * as CF from './cabecera-fija.js?v=20261223au';
 import * as AU from './automatizaciones.js?v=2';
-import * as PR from './precarga.js?v=13';
+import * as PR from './precarga.js?v=17';
 { const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
 LC.css();         // estilos comunes de las listas de locales: hacen falta aunque se entre directo a otra pantalla
 ORD.instalar();   // toda tabla se ordena pulsando su cabecera
@@ -808,7 +809,7 @@ function err(e) { console.error(e); toast('Error: ' + (e?.message || e)); }
 const nextUrl = () => { const n = new URLSearchParams(location.search).get('next'); return n === 'mi.html' ? 'mi.html' : null; };
 // Al entrar en Synqalia se abre Mi trabajo (admin o quien no tiene espacios de equipo); al Equipo se va con ?z=equipo
 // o con un enlace a una pantalla concreta de Equipo («index.html#local-1127», de un aviso): si no, al administrador lo devolvía a Mi trabajo
-const PANTALLA = /^#(board|space|com|presupuesto|pagos|peticiones|locales|local|redpermisos|deuda|compras|seguimiento|retro|pyg|pygcarga|equipo|equipocarga|stock|stockcarga|trabajadores|nominascarga|resenas|adquisiciones|maestro|edu)-./;
+const PANTALLA = /^#(board|space|com|presupuesto|pagos|peticiones|locales|local|redpermisos|deuda|compras|club|seguimiento|retro|pyg|pygcarga|equipo|equipocarga|stock|stockcarga|trabajadores|nominascarga|resenas|adquisiciones|maestro|edu)-./;
 const wantEquipo = () => new URLSearchParams(location.search).get('z') === 'equipo' || PANTALLA.test(location.hash);
 async function homeIsMi() {
   if (wantEquipo()) return false;
@@ -911,7 +912,7 @@ function snapGuarda(email) {
 }
 /* recordar dónde estaba (vista, filtros, fases plegadas, subtareas abiertas, desplazamientos, ficha abierta) */
 const POS_KEY = 'sq-eq-pos';
-const viewKey = (v = S.view) => v.kind === 'board' ? 'board-' + v.id : v.kind === 'com' ? 'com-' + v.id + '-' + (v.sec || 'inicio') : ['space', 'maestro', 'presupuesto', 'pagos', 'peticiones', 'locales', 'local', 'redpermisos', 'deuda', 'compras', 'seguimiento', 'retro', 'pyg', 'pygcarga', 'equipo', 'equipocarga', 'stock', 'stockcarga', 'trabajadores', 'nominascarga', 'resenas', 'adquisiciones', 'edu'].includes(v.kind) ? v.kind + '-' + v.id : v.kind;
+const viewKey = (v = S.view) => v.kind === 'board' ? 'board-' + v.id : v.kind === 'com' ? 'com-' + v.id + '-' + (v.sec || 'inicio') : ['space', 'maestro', 'presupuesto', 'pagos', 'peticiones', 'locales', 'local', 'redpermisos', 'deuda', 'compras', 'club', 'seguimiento', 'retro', 'pyg', 'pygcarga', 'equipo', 'equipocarga', 'stock', 'stockcarga', 'trabajadores', 'nominascarga', 'resenas', 'adquisiciones', 'edu'].includes(v.kind) ? v.kind + '-' + v.id : v.kind;
 let posT;
 function posGuarda(now) {
   if (!S.me) return;
@@ -1188,7 +1189,7 @@ function grupoAM() {
 function go(v) { S.view = v; S.sideOpen = false; location.hash = v.kind === 'board' ? `board-${v.id}` : v.kind; route(); }
 /* Pantalla desde la que se abre la ficha de un local: la ficha muestra «← Volver a …» y vuelve con los mismos
    filtros, orden y posición (también con el botón atrás del navegador). */
-const VUELTA = { deuda: 'Deuda', compras: 'Compras y objetivos', seguimiento: 'Seguimiento', maestro: 'Maestro de salones', locales: 'Locales', pyg: 'Dashboard de salones', equipo: 'Equipo de salones', stock: 'Stock', retro: 'Plantillas de retroplanning', adquisiciones: 'Adquisiciones', resenas: 'Locations', edu: 'Educación', space: 'Resumen', board: 'el tablero', com: 'Comunicaciones', presupuesto: 'Presupuesto', pagos: 'Pagos', peticiones: 'Peticiones' };
+const VUELTA = { deuda: 'Deuda', compras: 'Compras y objetivos', club: 'Club 100', seguimiento: 'Seguimiento', maestro: 'Maestro de salones', locales: 'Locales', pyg: 'Dashboard de salones', equipo: 'Equipo de salones', stock: 'Stock', retro: 'Plantillas de retroplanning', adquisiciones: 'Adquisiciones', resenas: 'Locations', edu: 'Educación', space: 'Resumen', board: 'el tablero', com: 'Comunicaciones', presupuesto: 'Presupuesto', pagos: 'Pagos', peticiones: 'Peticiones' };
 /* Módulo desde el que se abrió la ficha de un local. Entrando con un enlace, la lista de locales de su grupo. */
 function origenLocal() {
   const defecto = { kind: 'locales', id: esAM() ? grupoAM() : 'agenda' };
@@ -1204,7 +1205,7 @@ function route() {
   else if (h.startsWith('local-')) S.lcBackHist = false;   // de una ficha a otra, o entrando directo con un enlace
   if (h.startsWith('board-')) { const id = +h.slice(6); if (board(id)) S.view = { kind: 'board', id }; }
   else if (h.startsWith('space-')) S.view = { kind: 'space', id: h.slice(6) };
-  else if (/^(presupuesto|pagos|peticiones|locales|local|redpermisos|deuda|compras|seguimiento|retro|pyg|pygcarga|equipo|equipocarga|stock|stockcarga|trabajadores|nominascarga|resenas|adquisiciones|maestro|edu)-/.test(h)) { const i = h.indexOf('-'); S.view = { kind: h.slice(0, i), id: h.slice(i + 1) }; }
+  else if (/^(presupuesto|pagos|peticiones|locales|local|redpermisos|deuda|compras|club|seguimiento|retro|pyg|pygcarga|equipo|equipocarga|stock|stockcarga|trabajadores|nominascarga|resenas|adquisiciones|maestro|edu)-/.test(h)) { const i = h.indexOf('-'); S.view = { kind: h.slice(0, i), id: h.slice(i + 1) }; }
   else if (h.startsWith('com-')) S.view = CM.parseHash(h);
   else if (h === 'team' && S.me.role === 'admin') S.view = { kind: 'team' };
   else if (h === 'automatizaciones' && S.me.role === 'admin') S.view = { kind: 'automatizaciones' };
@@ -1238,7 +1239,7 @@ function renderSide() {
     <div class="sq-switch" role="navigation" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></div>
     ${esAM() ? '' : `<button data-go="home" aria-current="${cur('home')}">Grupos de trabajo</button>`}`;
   // selector de grupo de trabajo: el que estás viendo, o el último elegido
-  const here = ['space', 'presupuesto', 'pagos', 'peticiones', 'locales', 'redpermisos', 'deuda', 'compras', 'seguimiento', 'retro', 'pyg', 'pygcarga', 'equipo', 'equipocarga', 'stock', 'stockcarga', 'trabajadores', 'nominascarga', 'resenas', 'adquisiciones', 'maestro', 'com'].includes(v.kind) ? v.id : v.kind === 'edu' ? ED.ES : orig ? (orig.kind === 'board' ? board(orig.id)?.space_id : orig.kind === 'edu' ? ED.ES : orig.id) : v.kind === 'board' ? board(v.id)?.space_id : null;
+  const here = ['space', 'presupuesto', 'pagos', 'peticiones', 'locales', 'redpermisos', 'deuda', 'compras', 'club', 'seguimiento', 'retro', 'pyg', 'pygcarga', 'equipo', 'equipocarga', 'stock', 'stockcarga', 'trabajadores', 'nominascarga', 'resenas', 'adquisiciones', 'maestro', 'com'].includes(v.kind) ? v.id : v.kind === 'edu' ? ED.ES : orig ? (orig.kind === 'board' ? board(orig.id)?.space_id : orig.kind === 'edu' ? ED.ES : orig.id) : v.kind === 'board' ? board(v.id)?.space_id : null;
   let last = null; try { last = localStorage.getItem('sq-cur-grp'); } catch {}
   const curG = S.spaces.find((x) => x.id === here) || (esAM() ? space(grupoAM()) : S.spaces.find((x) => x.id === last)) || S.spaces[0];
   if (here) { try { localStorage.setItem('sq-cur-grp', here); } catch {} }
@@ -1330,6 +1331,7 @@ function renderMain() {
   else if (v.kind === 'adquisiciones') { if (!space(v.id)) { go({ kind: 'home' }); return; } AQ.renderLista(el, v.id, CTX()); }
   else if (v.kind === 'seguimiento') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } SG.renderSeguimiento(el, v.id, CTX()); }
   else if (v.kind === 'compras') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } CP.renderCompras(el, v.id, CTX()); }
+  else if (v.kind === 'club') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } C1.renderClub(el, v.id, CTX()); }
   else if (v.kind === 'pyg') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } PG.renderDashboard(el, v.id, CTX()); }
   else if (v.kind === 'pygcarga') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } PG.renderCarga(el, v.id, CTX()); }
   else if (v.kind === 'stock') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } SK.renderDashboard(el, v.id, CTX()); }
