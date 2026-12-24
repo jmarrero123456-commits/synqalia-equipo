@@ -359,6 +359,7 @@ addEventListener('DOMContentLoaded', () => { const c = document.querySelector('#
   .mc.prio.p-Media { color: var(--muted); }
   .mc.prio.p-Baja { color: var(--muted); border-style: dashed; }
   .mc.link { color: var(--accent); background: transparent; }
+  a.mc.salon { color: var(--accent) !important; background: transparent; text-decoration: none; }
   .morig { font-size: 12px; color: var(--muted); margin-left: 2px; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mc.wait, :root:not([data-theme="light"]) .mc.today { color: #ffcf7a; background: #3a2c10; border-color: #6b5020; } }
   :root[data-theme="dark"] .mc.wait, :root[data-theme="dark"] .mc.today { color: #ffcf7a; background: #3a2c10; border-color: #6b5020; }
@@ -2381,6 +2382,10 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
           meta.appendChild(lk);
         }
       }
+    }
+    // Acción de un seguimiento: abre la ficha del salón en esa conversación
+    if (t.origen === 'seguimiento' && /^\.\/\?z=equipo#local-\d+(-c\d+)?$/.test(t.enlace || '') && !compact) {
+      const lk = chip('salon', null, 'Abrir salón', 'a'); lk.href = t.enlace; lk.title = 'Ver el seguimiento del salón'; meta.appendChild(lk);
     }
     // 6. Origen (texto discreto): empresa, creación y fecha límite inicial
     const orig = [];
@@ -7224,8 +7229,8 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 <script src="voz.js?v=20261206a" defer></script>
 <script src="compartir.js?v=20261128a" defer></script>
 <script src="obras-aprobar.js?v=20261223a" defer></script>
-<script src="avisos-inicio.js?v=20261223y" defer></script>
-<script src="campana.js?v=20261223zb" defer></script>
+<script src="avisos-inicio.js?v=20261224a" defer></script>
+<script src="campana.js?v=20261224a" defer></script>
 <script src="mejoras.js?v=20261223m" defer></script>
 <script>/* Fold abierto y pantallas medianas (561–699 px): la barra de secciones va abajo, igual que en el móvil.
    Copia en tiempo de carga las reglas del móvil (max-width: 560px) de la barra de abajo, «Más» y la franja de arriba. */

@@ -1,12 +1,14 @@
-/* Synqalia · Peticiones, Mensajes y Alarmas de la franja de arriba (Mi trabajo, Equipo, Xima, Acuerdos, Seguridad).
+/* Synqalia · Peticiones, Firmas, Mensajes y Alarmas de la franja de arriba (Mi trabajo, Equipo, Xima, Acuerdos, Seguridad).
    Cada cosa sale en UN solo sitio; lo reparte el servidor (función mis_avisos, 20261222250000_avisos_tres_iconos.sql):
    - Peticiones (rojo): lo que espera tu decisión, de cualquier módulo. Solo baja cuando se decide. Un icono por departamento
      (casco = Obras, tienda = Franquicias…; «depto», 20261223140000_peticiones_departamento.sql), y solo los que tienen algo.
      Por debajo de 1080 px no caben: queda un icono con el total y, dentro, el filtro por departamento.
+   - Firmas (rojo): documentos que esperan tu firma (mis_firmas, 20261224150000_firmas_pendientes.sql). El icono solo sale si hay
+     alguno, y se va al firmar. Lleva a firmar.html con tu sesión, sin buscar el enlace del correo.
    - Mensajes (gris): comunicados, respuestas, menciones, notas y decisiones sobre lo que pediste. A cero al abrirlo.
    - Alarmas (gris): vencimientos y tus tareas y notas con fecha, solo lo de hoy y lo vencido, agrupado en una línea.
    Los de seguridad (permisos, entradas) están en Seguridad y descargas; aquí solo un enlace al pie de Alarmas.
-   En el móvil es un solo icono con los tres apartados.
+   En el móvil es un solo icono con todos los apartados.
    Cada persona ve solo lo suyo (RLS), también con «Ver como»: el cliente lleva la identidad de esa persona (__sqSbOpts).
    Cuando cambian, avisa con el evento «sq-avisos» para que la tarjeta de Inicio se refresque. */
 (function () {
@@ -124,7 +126,7 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && e.target.matches && e.target.matches('.sq-dec input')) { e.preventDefault(); e.target.closest('.sq-dec').querySelector('[data-dec="no-ya"]').click(); }
   });
-  window.SQAvisos = { tono: tono, href: href, ago: ago, leer: leer, marcar: marcar, decidir: decidir, css: css, depto: depto, deptos: deptos, redondo: redondo, abrir: abrir, encaja: encaja };
+  window.SQAvisos = { tono: tono, href: href, ago: ago, leer: leer, marcar: marcar, decidir: decidir, css: css, depto: depto, deptos: deptos, redondo: redondo, abrir: abrir, encaja: encaja, firmas: firmas, hrefFirma: hrefFirma };
 
   function css() {
     if (document.getElementById('sq-bell-css')) return;
@@ -153,7 +155,7 @@
 .sq-bell-r .tm { font-size: 11.5px; opacity: .55; white-space: nowrap; }\
 .sq-dp svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }\
 .sq-bell-h .sq-dp { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: #fff; margin: -4px 0; } .sq-bell-h .sq-dp + b { margin-right: auto; }\
-.sq-dep + .sq-dep, .sq-dep + .sq-sobre { margin-left: -6px; } .sq-dep .sq-bell-n.r { background: #d6334c; }\
+.sq-dep + .sq-dep, .sq-dep + .sq-sobre, .sq-dep + .sq-fir, .sq-fir + .sq-sobre { margin-left: -6px; } .sq-dep .sq-bell-n.r { background: #d6334c; }\
 .sq-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 9px 8px; border-bottom: 1px solid #eef0f5; }\
 .sq-chips button { display: flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 7px; border: 1px solid #d5dae6; border-radius: 10px; background: #fff; color: #1f2430; font: 700 13.5px/1 "Manrope", system-ui, sans-serif; cursor: pointer; }\
 .sq-chips svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }\
@@ -173,6 +175,7 @@ button.sq-bell-s { width: 100%; border-width: 1px 0 0; background: #fff; font: 6
 .sq-bell-mas { border: 0; background: transparent; font: inherit; font-size: 12.5px; color: #0073ea; cursor: pointer; text-align: left; padding: 6px 8px 8px 48px; }\
 .sq-bell-t { display: flex; border-bottom: 1px solid #eef0f5; position: sticky; top: 0; background: #fff; z-index: 1; }\
 .sq-bell-t button { flex: 1; font: 700 13px/1 "Manrope", system-ui, sans-serif; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #5d6680; padding: 14px 4px 12px; cursor: pointer; }\
+.sq-bell-t button:first-child:nth-last-child(4), .sq-bell-t button:first-child:nth-last-child(4) ~ button { font-size: 12px; padding-left: 1px; padding-right: 1px; white-space: nowrap; }\
 .sq-bell-t button[aria-selected="true"] { color: #1f2430; border-color: #0073ea; }\
 .sq-bell-t span { display: inline-block; min-width: 17px; padding: 0 4px; margin-left: 5px; box-sizing: border-box; border-radius: 999px; background: #5d6680; color: #fff; font: 700 11px/17px "Manrope", system-ui, sans-serif; }\
 .sq-bell-t span.r { background: #e2445c; }\
@@ -183,15 +186,19 @@ button.sq-bell-s { width: 100%; border-width: 1px 0 0; background: #fff; font: 6
     document.head.appendChild(s);
   }
 
-  // ---- los tres apartados
+  // ---- los apartados
   var SITIO = {
     pet: { clase: 'sq-pet', nombre: 'Peticiones', vacio: 'No tienes nada pendiente de decidir.', icono: '<circle cx="12" cy="12" r="9"/><path d="m8.2 12.3 2.6 2.6 5-5.4"/>' },
+    fir: { clase: 'sq-fir', nombre: 'Firmas', vacio: 'No tienes nada que firmar.', color: '#ff9ecb', icono: '<path d="M4 16.5 15.2 5.3a2.1 2.1 0 0 1 3 3L7 19.5l-4 1Z"/><path d="M13 20.5h8"/>' },
     men: { clase: 'sq-sobre', nombre: 'Mensajes', vacio: 'Nadie te ha escrito nada nuevo.', icono: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>' },
     ala: { clase: 'sq-camp', nombre: 'Alarmas', vacio: 'Nada vencido ni para hoy.', icono: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>' }
   };
-  var CLAVES = ['pet', 'men', 'ala'];
+  var CLAVES = ['pet', 'fir', 'men', 'ala'];
+  function firmas(d) { return d.firmas || []; } // el servidor aún sin la migración no las manda
+  // Con «Ver como» no se firma por nadie: se abre el acuerdo
+  function hrefFirma(f) { return window.__sqVc ? 'acuerdos.html?id=' + f.id : href(f); }
   // Alarmas: cuenta líneas, no tareas («37 tareas vencidas» es una)
-  function cuantos(k) { return !D ? 0 : k === 'pet' ? D.peticiones.length : k === 'men' ? D.sin_leer.length : D.alarmas.filter(function (a) { return !a.leido; }).length; }
+  function cuantos(k) { return !D ? 0 : k === 'pet' ? D.peticiones.length : k === 'fir' ? firmas(D).length : k === 'men' ? D.sin_leer.length : D.alarmas.filter(function (a) { return !a.leido; }).length; }
   function cuantasDe(d) { return D ? D.peticiones.filter(function (p) { return depto(p) === d; }).length : 0; }
   var tope = function (n) { return n > 99 ? '99+' : String(n); };
 
@@ -231,6 +238,9 @@ button.sq-bell-s { width: 100%; border-width: 1px 0 0; background: #fff; font: 6
       return fila({ id: a.id, href: href(a), titulo: tit, texto: tx, tono: c, cuando: ago(a.created_at), nuevo: !a.read_at || nuevos[a.id] });
     }).join('');
   }
+  function listaFir() {
+    return firmas(D).map(function (f) { return fila({ href: hrefFirma(f), titulo: f.titulo, texto: f.texto || '', tono: ['✎', '#b0356f'], cuando: ago(f.desde) }); }).join('');
+  }
   function listaAla() {
     var T = { tareas: ['✓', '#fdab3d'], red: ['✓', '#fdab3d'], nota: ['✎', '#a25ddc'], resenas: ['★', '#fdab3d'] };
     return D.alarmas.map(function (a) {
@@ -245,7 +255,7 @@ button.sq-bell-s { width: 100%; border-width: 1px 0 0; background: #fff; font: 6
       return (c.dep ? '' : chips(c.fil)) + '<div class="sq-bell-l">' + (listaPet(solo) || '<div class="sq-bell-v">' + SITIO.pet.vacio + '</div>') + '</div>'
         + (c.dep && solo && hay > suyas ? '<button type="button" class="sq-bell-s" data-todas>Ver todas mis peticiones (' + hay + ')</button>' : '');
     }
-    var h = (k === 'men' ? listaMen : listaAla)();
+    var h = (k === 'men' ? listaMen : k === 'fir' ? listaFir : listaAla)();
     return '<div class="sq-bell-l">' + (h || '<div class="sq-bell-v">' + SITIO[k].vacio + '</div>') + '</div>'
       + (k === 'ala' && D.seguridad ? '<a class="sq-bell-s" href="seguridad.html">Seguridad: ' + D.seguridad + (D.seguridad === 1 ? ' novedad' : ' novedades') + ' (permisos y entradas) →</a>' : '');
   }
@@ -259,8 +269,8 @@ button.sq-bell-s { width: 100%; border-width: 1px 0 0; background: #fff; font: 6
       }
       // quien solo tiene de un departamento ve su dibujo en el icono de Peticiones
       if (c.k === 'pet') { var kd = unico.length === 1 ? unico[0].k : ''; if (c.pinta !== kd) { c.pinta = kd; c.box.querySelector('.sq-bell-b svg').innerHTML = kd ? DEP[kd][3] : SITIO.pet.icono; c.box.querySelector('.sq-bell-b').style.color = kd ? DEP[kd][1] : ''; } }
-      var ks = c.k ? [c.k] : CLAVES, rojo = ks.indexOf('pet') >= 0 ? cuantos('pet') : 0;
-      // En el móvil, si hay peticiones el número es el de las peticiones: lo demás no lo tapa
+      var ks = c.k ? [c.k] : CLAVES, rojo = ks.reduce(function (s, k) { return s + (k === 'pet' || k === 'fir' ? cuantos(k) : 0); }, 0);
+      // En el móvil, si hay algo que decidir o firmar, el número es el de eso: lo demás no lo tapa
       var tot = rojo || ks.reduce(function (s, k) { return s + cuantos(k); }, 0);
       var n = c.box.querySelector('.sq-bell-n'); n.hidden = !tot; n.textContent = tope(tot); n.classList.toggle('r', !!rojo);
       c.box.querySelector('.sq-bell-b').setAttribute('aria-label', ks.map(function (k) { return SITIO[k].nombre + (cuantos(k) ? ' (' + cuantos(k) + ')' : ''); }).join(' · '));
@@ -271,12 +281,13 @@ button.sq-bell-s { width: 100%; border-width: 1px 0 0; background: #fff; font: 6
     numeros();
     cajas.forEach(function (c) {
       var m = c.box.querySelector('.sq-bell-m'); if (m.hidden || sola && m.querySelector('.sq-dec[data-modo]')) return;
+      if (c.tab === 'fir' && !cuantos('fir')) c.tab = 'pet'; // ya está todo firmado: su pestaña se va
       var k = c.k || c.tab, y = m.scrollTop, leer = k === 'ala' && D && D.alarmas.some(function (a) { return a.tipo === 'aviso' && !a.leido; });
       var boton = leer ? '<button type="button" data-leer>Marcar vencimientos como vistos</button>' : '';
       var cab = c.dep && !c.todas ? redondo(c.dep) + '<b>' + esc(DEP[c.dep][0] + de) + ' · ' + cuantasDe(c.dep) + '</b>' : '<b>' + esc((c.dep ? 'Todas las peticiones' : SITIO[k].nombre) + de) + '</b>';
       m.innerHTML = (c.k ? '<div class="sq-bell-h">' + cab + boton + '</div>'
-        : '<div class="sq-bell-t" role="tablist">' + CLAVES.map(function (x) {
-            return '<button type="button" role="tab" data-tab="' + x + '" aria-selected="' + (x === k) + '">' + SITIO[x].nombre + (cuantos(x) ? '<span' + (x === 'pet' ? ' class="r"' : '') + '>' + tope(cuantos(x)) + '</span>' : '') + '</button>';
+        : '<div class="sq-bell-t" role="tablist">' + CLAVES.filter(function (x) { return x !== 'fir' || cuantos('fir'); }).map(function (x) {
+            return '<button type="button" role="tab" data-tab="' + x + '" aria-selected="' + (x === k) + '">' + SITIO[x].nombre + (cuantos(x) ? '<span' + (x === 'pet' || x === 'fir' ? ' class="r"' : '') + '>' + tope(cuantos(x)) + '</span>' : '') + '</button>';
           }).join('') + '</div>' + (de || boton ? '<div class="sq-bell-h"><b>' + esc(de ? SITIO[k].nombre + de : '') + '</b>' + boton + '</div>' : '')) + cuerpo(k, c);
       m.scrollTop = y;
     });
@@ -311,8 +322,8 @@ button.sq-bell-s { width: 100%; border-width: 1px 0 0; background: #fff; font: 6
     box.innerHTML = '<button type="button" class="sq-bell-b" aria-haspopup="true" aria-expanded="false" aria-label="' + s.nombre + '" title="' + s.nombre + '">'
       + '<svg viewBox="0 0 24 24" aria-hidden="true">' + s.icono + '</svg><span class="sq-bell-n" hidden></span></button><div class="sq-bell-m" role="dialog" aria-label="' + s.nombre + '" hidden></div>';
     var b = box.querySelector('.sq-bell-b'), m = box.querySelector('.sq-bell-m');
-    if (dep) b.style.color = DEP[dep][1];
-    var cierra = function () { if (m.hidden) return; m.hidden = true; b.setAttribute('aria-expanded', 'false'); nuevos = {}; if (dep) coloca(); };
+    if (dep || s.color) b.style.color = dep ? DEP[dep][1] : s.color;
+    var cierra = function () { if (m.hidden) return; m.hidden = true; b.setAttribute('aria-expanded', 'false'); nuevos = {}; if (dep || k === 'fir') coloca(); };
     // fil: departamento con el que se abre (desde Inicio)
     c.abre = function (fil) {
       cajas.forEach(function (o) { if (o !== c) o.cierra(); });
@@ -361,8 +372,8 @@ button.sq-bell-s { width: 100%; border-width: 1px 0 0; background: #fff; font: 6
     var sobre = cajas.filter(function (c) { return c.k === 'men'; })[0]; if (!sobre || !sobre.box.parentNode) return;
     var bar = sobre.box.parentNode, pon = function (c, si) { if (!si) { if (c.box.parentNode) c.box.remove(); } else if (!c.box.parentNode) { var sig = orden.slice(orden.indexOf(c) + 1).filter(function (o) { return o.box.parentNode; })[0]; bar.insertBefore(c.box, (sig || sobre).box); } };
     if (ANCHA.matches) DEPS.forEach(function (d) { if (cuantasDe(d) && !cajas.some(function (c) { return c.dep === d; })) pieza('pet', d); });
-    var orden = DEPS.map(function (d) { return cajas.filter(function (c) { return c.dep === d; })[0]; }).filter(Boolean).concat(cajas.filter(function (c) { return c.k === 'pet' && !c.dep; }));
-    orden.forEach(function (c) { pon(c, c.dep ? ANCHA.matches && (cuantasDe(c.dep) || !c.box.querySelector('.sq-bell-m').hidden) : !ANCHA.matches); });
+    var orden = DEPS.map(function (d) { return cajas.filter(function (c) { return c.dep === d; })[0]; }).filter(Boolean).concat(cajas.filter(function (c) { return c.k === 'pet' && !c.dep; }), cajas.filter(function (c) { return c.k === 'fir'; }));
+    orden.forEach(function (c) { pon(c, c.k === 'fir' ? cuantos('fir') || !c.box.querySelector('.sq-bell-m').hidden : c.dep ? ANCHA.matches && (cuantasDe(c.dep) || !c.box.querySelector('.sq-bell-m').hidden) : !ANCHA.matches); });
   }
   // Abre las peticiones de un departamento en el icono que se vea (tarjeta «Te toca decidir» de Inicio)
   function abrir(dep) {

@@ -813,7 +813,7 @@ async function ver(id) {
       <p class="msg" style="margin:6px 0 0">«Retirar el envío» cancela los enlaces de firma y deja el acuerdo otra vez listo para enviar.</p>` : ''}</div>`;
   }
   if (a.pdf_ref || a.firmado_ref) {
-    if (soyAprob || soyProp || llevo || lector || EDITOR) h += `<div class="card"><h2>Documentos</h2><div class="row">${a.pdf_ref ? '<button class="b" data-pdf="documento">Documento para firmar</button>' : ''}${a.firmado_ref ? '<button class="b ok" data-pdf="firmado">Documento firmado con evidencias</button>' : ''}</div>
+    if (soyAprob || soyProp || llevo || lector || EDITOR) h += `<div class="card"><h2>Documentos</h2><div class="row">${a.pdf_ref ? '<button class="b" data-pdf="documento">Documento para firmar</button>' : ''}${a.firmado_ref ? `<button class="b ok" data-pdf="firmado">Documento firmado${a.certificado_ref ? '' : ' con evidencias'}</button>` : ''}${a.certificado_ref ? '<button class="b ok" data-pdf="certificado">Certificado de firma</button>' : ''}</div>
       ${a.firmado_ref ? `<p class="msg" style="margin:10px 0 0">Enviado a jurídico y financiero: ${esc((a.enviado_a || []).map(nombreDe).join(', ') || '—')}. Huella SHA-256 del documento firmado: <code style="font-size:11px;word-break:break-all">${esc(a.pdf_sha256)}</code></p>` : ''}</div>`;
   }
   if ((cuotas || []).length) {
@@ -896,7 +896,11 @@ async function ver(id) {
     const nota = prompt('¿Por qué lo anulas?'); if (nota === null) return;
     const { error: e } = await sb.rpc('acuerdo_anular', { p_id: id, p_nota: nota }); if (e) return alert(errTxt(e)); ver(id);
   });
-  $$('[data-pdf]').forEach((b) => b.onclick = async () => { const w = window.open('', '_blank'); try { const { url } = await fn('url', { id, cual: b.dataset.pdf }); if (w) w.location = url; } catch (e) { w?.close(); alert(errTxt(e)); } });
+  $$('[data-pdf]').forEach((b) => b.onclick = async () => { const w = window.open('', '_blank'); try {
+    // A medio firmar: se enseña con las firmas que ya están puestas
+    const url = b.dataset.pdf === 'documento' && a.estado === 'en_firma' && (fs || []).some((x) => x.estado === 'firmado')
+      ? URL.createObjectURL(await (await fn('vista', { id }, true)).blob()) : (await fn('url', { id, cual: b.dataset.pdf })).url;
+    if (w) w.location = url; } catch (e) { w?.close(); alert(errTxt(e)); } });
   $$('[data-cuota]').forEach((x) => x.onchange = async () => { const { error: e } = await sb.rpc('acuerdo_cuota_pagada', { p_cuota: +x.dataset.cuota, p_pagada: x.checked }); if (e) { alert(errTxt(e)); x.checked = !x.checked; } });
   if (a.estado === 'aprobado' && a.pdf_ref && !faltaLegal && $('#ff')) engancharFirma(a);
   if (a.estado === 'aprobado' && !a.pdf_ref && !d.sin_firma) setTimeout(async () => { if (new URLSearchParams(location.search).get('id') == id) { await procesar(); ver(id); } }, 4000);
@@ -904,7 +908,7 @@ async function ver(id) {
 const EVT = {
   propuesto: 'Propuesto', aprobado: 'Aprobado', devuelto: 'Devuelto para cambios', rechazado: 'Rechazado', documento_generado: 'Documento generado',
   enviado_firma: 'Enviado a firmar', enviado: 'Enlace de firma enviado', abierto: 'Abrió el documento', codigo_enviado: 'Código enviado por correo',
-  codigo_ok: 'Código por correo correcto', codigo_mal: 'Código por correo incorrecto', sms_enviado: 'Código enviado por SMS', sms_ok: 'Código por SMS correcto',
+  avisos_vigentes: 'Tenía aceptados los avisos sobre la firma electrónica', avisos_aceptados: 'Aceptó los avisos sobre la firma electrónica', codigo_ok: 'Código por correo correcto', codigo_mal: 'Código por correo incorrecto', sms_enviado: 'Código enviado por SMS', sms_ok: 'Código por SMS correcto',
   sms_mal: 'Código por SMS incorrecto', firmado: 'Firmó', firma_rechazada: 'No firma', firmado_completo: 'Firmado por todos y enviado a jurídico y financiero',
   recordatorio: 'Recordatorio enviado', texto_editado: 'Texto del documento ajustado', legal_ok: 'Visto bueno de Legal', legal_devuelve: 'Legal lo devuelve para cambios', caducado: 'Caducado sin firmar', anulado: 'Anulado', descargado: 'Descargado', cuota_pagada: 'Cuota pagada', cuota_pendiente: 'Cuota marcada pendiente', datos_actualizados: 'Datos del franquiciado traídos de su ficha', motivo_editado: 'Motivo u objetivos del acuerdo cambiados', prueba_creada: 'Copia de prueba creada', envio_retirado: 'Envío retirado: vuelve a estar listo para enviar', reabierto: 'Vuelve a estar listo para enviar',
 };
@@ -1020,6 +1024,8 @@ async function ajustes() {
   const FT = { ...(AJ?.firmantes || {}) }, E = [...(AJ?.editores || [])];
   const { data: pls } = await sb.from('acuerdo_plantillas').select('*').order('tipo').order('version', { ascending: false });
   const J = [...(AJ?.juridico || [])], F = [...(AJ?.financiero || [])], c = AJ?.compania || {}, lim = AJ?.limites || { max_cuotas: 24, max_bonif_pct: 50 };
+  const { data: pers } = ADMIN ? await sb.from('firma_personas').select('email,nombre,documento') : { data: [] };
+  const firmanCompania = [...new Set([c.firmante_email, ...SOCS.map((x) => x.firmante_email), ...Object.values(FT).map((x) => x?.email), ...(pers || []).map((x) => x.email)].filter(Boolean).map((x) => x.toLowerCase()))].sort();
   const act = (t) => (pls || []).find((p) => p.tipo === t && p.activa);
   main.innerHTML = `<div class="card"><h1>${ADMIN ? 'Ajustes de acuerdos' : 'Plantillas de acuerdos'}</h1>${ADMIN ? `<p class="sub">Datos de la compañía para las plantillas, a quién llega el firmado y cuándo revisa jurídico.</p>` : ''}</div>${ADMIN ? `
     <div class="card"><h2>Compañía</h2><div class="grid">
@@ -1040,6 +1046,14 @@ async function ajustes() {
       <div style="overflow-x:auto"><table data-nosort><thead><tr><th>Tipo de acuerdo</th><th>Firma</th><th>Cargo</th></tr></thead><tbody>
       ${Object.keys(TIPO).map((t) => `<tr><td><b>${TIPO[t]}</b></td><td><select data-ft="${t}" data-fk="email"><option value="">— El de la sociedad o el general —</option>${CONTACTOS.map((x) => `<option value="${esc(x.email)}" ${x.email === FT[t]?.email ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></td><td><input data-ft="${t}" data-fk="cargo" value="${esc(FT[t]?.cargo)}" style="min-width:240px"></td></tr>`).join('')}
       </tbody></table></div><p class="msg" style="margin:8px 0 0">Si alguien no sale en la lista, añádelo antes como contacto en Synqalia.</p></div>
+    <div class="card"><h2>Datos de quienes firman por la compañía</h2><p class="msg" style="margin-top:0">El nombre completo y el documento de identidad salen solos en los documentos que firme cada persona. Solo los ven los administradores.</p>
+      <div style="overflow-x:auto"><table data-nosort><thead><tr><th>Correo</th><th>Nombre completo</th><th>DNI o NIE</th></tr></thead><tbody>
+      ${firmanCompania.map((e) => { const x = (pers || []).find((y) => y.email === e) || {}; return `<tr data-per="${esc(e)}"><td>${esc(e)}</td><td><input data-pk="nombre" aria-label="Nombre completo de ${esc(e)}" value="${esc(x.nombre)}" style="min-width:240px"></td><td><input data-pk="documento" aria-label="DNI o NIE de ${esc(e)}" value="${esc(x.documento)}" style="max-width:140px"></td></tr>`; }).join('') || '<tr><td colspan="3">Elige antes quién firma, arriba.</td></tr>'}
+      </tbody></table></div><p class="err" id="errp"></p></div>
+    <div class="card"><h2>Avisos legales del certificado de firma</h2><p class="msg" style="margin-top:0">Cada firmante los acepta la primera vez que firma, valen para las siguientes y salen al final del certificado. Si dejas algo vacío, la empresa será la sociedad del acuerdo y el correo, el de quien lo envía a firmar.</p>
+      <div class="grid">${[['razon_social', 'Empresa que envía', ''], ['email', 'Correo de contacto', 'p. ej. firmas@tuempresa.es'], ['telefono', 'Teléfono', ''], ['direccion', 'Dirección postal', ''], ['coste_papel', 'Coste de la copia en papel', 'vacío: sin coste']]
+        .map(([k, n, ph]) => `<label class="f">${n}<input data-av="${k}" placeholder="${ph}" value="${esc(AJ?.avisos?.[k])}"></label>`).join('')}</div>
+      <p class="err" id="errv"></p><button class="b ok" id="gav">Guardar los avisos</button></div>
     <div class="card"><h2>Quién puede ver y editar las plantillas</h2><p class="msg" style="margin-top:0">Además de los administradores. Por ejemplo, alguien de Legal. Los área managers no ven las plantillas ni los documentos.</p><span id="se"></span></div>
     <div class="card"><h2>Revisión de jurídico</h2><div class="grid">
       <label class="f">Más de este número de cuotas<input id="lc" type="number" min="1" value="${esc(lim.max_cuotas)}"></label>
@@ -1064,6 +1078,18 @@ async function ajustes() {
     const { error } = await sb.rpc('grupo_sociedad_guardar', { p });
     $('#errs').textContent = error ? errTxt(error) : ''; if (!error) { $('#errs').innerHTML = '<span style="color:var(--okd)">Guardado.</span>'; await cargarSocs(); }
   }));
+  $$('[data-per]').forEach((tr) => $$('[data-pk]', tr).forEach((x) => x.onchange = async () => {
+    const g = (k) => $(`[data-pk="${k}"]`, tr).value.trim();
+    const { error } = await sb.rpc('firma_persona_guardar', { p: { email: tr.dataset.per, nombre: g('nombre'), documento: g('documento') } });
+    $('#errp').innerHTML = error ? esc(errTxt(error)) : '<span style="color:var(--okd)">Guardado.</span>';
+  }));
+  if ($('#gav')) $('#gav').onclick = async () => {
+    const p = Object.fromEntries($$('[data-av]').map((x) => [x.dataset.av, x.value.trim()]));
+    if (p.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email)) return $('#errv').textContent = 'El correo de contacto no es válido.';
+    const { error } = await sb.rpc('acuerdo_avisos_guardar', { p });
+    $('#errv').innerHTML = error ? esc(errTxt(error)) : '<span style="color:var(--okd)">Guardado.</span>';
+    if (!error) AJ = (await sb.from('acuerdo_ajustes').select('*').maybeSingle()).data;
+  };
   if ($('#gaj')) $('#gaj').onclick = async () => {
     if ($('#cbz').value.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($('#cbz').value.trim())) return $('#erra').textContent = 'El buzón no es un correo válido.';
     const p = { juridico: J, financiero: F, compania: { nombre: $('#cn').value.trim(), cif: $('#cc').value.trim(), ciudad: $('#cci').value.trim(), firmante_email: $('#cf').value, firmante: $('#cf').value ? nombreDe($('#cf').value) : '', firmante_cargo: $('#cfc').value.trim(), buzon: $('#cbz').value.trim().toLowerCase(), buzon_nombre: $('#cbn').value.trim() },
@@ -1086,7 +1112,7 @@ async function ajustes() {
 init();
 </script>
 <!--franja-guiones--><script src="sq-vercomo.js?v=20261222a" defer></script>
-<script src="campana.js?v=20261223zb" defer></script>
+<script src="campana.js?v=20261224a" defer></script>
 <script src="mejoras.js?v=20261223m" defer></script><!--/franja-guiones-->
 </body>
 </html>

@@ -14,7 +14,7 @@ import * as GG from './resenas-gestion.js?v=20261223mf';
 import * as IF from './resenas-informe.js?v=20261222a4';
 import * as MP from './resenas-mapa.js?v=20261222am';
 import * as NG from './resenas-negativas.js?v=20261223est';
-import * as VI from './resenas-visibilidad.js?v=1';
+import * as VI from './resenas-visibilidad.js?v=2';
 import * as WB from './resenas-web.js?v=1';
 
 let C;
