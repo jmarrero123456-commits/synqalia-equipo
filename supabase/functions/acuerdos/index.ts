@@ -256,7 +256,7 @@ async function cerrar(id: number, company: string) {
     bytes = await conFirmas(original, a.firma_cajas?.cajas || [], sellos);
     shaFinal = await sha256Hex(bytes);
     // Avisos que aceptó cada firmante, con el texto exacto que vio
-    const acepto = (f: any) => (evs || []).filter((e: any) => e.tipo === 'avisos_aceptados' && e.firmante_id === f.id).at(-1);
+    const acepto = (f: any) => (evs || []).filter((e: any) => /^avisos_(aceptados|vigentes)$/.test(e.tipo) && e.firmante_id === f.id).at(-1);
     const textos = new Map<string, { avisos: Avisos; quienes: string[]; at: string }>();
     for (const f of fs) {
       const e: any = acepto(f); if (!e?.detalle?.avisos) continue;
@@ -269,7 +269,7 @@ async function cerrar(id: number, company: string) {
         copias: enCopia.map((x) => ({ email: x, nombre: (nombres || []).find((n: any) => String(n.email).toLowerCase() === x)?.name || undefined })) } },
       fs.map((f: any) => { const e: any = acepto(f); return { nombre: f.nombre, email: f.email, parte: f.parte, enviado_at: f.enviado_at, abierto_at: f.abierto_at, firmado_at: f.firmado_at, ip: f.ip, sms: !!f.sms_ok_at,
         codigo_at: (evs || []).filter((x: any) => x.tipo === 'codigo_ok' && x.firmante_id === f.id).at(-1)?.at,
-        avisos: e ? { at: e.at, id: String(e.hash || '').slice(0, 16).toUpperCase() } : null,
+        avisos: e ? { at: e.detalle?.aceptado_at || e.at, id: e.detalle?.id || String(e.hash || '').slice(0, 16).toUpperCase() } : null,
         movil: /Mobi|Android|iPhone/i.test(f.user_agent || ''),
         firma: f.firma_tipo === 'dibujo' ? 'dibujada' : f.firma_tipo === 'estilo' ? 'estilo elegido' : undefined }; }), sellos, [...textos.values()]);
     shaCert = await sha256Hex(cert);
@@ -410,6 +410,14 @@ async function avisosPara(a: any): Promise<{ avisos: Avisos; sha256: string } | 
   return avisos && { avisos, sha256: await sha256Hex(JSON.stringify(avisos)) };
 }
 
+// Si esa persona ya aceptó estos mismos avisos al firmar otro documento de la empresa, no se le vuelven a pedir (Jaime 24/12)
+async function aceptados(f: any, sha256: string): Promise<{ aceptado_at: string; id: string } | null> {
+  const { data: fs } = await db().from('acuerdo_firmantes').select('id').eq('company_id', f.company_id).ilike('email', String(f.email).replace(/([\\%_])/g, '\\$1'));
+  const { data: e } = await db().from('acuerdo_eventos').select('at,hash').in('firmante_id', (fs || []).map((x: any) => x.id))
+    .eq('tipo', 'avisos_aceptados').eq('detalle->>sha256', sha256).order('id', { ascending: false }).limit(1).maybeSingle();
+  return e ? { aceptado_at: e.at, id: String(e.hash || '').slice(0, 16).toUpperCase() } : null;
+}
+
 async function publica(req: Request, b: any) {
   const sesion = !b.t && !!b.acuerdo;
   const f = sesion ? await firmantePorSesion(req, Number(b.acuerdo) || 0) : await firmantePorToken(String(b.t || ''));
@@ -422,6 +430,7 @@ async function publica(req: Request, b: any) {
   const abierta = a.estado === 'en_firma';
 
   if (b.op === 'ver') {
+    const av = abierta && f.estado !== 'firmado' ? await avisosPara(a) : null;
     if (!f.abierto_at && abierta) {
       await db().from('acuerdo_firmantes').update({ abierto_at: new Date().toISOString(), estado: f.estado === 'enviado' ? 'abierto' : f.estado }).eq('id', f.id);
       await evento(a.id, 'abierto', { firmante: f.id, ip, ua, detalle: { via: sesion ? 'sesion' : 'enlace' } });
@@ -434,7 +443,7 @@ async function publica(req: Request, b: any) {
         movil: f.movil ? '•••• ' + String(f.movil).replace(/\D/g, '').slice(-4) : null, codigo_ok: !!f.otp_ok_at, sms_ok: !!f.sms_ok_at },
       reforzada, sms_disponible: smsDisponible(), firmantes: fs, pdf: ref ? await almacenAcuerdos.enlace(ref, 900) : null, sha256: a.pdf_sha256,
       certificado: a.estado === 'firmado' && a.certificado_ref ? await almacenAcuerdos.enlace(a.certificado_ref, 900) : null,
-      avisos: abierta && f.estado !== 'firmado' ? await avisosPara(a) : null,
+      avisos: av && { ...av, aceptado_at: (await aceptados(f, av.sha256))?.aceptado_at || null },
     });
   }
   if (b.op === 'vista') return (await vista(a)) || json({ error: 'sin_firmas' }, 404);
@@ -484,7 +493,7 @@ async function publica(req: Request, b: any) {
     if (reforzada && (!f.sms_ok_at || Date.now() - new Date(f.sms_ok_at).getTime() > 30 * 6e4)) return json({ error: 'falta_sms' }, 400);
     if (b.sha256 && b.sha256 !== a.pdf_sha256) return json({ error: 'documento_cambiado' }, 409);
     // Avisos sobre la firma electrónica: se aceptan con el texto que se está enseñando, no con uno anterior
-    const av = await avisosPara(a);
+    const av = await avisosPara(a), previo = av && await aceptados(f, av.sha256);
     if (av && b.avisos_sha256 !== av.sha256) return json({ error: b.avisos_sha256 ? 'avisos_cambiados' : 'falta_avisos' }, 409);
     // Firma adoptada (estilo o dibujada). Si no llega (página antigua en caché), el sello lleva el nombre escrito.
     const tipoFirma = b.firma ? (b.firma.tipo === 'dibujo' ? 'dibujo' : 'estilo') : null;
@@ -496,7 +505,7 @@ async function publica(req: Request, b: any) {
     const ahora = new Date().toISOString();
     await db().from('acuerdo_firmantes').update({ estado: 'firmado', firmado_at: ahora, ip, user_agent: ua?.slice(0, 300),
       firma_img: png ? String(b.firma.img) : null, firma_tipo: tipoFirma }).eq('id', f.id);
-    if (av) await evento(a.id, 'avisos_aceptados', { firmante: f.id, ip, ua, detalle: av });
+    if (av) await evento(a.id, previo ? 'avisos_vigentes' : 'avisos_aceptados', { firmante: f.id, ip, ua, detalle: { ...av, ...previo } });
     await evento(a.id, 'firmado', { firmante: f.id, ip, ua, detalle: { sha256: a.pdf_sha256, acepto: true, nivel: a.nivel_firma, email: f.email, via: sesion ? 'sesion' : 'enlace',
       firma: png ? { tipo: tipoFirma, estilo: tipoFirma === 'estilo' ? String(b.firma?.estilo || '').slice(0, 40) : undefined, sha256: await sha256Hex(png) } : null } });
     await encolar(a.company_id, 'acuerdos.enviar', { acuerdo_id: a.id });
