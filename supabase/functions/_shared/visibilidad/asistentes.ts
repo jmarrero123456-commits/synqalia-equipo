@@ -10,7 +10,9 @@ export interface Consulta {
 }
 export interface Marca { marca: string; alias: string[]; ambigua: boolean }
 export interface Fuente { d: string; u: string; t: string }
-export interface Respuesta { texto: string; fuentes: Fuente[]; entrada: number; salida: number; busquedas: number; modelo: string; recargo: number }
+export interface Respuesta { texto: string; fuentes: Fuente[]; entrada: number; salida: number; busquedas: number; modelo: string; recargo: number;
+  cache?: number; // parte de la entrada leída de caché, más barata
+  usd?: number }  // lo cobrado, cuando el proveedor lo dice
 
 // config: la clave, el saldo o el modelo no valen; no sirve de nada seguir intentándolo
 export class ErrorAsistente extends Error {
@@ -51,6 +53,8 @@ function leerResponses(j: any, modelo: string, recargo: number): Respuesta {
   return {
     texto: partes.map((x) => x.text || '').join('\n').trim(), fuentes: fuentes(partes.flatMap((x) => x.annotations || [])), entrada: j.usage?.input_tokens || 0,
     salida: j.usage?.output_tokens || 0, busquedas: j.usage?.num_server_side_tools_used ?? pasos, modelo: j.model || modelo, recargo,
+    cache: j.usage?.input_tokens_details?.cached_tokens || 0,
+    ...(j.usage?.cost_in_usd_ticks > 0 ? { usd: j.usage.cost_in_usd_ticks / 1e10 } : {}), // Grok
   };
 }
 const PREGUNTAR: Record<string, (q: Consulta, clave: string) => Promise<Respuesta>> = {
