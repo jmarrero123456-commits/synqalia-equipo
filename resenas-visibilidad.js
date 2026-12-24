@@ -3,7 +3,7 @@
    Datos: rpc vis_panel y vis_textos (administrador y marketing). Activar, tope, gasto y facturación: función «visibilidad», solo el
    propietario de Synqalia. Las preguntas las hace un trabajo en segundo plano.
    · Cada marca cuenta solo en las ciudades donde tiene salón, y una pregunta de una marca (barberías) solo cuenta para ella. */
-let H, C;
+let H, C, DAT; // DAT: últimos datos pintados, para el informe
 const esc = (s) => H.esc(s);
 const pc = (n, d) => (d ? H.nf((100 * n) / d) + ' %' : '—');
 const llano = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\b(peluqueri?as?|perruqueria|salon(es)?|barberias?|barber ?shop|estilistas?|hair|beauty)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -25,25 +25,30 @@ function css() {
   document.head.appendChild(s);
 }
 
+// The Barber Company se mide con la pregunta de barberías; las demás, con las de peluquerías
+const cuentaPregunta = (D, q, marca) => (D.propia.has(marca) ? q?.marca === marca : !q?.marca);
 const cuenta = (D, x, marca) => { // ¿esta respuesta cuenta para esta marca (o para todas)?
-  const q = D.q.get(x.q);
   if (!marca) return true;
-  if (!D.z.get(x.z)?.marcas.includes(marca)) return false;
-  // The Barber Company se mide con la pregunta de barberías; las demás, con las de peluquerías
-  return D.propia.has(marca) ? q?.marca === marca : !q?.marca;
+  return !!D.z.get(x.z)?.marcas.includes(marca) && cuentaPregunta(D, D.q.get(x.q), marca);
 };
 const filtra = (D, f) => D.r.filter((x) => x.a === f.a && (!f.z || x.z === f.z) && (!f.w || x.w === f.w) && cuenta(D, x, f.m));
 const sale = (l, m) => l.filter((x) => (m ? x.m.includes(m) : x.m.length)).length;
 
-function barras(D, l, tope) {
-  const n = l.length, v = D.marcas.map((m) => ({ t: m, us: 1, k: l.filter((x) => x.m.includes(m)).length })), o = new Map();
+function quien(D, l, tope) { // salones nombrados, los nuestros (us) y los demás
+  const v = D.marcas.map((m) => ({ t: m, us: 1, k: l.filter((x) => x.m.includes(m)).length })), o = new Map();
   for (const x of l) for (const [k, t] of new Map(x.c.map((t) => [llano(t) || t, t]))) { const y = o.get(k) || { t, k: 0 }; y.k++; o.set(k, y); }
-  const f = [...v, ...o.values()].filter((x) => x.k).sort((a, b) => b.k - a.k).slice(0, tope);
-  return f.map((x) => `<div class="vis-b ${x.us ? 'us' : ''}"><span>${esc(x.t)}</span><i style="width:${(100 * x.k) / n}%"></i><b>${pc(x.k, n)}</b></div>`).join('') || '<div class="empty">No ha salido ningún salón.</div>';
+  return [...v, ...o.values()].filter((x) => x.k).sort((a, b) => b.k - a.k).slice(0, tope);
+}
+function barras(D, l, tope) {
+  const n = l.length;
+  return quien(D, l, tope).map((x) => `<div class="vis-b ${x.us ? 'us' : ''}"><span>${esc(x.t)}</span><i style="width:${(100 * x.k) / n}%"></i><b>${pc(x.k, n)}</b></div>`).join('') || '<div class="empty">No ha salido ningún salón.</div>';
+}
+function citas(l) { // webs citadas, de más a menos
+  const m = new Map(); l.forEach((x) => x.f.forEach((d) => m.set(d, (m.get(d) || 0) + 1)));
+  return [...m].sort((a, b) => b[1] - a[1]).map(([t, k]) => ({ t, k }));
 }
 function webs(l) {
-  const m = new Map(); l.forEach((x) => x.f.forEach((d) => m.set(d, (m.get(d) || 0) + 1)));
-  return [...m].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([d, k]) => `<div class="vis-b"><span>${esc(d)}</span><i style="width:${(100 * k) / l.length}%"></i><b>${pc(k, l.length)}</b></div>`).join('') || '<div class="empty">Sin webs citadas.</div>';
+  return citas(l).slice(0, 10).map(({ t, k }) => `<div class="vis-b"><span>${esc(t)}</span><i style="width:${(100 * k) / l.length}%"></i><b>${pc(k, l.length)}</b></div>`).join('') || '<div class="empty">Sin webs citadas.</div>';
 }
 function grafica(D, f) {
   const P = D.rondas.map((w) => { const l = filtra(D, { ...f, w }); return { w, n: l.length, k: sale(l, f.m) }; }).filter((p) => p.n);
@@ -62,13 +67,13 @@ function gestion(D, E) {
   const estado = !c.arranque ? 'El piloto aún no ha empezado.' : c.fin ? `El piloto terminó el ${H.fecha(c.fin)}.` : c.parada ? 'Parado: ha llegado al tope de gasto.' : c.activa ? `En marcha desde el ${H.fecha(c.arranque)}. Termina el ${H.fecha(fin)}.` : 'En pausa.';
   const cola = D.cola?.faltan ? ` Quedan ${H.nf(D.cola.faltan)} preguntas de ${H.nf(D.cola.total)}.` : '';
   let h = `<div class="gr-row" style="justify-content:space-between"><span><b>${estado}</b>${cola}${D.cola?.error ? ` ${H.nf(D.cola.error)} sin respuesta.` : ''}${mal.length ? ` <span class="pg-bad">${esc(mal.join(', '))} no responde: revisa su clave o su saldo.</span>` : ''}</span>`;
+  h += '<span class="gr-row">';
+  if (D.r.length) h += '<button class="btn sm" data-visinf>Informe en PDF</button>';
   if (E?.propietario && !c.fin) {
-    h += '<span class="gr-row">';
     if (mal.length || D.cola?.error) h += '<button class="btn sm" data-vis="reintentar">Reintentar</button>';
     h += c.activa ? '<button class="btn sm" data-vis="pausar">Pausar</button>' : `<button class="btn sm primary" data-vis="activar" ${E.faltan.length ? 'disabled' : ''}>${c.arranque ? 'Reanudar' : 'Activar el piloto'}</button>`;
-    h += '</span>';
   }
-  h += '</div>';
+  h += '</span></div>';
   if (E?.faltan?.length) h += `<p class="sub" style="margin:6px 0 0">Falta la clave de ${esc(E.faltan.map((k) => CL[k]).join(', '))}.</p>`;
   const g = E?.coste;
   if (g) {
@@ -86,6 +91,7 @@ export async function vVisibilidad(h, P) {
   const [{ data: D, error }, E] = await Promise.all([C.sb.rpc('vis_panel'), H.isAdmin() ? H.fn('estado', {}, 'visibilidad').catch(() => null) : null]);
   if (error) throw error;
   D.z = new Map(D.zonas.map((z) => [z.id, z])); D.q = new Map(D.preguntas.map((q) => [q.id, q])); D.propia = new Set(D.preguntas.map((q) => q.marca).filter(Boolean));
+  DAT = D;
   if (!D.asistentes.some((a) => a.clave === P.visA)) P.visA = D.asistentes[0]?.clave;
   const cab = gestion(D, E), f = { a: P.visA, m: P.visM || '' }, asis = D.asistentes.find((a) => a.clave === P.visA);
   D.rondas = [...new Set(D.r.filter((x) => x.a === f.a).map((x) => x.w))].sort();
@@ -118,6 +124,11 @@ export async function vVisibilidad(h, P) {
 
 export function bindVisibilidad(el, again, P) {
   el.querySelectorAll('[data-visz]').forEach((b) => b.onclick = () => { P.visZ = b.dataset.visz; again(); });
+  el.querySelector('[data-visinf]')?.addEventListener('click', async (e) => { // de la marca elegida en el filtro, con todos los asistentes
+    const b = e.currentTarget; b.disabled = true;
+    try { await (await import('./visibilidad-informe.js?v=1')).bajarInforme(DAT, P.visM || '', H, { filtra, sale, pc, quien, citas, cuentaPregunta }); } catch (er) { C.err(er); }
+    b.disabled = false;
+  });
   el.querySelectorAll('[data-vis]').forEach((b) => b.onclick = async (e) => {
     e.preventDefault();
     const op = b.dataset.vis, x = {};
