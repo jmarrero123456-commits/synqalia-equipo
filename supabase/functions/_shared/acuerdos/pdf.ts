@@ -366,7 +366,8 @@ export async function conEvidencias(original: Uint8Array, a: { numero: string; t
   if (a.sobre?.cajas?.length && sellos.length) await sellar(pdf, a.sobre.cajas, sellos);
   const m = new Maqueta(pdf, '');
   await m.init();
-  const T = 8.3, IL = 12.6, c1 = M, c2 = M + 166, c3 = M + 336, w1 = 158, w2 = 162, w3 = ANCHO - 336;
+  // Márgenes más estrechos que los del contrato, para que la hoja se aproveche entera
+  const T = 9, IL = 13.6, c1 = 32, AN = A4[0] - 64, c2 = c1 + 178, c3 = c1 + 364, w1 = 170, w2 = 178, w3 = AN - 364;
   // Texto que se parte si no cabe; devuelve la altura siguiente
   const pon = (x: number, y: number, ancho: number, v: string, o: { f?: PDFFont; color?: any; il?: number } = {}): number => {
     for (let l of partir(ansi(v), o.f || m.reg, T, ancho)) {
@@ -382,25 +383,25 @@ export async function conEvidencias(original: Uint8Array, a: { numero: string; t
   // Franja de apartado; `alto` es lo que ocupa su primer bloque, para no dejar un título solo al pie
   const franja = (cols: [string, number][], alto = 30) => {
     m.sitio(18 + alto);
-    m.pag.drawRectangle({ x: M - 4, y: m.y - 16, width: ANCHO + 8, height: 16, color: rgb(0.86, 0.87, 0.88) });
+    m.pag.drawRectangle({ x: c1 - 4, y: m.y - 16, width: AN + 8, height: 16, color: rgb(0.86, 0.87, 0.88) });
     for (const [c, x] of cols) m.pag.drawText(ansi(c), { x, y: m.y - 11.5, size: 9.5, font: m.neg, color: tinta });
     m.y -= 28;
   };
   const e = a.envio, id = a.sobre?.id || a.numero, hora = (x?: string | null) => x ? fechaHora(x) : '-';
   const logo = await pdf.embedPng(LOGO_PNG);
   m.y += 14;
-  m.pag.drawImage(logo, { x: M + ANCHO + 4 - 92, y: m.y - 25, width: 92, height: 92 * logo.height / logo.width });
+  m.pag.drawImage(logo, { x: c1 + AN + 4 - 92, y: m.y - 25, width: 92, height: 92 * logo.height / logo.width });
   m.y -= 34;
 
   franja([['Certificado de firma electrónica', c1]]);
   const primera = m.pag, y0 = m.y;
-  let y = pon(c1, y0, 326, `Identificador del documento: ${id}`);
-  y = pon(c1, y, 326, `Asunto: ${a.numero} · ${a.titulo}`);
+  let y = pon(c1, y0, 350, `Identificador del documento: ${id}`);
+  y = pon(c1, y, 350, `Asunto: ${a.numero} · ${a.titulo}`);
   const yPag = y;
   y = pon(c1, y, w1, `Páginas del documento: ${paginas}`);
   const yCert = y; y -= IL; // las páginas del certificado se escriben al final, cuando ya se saben
-  y = pon(c1, y, 326, `Identificador en cada página: ${a.sobre?.id ? 'Activado' : 'No'}`);
-  y = pon(c1, y, 326, 'Zona horaria: Madrid (España)');
+  y = pon(c1, y, 350, `Identificador en cada página: ${a.sobre?.id ? 'Activado' : 'No'}`);
+  y = pon(c1, y, 350, 'Zona horaria: Madrid (España)');
   pon(c2, yPag, w2, `Firmas: ${firmantes.length}`);
   let yd = pon(c3, y0, w3, 'Estado: Completado');
   yd = Math.min(yd, yPag);
@@ -475,17 +476,17 @@ export async function conEvidencias(original: Uint8Array, a: { numero: string; t
 
   if (e.sha256) {
     franja([['Huella digital del documento original (SHA-256)', c1]]);
-    m.y = pon(c1, m.y, ANCHO, e.sha256) + 1;
+    m.y = pon(c1, m.y, AN, e.sha256) + 1;
   }
   franja([['Firma y registro electrónicos', c1]], 60);
-  m.y = pon(c1, m.y, ANCHO, 'Cada firmante ha leído el documento, ha aceptado su contenido y ha confirmado su firma con un código de un solo uso enviado a su correo. '
+  m.y = pon(c1, m.y, AN, 'Cada firmante ha leído el documento, ha aceptado su contenido y ha confirmado su firma con un código de un solo uso enviado a su correo. '
     + 'La firma electrónica tiene efectos jurídicos y es admisible como prueba según el artículo 25.1 del Reglamento (UE) 910/2014 (eIDAS). '
     + 'Para comprobar que este archivo es el original y no se ha modificado, súbelo en app.synqalia.com/comprobar.html', { il: 11 });
 
   const total = pdf.getPageCount() - paginas;
   primera.drawText(ansi(`Páginas del certificado: ${total}`), { x: c1, y: yCert, size: T, font: m.reg, color: tinta });
   pdf.getPages().slice(paginas).forEach((p, i) => p.drawText(ansi(`${a.numero} · Emitido por Synqalia Firma, un servicio de NEUPAREDIS, S.L.${total > 1 ? ` · Certificado ${i + 1} de ${total}` : ''}`),
-    { x: M, y: 30, size: 8, font: m.reg, color: gris }));
+    { x: c1, y: 30, size: 8, font: m.reg, color: gris }));
   return pdf.save();
 }
 
