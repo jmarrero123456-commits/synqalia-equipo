@@ -1,6 +1,7 @@
 /* Synqalia · Inicio: «Avisos»
-   Lo mismo que los tres iconos de arriba (campana.js, función mis_avisos), en una tarjeta:
+   Lo mismo que los iconos de arriba (campana.js, función mis_avisos), en una tarjeta:
    - «Te toca decidir»: cuántas peticiones hay de cada departamento; pulsar abre esas en la franja,
+   - los documentos que esperan tu firma,
    - lo que te toca decidir (las obras de Works no: tienen al lado su tarjeta con los botones, obras-aprobar.js),
    - los vencimientos (tus tareas no: ya están en Inicio),
    - los mensajes: decisiones sobre lo que has pedido, comunicados, menciones y respuestas.
@@ -59,17 +60,21 @@
       if (error || !d) return;
       const venc = d.alarmas.filter((a) => a.tipo !== 'tareas' && a.tipo !== 'nota' && (verTodo || !a.leido));
       sinLeer = d.sin_leer.concat(venc.filter((a) => a.tipo === 'aviso' && !a.leido).map((a) => a.id));
-      pintar(d.mensajes.filter((a) => verTodo || !a.read_at), d.peticiones.filter((p) => p.tipo !== 'obra'), venc, A.deptos(d.peticiones));
+      pintar(d.mensajes.filter((a) => verTodo || !a.read_at), d.peticiones.filter((p) => p.tipo !== 'obra'), venc, A.deptos(d.peticiones), A.firmas(d));
       suscribir(sb);
     } finally { busy = false; }
   }
-  function pintar(list, pend, venc, deps) {
+  function pintar(list, pend, venc, deps, firmas) {
     const card = slot(); if (!card || card.querySelector('.sq-dec[data-modo]')) return; // decidiendo una petición: no se repinta
     css(); window.SQAvisos.css();
-    card.hidden = !list.length && !pend.length && !venc.length && !deps.length && !verTodo;
+    card.hidden = !firmas.length && !list.length && !pend.length && !venc.length && !deps.length && !verTodo;
     if (card.hidden) { card.replaceChildren(); return; }
     card.innerHTML = `<div class="in-h"><h2>Avisos${sinLeer.length ? `<span class="av-n">${sinLeer.length}</span>` : ''}</h2>
       <span class="av-tools"><button type="button" data-av="pend" class="${verTodo ? '' : 'on'}">Sin leer</button><button type="button" data-av="todo" class="${verTodo ? 'on' : ''}">Todas</button>${sinLeer.length ? '<button type="button" data-av="leer">Marcar todo leído</button>' : ''}</span></div>
+      ${firmas.length ? `<div class="av-list" style="margin-bottom:8px">${firmas.map((f) => `<a class="av-r nl" href="${esc(window.SQAvisos.hrefFirma(f))}" style="background:rgba(226,68,92,.06)">
+          <span class="ic" style="background:#b0356f;font-size:14px">✎</span>
+          <span><span class="h"><b>Te toca firmar:</b> ${esc(f.titulo)}</span><span class="x" style="display:block">${esc(f.texto || '')}</span></span>
+          <span class="t">${ago(f.desde)}</span></a>`).join('')}</div>` : ''}
       ${deps.length ? `<div class="av-dep" role="group" aria-label="Te toca decidir">${deps.map((x) => `<button type="button" data-dep="${x.k}">${window.SQAvisos.redondo(x.k)}${esc(x.nombre)} <em>${x.n}</em></button>`).join('')}</div>` : ''}
       ${pend.length ? `<div class="av-list" style="margin-bottom:8px">${pend.map((p) => `<a class="av-r nl" href="${esc(window.SQAvisos.href(p))}" style="background:rgba(226,68,92,.06)">
           ${window.SQAvisos.redondo(window.SQAvisos.depto(p))}
@@ -95,7 +100,7 @@
           <span><span class="h"><b>${esc(nm.split(' ')[0])}</b> ${TIPO[a.tipo] || ''}</span>
           <span class="w" style="display:block">${esc(boards[a.board_id] || '')} · ${esc(a.ficha || '')}</span>
           <span class="x" style="display:block">${esc(a.comentario || '')}</span></span>
-          <span class="t">${ago(a.created_at)}</span></a>`; }).join('') || (pend.length || venc.length || deps.length ? '' : '<p style="margin:4px 2px;font-size:13px;opacity:.7">No tienes avisos pendientes.</p>')}</div>`;
+          <span class="t">${ago(a.created_at)}</span></a>`; }).join('') || (firmas.length || pend.length || venc.length || deps.length ? '' : '<p style="margin:4px 2px;font-size:13px;opacity:.7">No tienes avisos pendientes.</p>')}</div>`;
   }
   function suscribir(sb) {
     if (chan) return;
