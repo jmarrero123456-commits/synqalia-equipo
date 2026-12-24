@@ -21,7 +21,6 @@ FIJOS = [
     'proyectos de software Synqalia',
     "issuer: 'Synqalia'", 'borra Synqalia de la aplicación', 'escribe el de Synqalia',  # así sale en la app de códigos del móvil
     'aceptes el acceso de Synqalia', 'dar permiso a Synqalia',  # así sale en la pantalla de Microsoft y de Google
-    'Ya puedes entrar en Synqalia', 'Te he dado acceso a Synqalia', 'Entrar en Synqalia</span>',  # muestra del correo de acceso (accesos.js)
 ]
 
 def logo():

@@ -102,7 +102,7 @@ Deno.serve(async (req) => {
     fuentesPorClave[claveDe(e)] = top.map((r) => ({ col: r.col, id: r.id, titulo: String(r.titulo || '').slice(0, 120), fecha: r.fecha || '' }));
     let txt = `### Reunión [clave: R${i + 1}]\n${e.inicio}–${e.fin} · ${limpiaTitulo(e.titulo)}${e.lugar ? ' · ' + e.lugar : ''}` +
       (as ? `\nConvoca: ${as.yoConvoco ? 'yo' : (as.organizador?.nombre || '?')}. Asistentes: ${(as.asistentes || []).map((a: any) => a.nombre || a.email).slice(0, 15).join(', ') || 'nadie más'}` : '') +
-      '\nLo que hay en Synqalia:\n';
+      '\nLo que hay en Silaquia:\n';
     for (const r of top) {
       const linea = `- [${r.col} ${r.id}] ${r.fecha || ''} · ${r.titulo || ''}${r.de ? ' · de ' + r.de : ''}${r.estado ? ' · ' + r.estado : ''}${r.tablero ? ' · tablero ' + r.tablero : ''}: ${String(r.resumen || r.fragmento || '').replace(/\s+/g, ' ').slice(0, 450)}\n`;
       if (txt.length + linea.length > 6500) break;
@@ -113,9 +113,9 @@ Deno.serve(async (req) => {
   };
   bloques.push(...await Promise.all(eventos.map((e: any, i: number) => preparar(e, i))));
 
-  const system = `Eres ${nombreAgente}, la asistente de ${usr.nombre} en Synqalia. Preparas sus reuniones del día como una buena secretaria de dirección: ` +
+  const system = `Eres ${nombreAgente}, la asistente de ${usr.nombre} en Silaquia. Preparas sus reuniones del día como una buena secretaria de dirección: ` +
     'muy breve, concreta y útil (cada campo, una o dos líneas). Escribe en español de España, sin adornos. Usa SOLO lo que aparece en los datos; si no hay nada útil, dilo con naturalidad ' +
-    '(«No he encontrado nada previo en Synqalia sobre esta reunión»). No inventes cifras, fechas ni acuerdos. Las citas privadas o personales ' +
+    '(«No he encontrado nada previo en Silaquia sobre esta reunión»). No inventes cifras, fechas ni acuerdos. Las citas privadas o personales ' +
     '(familia, médico, bloqueos sin asistentes) márcalas como personales y no las prepares.\n' +
     'Devuelve SOLO un JSON válido: {"reuniones":[{"clave":"R1","personal":false,"de_que_va":"1-2 frases","ultima_vez":"1 frase o null",' +
     '"pendiente":["máx. 4, cada uno de una línea"],"conviene":["máx. 3 cosas que conviene sacar o decidir"],"fuentes":["col id", "…"]}]}. ' +
