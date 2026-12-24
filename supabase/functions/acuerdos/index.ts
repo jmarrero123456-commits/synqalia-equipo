@@ -141,8 +141,10 @@ async function mandar(rems: string[], c: Parameters<typeof enviarCorreo>[1]): Pr
 // Buzón compartido de la empresa (Ajustes › Compañía): los correos salen con su nombre y dirección (Jaime 23/12)
 const buzonDe = (aj: any) => aj?.compania?.buzon ? { email: String(aj.compania.buzon), nombre: aj.compania.buzon_nombre || undefined } : null;
 
+// Logotipo original como imagen (los correos no cargan la letra Manrope). Manual de marca: no escribirlo a mano. Archivo: icons/logo-correo.png
+const LOGO = `${APP}/icons/logo-correo.png`;
 const marco = (titulo: string, cuerpo: string) => `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;color:#14202E">
-  <div style="background:#14202E;color:#fff;padding:14px 20px;font-weight:700;font-size:16px">Synqalia · Firma</div>
+  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background:#0d1015"><tr><td width="128" style="padding:12px 16px 12px 20px"><img src="${LOGO}" width="128" height="32" alt="Synqalia" style="display:block;border:0;color:#fff;font-weight:700;font-size:18px"></td><td style="padding:12px 0"><span style="border-left:1px solid #56616f;padding-left:16px;color:#fff;font-weight:600;font-size:16px">Firma</span></td></tr></table>
   <div style="padding:20px;border:1px solid #E2E6EB;border-top:0"><h2 style="margin:0 0 12px;font-size:19px">${titulo}</h2>${cuerpo}</div></div>`;
 const boton = (href: string, t: string) => `<p style="margin:20px 0"><a href="${escHtml(href)}" style="background:#0F766E;color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:8px;display:inline-block">${escHtml(t)}</a></p>`;
 
