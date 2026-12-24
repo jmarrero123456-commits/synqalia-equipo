@@ -153,7 +153,7 @@ const buzonDe = (aj: any) => aj?.compania?.buzon ? { email: String(aj.compania.b
 // Logotipo original como imagen (los correos no cargan la letra Manrope). Manual de marca: no escribirlo a mano. Archivo: icons/logo-correo.png
 const LOGO = `${APP}/icons/logo-correo.png`;
 const marco = (titulo: string, cuerpo: string) => `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;color:#14202E">
-  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background:#0d1015"><tr><td width="128" style="padding:12px 16px 12px 20px"><img src="${LOGO}" width="128" height="32" alt="Synqalia" style="display:block;border:0;color:#fff;font-weight:700;font-size:18px"></td><td style="padding:12px 0"><span style="border-left:1px solid #56616f;padding-left:16px;color:#fff;font-weight:600;font-size:16px">Firma</span></td></tr></table>
+  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background:#0d1015"><tr><td style="padding:12px 20px"><img src="${LOGO}" width="128" height="32" alt="Synqalia" style="display:block;border:0;color:#fff;font-weight:700;font-size:18px"></td></tr></table>
   <div style="padding:20px;border:1px solid #E2E6EB;border-top:0"><h2 style="margin:0 0 12px;font-size:19px">${titulo}</h2>${cuerpo}</div></div>`;
 const boton = (href: string, t: string) => `<p style="margin:20px 0"><a href="${escHtml(href)}" style="background:#0F766E;color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:8px;display:inline-block">${escHtml(t)}</a></p>`;
 
@@ -293,21 +293,24 @@ async function cerrar(id: number, company: string) {
   // Jurídico y financiero: los elegidos al enviar este acuerdo; si no se eligieron, los de Ajustes (Jaime 23/12)
   const dest = a.datos?.destinatarios || { juridico: aj.juridico || [], financiero: aj.financiero || [] };
   const internos = a.datos?.prueba ? [] : [...new Set([...(dest.juridico || []), ...(dest.financiero || [])].map((x: string) => x.toLowerCase()))];
+  // El enlace al acuerdo solo se pone si todos los que reciben ese correo tienen acceso a Synqalia (Jaime 24/12)
+  const { data: conAcceso } = internos.length ? await db().from('members').select('email').eq('company_id', a.company_id).eq('activated', true) : { data: [] };
+  const dentro = new Set((conAcceso || []).map((m: any) => String(m.email).toLowerCase()));
+  const enlacePara = (xs: string[]) => xs.every((x) => dentro.has(x)) ? `<p>También está en Synqalia: <a href="${APP}/acuerdos.html?id=${a.id}">abrir el acuerdo</a>.</p>` : '';
   if (a.datos?.prueba) { /* nada más */ } else if (a.tipo === 'gestion_google') {
     // Legal: acuerdo nuevo · Financiero: alta del giro mensual
     const d = a.datos || {};
-    const enlace = `<p>También está en Synqalia: <a href="${APP}/acuerdos.html?id=${a.id}">abrir el acuerdo</a>.</p>`;
     const jur = [...new Set((dest.juridico || []).map((x: string) => x.toLowerCase()))];
     const fin = [...new Set((dest.financiero || []).map((x: string) => x.toLowerCase()))];
     if (jur.length) await mandar(rems, { como: buzonDe(aj), para: jur, asunto: `Nuevo acuerdo: ${doc} firmado`, adjuntos: adj,
-      html: marco('Nuevo acuerdo firmado', resumen + '<p>El franquiciado autoriza a la compañía a gestionar su ficha de Google. Se adjuntan el documento firmado y su certificado de firma para archivarlos.</p>' + enlace) });
+      html: marco('Nuevo acuerdo firmado', resumen + '<p>El franquiciado autoriza a la compañía a gestionar su ficha de Google. Se adjuntan el documento firmado y su certificado de firma para archivarlos.</p>' + enlacePara(jur)) });
     if (fin.length) await mandar(rems, { como: buzonDe(aj), para: fin, asunto: `Alta de giro mensual: ${doc}`, adjuntos: adj,
-      html: marco('Nuevo giro bancario', resumen + `<p>Hay que dar de alta un recibo mensual de <b>${escHtml(eur(+d.cuota_mes || 0))} más IVA</b>, desde el ${escHtml(fecha(d.inicio))}, con cargo el día ${escHtml(String(d.dia_pago || 15))} de cada mes, como concepto separado en factura («Gestión de la ficha de Google»). El IBAN y los datos de la sociedad están en el documento adjunto.</p>` + enlace) });
+      html: marco('Nuevo giro bancario', resumen + `<p>Hay que dar de alta un recibo mensual de <b>${escHtml(eur(+d.cuota_mes || 0))} más IVA</b>, desde el ${escHtml(fecha(d.inicio))}, con cargo el día ${escHtml(String(d.dia_pago || 15))} de cada mes, como concepto separado en factura («Gestión de la ficha de Google»). El IBAN y los datos de la sociedad están en el documento adjunto.</p>` + enlacePara(fin)) });
   } else if (internos.length) {
     await mandar(rems, { como: buzonDe(aj), para: internos, asunto: `Para vuestro conocimiento: ${doc} firmado`, adjuntos: adj,
       html: marco('Acuerdo firmado', resumen + (a.tipo === 'renovacion'
         ? `<p>Contrato de franquicia renovado: ${escHtml(String(a.datos?.duracion || ''))} años desde el ${escHtml(fecha(a.datos?.inicio))}, royalty ${escHtml(String(a.datos?.royalty ?? ''))} %${a.datos?.bonif_pct ? `, bonificación del ${escHtml(String(a.datos.bonif_pct))} %${a.datos.bonif_hasta ? ' hasta el ' + escHtml(fecha(a.datos.bonif_hasta)) : ''}` : ''}.${+a.importe > 0 ? ` <b>Financiero: hay que facturar la cuota de renovación de ${escHtml(eur(+a.importe))} más IVA.</b>` : ''} La ficha del salón ya tiene las fechas nuevas.</p>`
-        : '') + `<p>Se adjuntan el documento firmado y su certificado de firma. También está en Synqalia: <a href="${APP}/acuerdos.html?id=${a.id}">abrir el acuerdo</a>.</p>`) });
+        : '') + '<p>Se adjuntan el documento firmado y su certificado de firma.</p>' + enlacePara(internos)) });
   }
   await db().from('acuerdos').update({ estado: 'firmado', enviado_a: internos, updated_at: new Date().toISOString() }).eq('id', id);
   await evento(id, 'firmado_completo', { actor: 'synqalia', detalle: { enviado_a: internos, sha256: shaFinal, sha256_certificado: shaCert || undefined } });
