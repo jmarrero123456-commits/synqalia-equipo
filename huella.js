@@ -24,9 +24,10 @@ export async function firmar(para = 'uso') {
     clientDataJSON: a64(r.clientDataJSON), authenticatorData: a64(r.authenticatorData), signature: a64(r.signature), userHandle: r.userHandle ? a64(r.userHandle) : undefined } } });
   recuerda(c.id);
 }
-export async function crear(nombre = equipo()) {
-  const o = await servidor({ op: 'alta' });
-  const c = await navigator.credentials.create({ publicKey: { ...o, challenge: de64(o.challenge), user: { ...o.user, id: de64(o.user.id) }, excludeCredentials: (o.excludeCredentials || []).map((x) => ({ ...x, id: de64(x.id) })) } });
+// propio: solo el lector o PIN de este dispositivo, sin ofrecer llaves físicas
+export async function crear(nombre = equipo(), propio = false) {
+  const o = await servidor({ op: 'alta', propio });
+  const c = await navigator.credentials.create({ publicKey: { ...o, ...(propio ? { hints: ['client-device'] } : {}), challenge: de64(o.challenge), user: { ...o.user, id: de64(o.user.id) }, excludeCredentials: (o.excludeCredentials || []).map((x) => ({ ...x, id: de64(x.id) })) } });
   const r = c.response;
   await servidor({ op: 'alta_fin', nombre, respuesta: { id: c.id, rawId: a64(c.rawId), type: c.type, clientExtensionResults: c.getClientExtensionResults(), response: {
     clientDataJSON: a64(r.clientDataJSON), attestationObject: a64(r.attestationObject), transports: r.getTransports ? r.getTransports() : [] } } });
@@ -54,7 +55,7 @@ async function dialogo({ titulo, ayuda, boton, campo, accion }) {
   await m.fin; return ok;
 }
 const usar = () => dialogo({ titulo: 'Confirma que eres tú', ayuda: 'Las nóminas y los contratos se abren con tu huella, tu cara o tu llave de seguridad. Te servirá para los próximos 10 minutos.', boton: 'Confirmar', accion: () => firmar() });
-const alta = () => dialogo({ titulo: 'Registra tu huella o llave', ayuda: 'Las nóminas y los contratos se abren con la huella, la cara o el PIN de tu dispositivo, o con una llave de seguridad. Silaquia no recibe tu huella.', boton: 'Registrar', campo: true, accion: crear });
+const alta = () => dialogo({ titulo: 'Registra tu huella o llave', ayuda: 'Las nóminas y los contratos se abren con la huella, la cara o el PIN de tu dispositivo, o con una llave de seguridad. Silaquia no recibe tu huella.', boton: 'Registrar', campo: true, accion: (nombre) => crear(nombre) });
 
 // con llaves en otros dispositivos pero no en este, se puede usar la de otro (el navegador enseña un QR) o registrar este tras escribir el código
 export const confirmar = (registrada) => registrada ? usar() : alta();
