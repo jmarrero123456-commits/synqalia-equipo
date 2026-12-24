@@ -4,6 +4,7 @@
 // - conEvidencias(): estampa en esos huecos el sello «Firmado con Synqalia por» (firma adoptada, ID y fecha)
 //   y añade la hoja de evidencias. La huella que firmaron es la del documento sin sellos.
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'npm:pdf-lib@1.17.1';
+import { LOGO_PNG } from './logo.ts';
 
 const A4: [number, number] = [595.28, 841.89];
 const M = 62; // margen
@@ -309,7 +310,9 @@ export function textoResuelto(a: Acuerdo, pl: Plantilla, c: Compania): string {
   return String(pl.cuerpo || '').replace(/\r/g, '').replace(/\{\{\s*([\w.]+)\s*\}\}/g, (x, k) => k.startsWith('tabla_') ? x : (v[k] ?? `[${k}]`));
 }
 
-export interface FirmanteEv { nombre: string; email: string; parte: string; enviado_at?: string | null; abierto_at?: string | null; firmado_at: string; ip?: string | null; sms?: boolean; firma?: string }
+export interface FirmanteEv { nombre: string; email: string; parte: string; enviado_at?: string | null; abierto_at?: string | null; firmado_at: string; ip?: string | null; sms?: boolean; firma?: string; movil?: boolean }
+// Quién lo envió a firmar y cuándo se creó, se envió y se cerró
+export interface EnvioEv { autor?: string; email?: string; creado_at?: string | null; enviado_at?: string | null; completado_at: string }
 
 export interface Sello { parte: string; nombre: string; firmado_at: string; png: Uint8Array | null; id: string }
 
@@ -354,9 +357,9 @@ export async function conFirmas(original: Uint8Array, cajas: CajaFirma[], sellos
 
 // Hoja de evidencias compacta, como el certificado de DocuSign (Jaime 24/12): los datos del documento y una ficha por firmante
 // con su firma y sus tres horas (enviado, visto, firmado). La reciben todas las partes, así que no lleva pasos internos ni
-// huellas: el registro completo y encadenado sigue en el acuerdo, dentro de Synqalia, y se localiza con el ID del documento.
+// las huellas: el registro completo y encadenado sigue en el acuerdo, dentro de Synqalia, y se localiza con el ID del documento.
 // firmantes y sellos van en el mismo orden.
-export async function conEvidencias(original: Uint8Array, a: { numero: string; titulo: string; sobre?: Sobre | null },
+export async function conEvidencias(original: Uint8Array, a: { numero: string; titulo: string; sobre?: Sobre | null; envio: EnvioEv },
   firmantes: FirmanteEv[], sellos: Sello[]): Promise<Uint8Array> {
   const pdf = await PDFDocument.load(original);
   const paginas = pdf.getPageCount();
@@ -371,25 +374,41 @@ export async function conEvidencias(original: Uint8Array, a: { numero: string; t
     partir(ansi(valor), m.reg, 8, ancho - wr).forEach((l, k) => { if (k) y -= 11; m.pag.drawText(l, { x: x + wr, y, size: 8, font: m.reg, color: tinta }); });
     return y - 12;
   };
-  m.texto('Certificado de firma electrónica', { negrita: true, tam: 14, interlinea: 22 });
-  const mitad = ANCHO / 2, y0 = m.y - 10;
-  dato(M, y0, mitad - 10, 'Documento:', `${a.numero} · ${a.titulo}`);
-  const yi = dato(M, y0 - 24, ANCHO, 'ID del documento:', a.sobre?.id || a.numero);
-  dato(M + mitad + 40, y0, mitad - 40, 'Estado:', 'Completado');
-  dato(M + mitad + 40, y0 - 12, mitad - 40, 'Páginas:', String(paginas));
+  const logo = await pdf.embedPng(LOGO_PNG);
+  m.pag.drawImage(logo, { x: M + ANCHO - 98, y: m.y - 24, width: 98, height: 98 * logo.height / logo.width });
+  m.texto('Certificado de firma electrónica', { negrita: true, tam: 14, interlinea: 34 });
+  // Apartado: título sobre una franja clara
+  const apartado = (cols: [string, number][]) => {
+    m.sitio(40);
+    m.pag.drawRectangle({ x: M - 6, y: m.y - 17, width: ANCHO + 12, height: 17, color: rgb(0.9, 0.95, 0.94) });
+    for (const [c, x] of cols) m.pag.drawText(ansi(c), { x, y: m.y - 12, size: 8.5, font: m.neg, color: tinta });
+    m.y -= 17;
+  };
+  const e = a.envio, der = M + 290, wd = ANCHO - 290;
+  apartado([['Documento', M]]);
+  let yi = m.y - 14, yd = yi;
+  yi = dato(M, yi, 270, 'Asunto:', `${a.numero} · ${a.titulo}`);
+  yi = dato(M, yi, 270, 'ID del documento:', a.sobre?.id || a.numero);
+  yi = dato(M, yi, 270, 'Creado:', e.creado_at ? fechaHora(e.creado_at) : '-');
+  yi = dato(M, yi, 270, 'Zona horaria:', 'Madrid (España)');
+  yd = dato(der, yd, wd, 'Estado:', 'Completado');
+  yd = dato(der, yd, wd, 'Páginas:', `${paginas} del documento y 1 de certificado`);
+  yd = dato(der, yd, wd, 'Firmas:', String(firmantes.length));
+  yd = dato(der, yd, wd, 'Enviado por:', e.autor || e.email || '-');
+  if (e.autor && e.email) { m.pag.drawText(ansi(e.email), { x: der, y: yd, size: 8, font: m.reg, color: gris }); yd -= 12; }
+  yi = Math.min(yi, yd);
   m.y = yi - 2;
   const c1 = M, c2 = M + 178, c3 = M + 350, wf = ANCHO - 350;
-  linea();
-  for (const [c, x] of [['Firmante', c1], ['Firma', c2], ['Fecha y hora (Madrid)', c3]] as [string, number][]) m.pag.drawText(ansi(c), { x, y: m.y - 13, size: 8.5, font: m.neg, color: tinta });
-  m.y -= 20;
+  apartado([['Firmante', c1], ['Firma', c2], ['Fecha y hora', c3]]);
   for (const [i, f] of firmantes.entries()) {
-    const s = sellos[i], alto = 82;
-    m.sitio(alto); linea();
+    const s = sellos[i], alto = 96;
+    m.sitio(alto); if (i) linea();
     const y = m.y - 14;
     let yy = y;
     for (const l of partir(ansi(f.nombre), m.neg, 9.5, 168).slice(0, 2)) { m.pag.drawText(l, { x: c1, y: yy, size: 9.5, font: m.neg, color: tinta }); yy -= 12; }
     for (const t of [f.email, f.parte === 'compania' ? 'Por la Compañía' : 'Por el Franquiciado']) { m.pag.drawText(ansi(t), { x: c1, y: yy, size: 8, font: m.reg, color: gris }); yy -= 11; }
-    dato(c1, yy, 168, 'Verificación:', f.sms ? 'correo y código por SMS' : 'código por correo');
+    yy = dato(c1, yy, 168, 'Seguridad:', f.sms ? 'códigos por correo y SMS' : 'código por correo');
+    dato(c1, yy, 168, 'Contenido del documento:', 'aceptado');
     try {
       if (!s?.png) throw new Error('sin imagen');
       const img = await pdf.embedPng(s.png), k = Math.min(140 / img.width, 28 / img.height);
@@ -397,13 +416,22 @@ export async function conEvidencias(original: Uint8Array, a: { numero: string; t
     } catch { const n = ansi(f.nombre); m.pag.drawText(n, { x: c2, y: y - 10, size: Math.min(12, 164 / m.reg.widthOfTextAtSize(n, 1)), font: m.reg, color: tinta }); }
     yy = dato(c2, y - 33, 164, 'ID de firma:', s?.id || '-');
     if (f.firma) yy = dato(c2, yy, 164, 'Firma adoptada:', f.firma);
-    if (f.ip) dato(c2, yy, 164, 'Dirección IP:', f.ip);
+    if (f.ip) yy = dato(c2, yy, 164, 'Dirección IP:', f.ip);
+    if (f.movil) dato(c2, yy, 164, 'Dispositivo:', 'móvil');
     yy = y;
     for (const [r, v] of [['Enviado:', f.enviado_at], ['Visto:', f.abierto_at], ['Firmado:', f.firmado_at]] as [string, string][]) yy = dato(c3, yy, wf, r, v ? fechaHora(v) : '-');
     m.y -= alto;
   }
-  linea();
-  m.pag.drawText(ansi('Para saber si este archivo es el original, súbelo en app.synqalia.com/comprobar.html'), { x: M, y: m.y - 16, size: 8, font: m.reg, color: gris });
+  // Lo que comprueba el sistema en cada momento: la huella SHA-256 se guarda al crear el documento, se exige igual al firmar y al cerrar
+  const vistos = firmantes.map((f) => f.abierto_at).filter(Boolean).sort(), firmas = firmantes.map((f) => f.firmado_at).sort();
+  apartado([['Resumen de eventos', c1], ['Estado', c2], ['Fecha y hora', c3]]);
+  m.y -= 13;
+  for (const [ev, est, at] of [['Documento enviado', 'Huella digital guardada', e.enviado_at], ['Documento visto', 'Registrado', vistos.at(-1)],
+    ['Última firma', 'Registrado', firmas.at(-1)], ['Completado', 'Huella digital comprobada', e.completado_at]] as [string, string, string | null | undefined][]) {
+    for (const [v, x] of [[ev, c1], [est, c2], [at ? fechaHora(at) : '-', c3]] as [string, number][]) m.pag.drawText(ansi(v), { x, y: m.y, size: 8, font: m.reg, color: tinta });
+    m.y -= 12;
+  }
+  m.pag.drawText(ansi('Para saber si este archivo es el original, súbelo en app.synqalia.com/comprobar.html'), { x: M, y: m.y - 8, size: 8, font: m.reg, color: gris });
   m.pag.drawText(ansi(`${a.numero} · Emitido por Synqalia Firma, un servicio de NEUPAREDIS, S.L.`), { x: M, y: 30, size: 8, font: m.reg, color: gris });
   return pdf.save();
 }
