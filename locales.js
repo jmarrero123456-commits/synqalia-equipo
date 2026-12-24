@@ -11,7 +11,7 @@ import * as RL from './red-lista.js?v=20261223am';
 import * as LX from './locales-exportar.js?v=1';
 import * as CT from './contratos.js?v=20261222esp';
 import * as FQ from './franquiciado.js?v=20261224fq';
-import * as CE from './cuenta-explotacion.js?v=1';
+import * as CE from './cuenta-explotacion.js?v=2';
 /* Synqalia · Red · Ficha única del local
    Cada local físico tiene un ID de salón fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
    titular y quién lo lleva), códigos en otros sistemas, interacciones y fichas enlazadas (obras, Expansión).
@@ -303,7 +303,8 @@ export async function renderFicha(el, id, ctx) {
   if (l.propio && (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL))) tabs.push(['cuenta', 'Dashboard']);
   if (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL)) tabs.push(['google', 'Google']);
   // De momento solo la ve el administrador (Jaime, 23/12/2026). Para abrirla a quien lleva el salón: (isAdmin() || llevaLocal)
-  if (!l.propio && actual?.modelo === 'franquicia' && isAdmin()) tabs.push(['explota', 'Cuenta de explotación']);
+  const veCuenta = !l.propio && actual?.modelo === 'franquicia' && isAdmin();
+  if (veCuenta) tabs.push(['explota', 'Cuenta de explotación']);
   tabs.push(['historial', 'Historial'], ['expedientes', `Expedientes (${items.length + xima.length})`]);
   if (!l.propio && (puede.has('deuda') || isAdmin())) tabs.push(['deuda', 'Deuda']);
   if (!l.propio && (isAdmin() || llevaLocal || puede.has('deuda'))) tabs.push(['acuerdos', 'Acuerdos']);
@@ -361,6 +362,7 @@ export async function renderFicha(el, id, ctx) {
           <p class="sub" style="margin:8px 0 0">Se da de baja por escrito con 15 días de preaviso, y termina sola si acaba la franquicia o el salón deja de estar en explotación.</p></div>`;
       }
     }
+    const negHtml = veCuenta ? await CE.datosFicha(id, C).then((x) => CE.negocioHtml(x, C), (e) => { console.error(e); return ''; }) : ''; // sin ella, la ficha se ve igual
     body = `${servHtml}<div class="card" data-sec="datos"><h3>Datos del local</h3><div class="lc-grid">
       ${V('nombre', 'Nombre comercial')}
       <label>Situación${isAdmin() ? `<select class="input" data-k="estado">${Object.entries(ESTADO).map(([k, [t]]) => `<option value="${k}" ${k === l.estado ? 'selected' : ''}>${t}</option>`).join('')}</select>` : `<span class="v">${esc(et_t)}</span>`}</label>
@@ -386,7 +388,7 @@ export async function renderFicha(el, id, ctx) {
       ${l.datos?.lfl ? `<label>LFL / CL / OP<span class="v">${esc(l.datos.lfl)}</span></label>` : ''}
     </div>${l.datos?.nota ? `<p class="sub" style="margin-top:10px;white-space:pre-wrap">${esc(l.datos.nota)}</p>` : ''}
     <p class="sub" style="margin-top:10px">Para cambiar marca, modelo, titular o quién lo lleva, se abre una etapa nueva en Historial: así el local guarda todo su recorrido.</p></div>
-    ${royHtml}`;
+    ${negHtml}${royHtml}`;
   } else if (tab === 'franquiciado') {
     const plan = await DD.planFranquiciado(id, C);
     body = (plan ? `<div data-sec="persona" style="display:grid;gap:12px">${plan}</div>` : '') + FQ.fichaHtml(fqd, l, { edita: isAdmin() || puede.has('datos'), enlaza: isAdmin() || puede.has('etapas') }, C);
@@ -508,6 +510,7 @@ export async function renderFicha(el, id, ctx) {
   if (ff) { el.querySelector('#lc-foto-up').onclick = () => ff.click(); ff.onchange = () => ff.files.length && subir([...ff.files], 'foto'); }
   el.querySelectorAll('[data-fdel]').forEach((b) => b.onclick = async (ev) => { ev.stopPropagation(); if (!confirm('¿Quitar esta foto de la ficha?')) return; const { error } = await sb.from('local_archivos').delete().eq('company_id', EMPRESA()).eq('id', +b.dataset.fdel); if (error) return C.err(error); again(); });
   if (tab === 'cuenta') PG.bindFicha(el, id, l, C);
+  el.querySelector('[data-explota]')?.addEventListener('click', () => { C.S.lcSub.explota = 'datos'; el.querySelector('.lc-tabs [data-tab="explota"]')?.click(); });
   if (tab === 'explota') CE.abrir(el, id, l, C, again).catch((e) => { const c = el.querySelector('#ce-cab'); if (c) c.innerHTML = '<div class="card"><div class="empty">No se ha podido cargar la cuenta de explotación. Vuelve a abrir la pestaña.</div></div>'; C.err(e); });
   if (tab === 'google') { if (subs.length && (C.S.lcSub.google || 'resumen') !== 'resumen') GR.bindOpcion(el, C, again); else GR.bindFichaGoogle(el, id, C, again); }
   const gg = el.querySelector('#lc-gest'); if (gg) gg.onclick = () => abrirSeguimiento(C, { local: l, locales: [l], tipo: 'conversacion', tema: TEMA_GOOGLE, hecho: again }).catch((e) => C.err(e));
