@@ -34,3 +34,6 @@ grant execute on function public.vis_guardar(bigint, jsonb) to service_role;
 update public.vis_marcas set alias = alias || array['Mondame'] where company_id = 'provalliance' and marca = 'Oh My Cut!' and not 'Mondame' = any(alias);
 delete from public.vis_marcas where company_id = 'provalliance' and marca = 'Rasel';
 update public.vis_zonas set marcas = array_remove(marcas, 'Rasel') where company_id = 'provalliance' and 'Rasel' = any(marcas);
+
+-- Grok busca mucho más que los demás (unos 0,23 $ por respuesta): una sola pasada (Jaime, 24/12/2026).
+update public.vis_asistentes set repeticiones = 1 where company_id = 'provalliance' and clave = 'grok';
