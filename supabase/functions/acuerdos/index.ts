@@ -223,6 +223,10 @@ async function vista(a: any): Promise<Response | null> {
   return new Response(await conFirmas(original, a.firma_cajas.cajas, sellosDe(fs, evs || [])), { headers: { ...cors, 'Content-Type': 'application/pdf' } });
 }
 
+// En copia del firmado: quien lo envió a firmar y quien lo pidió, salvo que ya firmen. Las pruebas no llevan copia
+const copiasDe = (a: any, fs: any[], autor: string | null): string[] => a.datos?.prueba ? []
+  : [...new Set([autor, a.propuesto_por].filter((x) => x && String(x).includes('@')).map((x) => String(x).toLowerCase()))].filter((x) => !fs.some((f) => String(f.email).toLowerCase() === x));
+
 async function cerrar(id: number, company: string) {
   const { a, aj } = await cargar(id);
   if (a.company_id !== company || a.estado !== 'en_firma') return;
@@ -236,9 +240,14 @@ async function cerrar(id: number, company: string) {
     const { data: evs } = await db().from('acuerdo_eventos').select('tipo,hash,firmante_id,at').eq('acuerdo_id', id).order('id');
     const autor = await enviadoPor(id), cuando = (tipo: string) => (evs || []).filter((e: any) => e.tipo === tipo).at(-1)?.at;
     const { data: quien } = autor ? await db().from('members').select('name').ilike('email', autor).maybeSingle() : { data: null };
+    // Los mismos que van en copia del correo final
+    const enCopia = copiasDe(a, fs, autor);
+    const { data: nombres } = enCopia.length ? await db().from('members').select('name,email').in('email', enCopia) : { data: [] };
     bytes = await conEvidencias(original, { numero: a.numero, titulo: pl!.titulo, sobre: a.firma_cajas,
-      envio: { autor: quien?.name || undefined, email: autor || undefined, creado_at: cuando('documento_generado'), enviado_at: cuando('enviado_firma'), completado_at: new Date().toISOString() } },
+      envio: { autor: quien?.name || undefined, email: autor || undefined, creado_at: cuando('documento_generado'), enviado_at: cuando('enviado_firma'), completado_at: new Date().toISOString(), sha256: a.pdf_sha256,
+        copias: enCopia.map((x) => ({ email: x, nombre: (nombres || []).find((n: any) => String(n.email).toLowerCase() === x)?.name || undefined })) } },
       fs.map((f: any) => ({ nombre: f.nombre, email: f.email, parte: f.parte, enviado_at: f.enviado_at, abierto_at: f.abierto_at, firmado_at: f.firmado_at, ip: f.ip, sms: !!f.sms_ok_at,
+        codigo_at: (evs || []).filter((e: any) => e.tipo === 'codigo_ok' && e.firmante_id === f.id).at(-1)?.at,
         movil: /Mobi|Android|iPhone/i.test(f.user_agent || ''),
         firma: f.firma_tipo === 'dibujo' ? 'dibujada' : f.firma_tipo === 'estilo' ? 'estilo elegido' : undefined })), sellosDe(fs, evs || []));
     const sha = shaFinal = await sha256Hex(bytes);
@@ -255,8 +264,7 @@ async function cerrar(id: number, company: string) {
   const adj = [{ nombre, tipo: 'application/pdf', bytes }];
   const rems = await remitentesDe(a, aj);
   // 1) Firmantes, con copia a quien lo envió a firmar y a quien lo pidió (el AM lo recibe firmado en su correo)
-  const firmantesEm = new Set(fs.map((f: any) => String(f.email).toLowerCase()));
-  const copia = a.datos?.prueba ? [] : [...new Set([await enviadoPor(a.id), a.propuesto_por].filter((x) => x && String(x).includes('@')).map((x) => String(x).toLowerCase()))].filter((x) => !firmantesEm.has(x));
+  const copia = copiasDe(a, fs, await enviadoPor(a.id));
   await mandar(rems, { como: buzonDe(aj), para: fs.map((f: any) => f.email), cc: copia, asunto: `Firmado: ${doc}`, adjuntos: adj,
     html: marco('Documento firmado por todas las partes', resumen + '<p>Te adjuntamos el documento firmado con su hoja de evidencias. Guárdalo para tus registros.</p>') });
   // 2) Jurídico y financiero, para su conocimiento
