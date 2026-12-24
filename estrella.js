@@ -1,5 +1,7 @@
 /* Synqalia · estrella de reseñas negativas en la franja de arriba (Jaime, 23/12/2026).
-   Cuenta las reseñas de 1 a 3★ por gestionar de MIS salones (rpc google_negativas: el AM, los suyos; admin y marketing, todos).
+   Cuenta las reseñas de 1 a 3★ por gestionar de MIS salones (rpc google_negativas).
+   Jaime 24/12: la estrella es SOLO para los área managers (propios y franquicias), cada uno con sus salones; al admin y a marketing
+   no les sale (ellos las ven en Locations › «Negativas por gestionar»).
    Solo se ve si hay alguna. Al pulsarla abre Locations › «Negativas por gestionar». Se coloca junto a los iconos de la campana. */
 (function () {
   var sb = null, n = 0, box = null, destino = 'marketing';
@@ -36,9 +38,9 @@
     if (!sb || window.__sqVc) { n = 0; pinta(); return; }
     try {
       var r = await sb.rpc('google_negativas'); if (r.error || !r.data) return;
-      n = +r.data.n || 0;
+      n = r.data.gestor ? 0 : +r.data.n || 0; // admin y marketing: sin estrella
       var it = r.data.items || [];
-      destino = r.data.gestor ? 'marketing' : it.length && it.every(function (x) { return !x.propio; }) ? 'franquicias' : 'propios';
+      destino = it.length && it.every(function (x) { return !x.propio; }) ? 'franquicias' : 'propios';
       pinta();
     } catch (e) {}
   }
