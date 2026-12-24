@@ -14,7 +14,7 @@
 :root{--ink:#14202E;--muted:#5B6675;--line:#E2E6EB;--bg:#F6F7F9;--ok:#0F766E;--okd:#0F5F58;--warn:#B45309;--bad:#B4233A}
 *{box-sizing:border-box}
 body{margin:0;font-family:Manrope,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
-header{background:var(--ink);color:#fff;padding:14px 20px;display:flex;align-items:center;gap:12px}header .p{color:#5fe0cf;font-weight:700;font-size:13.5px}
+header{background:var(--ink);color:#fff;padding:14px 20px;display:flex;align-items:center;gap:12px}
 main{max-width:640px;margin:0 auto;padding:28px 16px 60px}
 h1{font-size:24px;margin:0 0 6px;line-height:1.25}p{line-height:1.5}.sub{color:var(--muted);font-size:15px;margin:0 0 18px}
 .zona{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;background:#fff;border:2px dashed #AEB7C2;border-radius:12px;padding:32px 20px}
@@ -39,7 +39,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:12px 0 0;font
 </style>
 </head>
 <body>
-<header><!--logo--><span class="sq-logo" role="img" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></span><!--/logo--><span class="p">Firma</span></header>
+<header><!--logo--><span class="sq-logo" role="img" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></span><!--/logo--></header>
 <main>
   <h1>Comprobar un documento</h1>
   <p class="sub">Sube un PDF firmado con Synqalia Firma y te decimos si es el original o si ha cambiado.</p>
@@ -62,7 +62,7 @@ async function idImpreso(bytes) {
     pdfjs.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.mjs', location.href).href;
     const doc = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
     const txt = (await (await doc.getPage(1)).getTextContent()).items.map((i) => i.str).join('');
-    return (/ID del documento:\s*([0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12})/i.exec(txt) || [])[1] || '';
+    return (/(?:ID|Identificador) del documento:\s*([0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12})/i.exec(txt) || [])[1] || '';
   } catch (e) { return ''; }
 }
 
@@ -73,7 +73,8 @@ function resultado(r) {
   const parte = (p) => p === 'compania' ? 'Firma de la compañía' : 'Firma del franquiciado';
   const datos = `<dl><dt>Documento</dt><dd>${esc(r.documento)}</dd>${r.id ? `<dt>ID</dt><dd>${esc(r.id)}</dd>` : ''}${r.firmas.map((f) => `<dt>${parte(f.parte)}</dt><dd>${esc(fh(f.firmado_at))}</dd>`).join('')}</dl>`;
   const nota = (r.prueba ? '<p><b>Es un documento de prueba, sin validez.</b></p>' : '') + (r.anulado ? '<p><b>Este documento está anulado.</b></p>' : '');
-  if (r.resultado === 'sin_firmas') return pinta('duda', 'Es el original, pero sin firmas', 'Es el documento que se envió a firmar. El firmado es otro archivo, con el certificado de firma al final.', nota + datos);
+  if (r.resultado === 'sin_firmas') return pinta('duda', 'Es el original, pero sin firmas', 'Es el documento que se envió a firmar. El firmado es otro archivo, con las firmas puestas.', nota + datos);
+  if (r.resultado === 'certificado') return pinta(r.anulado || r.prueba ? 'duda' : 'ok', 'Es el certificado original', 'El certificado es idéntico al que se guardó al completarse las firmas. No ha cambiado nada. El documento firmado va en otro archivo y se comprueba igual.', nota + datos);
   pinta(r.anulado || r.prueba ? 'duda' : 'ok', 'Es el original firmado', 'El archivo es idéntico al que se guardó al completarse las firmas. No ha cambiado nada.', nota + datos);
 }
 
