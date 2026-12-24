@@ -1,8 +1,10 @@
 // Textos de los correos de acceso. La vista previa de «Equipo y accesos» (accesos.js) dice lo mismo: si cambia uno, cambiar el otro.
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const pila = (n: string) => n.trim().split(/\s+/)[0];
+// Logotipo original como imagen (los correos no cargan la letra Manrope). Manual de marca: no escribirlo a mano. Archivo: icons/logo-correo.png
+const LOGO = `${(Deno.env.get('APP_URL') || 'https://app.synqalia.com').replace(/\/$/, '')}/icons/logo-correo.png`;
 const marco = (cuerpo: string) => `<div style="font-family:Segoe UI,Arial,sans-serif;font-size:15px;line-height:1.55;color:#14202E;max-width:560px">
-<div style="background:#0d1015;color:#fff;padding:14px 20px;font-weight:700;font-size:18px">Synq<span style="color:#5fe0cf">alia</span></div>
+<div style="background:#0d1015;color:#fff;padding:12px 20px"><img src="${LOGO}" width="128" height="32" alt="Synqalia" style="display:block;border:0;color:#fff;font-weight:700;font-size:18px"></div>
 <div style="padding:20px;border:1px solid #E2E6EB;border-top:0">${cuerpo}</div></div>`;
 const p = (t: string) => `<p style="margin:0 0 14px">${t}</p>`;
 const boton = (href: string, t: string) => `<p style="margin:20px 0"><a href="${esc(href)}" style="background:#0F766E;color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:8px;display:inline-block">${t}</a></p>`;
