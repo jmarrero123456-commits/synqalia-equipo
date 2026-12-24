@@ -192,7 +192,7 @@ main button.ok{background:var(--ok);border-color:var(--ok);color:#fff}main butto
 <script type="module">
 import { instalar } from './ordenar.js?v=3'; instalar();
 import { cliente, bajar, verUrl, pregunta } from './archivos.js?v=20261224sil';
-import * as huella from './huella.js?v=20261224sil';
+import * as huella from './huella.js?v=20261224blq';
 const $ = (s) => document.querySelector(s), esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fh = (d) => d ? new Date(d).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '';
 const ACC = { ver: 'Vio', descargar: 'Descargó', proceso: 'Usó en la aplicación', exportar: 'Exportó', borrar: 'Borró', denegado: 'Acceso denegado', cortado: 'Cortado por el límite' };

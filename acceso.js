@@ -88,6 +88,6 @@
   let en;
   // Sin conexión se deja abrir la copia del dispositivo: sin red no se puede pedir ningún dato nuevo.
   // Después, el bloqueo por inactividad (bloqueo.js): vuelve cuando la sesión está abierta.
-  const entrar = async (sb) => { let red = true; try { await comprobar(sb); } catch (e) { if (!deRed(e)) throw e; red = false; } await (await import('./bloqueo.js?v=20261224sil')).vigilar(sb, { proveedor: proveedor(sb), red }); if (red) registra(sb); };
+  const entrar = async (sb) => { let red = true; try { await comprobar(sb); } catch (e) { if (!deRed(e)) throw e; red = false; } await (await import('./bloqueo.js?v=20261224blq')).vigilar(sb, { proveedor: proveedor(sb), red }); if (red) registra(sb); };
   window.__sqAcceso = (sb) => (en = en || entrar(sb).catch((e) => { en = null; if (deRed(e)) return; fallo(e); throw e; }));
 })();
