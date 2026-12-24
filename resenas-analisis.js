@@ -47,6 +47,7 @@ export async function vTemas(h, P) {
 }
 
 /* ===================== Competencia ===================== */
+let ORD = 'nota';
 export async function vComp(h, P) {
   H = h; C = h.C;
   const uno = P.v === 'salon';
@@ -58,36 +59,50 @@ export async function vComp(h, P) {
   const meses = (CM || []).filter((x) => H.enAmbito(x.local_id));
   const ult = new Map(); for (const m of meses) ult.set(m.local_id, m);
   const leer = H.isAdmin() ? `<button class="btn sm" data-cmpleer>${uno ? 'Leer ahora' : 'Leer 20 salones ahora'}</button>` : '';
-  const nota = `<p class="muted" style="font-size:12.5px">Peluquerías y barberías a menos de 1,5 km, las 5 más cercanas que no son nuestras. Se lee de Google una vez al mes. Puesto 1 = la mejor nota de la zona.</p>`;
+  const nota = `<p class="muted" style="font-size:12.5px">Peluquerías y barberías a menos de 1,5 km, las 5 más cercanas que no son nuestras. Se lee de Google una vez al mes. Puesto por nota: a igual nota, va delante quien tiene más reseñas. En rojo, lo que está por encima de nosotros.</p>`;
   if (uno) {
     const id = +P.loc, m = ult.get(id), comp = (CP || []).filter((c) => c.local_id === id), hist = meses.filter((x) => x.local_id === id);
     if (!m) return `<div class="card"><div class="gr-row" style="justify-content:space-between"><div class="empty" style="flex:1">Aún no se ha leído la competencia de este salón. Se lee sola en las próximas noches.</div>${leer}</div></div>`;
     const dif = m.nota != null && m.nota_zona != null ? (Math.round((m.nota - m.nota_zona) * 10) / 10 || 0) : null;
     const k = (t, v, s = '') => `<div><div class="t">${t}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
-    return `<div class="gr-k">${k('Puesto en la zona', m.puesto ? `${m.puesto}.º de ${m.n + 1}` : '—', 'por nota')}${k('Nuestra nota', H.nf(m.nota, 1), H.nf(m.total) + ' reseñas')}
-        ${k('Media de los cercanos', H.nf(m.nota_zona, 1), H.nf(m.total_zona) + ' reseñas de media')}${k('Diferencia', dif == null ? '—' : `<span class="${dif >= 0 ? 'pg-ok' : 'pg-bad'}">${dif > 0 ? '+' : ''}${H.nf(dif, 1)}</span>`)}</div>
-      <div class="card"><div class="gr-row" style="justify-content:space-between"><h3 style="margin:0">Los más cercanos</h3>${leer}</div>
-        <div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Peluquería</th><th>Distancia</th><th>Nota</th><th>Reseñas</th><th class="l"></th></tr></thead><tbody>
-        <tr style="background:var(--soft)"><td class="l"><b>${esc(H.locs.get(id) || '')} (nosotros)</b></td><td>—</td><td><b>${H.nf(m.nota, 1)}</b></td><td><b>${H.nf(m.total)}</b></td><td></td></tr>
-        ${comp.map((c) => `<tr><td class="l">${esc(c.nombre)}</td><td data-v="${c.distancia_m}">${H.nf(c.distancia_m)} m</td><td class="${c.nota > m.nota ? 'pg-bad' : ''}">${H.nf(c.nota, 1)}</td><td>${H.nf(c.total)}</td>
-          <td class="l">${c.maps_uri ? `<a href="${esc(c.maps_uri)}" target="_blank" rel="noopener">Ver en Maps ↗</a>` : ''}</td></tr>`).join('') || '<tr><td colspan="5"><div class="empty">No hay otras peluquerías con reseñas a menos de 1,5 km.</div></td></tr>'}
+    /* Ranking: nosotros + cercanos, por nota (empate: más reseñas) y por número de reseñas */
+    const todos = [{ yo: true, nombre: H.locs.get(id) || '', nota: m.nota, total: m.total }, ...comp];
+    const porNota = todos.slice().sort((a, b) => (b.nota ?? -1) - (a.nota ?? -1) || (b.total || 0) - (a.total || 0));
+    const porRes = todos.slice().sort((a, b) => (b.total || 0) - (a.total || 0) || (b.nota ?? -1) - (a.nota ?? -1));
+    porNota.forEach((x, i) => { x.pN = i + 1; }); porRes.forEach((x, i) => { x.pR = i + 1; });
+    const yo = todos[0], nT = todos.length;
+    const arriba = porNota.filter((x) => !x.yo && x.pN < yo.pN);
+    const lista = ORD === 'resenas' ? porRes : porNota;
+    const bOrd = (v, t) => `<button class="btn sm${ORD === v ? ' primary' : ' ghost'}" data-cmpord="${v}">${t}</button>`;
+    return `<div class="gr-k">${k('Puesto por nota', `${yo.pN}.º de ${nT}`, arriba.length ? `${H.nf(arriba.length)} por encima` : 'la mejor nota de la zona')}${k('Puesto por reseñas', `${yo.pR}.º de ${nT}`, H.nf(m.total) + ' reseñas nuestras')}
+        ${k('Nuestra nota', H.nf(m.nota, 1), 'media de los cercanos ' + H.nf(m.nota_zona, 1))}${k('Diferencia', dif == null ? '—' : `<span class="${dif >= 0 ? 'pg-ok' : 'pg-bad'}">${dif > 0 ? '+' : ''}${H.nf(dif, 1)}</span>`)}</div>
+      <div class="card"><div class="gr-row" style="justify-content:space-between"><h3 style="margin:0">Ranking de la zona</h3><div class="gr-row" style="gap:6px"><span class="muted" style="font-size:13px">Ordenar por</span>${bOrd('nota', 'Nota')}${bOrd('resenas', 'Reseñas')}${leer}</div></div>
+        ${arriba.length ? `<p style="font-size:13px;margin:6px 0">Por encima de nosotros en nota: ${arriba.map((x) => `<b>${esc(x.nombre)}</b> (${H.nf(x.nota, 1)}, ${H.nf(x.total)} reseñas)`).join(' · ')}</p>` : ''}
+        <div class="gr-wrap"><table class="gr-t"><thead><tr><th>Puesto por nota</th><th class="l">Peluquería</th><th>Nota</th><th>Reseñas</th><th>Puesto por reseñas</th><th>Distancia</th><th class="l"></th></tr></thead><tbody>
+        ${lista.map((c) => c.yo
+          ? `<tr style="background:var(--soft)"><td><b>${c.pN}.º</b></td><td class="l"><b>${esc(c.nombre)} (nosotros)</b></td><td><b>${H.nf(c.nota, 1)}</b></td><td><b>${H.nf(c.total)}</b></td><td><b>${c.pR}.º</b></td><td data-v="0">—</td><td></td></tr>`
+          : `<tr><td data-v="${c.pN}">${c.pN}.º</td><td class="l">${esc(c.nombre)}</td><td class="${c.pN < yo.pN ? 'pg-bad' : ''}">${H.nf(c.nota, 1)}</td><td class="${c.pR < yo.pR ? 'pg-bad' : ''}">${H.nf(c.total)}</td><td data-v="${c.pR}">${c.pR}.º</td><td data-v="${c.distancia_m}">${H.nf(c.distancia_m)} m</td>
+          <td class="l">${c.maps_uri ? `<a href="${esc(c.maps_uri)}" target="_blank" rel="noopener">Ver en Maps ↗</a>` : ''}</td></tr>`).join('')}
+        ${comp.length ? '' : '<tr><td colspan="7"><div class="empty">No hay otras peluquerías con reseñas a menos de 1,5 km.</div></td></tr>'}
         </tbody></table></div>${nota}</div>
       ${hist.length > 1 ? `<div class="card" style="margin-top:8px"><h3 style="margin-top:0">Evolución</h3><div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Mes</th><th>Puesto</th><th>Nuestra nota</th><th>Media cercanos</th><th>Nuestras reseñas</th></tr></thead><tbody>
         ${hist.slice().reverse().map((x) => `<tr><td class="l" data-v="${x.mes}">${mesTxt(x.mes)}</td><td>${x.puesto ?? '—'}</td><td>${H.nf(x.nota, 1)}</td><td>${H.nf(x.nota_zona, 1)}</td><td>${H.nf(x.total)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
   }
   const filas = [...ult.values()].map((m) => ({ ...m, dif: m.nota != null && m.nota_zona != null ? (Math.round((m.nota - m.nota_zona) * 10) / 10 || 0) : null,
-    mejor: (CP || []).filter((c) => c.local_id === m.local_id).sort((a, b) => (b.nota || 0) - (a.nota || 0))[0] }));
+    mejor: (CP || []).filter((c) => c.local_id === m.local_id).sort((a, b) => (b.nota || 0) - (a.nota || 0))[0],
+    pR: 1 + (CP || []).filter((c) => c.local_id === m.local_id && (c.total || 0) > (m.total || 0)).length }));
   if (!filas.length) return `<div class="card"><div class="gr-row" style="justify-content:space-between"><div class="empty" style="flex:1">Aún no se ha leído la competencia. Se leen unos 20 salones cada noche.</div>${leer}</div></div>`;
   const prim = filas.filter((f) => f.puesto === 1).length, bajo = filas.filter((f) => f.dif != null && f.dif < 0).length;
   const k = (t, v, s = '') => `<div><div class="t">${t}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
   return `<div class="gr-k">${k('Salones leídos', H.nf(filas.length))}${k('Primeros de su zona', H.nf(prim), H.nf(pct(prim, filas.length)) + ' %')}${k('Por debajo de la media de su zona', H.nf(bajo))}</div>
     <div class="card"><div class="gr-row" style="justify-content:space-between"><span class="muted" style="font-size:13px">Pulsa un salón para ver sus competidores.</span>${leer}</div>
-      <div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Salón</th><th>Puesto</th><th>Nuestra nota</th><th>Media cercanos</th><th>Diferencia</th><th>Nuestras reseñas</th><th>Media de reseñas</th><th class="l">El mejor de la zona</th></tr></thead><tbody>
-      ${filas.sort((a, b) => (a.dif ?? 9) - (b.dif ?? 9)).map((f) => `<tr data-l="${f.local_id}" data-tab="com"><td class="l"><b>${esc(H.locs.get(f.local_id) || '')}</b></td><td>${f.puesto ? `${f.puesto}.º de ${f.n + 1}` : '—'}</td><td>${H.nf(f.nota, 1)}</td><td>${H.nf(f.nota_zona, 1)}</td>
+      <div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Salón</th><th>Puesto por nota</th><th>Puesto por reseñas</th><th>Nuestra nota</th><th>Media cercanos</th><th>Diferencia</th><th>Nuestras reseñas</th><th>Media de reseñas</th><th class="l">El mejor de la zona</th></tr></thead><tbody>
+      ${filas.sort((a, b) => (a.dif ?? 9) - (b.dif ?? 9)).map((f) => `<tr data-l="${f.local_id}" data-tab="com"><td class="l"><b>${esc(H.locs.get(f.local_id) || '')}</b></td><td data-v="${f.puesto || 99}">${f.puesto ? `${f.puesto}.º de ${f.n + 1}` : '—'}</td><td data-v="${f.pR}">${f.pR}.º de ${f.n + 1}</td><td>${H.nf(f.nota, 1)}</td><td>${H.nf(f.nota_zona, 1)}</td>
         <td class="${f.dif == null ? '' : f.dif >= 0 ? 'pg-ok' : 'pg-bad'}">${f.dif == null ? '—' : (f.dif > 0 ? '+' : '') + H.nf(f.dif, 1)}</td><td>${H.nf(f.total)}</td><td>${H.nf(f.total_zona)}</td><td class="l">${f.mejor ? `${esc(f.mejor.nombre)} (${H.nf(f.mejor.nota, 1)})` : '—'}</td></tr>`).join('')}
       </tbody></table></div>${nota}</div>`;
 }
 export function bindComp(el, again, P) {
+  el.querySelectorAll('[data-cmpord]').forEach((b) => b.addEventListener('click', () => { ORD = b.dataset.cmpord; again(); }));
   el.querySelector('[data-cmpleer]')?.addEventListener('click', async (e) => {
     const b = e.currentTarget; b.disabled = true; b.textContent = 'Leyendo…';
     try { const r = await H.fn('competencia', P.v === 'salon' ? { local_id: +P.loc, lote: 1 } : { lote: 20 }, 'google-places');

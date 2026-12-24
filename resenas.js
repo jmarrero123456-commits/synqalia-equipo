@@ -10,7 +10,7 @@
    salones de España sin poder abrirlos (rpc mapa_salones).
    Fase 2 (resenas-gestion.js, función google-gestion): Casos (1-3★: marketing → AM → publicar), Bandeja con respuesta en bloque,
    Ficha (datos, horario, festivos, cambios de Google), Fotos, Publicaciones, Estadísticas, QR y Ajustes. Marketing = google_gestores. */
-import * as GG from './resenas-gestion.js?v=20261223mf';
+import * as GG from './resenas-gestion.js?v=20261224rk';
 import * as IF from './resenas-informe.js?v=20261222a4';
 import * as MP from './resenas-mapa.js?v=20261222am';
 import * as NG from './resenas-negativas.js?v=20261223est';
