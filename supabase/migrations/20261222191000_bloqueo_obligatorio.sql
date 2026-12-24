@@ -1,3 +1,4 @@
+-- En producción se aplicó en su lugar 20261224230000_encender_bloqueo.
 -- APLICAR DESPUÉS de publicar la web con el bloqueo: la versión anterior no sabe desbloquear.
 -- Desde aquí el servidor no entrega datos ni archivos a una sesión bloqueada.
 create or replace function public.sq_pre_request() returns void

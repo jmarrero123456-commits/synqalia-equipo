@@ -2,7 +2,7 @@
    Tras los minutos sin uso que marque el administrador (5, como la banca en línea) se tapa la pantalla y el servidor deja de
    atender a esta sesión. Se abre con huella, cara, PIN o llave (huella.js), o con el código de la aplicación del móvil.
    Un minuto antes sale un aviso; cualquier movimiento lo quita. La actividad se comparte entre pestañas. */
-import { conocida, crear, firmar, firmarSinRed, hay, texto } from './huella.js?v=20261224sil';
+import { conocida, crear, firmar, firmarSinRed, hay, texto } from './huella.js?v=20261224blq';
 
 const ls = { lee: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, pon: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* sin almacén */ } } };
 const num = (k) => Number(ls.lee(k)) || 0;
@@ -108,7 +108,7 @@ function cierra(soloOfrece = false) {
     f.codigo.oninput = () => { if (f.codigo.value.replace(/\D/g, '').length === 6) f.requestSubmit(); };
   }
   function ofrece() {
-    pinta('La próxima vez, sin código', 'Registra la huella, la cara o el PIN de este dispositivo. Silaquia no recibe tu huella.', (er) => [er, boton('Registrar este dispositivo'), enlace('Ahora no', () => { ls.pon('sq-llave-no', Date.now()); listo(); })], async () => { await crear(); listo(); });
+    pinta('La próxima vez, sin código', 'Registra la huella, la cara o el PIN de este dispositivo. Silaquia no recibe tu huella.', (er) => [er, boton('Registrar este dispositivo'), enlace('Ahora no', () => { ls.pon('sq-llave-no', Date.now()); listo(); })], async () => { await crear(undefined, true); listo(); });
   }
   if (soloOfrece) ofrece(); else if (conocida() && hay()) conHuella(); else conCodigo();
   return cerrada;
