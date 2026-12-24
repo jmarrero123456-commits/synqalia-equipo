@@ -1,16 +1,16 @@
 import * as DD from './deuda.js?v=20261223leg';
 import * as CP from './compras.js?v=20261223mf';
-import * as SG from './seguimiento.js?v=20261223mf';
+import * as SG from './seguimiento.js?v=20261224lc';
 import * as RT from './retro.js?v=3';
 import * as PG from './pyg.js?v=20261223mf';
 import { redStorage, isRedRef } from './storage.js?v=20261222t';
 import * as MS from './maestro.js?v=20261222rep';
-import { abrirSeguimiento } from './seguimiento-form.js?v=20261223deu';
-import * as GR from './resenas.js?v=20261223est';
+import { abrirSeguimiento } from './seguimiento-form.js?v=20261224fq';
+import * as GR from './resenas.js?v=20261224inf';
 import * as RL from './red-lista.js?v=20261223am';
 import * as LX from './locales-exportar.js?v=1';
 import * as CT from './contratos.js?v=20261222esp';
-import * as FQ from './franquiciado.js?v=20261223dni';
+import * as FQ from './franquiciado.js?v=20261224fq';
 import * as CE from './cuenta-explotacion.js?v=1';
 /* Synqalia · Red · Ficha única del local
    Cada local físico tiene un ID de salón fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
@@ -474,6 +474,7 @@ export async function renderFicha(el, id, ctx) {
   const arriba = C.S.lcArriba; C.S.lcArriba = false;
   el.innerHTML = `<div class="page">${C.headHtml(l.nombre || 'Local', cab, `<a class="btn" id="lc-back" aria-label="Volver a ${esc(backTxt)}" href="#${esc(back)}">←<span class="lc-bt"> Volver a ${esc(backTxt)}</span></a>`)}
     <div class="lc-nav"><div class="lc-tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${esc(t)}</button>`).join('')}</div></div><div class="sub2" role="tablist" aria-label="Opciones de la pestaña" hidden></div>
+    ${l.propio ? '' : FQ.salonesHtml(fqd, l, C)}
     ${acHtml}
     ${l.revisar ? `<div class="lc-note"><span><b>Por revisar.</b> ${esc(l.revisar_nota || '')}</span>${puede.has('datos') ? '<button class="btn sm" id="lc-revok">Ya está revisado</button>' : ''}</div>` : ''}
     <div id="fq-av"></div>

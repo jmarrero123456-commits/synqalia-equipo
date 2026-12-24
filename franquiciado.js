@@ -26,6 +26,16 @@ export function cabHtml(f, l, C) {
   return `<span class="fq-cab">Franquiciado: <b>${esc((p || e).nombre)}</b>${tel || telS ? ` · ${telHtml(tel || telS, esc)}${telS ? ' (salón)' : ''}` : ''}${mail || mailS ? ` · ${mailHtml(mail || mailS, esc)}${mailS ? ' (salón)' : ''}` : ''}</span>`;
 }
 
+/* Los demás salones del mismo franquiciado, para pasar de uno a otro sin volver a la lista (se queda en la misma pestaña).
+   Los cerrados no salen aquí: están en «Sus otros locales» de la pestaña Franquiciado. */
+export function salonesHtml(f, l, C) {
+  const est = new Map((C.S.salones || []).map((s) => [s.id, s.estado]));
+  const otros = (f?.locales || []).filter((x) => ['explotacion', 'apertura'].includes(est.get(x.id)));
+  if (!otros.length) return '';
+  const esc = C.esc, todos = [...otros, l].sort((a, z) => String(a.nombre).localeCompare(String(z.nombre), 'es', { numeric: true }));
+  return `<nav class="fq-sal" aria-label="Salones del mismo franquiciado"><b>Sus salones (${todos.length})</b>${todos.map((x) => (x.id === l.id ? `<span aria-current="page">${esc(x.nombre)}</span>` : `<a href="#local-${+x.id}">${esc(x.nombre)}</a>`)).join('')}</nav>`;
+}
+
 /* Qué le falta por completar a la ficha de un salón abierto (Jaime 22/12). Cada aviso lleva a la pestaña donde se rellena.
    A un autónomo no se le reclama el NIF, ni código postal a un local de fuera de España. */
 export function faltan(f, l, franquicia) {
@@ -104,7 +114,9 @@ function selector(tablero, name, txt, actual, C) {
 export function css() {
   if (document.getElementById('fq-css')) return;
   const s = document.createElement('style'); s.id = 'fq-css';
-  s.textContent = `.fq-cab a { color:inherit; text-decoration:underline; } .fq-punto { display:inline-block; width:8px; height:8px; border-radius:50%; background:#e08a00; margin-left:6px; vertical-align:middle; } .fq-t { display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+  s.textContent = `.fq-sal { display:flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:13px; } .fq-sal b { margin-right:4px; } .fq-sal a, .fq-sal span { border:1px solid var(--line); border-radius:999px; padding:5px 12px; background:var(--panel); color:var(--ink); text-decoration:none; } .fq-sal a:hover { border-color:var(--accent); } .fq-sal span { background:var(--accent); border-color:var(--accent); color:var(--panel); font-weight:700; }
+  @media (max-width:860px) { .fq-sal { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; } .fq-sal > * { flex:none; } .fq-sal a, .fq-sal span { padding:9px 13px; } }
+  .fq-cab a { color:inherit; text-decoration:underline; } .fq-punto { display:inline-block; width:8px; height:8px; border-radius:50%; background:#e08a00; margin-left:6px; vertical-align:middle; } .fq-t { display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
   .fq-acc a { text-decoration:none; } .fq-acc { display:flex; gap:8px; flex-wrap:wrap; margin:6px 0; } .fq-ls { display:flex; gap:4px 16px; flex-wrap:wrap; }`;
   document.head.appendChild(s);
 }
