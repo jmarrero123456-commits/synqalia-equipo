@@ -24,7 +24,7 @@ export const fecha = (d: unknown) => {
 export const fechaHora = (d: unknown) => d ? new Date(String(d)).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
 
 export interface Acuerdo {
-  id: number; tipo: 'plan_pago' | 'bonificacion' | 'gestion_google' | 'renovacion' | 'conjunto'; numero?: string | null; local_nombre?: string | null;
+  id: number; tipo: 'plan_pago' | 'bonificacion' | 'gestion_google' | 'renovacion' | 'conjunto' | 'cambio_sociedad'; numero?: string | null; local_nombre?: string | null;
   franquiciado: Record<string, string>; datos: Record<string, any>; importe?: number | null; desde?: string | null; hasta?: string | null;
 }
 export interface Plantilla { titulo: string; cuerpo: string; version: number }
@@ -128,6 +128,13 @@ export function valores(a: Acuerdo, c: Compania): Record<string, string> {
     v.vinculacion_texto = pierde.length
       ? `Las PARTES acuerdan que las condiciones de este Acuerdo forman un todo. En caso de que el Franquiciado incumpla el pago de cualquiera de las cuotas del Pacto Segundo en su vencimiento, ${pierde.join(', y ')}, sin perjuicio de lo previsto en el Pacto Sexto.`
       : 'El incumplimiento del Pacto Segundo se regirá por lo previsto en el Pacto Sexto.';
+  }
+  if (a.tipo === 'cambio_sociedad') {
+    // Cesión del contrato de franquicia a otra sociedad del grupo: la anterior cede, la nueva (compania) firma y factura
+    const an = d.anterior || {};
+    v['anterior.nombre'] = an.nombre || '[SOCIEDAD QUE CEDE]';
+    v['anterior.intro'] = `${an.nombre || '[SOCIEDAD QUE CEDE]'}, con CIF ${an.cif || '[CIF]'} y domicilio social en ${an.domicilio || '[DOMICILIO]'}, representada por ${v['compania.firmante']}${c.firmante_cargo ? ', en calidad de ' + c.firmante_cargo : ''}`;
+    v.fecha_efecto = d.fecha_efecto ? fecha(d.fecha_efecto) : '[FECHA DE EFECTO]';
   }
   if (a.tipo === 'renovacion') {
     // Anexo de renovación del contrato de franquicia

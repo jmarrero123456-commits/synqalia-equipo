@@ -22,7 +22,7 @@ const cors = {
 };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, 'Content-Type': 'application/json' } });
 const db = () => clienteServicio();
-const TIPO = { plan_pago: 'Plan de pago', bonificacion: 'Bonificación de royalty', gestion_google: 'Gestión de la ficha de Google', renovacion: 'Renovación del contrato de franquicia', conjunto: 'Acuerdo conjunto de deuda, plan de pago y bonificación' } as const;
+const TIPO = { plan_pago: 'Plan de pago', bonificacion: 'Bonificación de royalty', gestion_google: 'Gestión de la ficha de Google', renovacion: 'Renovación del contrato de franquicia', conjunto: 'Acuerdo conjunto de deuda, plan de pago y bonificación', cambio_sociedad: 'Acuerdo de cambio de sociedad franquiciadora' } as const;
 const DIAS_ENLACE = 30, MIN_CODIGO = 10, MAX_INTENTOS = 5;
 
 const rnd = (n: number) => { const b = new Uint8Array(n); crypto.getRandomValues(b); return b; };
@@ -101,7 +101,14 @@ async function completar(company: string, a: any) {
   const dir = l ? [l.direccion, l.num_local, [l.cp, l.ciudad].filter(Boolean).join(' '), l.provincia].filter((x) => !vacio(x)).join(', ') : '';
   pon(d, 'salon_direccion', dir);
   pon(d, 'contrato_fecha', ct?.[0]?.fecha_firma || ct?.[0]?.inicio || e?.inicio_contrato);
-  pon(d, 'franquiciador', e?.franquiciador);
+  if (a.tipo === 'cambio_sociedad') {
+    // Cambio de sociedad franquiciadora (Jaime 24/12): la de la ficha es la que cede; firma la nueva (datos.franquiciador)
+    pon(d, 'sociedad_anterior', e?.franquiciador);
+    if (d.sociedad_anterior) {
+      const { data: s } = await db().from('grupo_sociedades').select('nombre,cif,domicilio').eq('company_id', company).eq('codigo', d.sociedad_anterior).maybeSingle();
+      if (s) d.anterior = { nombre: s.nombre, cif: s.cif || '', domicilio: s.domicilio || '' };
+    }
+  } else pon(d, 'franquiciador', e?.franquiciador);
   return { ...a, franquiciado: f, datos: d };
 }
 
@@ -251,6 +258,8 @@ async function cerrar(id: number, company: string) {
     await mandar(rems, { como: buzonDe(aj), para: internos, asunto: `Para vuestro conocimiento: ${doc} firmado`, adjuntos: adj,
       html: marco('Acuerdo firmado', resumen + (a.tipo === 'renovacion'
         ? `<p>Contrato de franquicia renovado: ${escHtml(String(a.datos?.duracion || ''))} años desde el ${escHtml(fecha(a.datos?.inicio))}, royalty ${escHtml(String(a.datos?.royalty ?? ''))} %${a.datos?.bonif_pct ? `, bonificación del ${escHtml(String(a.datos.bonif_pct))} %${a.datos.bonif_hasta ? ' hasta el ' + escHtml(fecha(a.datos.bonif_hasta)) : ''}` : ''}.${+a.importe > 0 ? ` <b>Financiero: hay que facturar la cuota de renovación de ${escHtml(eur(+a.importe))} más IVA.</b>` : ''} La ficha del salón ya tiene las fechas nuevas.</p>`
+        : a.tipo === 'cambio_sociedad'
+        ? `<p><b>Cambio de sociedad franquiciadora:</b> desde el ${escHtml(fecha(a.datos?.fecha_efecto))}, el contrato de este salón pasa de ${escHtml(a.datos?.anterior?.nombre || a.datos?.sociedad_anterior || '')} a la sociedad que firma el acuerdo. <b>Financiero: desde esa fecha hay que facturar y girar los recibos (royalty, publicidad y productos) desde la nueva sociedad.</b> La ficha del salón ya tiene la sociedad nueva.</p>`
         : '') + `<p>Se adjunta el documento firmado con su hoja de evidencias. También está en Synqalia: <a href="${APP}/acuerdos.html?id=${a.id}">abrir el acuerdo</a>.</p>`) });
   }
   await db().from('acuerdos').update({ estado: 'firmado', enviado_a: internos, updated_at: new Date().toISOString() }).eq('id', id);

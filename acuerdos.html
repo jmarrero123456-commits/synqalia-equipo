@@ -238,7 +238,7 @@ const eur = (n) => (n == null || n === '' ? '—' : new Intl.NumberFormat('es-ES
 const fd = (d) => (d ? new Date(String(d).length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('es-ES') : '');
 const fh = (d) => (d ? new Date(d).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '');
 const primeroMesSig = () => { const x = new Date(); x.setMonth(x.getMonth() + 1, 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-01`; };
-const TIPO = { plan_pago: 'Plan de pago', bonificacion: 'Bonificación de royalty', gestion_google: 'Gestión de la ficha de Google', renovacion: 'Renovación de contrato', conjunto: 'Acuerdo conjunto' };
+const TIPO = { plan_pago: 'Plan de pago', bonificacion: 'Bonificación de royalty', gestion_google: 'Gestión de la ficha de Google', renovacion: 'Renovación de contrato', conjunto: 'Acuerdo conjunto', cambio_sociedad: 'Cambio de sociedad franquiciadora' };
 const EST = {
   borrador: ['Borrador', '#5B6675', '#EEF1F5'], pendiente: ['Pendiente de aprobar', '#8A4B08', '#FFF1DC'], devuelto: ['Devuelto para cambios', '#8A4B08', '#FFF1DC'],
   rechazado: ['Rechazado', '#B4233A', '#FCE8EC'], aprobado: ['Aprobado', '#0F5F58', '#E6F4F1'], en_firma: ['En firma', '#1D4ED8', '#E7EEFE'],
@@ -321,7 +321,7 @@ async function init() {
   };
   const qs = new URLSearchParams(location.search), id = +qs.get('id');
   // Desde la ficha del salón: acuerdos.html?nuevo=bonificacion&local=LC-01190
-  if (!id && qs.get('nuevo')) { $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === 'nuevo')); return formulario(null, { tipo: ['plan_pago', 'gestion_google', 'renovacion', 'conjunto'].includes(qs.get('nuevo')) ? qs.get('nuevo') : 'bonificacion', dni: qs.get('local') || '' }); }
+  if (!id && qs.get('nuevo')) { $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === 'nuevo')); return formulario(null, { tipo: ['plan_pago', 'gestion_google', 'renovacion', 'conjunto', 'cambio_sociedad'].includes(qs.get('nuevo')) ? qs.get('nuevo') : 'bonificacion', dni: qs.get('local') || '' }); }
   id ? ver(id) : ir('lista');
 }
 let DENTRO = false, VISTA = '';
@@ -407,7 +407,8 @@ function formulario(a, pre = {}) {
     <label><input type="radio" name="tipo" value="bonificacion" ${tipo0 === 'bonificacion' ? 'checked' : ''}>Bonificación de royalty</label>
     <label><input type="radio" name="tipo" value="gestion_google" ${tipo0 === 'gestion_google' ? 'checked' : ''}>Gestión de la ficha de Google</label>
     <label><input type="radio" name="tipo" value="renovacion" ${tipo0 === 'renovacion' ? 'checked' : ''}>Renovación de contrato de franquicia</label>
-    <label><input type="radio" name="tipo" value="conjunto" ${tipo0 === 'conjunto' ? 'checked' : ''}>Acuerdo conjunto (deuda, plan y bonificación)</label></div></div>
+    <label><input type="radio" name="tipo" value="conjunto" ${tipo0 === 'conjunto' ? 'checked' : ''}>Acuerdo conjunto (deuda, plan y bonificación)</label>
+    <label ${ADMIN || tipo0 === 'cambio_sociedad' ? '' : 'hidden'}><input type="radio" name="tipo" value="cambio_sociedad" ${tipo0 === 'cambio_sociedad' ? 'checked' : ''}>Cambio de sociedad franquiciadora</label></div></div>
     <div class="card"><h2>Franquiciado y salón</h2><div class="grid">
       <label class="f">Firma como<select id="ftipo"><option value="sociedad" ${f.tipo !== 'fisica' ? 'selected' : ''}>Sociedad</option><option value="fisica" ${f.tipo === 'fisica' ? 'selected' : ''}>Persona física (en su propio nombre)</option></select></label>
       <label class="f">Sociedad (o nombre, si es persona física)<input id="sociedad" value="${esc(f.sociedad)}"></label>
@@ -466,6 +467,11 @@ function formulario(a, pre = {}) {
       <label class="f">Cuenta con la que la gestionamos<input id="ggcuenta" value="${esc(d.cuenta_gestion || AJ?.cuenta_google || '')}" placeholder="correo de la cuenta de gestión"></label>
       <label class="f">Tribunales de (fuero)<input id="ggjuris" value="${esc(d.jurisdiccion || AJ?.compania?.ciudad || '')}" placeholder="Ciudad"></label></div>
       <label style="display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:14.5px"><input type="checkbox" id="ggauto" ${d.respuestas_auto === false ? '' : 'checked'} style="width:20px;height:20px;margin-top:1px"><span><b>Acepta que respondamos solos las reseñas de 4 y 5 estrellas</b><br><span class="msg">Las de 1 a 3 estrellas nunca se contestan solas: pasan por su área manager.</span></span></label></div>
+    <div class="card" id="cs" hidden><h2>Cambio de sociedad franquiciadora</h2>
+      <p class="msg" style="margin-top:0">La sociedad que hoy tiene el contrato lo cede a la de arriba («Sociedad a la que pasa el contrato»). El contrato sigue igual; desde la fecha de efecto factura y gira los recibos (royalty, publicidad y productos) la nueva sociedad.</p>
+      <div class="grid"><label class="f">Sociedad que cede el contrato (la de hoy)<select id="csant"><option value="">— Elige la sociedad —</option>${SOCS.map((x) => `<option value="${esc(x.codigo)}" ${x.codigo === d.sociedad_anterior ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></label>
+      <label class="f">Fecha de efecto<input id="csfecha" type="date" value="${esc(d.fecha_efecto || '')}"></label>
+      <label class="f">Juzgados (si el contrato no dice otra cosa)<input id="csjuris" value="${esc(d.jurisdiccion || '')}" placeholder="Por defecto, la ciudad de la sociedad"></label></div></div>
     <div class="card" id="rc" hidden><h2>Renovación del contrato de franquicia</h2>
       <div id="rcact" class="aviso" style="margin-bottom:12px">Elige el salón para ver el contrato actual.</div>
       <div class="grid">
@@ -555,8 +561,9 @@ function formulario(a, pre = {}) {
   const tipo = () => $('input[name=tipo]:checked').value;
   const cambiaTipo = () => { const cj = tipo() === 'conjunto'; $('#pp').hidden = tipo() !== 'plan_pago' && !cj; $('#br').hidden = tipo() !== 'bonificacion' && !cj; $('#acj').hidden = !cj;
     $('#quita').closest('label').firstChild.textContent = cj ? 'Bonificación de la deuda (quita, €)' : 'Descuento si lo paga (quita, €)'; if (cj) setTimeout(regen); $('#gg').hidden = tipo() !== 'gestion_google'; $('#infG').hidden = tipo() !== 'gestion_google';
-    $('#rc').hidden = tipo() !== 'renovacion'; $('#cfin').closest('label').hidden = tipo() === 'renovacion';
-    $('#confirma').closest('label').hidden = ['gestion_google', 'renovacion', 'conjunto'].includes(tipo()); if (['gestion_google', 'renovacion', 'conjunto'].includes(tipo())) $('#confirma').checked = true;
+    $('#rc').hidden = tipo() !== 'renovacion'; $('#cfin').closest('label').hidden = ['renovacion', 'cambio_sociedad'].includes(tipo());
+    $('#cs').hidden = tipo() !== 'cambio_sociedad'; $('#franq').closest('label').firstChild.textContent = tipo() === 'cambio_sociedad' ? 'Sociedad a la que pasa el contrato (firma el acuerdo)' : 'Empresa del grupo con la que tiene el contrato (firma el acuerdo)';
+    $('#confirma').closest('label').hidden = ['gestion_google', 'renovacion', 'conjunto', 'cambio_sociedad'].includes(tipo()); if (['gestion_google', 'renovacion', 'conjunto', 'cambio_sociedad'].includes(tipo())) $('#confirma').checked = true;
     if (tipo() === 'gestion_google') fichaGoogle(); if (tipo() === 'renovacion') contratoActual(); };
   // Renovación: fecha de fin = inicio + años − 1 día; y el contrato vigente del salón para comparar
   const finRc = () => { const n = +$('#rcdur').value, i = $('#rcini').value; if (!(n > 0) || !i) { $('#rcfin').value = ''; return; }
@@ -648,6 +655,8 @@ function formulario(a, pre = {}) {
     else if (t === 'renovacion') Object.assign(p, { importe: +v('#rccuota') || 0, desde: v('#rcini') || null, hasta: v('#rcfin') || null }), Object.assign(p.datos, { sin_firma: false, contrato_fin: null,
       royalty: v('#rcroy') === '' ? null : +v('#rcroy'), publicidad: v('#rcpub') === '' ? null : +v('#rcpub'), duracion: +v('#rcdur') || null, inicio: v('#rcini') || null, fin: v('#rcfin') || null,
       cuota_renovacion: +v('#rccuota') || 0, bonif_pct: +v('#rcbpct') || null, bonif_hasta: v('#rcbhasta') || null, contraoferta: v('#rccontra'), jurisdiccion: v('#rcjuris'), actual: ACT });
+    else if (t === 'cambio_sociedad') Object.assign(p, { importe: null, desde: v('#csfecha') || null, hasta: null }), Object.assign(p.datos, { sin_firma: false, contrato_fin: null,
+      sociedad_anterior: $('#csant').value || null, fecha_efecto: v('#csfecha') || null, jurisdiccion: v('#csjuris') });
     else Object.assign(p, { desde: v('#desde') || null, hasta: v('#hasta') || null, importe: null }), Object.assign(p.datos, { porcentaje: +v('#pct') || null, importe_mes: +v('#imes') || null, motivo: v('#motivo'), motivo_doc: v('#motivodoc') || null, objetivos: v('#objet') || null, devolucion: v('#devol') || 'proporcional', jurisdiccion: v('#brjuris') || null });
     return p;
   };
@@ -657,7 +666,9 @@ function formulario(a, pre = {}) {
     if (['plan_pago', 'conjunto'].includes(p.tipo) && (!p.importe || !p.datos.calendario.length)) return 'Falta el importe o el calendario.';
     if (p.tipo === 'conjunto' && p.datos.quita > p.importe) return 'La bonificación de la deuda no puede ser mayor que la deuda.';
     if (p.tipo === 'conjunto' && (p.datos.porcentaje || p.datos.importe_mes) && (!p.desde || !p.hasta || p.desde > p.hasta)) return 'Revisa el periodo de la bonificación del royalty.';
-    if (['gestion_google', 'renovacion'].includes(p.tipo) && !p.local_id) return 'Elige el salón de la lista.';
+    if (['gestion_google', 'renovacion', 'cambio_sociedad'].includes(p.tipo) && !p.local_id) return 'Elige el salón de la lista.';
+    if (p.tipo === 'cambio_sociedad' && (!p.datos.sociedad_anterior || !p.datos.fecha_efecto)) return 'Falta la sociedad que cede el contrato o la fecha de efecto.';
+    if (p.tipo === 'cambio_sociedad' && p.datos.sociedad_anterior === p.datos.franquiciador) return 'La sociedad que cede y la nueva no pueden ser la misma.';
     if (p.tipo === 'renovacion' && (p.datos.royalty == null || !p.datos.duracion || !p.datos.inicio)) return 'Falta el royalty, la duración o la fecha de inicio.';
     if (p.tipo === 'renovacion' && p.datos.bonif_pct && !p.datos.bonif_hasta) return 'Pon hasta cuándo dura la bonificación.';
     if (p.tipo === 'gestion_google' && (!p.datos.cuota_mes || !p.datos.inicio)) return 'Falta la cuota o la fecha de inicio.';
@@ -751,6 +762,8 @@ async function ver(id) {
       ? `<div>Deuda reconocida<b>${eur(a.importe)}</b></div><div>Entrada<b>${eur(d.entrada || 0)}</b></div><div>Cuotas<b>${(d.calendario || []).length}</b></div><div>Primera cuota<b>${fd(d.calendario?.[0]?.vence)}</b></div>`
       : a.tipo === 'gestion_google'
       ? `<div>Cuota<b>${eur(d.cuota_mes)}/mes + IVA</b></div><div>Desde<b>${fd(d.inicio)}</b></div><div>Respuestas 4-5★<b>${d.respuestas_auto === false ? 'Manuales' : 'Automáticas'}</b></div><div>Ficha<b>${d.ficha_enlace ? `<a href="${esc(d.ficha_enlace)}" target="_blank" rel="noopener">${esc(d.ficha_nombre || 'Ver')}</a>` : esc(d.ficha_nombre || '—')}</b></div>`
+      : a.tipo === 'cambio_sociedad'
+      ? `<div>Cede<b>${esc(socDe(d.sociedad_anterior)?.nombre || d.sociedad_anterior || '—')}</b></div><div>Pasa a<b>${esc(socDe(d.franquiciador)?.nombre || d.franquiciador || '—')}</b></div><div>Fecha de efecto<b>${fd(d.fecha_efecto)}</b></div>`
       : a.tipo === 'renovacion'
       ? `<div>Royalty<b>${esc(String(d.royalty ?? '—'))} %</b>${d.publicidad != null ? `<span>publicidad ${esc(String(d.publicidad))} %</span>` : ''}</div><div>Duración<b>${esc(String(d.duracion || '—'))} años</b><span>${fd(d.inicio)} – ${fd(d.fin)}</span></div><div>Cuota de renovación<b>${+a.importe ? eur(a.importe) + ' + IVA' : 'Sin cuota'}</b></div><div>Bonificación<b>${d.bonif_pct ? esc(String(d.bonif_pct)) + ' %' : 'No'}</b>${d.bonif_hasta ? `<span>hasta ${fd(d.bonif_hasta)}</span>` : ''}</div><div>Legal<b>${d.legal_ok ? 'Visto bueno' : 'Pendiente'}</b>${d.legal_ok ? `<span>${esc(nombreDe(d.legal_ok.por))} · ${fd(d.legal_ok.at)}</span>` : ''}</div>`
       : `<div>Bonificación<b>${d.porcentaje ? d.porcentaje + ' %' : eur(d.importe_mes) + '/mes'}</b></div><div>Desde<b>${fd(a.desde)}</b></div><div>Hasta<b>${fd(a.hasta)}</b></div>`}</div>
@@ -1033,7 +1046,7 @@ async function ajustes() {
       <label class="f">Bonificación por encima de (%)<input id="lb" type="number" min="0" max="100" value="${esc(lim.max_bonif_pct)}"></label></div>
       <p class="msg" style="margin:10px 0 0">Toda quita de deuda se marca también para revisión.</p>
       <p class="err" id="erra"></p><button class="b ok" id="gaj">Guardar ajustes</button></div>` : ''}
-    ${['plan_pago', 'bonificacion', 'conjunto', 'renovacion', 'gestion_google', 'anexo_gestion_google'].map((t) => { const p = act(t); return `<div class="card"><h2>Plantilla: ${t === 'anexo_gestion_google' ? 'Guía de alta en Google (última página del acuerdo de la ficha de Google)' : TIPO[t]}</h2>
+    ${['plan_pago', 'bonificacion', 'conjunto', 'renovacion', 'cambio_sociedad', 'gestion_google', 'anexo_gestion_google'].map((t) => { const p = act(t); return `<div class="card"><h2>Plantilla: ${t === 'anexo_gestion_google' ? 'Guía de alta en Google (última página del acuerdo de la ficha de Google)' : TIPO[t]}</h2>
       <p class="msg" style="margin-top:0">Versión ${p?.version || '—'} · ${p?.validada_por ? 'validada por ' + esc(nombreDe(p.validada_por)) + ' el ' + fd(p.validada_at) : '<b style="color:var(--warn)">pendiente de validar</b>' + (p ? ` <button class="b s ok" data-valpl="${p.id}">Darla por validada</button>` : '')}. Cada cambio crea una versión nueva; lo ya firmado no cambia.
       Huecos: {{compania.intro}}, {{franquiciado.intro}}, {{franquiciado.corto}}, {{contrato.fecha}}, {{contrato.situacion}}, {{salon.direccion}}, {{tabla_facturas}}, {{importe_letras}}, {{num_cuotas}}, {{dia_pago}}, {{primera_cuota}}, {{ultima_cuota}}, {{cuotas_texto}}, {{entrada_texto}}, {{franquiciado.iban}}, {{jurisdiccion}}, {{franquiciado.sociedad}}, {{franquiciado.cif}}, {{franquiciado.domicilio}}, {{franquiciado.representante}}, {{franquiciado.dni}}, {{franquiciado.rep_domicilio}}, {{compania.nombre}}, {{compania.cif}}, {{compania.domicilio}}, {{compania.firmante}}, {{local}}, {{ciudad}}, {{fecha}}, {{importe}}, {{entrada}}, {{tabla_cuotas}}, {{detalle_deuda}}, {{forma_pago}}, {{intereses}}, {{bonificacion}}, {{desde}}, {{hasta}}, {{motivo}}, {{condiciones}}, {{cuota}}, {{cuota_letras}}, {{inicio}}, {{ficha.nombre}}, {{ficha.enlace}}, {{cuenta_gestion}}, {{respuestas_auto}}, {{email_alta}} (guía de alta). «# » título, «## » apartado.</p>
       <label class="f">Título<input data-t="${t}" data-k="titulo" value="${esc(p?.titulo)}"></label>
