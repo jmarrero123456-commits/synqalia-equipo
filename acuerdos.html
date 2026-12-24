@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Synqalia · Acuerdos de franquicia</title>
+<title>Silaquia · Acuerdos de franquicia</title>
 <meta name="theme-color" content="#14202E">
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192-r.png">
 <!--franja-cabeza--><link id="sq-logo-font" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=block">
@@ -92,11 +92,10 @@ html.sq-xima-on .sq-switch a.sq-x { display: block; }
   height: calc(var(--sq-bar) + env(safe-area-inset-top, 0px));
   padding: env(safe-area-inset-top, 0px) 18px 0; margin: 0; display: flex; align-items: center; gap: 16px;
   background: #0b0e13; border-bottom: 1px solid rgba(255,255,255,.08); color: #fff; letter-spacing: -.003em; -webkit-font-smoothing: antialiased; }
-.sq-logo { display: flex; align-items: center; gap: 6px; text-decoration: none; color: #fff; flex: none; }
-.sq-logo svg.mark { width: 32px; height: 32px; color: #fff; }
+.sq-logo { display: flex; align-items: center; text-decoration: none; color: #fff; flex: none; }
+.sq-logo svg.nombre { display: block; width: auto; height: 30px; }
+.sq-logo svg.mark { display: none; width: 30px; height: 30px; color: #fff; }
 .sq-logo svg.mark .mark-dot { fill: #5fe0cf; }
-.sq-logo span { font: 800 22px/1 "Manrope", system-ui, sans-serif; letter-spacing: -.02em; color: #fff; }
-.sq-logo span b { font-weight: 800; color: #5fe0cf; }
 .sq-switch-bar { margin-left: auto; width: 250px; box-sizing: border-box; }
 body.sq-has-bar { padding-top: calc(var(--sq-bar) + env(safe-area-inset-top, 0px)); }
 body.sq-has-bar:has(.login) { padding-top: 0; }
@@ -105,8 +104,7 @@ body:has(.login) .sq-bar { display: none; }
 @media (max-width: 699px) {
   :root { --sq-bar: 52px; }
   .sq-bar { padding-left: 14px; padding-right: 10px; gap: 10px; }
-  .sq-logo { gap: 5px; } .sq-logo svg.mark { width: 30px; height: 30px; }
-  .sq-logo span { display: none; } /* en el móvil, solo la «q» (igual en las tres zonas) */
+  .sq-logo svg.nombre { display: none; } .sq-logo svg.mark { display: block; } /* en el móvil, solo la «q» (igual en las tres zonas) */
   .sq-switch-bar { flex: 0 0 auto; width: auto; }
   .sq-switch-bar a { padding: 6px 10px; font-size: 12.5px; }
 }
@@ -217,11 +215,11 @@ button:disabled{opacity:.5;cursor:default}
 </style>
 </head>
 <body class="sq-has-bar">
-<!--franja--><header class="sq-bar"><a class="sq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></a><nav class="sq-switch sq-switch-bar" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav></header><!--/franja-->
+<!--franja--><header class="sq-bar"><a class="sq-logo" href="mi.html" aria-label="Silaquia"><svg class="nombre" width="92" height="30" viewBox="8.822 5.5 82.798 27" aria-hidden="true"><path fill="#ffffff" d="M16.004 24.33Q13.76 24.33 12.38 23.312Q10.999 22.295 10.702 20.436L13.76 19.974Q13.947 20.81 14.591 21.283Q15.234 21.756 16.224 21.756Q17.038 21.756 17.478 21.443Q17.918 21.129 17.918 20.568Q17.918 20.216 17.742 20.002Q17.566 19.787 16.956 19.578Q16.345 19.369 15.058 19.028Q13.606 18.654 12.737 18.192Q11.868 17.73 11.483 17.087Q11.098 16.443 11.098 15.53Q11.098 14.386 11.681 13.545Q12.264 12.703 13.326 12.247Q14.387 11.79 15.828 11.79Q17.225 11.79 18.303 12.219Q19.381 12.648 20.047 13.44Q20.712 14.232 20.866 15.31L17.808 15.86Q17.731 15.2 17.236 14.815Q16.741 14.43 15.894 14.364Q15.069 14.309 14.569 14.584Q14.068 14.859 14.068 15.376Q14.068 15.684 14.283 15.893Q14.497 16.102 15.174 16.322Q15.85 16.542 17.236 16.894Q18.589 17.246 19.409 17.714Q20.228 18.181 20.602 18.836Q20.976 19.49 20.976 20.414Q20.976 22.24 19.656 23.285Q18.336 24.33 16.004 24.33ZM23.176 24V12.12H26.168V24ZM29.248 24V7.83H32.24V24ZM38.4 24.33Q37.124 24.33 36.239 23.84Q35.353 23.351 34.897 22.532Q34.44 21.712 34.44 20.722Q34.44 19.897 34.693 19.215Q34.946 18.533 35.513 18.011Q36.079 17.488 37.036 17.136Q37.696 16.894 38.609 16.707Q39.522 16.52 40.677 16.349Q41.832 16.179 43.218 15.97L42.14 16.564Q42.14 15.508 41.634 15.013Q41.128 14.518 39.94 14.518Q39.28 14.518 38.565 14.837Q37.85 15.156 37.564 15.97L34.858 15.112Q35.309 13.638 36.552 12.714Q37.795 11.79 39.94 11.79Q41.513 11.79 42.734 12.274Q43.955 12.758 44.582 13.946Q44.934 14.606 45 15.266Q45.066 15.926 45.066 16.74V24H42.448V21.558L42.822 22.064Q41.953 23.263 40.947 23.797Q39.94 24.33 38.4 24.33ZM39.038 21.976Q39.863 21.976 40.43 21.684Q40.996 21.393 41.332 21.019Q41.667 20.645 41.788 20.392Q42.019 19.908 42.058 19.265Q42.096 18.621 42.096 18.192L42.976 18.412Q41.645 18.632 40.82 18.781Q39.995 18.929 39.489 19.05Q38.983 19.171 38.598 19.314Q38.158 19.49 37.889 19.694Q37.619 19.897 37.492 20.139Q37.366 20.381 37.366 20.678Q37.366 21.085 37.57 21.377Q37.773 21.668 38.147 21.822Q38.521 21.976 39.038 21.976Z"/><g transform="translate(42.321 8.275) scale(0.49)"><circle cx="21" cy="20" r="9.5" fill="none" stroke="#ffffff" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/><circle cx="30.5" cy="44" r="3.6" fill="#5fe0cf"/></g><circle cx="24.672" cy="9.45" r="1.85" fill="#ffffff"/><path fill="#5fe0cf" d="M65.448 24.352Q64.051 24.352 63.171 23.879Q62.291 23.406 61.802 22.68Q61.312 21.954 61.103 21.168Q60.894 20.381 60.85 19.732Q60.806 19.083 60.806 18.786V12.12H63.842V17.73Q63.842 18.137 63.886 18.77Q63.93 19.402 64.161 20.04Q64.392 20.678 64.915 21.107Q65.437 21.536 66.394 21.536Q66.779 21.536 67.219 21.415Q67.659 21.294 68.044 20.947Q68.429 20.601 68.677 19.925Q68.924 19.248 68.924 18.148L70.64 18.962Q70.64 20.37 70.068 21.602Q69.496 22.834 68.347 23.593Q67.197 24.352 65.448 24.352ZM69.298 24V20.062H68.924V12.12H71.938V24ZM74.798 24V12.12H77.79V24ZM83.95 24.33Q82.674 24.33 81.789 23.84Q80.903 23.351 80.447 22.532Q79.99 21.712 79.99 20.722Q79.99 19.897 80.243 19.215Q80.496 18.533 81.063 18.011Q81.629 17.488 82.586 17.136Q83.246 16.894 84.159 16.707Q85.072 16.52 86.227 16.349Q87.382 16.179 88.768 15.97L87.69 16.564Q87.69 15.508 87.184 15.013Q86.678 14.518 85.49 14.518Q84.83 14.518 84.115 14.837Q83.4 15.156 83.114 15.97L80.408 15.112Q80.859 13.638 82.102 12.714Q83.345 11.79 85.49 11.79Q87.063 11.79 88.284 12.274Q89.505 12.758 90.132 13.946Q90.484 14.606 90.55 15.266Q90.616 15.926 90.616 16.74V24H87.998V21.558L88.372 22.064Q87.503 23.263 86.497 23.797Q85.49 24.33 83.95 24.33ZM84.588 21.976Q85.413 21.976 85.98 21.684Q86.546 21.393 86.882 21.019Q87.217 20.645 87.338 20.392Q87.569 19.908 87.608 19.265Q87.646 18.621 87.646 18.192L88.526 18.412Q87.195 18.632 86.37 18.781Q85.545 18.929 85.039 19.05Q84.533 19.171 84.148 19.314Q83.708 19.49 83.439 19.694Q83.169 19.897 83.043 20.139Q82.916 20.381 82.916 20.678Q82.916 21.085 83.12 21.377Q83.323 21.668 83.697 21.822Q84.071 21.976 84.588 21.976Z"/><circle cx="76.294" cy="9.45" r="1.85" fill="#5fe0cf"/></svg><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg></a><nav class="sq-switch sq-switch-bar" aria-label="Zona de Silaquia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav></header><!--/franja-->
 <div class="pag"><button id="volver" type="button" class="vuelve">← Volver</button><b>Acuerdos y firmas</b><nav id="nav" aria-label="Acuerdos"><button data-v="lista">Acuerdos</button><button data-v="renov">Renovaciones</button><button data-v="nuevo">Nuevo acuerdo</button><button data-v="ajustes" id="navAj" hidden>Ajustes y plantillas</button></nav></div>
 <main id="main"><div class="card"><p class="msg">Cargando…</p></div></main>
 <script src="sesion.js"></script>
-<script src="acceso.js?v=4"></script>
+<script src="acceso.js?v=20261224sil"></script>
 <script type="module">
 import { instalar as ordenarTablas } from './ordenar.js?v=3'; ordenarTablas();
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
@@ -238,7 +236,7 @@ const eur = (n) => (n == null || n === '' ? '—' : new Intl.NumberFormat('es-ES
 const fd = (d) => (d ? new Date(String(d).length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('es-ES') : '');
 const fh = (d) => (d ? new Date(d).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '');
 const primeroMesSig = () => { const x = new Date(); x.setMonth(x.getMonth() + 1, 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-01`; };
-const TIPO = { plan_pago: 'Plan de pago', bonificacion: 'Bonificación de royalty', gestion_google: 'Gestión de la ficha de Google', renovacion: 'Renovación de contrato', conjunto: 'Acuerdo conjunto' };
+const TIPO = { plan_pago: 'Plan de pago', bonificacion: 'Bonificación de royalty', gestion_google: 'Gestión de la ficha de Google', renovacion: 'Renovación de contrato', conjunto: 'Acuerdo conjunto', cambio_sociedad: 'Cambio de sociedad franquiciadora' };
 const EST = {
   borrador: ['Borrador', '#5B6675', '#EEF1F5'], pendiente: ['Pendiente de aprobar', '#8A4B08', '#FFF1DC'], devuelto: ['Devuelto para cambios', '#8A4B08', '#FFF1DC'],
   rechazado: ['Rechazado', '#B4233A', '#FCE8EC'], aprobado: ['Aprobado', '#0F5F58', '#E6F4F1'], en_firma: ['En firma', '#1D4ED8', '#E7EEFE'],
@@ -303,7 +301,7 @@ const procesar = () => fn('tick').catch(() => {}); // procesa la cola ya; si fal
 
 async function init() {
   YO = await Ses.usuario();
-  if (!YO) { main.innerHTML = '<div class="card"><p class="msg">Entra en Synqalia y vuelve a abrir esta página. <a href="./">Entrar</a></p></div>'; return; }
+  if (!YO) { main.innerHTML = '<div class="card"><p class="msg">Entra en Silaquia y vuelve a abrir esta página. <a href="./">Entrar</a></p></div>'; return; }
   await window.__sqAcceso(sb);
   const [m, c, aj, cfg] = await Promise.all([
     sb.from('members').select('email,name,role').ilike('email', YO.email).maybeSingle(),
@@ -321,7 +319,7 @@ async function init() {
   };
   const qs = new URLSearchParams(location.search), id = +qs.get('id');
   // Desde la ficha del salón: acuerdos.html?nuevo=bonificacion&local=LC-01190
-  if (!id && qs.get('nuevo')) { $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === 'nuevo')); return formulario(null, { tipo: ['plan_pago', 'gestion_google', 'renovacion', 'conjunto'].includes(qs.get('nuevo')) ? qs.get('nuevo') : 'bonificacion', dni: qs.get('local') || '' }); }
+  if (!id && qs.get('nuevo')) { $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === 'nuevo')); return formulario(null, { tipo: ['plan_pago', 'gestion_google', 'renovacion', 'conjunto', 'cambio_sociedad'].includes(qs.get('nuevo')) ? qs.get('nuevo') : 'bonificacion', dni: qs.get('local') || '' }); }
   id ? ver(id) : ir('lista');
 }
 let DENTRO = false, VISTA = '';
@@ -407,7 +405,8 @@ function formulario(a, pre = {}) {
     <label><input type="radio" name="tipo" value="bonificacion" ${tipo0 === 'bonificacion' ? 'checked' : ''}>Bonificación de royalty</label>
     <label><input type="radio" name="tipo" value="gestion_google" ${tipo0 === 'gestion_google' ? 'checked' : ''}>Gestión de la ficha de Google</label>
     <label><input type="radio" name="tipo" value="renovacion" ${tipo0 === 'renovacion' ? 'checked' : ''}>Renovación de contrato de franquicia</label>
-    <label><input type="radio" name="tipo" value="conjunto" ${tipo0 === 'conjunto' ? 'checked' : ''}>Acuerdo conjunto (deuda, plan y bonificación)</label></div></div>
+    <label><input type="radio" name="tipo" value="conjunto" ${tipo0 === 'conjunto' ? 'checked' : ''}>Acuerdo conjunto (deuda, plan y bonificación)</label>
+    <label ${ADMIN || tipo0 === 'cambio_sociedad' ? '' : 'hidden'}><input type="radio" name="tipo" value="cambio_sociedad" ${tipo0 === 'cambio_sociedad' ? 'checked' : ''}>Cambio de sociedad franquiciadora</label></div></div>
     <div class="card"><h2>Franquiciado y salón</h2><div class="grid">
       <label class="f">Firma como<select id="ftipo"><option value="sociedad" ${f.tipo !== 'fisica' ? 'selected' : ''}>Sociedad</option><option value="fisica" ${f.tipo === 'fisica' ? 'selected' : ''}>Persona física (en su propio nombre)</option></select></label>
       <label class="f">Sociedad (o nombre, si es persona física)<input id="sociedad" value="${esc(f.sociedad)}"></label>
@@ -466,6 +465,11 @@ function formulario(a, pre = {}) {
       <label class="f">Cuenta con la que la gestionamos<input id="ggcuenta" value="${esc(d.cuenta_gestion || AJ?.cuenta_google || '')}" placeholder="correo de la cuenta de gestión"></label>
       <label class="f">Tribunales de (fuero)<input id="ggjuris" value="${esc(d.jurisdiccion || AJ?.compania?.ciudad || '')}" placeholder="Ciudad"></label></div>
       <label style="display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:14.5px"><input type="checkbox" id="ggauto" ${d.respuestas_auto === false ? '' : 'checked'} style="width:20px;height:20px;margin-top:1px"><span><b>Acepta que respondamos solos las reseñas de 4 y 5 estrellas</b><br><span class="msg">Las de 1 a 3 estrellas nunca se contestan solas: pasan por su área manager.</span></span></label></div>
+    <div class="card" id="cs" hidden><h2>Cambio de sociedad franquiciadora</h2>
+      <p class="msg" style="margin-top:0">La sociedad que hoy tiene el contrato lo cede a la de arriba («Sociedad a la que pasa el contrato»). El contrato sigue igual; desde la fecha de efecto factura y gira los recibos (royalty, publicidad y productos) la nueva sociedad.</p>
+      <div class="grid"><label class="f">Sociedad que cede el contrato (la de hoy)<select id="csant"><option value="">— Elige la sociedad —</option>${SOCS.map((x) => `<option value="${esc(x.codigo)}" ${x.codigo === d.sociedad_anterior ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></label>
+      <label class="f">Fecha de efecto<input id="csfecha" type="date" value="${esc(d.fecha_efecto || '')}"></label>
+      <label class="f">Juzgados (si el contrato no dice otra cosa)<input id="csjuris" value="${esc(d.jurisdiccion || '')}" placeholder="Por defecto, la ciudad de la sociedad"></label></div></div>
     <div class="card" id="rc" hidden><h2>Renovación del contrato de franquicia</h2>
       <div id="rcact" class="aviso" style="margin-bottom:12px">Elige el salón para ver el contrato actual.</div>
       <div class="grid">
@@ -555,8 +559,9 @@ function formulario(a, pre = {}) {
   const tipo = () => $('input[name=tipo]:checked').value;
   const cambiaTipo = () => { const cj = tipo() === 'conjunto'; $('#pp').hidden = tipo() !== 'plan_pago' && !cj; $('#br').hidden = tipo() !== 'bonificacion' && !cj; $('#acj').hidden = !cj;
     $('#quita').closest('label').firstChild.textContent = cj ? 'Bonificación de la deuda (quita, €)' : 'Descuento si lo paga (quita, €)'; if (cj) setTimeout(regen); $('#gg').hidden = tipo() !== 'gestion_google'; $('#infG').hidden = tipo() !== 'gestion_google';
-    $('#rc').hidden = tipo() !== 'renovacion'; $('#cfin').closest('label').hidden = tipo() === 'renovacion';
-    $('#confirma').closest('label').hidden = ['gestion_google', 'renovacion', 'conjunto'].includes(tipo()); if (['gestion_google', 'renovacion', 'conjunto'].includes(tipo())) $('#confirma').checked = true;
+    $('#rc').hidden = tipo() !== 'renovacion'; $('#cfin').closest('label').hidden = ['renovacion', 'cambio_sociedad'].includes(tipo());
+    $('#cs').hidden = tipo() !== 'cambio_sociedad'; $('#franq').closest('label').firstChild.textContent = tipo() === 'cambio_sociedad' ? 'Sociedad a la que pasa el contrato (firma el acuerdo)' : 'Empresa del grupo con la que tiene el contrato (firma el acuerdo)';
+    $('#confirma').closest('label').hidden = ['gestion_google', 'renovacion', 'conjunto', 'cambio_sociedad'].includes(tipo()); if (['gestion_google', 'renovacion', 'conjunto', 'cambio_sociedad'].includes(tipo())) $('#confirma').checked = true;
     if (tipo() === 'gestion_google') fichaGoogle(); if (tipo() === 'renovacion') contratoActual(); };
   // Renovación: fecha de fin = inicio + años − 1 día; y el contrato vigente del salón para comparar
   const finRc = () => { const n = +$('#rcdur').value, i = $('#rcini').value; if (!(n > 0) || !i) { $('#rcfin').value = ''; return; }
@@ -648,6 +653,8 @@ function formulario(a, pre = {}) {
     else if (t === 'renovacion') Object.assign(p, { importe: +v('#rccuota') || 0, desde: v('#rcini') || null, hasta: v('#rcfin') || null }), Object.assign(p.datos, { sin_firma: false, contrato_fin: null,
       royalty: v('#rcroy') === '' ? null : +v('#rcroy'), publicidad: v('#rcpub') === '' ? null : +v('#rcpub'), duracion: +v('#rcdur') || null, inicio: v('#rcini') || null, fin: v('#rcfin') || null,
       cuota_renovacion: +v('#rccuota') || 0, bonif_pct: +v('#rcbpct') || null, bonif_hasta: v('#rcbhasta') || null, contraoferta: v('#rccontra'), jurisdiccion: v('#rcjuris'), actual: ACT });
+    else if (t === 'cambio_sociedad') Object.assign(p, { importe: null, desde: v('#csfecha') || null, hasta: null }), Object.assign(p.datos, { sin_firma: false, contrato_fin: null,
+      sociedad_anterior: $('#csant').value || null, fecha_efecto: v('#csfecha') || null, jurisdiccion: v('#csjuris') });
     else Object.assign(p, { desde: v('#desde') || null, hasta: v('#hasta') || null, importe: null }), Object.assign(p.datos, { porcentaje: +v('#pct') || null, importe_mes: +v('#imes') || null, motivo: v('#motivo'), motivo_doc: v('#motivodoc') || null, objetivos: v('#objet') || null, devolucion: v('#devol') || 'proporcional', jurisdiccion: v('#brjuris') || null });
     return p;
   };
@@ -657,7 +664,9 @@ function formulario(a, pre = {}) {
     if (['plan_pago', 'conjunto'].includes(p.tipo) && (!p.importe || !p.datos.calendario.length)) return 'Falta el importe o el calendario.';
     if (p.tipo === 'conjunto' && p.datos.quita > p.importe) return 'La bonificación de la deuda no puede ser mayor que la deuda.';
     if (p.tipo === 'conjunto' && (p.datos.porcentaje || p.datos.importe_mes) && (!p.desde || !p.hasta || p.desde > p.hasta)) return 'Revisa el periodo de la bonificación del royalty.';
-    if (['gestion_google', 'renovacion'].includes(p.tipo) && !p.local_id) return 'Elige el salón de la lista.';
+    if (['gestion_google', 'renovacion', 'cambio_sociedad'].includes(p.tipo) && !p.local_id) return 'Elige el salón de la lista.';
+    if (p.tipo === 'cambio_sociedad' && (!p.datos.sociedad_anterior || !p.datos.fecha_efecto)) return 'Falta la sociedad que cede el contrato o la fecha de efecto.';
+    if (p.tipo === 'cambio_sociedad' && p.datos.sociedad_anterior === p.datos.franquiciador) return 'La sociedad que cede y la nueva no pueden ser la misma.';
     if (p.tipo === 'renovacion' && (p.datos.royalty == null || !p.datos.duracion || !p.datos.inicio)) return 'Falta el royalty, la duración o la fecha de inicio.';
     if (p.tipo === 'renovacion' && p.datos.bonif_pct && !p.datos.bonif_hasta) return 'Pon hasta cuándo dura la bonificación.';
     if (p.tipo === 'gestion_google' && (!p.datos.cuota_mes || !p.datos.inicio)) return 'Falta la cuota o la fecha de inicio.';
@@ -716,7 +725,7 @@ async function salonResumen(a) {
   }
   const fin = x.etapa?.fin_contrato || x.contrato?.vencimiento;
   if (fin) kp.push(['Fin del contrato', fd(fin), '']);
-  $('#salonK').innerHTML = kp.length ? `<div class="kp">${kp.map(([t, v, s]) => `<div>${esc(t)}<b>${esc(v)}</b>${s ? `<span>${esc(s)}</span>` : ''}</div>`).join('')}</div>` : '<p class="msg" style="margin:0">Synqalia todavía no tiene cifras de este salón.</p>';
+  $('#salonK').innerHTML = kp.length ? `<div class="kp">${kp.map(([t, v, s]) => `<div>${esc(t)}<b>${esc(v)}</b>${s ? `<span>${esc(s)}</span>` : ''}</div>`).join('')}</div>` : '<p class="msg" style="margin:0">Silaquia todavía no tiene cifras de este salón.</p>';
   if (ot.data?.length) $('#salonO').innerHTML = `<p class="msg" style="margin:12px 0 0">Otros acuerdos de este salón: ${ot.data.map((o) => `<a href="acuerdos.html?id=${o.id}">${esc(o.numero || TIPO[o.tipo])}</a> (${esc((EST[o.estado] || [o.estado])[0].toLowerCase())})`).join(', ')}.</p>`;
 }
 
@@ -751,6 +760,8 @@ async function ver(id) {
       ? `<div>Deuda reconocida<b>${eur(a.importe)}</b></div><div>Entrada<b>${eur(d.entrada || 0)}</b></div><div>Cuotas<b>${(d.calendario || []).length}</b></div><div>Primera cuota<b>${fd(d.calendario?.[0]?.vence)}</b></div>`
       : a.tipo === 'gestion_google'
       ? `<div>Cuota<b>${eur(d.cuota_mes)}/mes + IVA</b></div><div>Desde<b>${fd(d.inicio)}</b></div><div>Respuestas 4-5★<b>${d.respuestas_auto === false ? 'Manuales' : 'Automáticas'}</b></div><div>Ficha<b>${d.ficha_enlace ? `<a href="${esc(d.ficha_enlace)}" target="_blank" rel="noopener">${esc(d.ficha_nombre || 'Ver')}</a>` : esc(d.ficha_nombre || '—')}</b></div>`
+      : a.tipo === 'cambio_sociedad'
+      ? `<div>Cede<b>${esc(socDe(d.sociedad_anterior)?.nombre || d.sociedad_anterior || '—')}</b></div><div>Pasa a<b>${esc(socDe(d.franquiciador)?.nombre || d.franquiciador || '—')}</b></div><div>Fecha de efecto<b>${fd(d.fecha_efecto)}</b></div>`
       : a.tipo === 'renovacion'
       ? `<div>Royalty<b>${esc(String(d.royalty ?? '—'))} %</b>${d.publicidad != null ? `<span>publicidad ${esc(String(d.publicidad))} %</span>` : ''}</div><div>Duración<b>${esc(String(d.duracion || '—'))} años</b><span>${fd(d.inicio)} – ${fd(d.fin)}</span></div><div>Cuota de renovación<b>${+a.importe ? eur(a.importe) + ' + IVA' : 'Sin cuota'}</b></div><div>Bonificación<b>${d.bonif_pct ? esc(String(d.bonif_pct)) + ' %' : 'No'}</b>${d.bonif_hasta ? `<span>hasta ${fd(d.bonif_hasta)}</span>` : ''}</div><div>Legal<b>${d.legal_ok ? 'Visto bueno' : 'Pendiente'}</b>${d.legal_ok ? `<span>${esc(nombreDe(d.legal_ok.por))} · ${fd(d.legal_ok.at)}</span>` : ''}</div>`
       : `<div>Bonificación<b>${d.porcentaje ? d.porcentaje + ' %' : eur(d.importe_mes) + '/mes'}</b></div><div>Desde<b>${fd(a.desde)}</b></div><div>Hasta<b>${fd(a.hasta)}</b></div>`}</div>
@@ -800,7 +811,7 @@ async function ver(id) {
       <p class="msg" style="margin:6px 0 0">«Retirar el envío» cancela los enlaces de firma y deja el acuerdo otra vez listo para enviar.</p>` : ''}</div>`;
   }
   if (a.pdf_ref || a.firmado_ref) {
-    if (soyAprob || soyProp || llevo || lector || EDITOR) h += `<div class="card"><h2>Documentos</h2><div class="row">${a.pdf_ref ? '<button class="b" data-pdf="documento">Documento para firmar</button>' : ''}${a.firmado_ref ? '<button class="b ok" data-pdf="firmado">Documento firmado con evidencias</button>' : ''}</div>
+    if (soyAprob || soyProp || llevo || lector || EDITOR) h += `<div class="card"><h2>Documentos</h2><div class="row">${a.pdf_ref ? '<button class="b" data-pdf="documento">Documento para firmar</button>' : ''}${a.firmado_ref ? `<button class="b ok" data-pdf="firmado">Documento firmado${a.certificado_ref ? '' : ' con evidencias'}</button>` : ''}${a.certificado_ref ? '<button class="b ok" data-pdf="certificado">Certificado de firma</button>' : ''}</div>
       ${a.firmado_ref ? `<p class="msg" style="margin:10px 0 0">Enviado a jurídico y financiero: ${esc((a.enviado_a || []).map(nombreDe).join(', ') || '—')}. Huella SHA-256 del documento firmado: <code style="font-size:11px;word-break:break-all">${esc(a.pdf_sha256)}</code></p>` : ''}</div>`;
   }
   if ((cuotas || []).length) {
@@ -883,7 +894,11 @@ async function ver(id) {
     const nota = prompt('¿Por qué lo anulas?'); if (nota === null) return;
     const { error: e } = await sb.rpc('acuerdo_anular', { p_id: id, p_nota: nota }); if (e) return alert(errTxt(e)); ver(id);
   });
-  $$('[data-pdf]').forEach((b) => b.onclick = async () => { const w = window.open('', '_blank'); try { const { url } = await fn('url', { id, cual: b.dataset.pdf }); if (w) w.location = url; } catch (e) { w?.close(); alert(errTxt(e)); } });
+  $$('[data-pdf]').forEach((b) => b.onclick = async () => { const w = window.open('', '_blank'); try {
+    // A medio firmar: se enseña con las firmas que ya están puestas
+    const url = b.dataset.pdf === 'documento' && a.estado === 'en_firma' && (fs || []).some((x) => x.estado === 'firmado')
+      ? URL.createObjectURL(await (await fn('vista', { id }, true)).blob()) : (await fn('url', { id, cual: b.dataset.pdf })).url;
+    if (w) w.location = url; } catch (e) { w?.close(); alert(errTxt(e)); } });
   $$('[data-cuota]').forEach((x) => x.onchange = async () => { const { error: e } = await sb.rpc('acuerdo_cuota_pagada', { p_cuota: +x.dataset.cuota, p_pagada: x.checked }); if (e) { alert(errTxt(e)); x.checked = !x.checked; } });
   if (a.estado === 'aprobado' && a.pdf_ref && !faltaLegal && $('#ff')) engancharFirma(a);
   if (a.estado === 'aprobado' && !a.pdf_ref && !d.sin_firma) setTimeout(async () => { if (new URLSearchParams(location.search).get('id') == id) { await procesar(); ver(id); } }, 4000);
@@ -891,7 +906,7 @@ async function ver(id) {
 const EVT = {
   propuesto: 'Propuesto', aprobado: 'Aprobado', devuelto: 'Devuelto para cambios', rechazado: 'Rechazado', documento_generado: 'Documento generado',
   enviado_firma: 'Enviado a firmar', enviado: 'Enlace de firma enviado', abierto: 'Abrió el documento', codigo_enviado: 'Código enviado por correo',
-  codigo_ok: 'Código por correo correcto', codigo_mal: 'Código por correo incorrecto', sms_enviado: 'Código enviado por SMS', sms_ok: 'Código por SMS correcto',
+  avisos_vigentes: 'Tenía aceptados los avisos sobre la firma electrónica', avisos_aceptados: 'Aceptó los avisos sobre la firma electrónica', codigo_ok: 'Código por correo correcto', codigo_mal: 'Código por correo incorrecto', sms_enviado: 'Código enviado por SMS', sms_ok: 'Código por SMS correcto',
   sms_mal: 'Código por SMS incorrecto', firmado: 'Firmó', firma_rechazada: 'No firma', firmado_completo: 'Firmado por todos y enviado a jurídico y financiero',
   recordatorio: 'Recordatorio enviado', texto_editado: 'Texto del documento ajustado', legal_ok: 'Visto bueno de Legal', legal_devuelve: 'Legal lo devuelve para cambios', caducado: 'Caducado sin firmar', anulado: 'Anulado', descargado: 'Descargado', cuota_pagada: 'Cuota pagada', cuota_pendiente: 'Cuota marcada pendiente', datos_actualizados: 'Datos del franquiciado traídos de su ficha', motivo_editado: 'Motivo u objetivos del acuerdo cambiados', prueba_creada: 'Copia de prueba creada', envio_retirado: 'Envío retirado: vuelve a estar listo para enviar', reabierto: 'Vuelve a estar listo para enviar',
 };
@@ -953,7 +968,7 @@ async function avisoMicrosoft(a) {
   let st; try { st = await graphFn('status'); } catch { return; }
   if (st.connected || !st.configured) return;
   const otro = [a.propuesto_por, a.decidido_por].map((x) => (x || '').toLowerCase()).find((x) => x && x !== YO.email.toLowerCase());
-  box.innerHTML = `<b>Este correo saldrá ${otro ? 'desde el correo de ' + esc(nombreDe(otro)) : 'desde otro correo'}</b>, porque aún no has conectado tu Microsoft 365 a Synqalia. Para que le llegue al franquiciado desde el tuyo, conéctalo una vez (entras con tu cuenta de la empresa y aceptas).
+  box.innerHTML = `<b>Este correo saldrá ${otro ? 'desde el correo de ' + esc(nombreDe(otro)) : 'desde otro correo'}</b>, porque aún no has conectado tu Microsoft 365 a Silaquia. Para que le llegue al franquiciado desde el tuyo, conéctalo una vez (entras con tu cuenta de la empresa y aceptas).
     <div class="row" style="margin-top:8px"><button class="b s ok" id="msConectar">Conectar mi Microsoft 365</button></div>`;
   box.style.display = '';
   $('#msConectar').onclick = async () => {
@@ -1007,6 +1022,8 @@ async function ajustes() {
   const FT = { ...(AJ?.firmantes || {}) }, E = [...(AJ?.editores || [])];
   const { data: pls } = await sb.from('acuerdo_plantillas').select('*').order('tipo').order('version', { ascending: false });
   const J = [...(AJ?.juridico || [])], F = [...(AJ?.financiero || [])], c = AJ?.compania || {}, lim = AJ?.limites || { max_cuotas: 24, max_bonif_pct: 50 };
+  const { data: pers } = ADMIN ? await sb.from('firma_personas').select('email,nombre,documento') : { data: [] };
+  const firmanCompania = [...new Set([c.firmante_email, ...SOCS.map((x) => x.firmante_email), ...Object.values(FT).map((x) => x?.email), ...(pers || []).map((x) => x.email)].filter(Boolean).map((x) => x.toLowerCase()))].sort();
   const act = (t) => (pls || []).find((p) => p.tipo === t && p.activa);
   main.innerHTML = `<div class="card"><h1>${ADMIN ? 'Ajustes de acuerdos' : 'Plantillas de acuerdos'}</h1>${ADMIN ? `<p class="sub">Datos de la compañía para las plantillas, a quién llega el firmado y cuándo revisa jurídico.</p>` : ''}</div>${ADMIN ? `
     <div class="card"><h2>Compañía</h2><div class="grid">
@@ -1026,14 +1043,22 @@ async function ajustes() {
     <div class="card"><h2>Quién firma por la compañía</h2><p class="msg" style="margin-top:0">Firma por todas las sociedades del grupo, según el tipo de acuerdo.</p>
       <div style="overflow-x:auto"><table data-nosort><thead><tr><th>Tipo de acuerdo</th><th>Firma</th><th>Cargo</th></tr></thead><tbody>
       ${Object.keys(TIPO).map((t) => `<tr><td><b>${TIPO[t]}</b></td><td><select data-ft="${t}" data-fk="email"><option value="">— El de la sociedad o el general —</option>${CONTACTOS.map((x) => `<option value="${esc(x.email)}" ${x.email === FT[t]?.email ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></td><td><input data-ft="${t}" data-fk="cargo" value="${esc(FT[t]?.cargo)}" style="min-width:240px"></td></tr>`).join('')}
-      </tbody></table></div><p class="msg" style="margin:8px 0 0">Si alguien no sale en la lista, añádelo antes como contacto en Synqalia.</p></div>
+      </tbody></table></div><p class="msg" style="margin:8px 0 0">Si alguien no sale en la lista, añádelo antes como contacto en Silaquia.</p></div>
+    <div class="card"><h2>Datos de quienes firman por la compañía</h2><p class="msg" style="margin-top:0">El nombre completo y el documento de identidad salen solos en los documentos que firme cada persona. Solo los ven los administradores.</p>
+      <div style="overflow-x:auto"><table data-nosort><thead><tr><th>Correo</th><th>Nombre completo</th><th>DNI o NIE</th></tr></thead><tbody>
+      ${firmanCompania.map((e) => { const x = (pers || []).find((y) => y.email === e) || {}; return `<tr data-per="${esc(e)}"><td>${esc(e)}</td><td><input data-pk="nombre" aria-label="Nombre completo de ${esc(e)}" value="${esc(x.nombre)}" style="min-width:240px"></td><td><input data-pk="documento" aria-label="DNI o NIE de ${esc(e)}" value="${esc(x.documento)}" style="max-width:140px"></td></tr>`; }).join('') || '<tr><td colspan="3">Elige antes quién firma, arriba.</td></tr>'}
+      </tbody></table></div><p class="err" id="errp"></p></div>
+    <div class="card"><h2>Avisos legales del certificado de firma</h2><p class="msg" style="margin-top:0">Cada firmante los acepta la primera vez que firma, valen para las siguientes y salen al final del certificado. Si dejas algo vacío, la empresa será la sociedad del acuerdo y el correo, el de quien lo envía a firmar.</p>
+      <div class="grid">${[['razon_social', 'Empresa que envía', ''], ['email', 'Correo de contacto', 'p. ej. firmas@tuempresa.es'], ['telefono', 'Teléfono', ''], ['direccion', 'Dirección postal', ''], ['coste_papel', 'Coste de la copia en papel', 'vacío: sin coste']]
+        .map(([k, n, ph]) => `<label class="f">${n}<input data-av="${k}" placeholder="${ph}" value="${esc(AJ?.avisos?.[k])}"></label>`).join('')}</div>
+      <p class="err" id="errv"></p><button class="b ok" id="gav">Guardar los avisos</button></div>
     <div class="card"><h2>Quién puede ver y editar las plantillas</h2><p class="msg" style="margin-top:0">Además de los administradores. Por ejemplo, alguien de Legal. Los área managers no ven las plantillas ni los documentos.</p><span id="se"></span></div>
     <div class="card"><h2>Revisión de jurídico</h2><div class="grid">
       <label class="f">Más de este número de cuotas<input id="lc" type="number" min="1" value="${esc(lim.max_cuotas)}"></label>
       <label class="f">Bonificación por encima de (%)<input id="lb" type="number" min="0" max="100" value="${esc(lim.max_bonif_pct)}"></label></div>
       <p class="msg" style="margin:10px 0 0">Toda quita de deuda se marca también para revisión.</p>
       <p class="err" id="erra"></p><button class="b ok" id="gaj">Guardar ajustes</button></div>` : ''}
-    ${['plan_pago', 'bonificacion', 'conjunto', 'renovacion', 'gestion_google', 'anexo_gestion_google'].map((t) => { const p = act(t); return `<div class="card"><h2>Plantilla: ${t === 'anexo_gestion_google' ? 'Guía de alta en Google (última página del acuerdo de la ficha de Google)' : TIPO[t]}</h2>
+    ${['plan_pago', 'bonificacion', 'conjunto', 'renovacion', 'cambio_sociedad', 'gestion_google', 'anexo_gestion_google'].map((t) => { const p = act(t); return `<div class="card"><h2>Plantilla: ${t === 'anexo_gestion_google' ? 'Guía de alta en Google (última página del acuerdo de la ficha de Google)' : TIPO[t]}</h2>
       <p class="msg" style="margin-top:0">Versión ${p?.version || '—'} · ${p?.validada_por ? 'validada por ' + esc(nombreDe(p.validada_por)) + ' el ' + fd(p.validada_at) : '<b style="color:var(--warn)">pendiente de validar</b>' + (p ? ` <button class="b s ok" data-valpl="${p.id}">Darla por validada</button>` : '')}. Cada cambio crea una versión nueva; lo ya firmado no cambia.
       Huecos: {{compania.intro}}, {{franquiciado.intro}}, {{franquiciado.corto}}, {{contrato.fecha}}, {{contrato.situacion}}, {{salon.direccion}}, {{tabla_facturas}}, {{importe_letras}}, {{num_cuotas}}, {{dia_pago}}, {{primera_cuota}}, {{ultima_cuota}}, {{cuotas_texto}}, {{entrada_texto}}, {{franquiciado.iban}}, {{jurisdiccion}}, {{franquiciado.sociedad}}, {{franquiciado.cif}}, {{franquiciado.domicilio}}, {{franquiciado.representante}}, {{franquiciado.dni}}, {{franquiciado.rep_domicilio}}, {{compania.nombre}}, {{compania.cif}}, {{compania.domicilio}}, {{compania.firmante}}, {{local}}, {{ciudad}}, {{fecha}}, {{importe}}, {{entrada}}, {{tabla_cuotas}}, {{detalle_deuda}}, {{forma_pago}}, {{intereses}}, {{bonificacion}}, {{desde}}, {{hasta}}, {{motivo}}, {{condiciones}}, {{cuota}}, {{cuota_letras}}, {{inicio}}, {{ficha.nombre}}, {{ficha.enlace}}, {{cuenta_gestion}}, {{respuestas_auto}}, {{email_alta}} (guía de alta). «# » título, «## » apartado.</p>
       <label class="f">Título<input data-t="${t}" data-k="titulo" value="${esc(p?.titulo)}"></label>
@@ -1051,6 +1076,18 @@ async function ajustes() {
     const { error } = await sb.rpc('grupo_sociedad_guardar', { p });
     $('#errs').textContent = error ? errTxt(error) : ''; if (!error) { $('#errs').innerHTML = '<span style="color:var(--okd)">Guardado.</span>'; await cargarSocs(); }
   }));
+  $$('[data-per]').forEach((tr) => $$('[data-pk]', tr).forEach((x) => x.onchange = async () => {
+    const g = (k) => $(`[data-pk="${k}"]`, tr).value.trim();
+    const { error } = await sb.rpc('firma_persona_guardar', { p: { email: tr.dataset.per, nombre: g('nombre'), documento: g('documento') } });
+    $('#errp').innerHTML = error ? esc(errTxt(error)) : '<span style="color:var(--okd)">Guardado.</span>';
+  }));
+  if ($('#gav')) $('#gav').onclick = async () => {
+    const p = Object.fromEntries($$('[data-av]').map((x) => [x.dataset.av, x.value.trim()]));
+    if (p.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email)) return $('#errv').textContent = 'El correo de contacto no es válido.';
+    const { error } = await sb.rpc('acuerdo_avisos_guardar', { p });
+    $('#errv').innerHTML = error ? esc(errTxt(error)) : '<span style="color:var(--okd)">Guardado.</span>';
+    if (!error) AJ = (await sb.from('acuerdo_ajustes').select('*').maybeSingle()).data;
+  };
   if ($('#gaj')) $('#gaj').onclick = async () => {
     if ($('#cbz').value.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($('#cbz').value.trim())) return $('#erra').textContent = 'El buzón no es un correo válido.';
     const p = { juridico: J, financiero: F, compania: { nombre: $('#cn').value.trim(), cif: $('#cc').value.trim(), ciudad: $('#cci').value.trim(), firmante_email: $('#cf').value, firmante: $('#cf').value ? nombreDe($('#cf').value) : '', firmante_cargo: $('#cfc').value.trim(), buzon: $('#cbz').value.trim().toLowerCase(), buzon_nombre: $('#cbn').value.trim() },
@@ -1072,8 +1109,8 @@ async function ajustes() {
 
 init();
 </script>
-<!--franja-guiones--><script src="sq-vercomo.js?v=20261222a" defer></script>
-<script src="campana.js?v=20261223zb" defer></script>
-<script src="mejoras.js?v=20261223m" defer></script><!--/franja-guiones-->
+<!--franja-guiones--><script src="sq-vercomo.js?v=20261224sil" defer></script>
+<script src="campana.js?v=20261224a" defer></script>
+<script src="mejoras.js?v=20261224sil" defer></script><!--/franja-guiones-->
 </body>
 </html>

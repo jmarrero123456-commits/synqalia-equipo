@@ -354,7 +354,7 @@ async function tabBuscar(body, B) {
     for (const p of rows) {
       const P = X.P[p];
       if (st.sb && grp(p) !== prev) { html += subt(grp(p)); prev = grp(p); }
-      html += `<tr><td class="k0">${esc(P.e || '—')}</td><td class="k1" title="${esc(P.n)} · ${esc(P.f)} › ${esc(P.s)}${P.sm !== P.s ? ` (en Maxneo: ${esc(P.sm)})` : ''}">${esc(P.n)}</td><td class="k2" title="${P.sm !== P.s ? `Subfamilia de Synqalia. En Maxneo: ${esc(P.sm)}` : esc(P.s)}">${esc(st.sb === 's' ? P.m : P.s)}</td>${cols.map((s) => {
+      html += `<tr><td class="k0">${esc(P.e || '—')}</td><td class="k1" title="${esc(P.n)} · ${esc(P.f)} › ${esc(P.s)}${P.sm !== P.s ? ` (en Maxneo: ${esc(P.sm)})` : ''}">${esc(P.n)}</td><td class="k2" title="${P.sm !== P.s ? `Subfamilia de Silaquia. En Maxneo: ${esc(P.sm)}` : esc(P.s)}">${esc(st.sb === 's' ? P.m : P.s)}</td>${cols.map((s) => {
         const c = cell.get(p + '|' + s); if (!c) return '<td class="c"></td>';
         const a = Math.min(0.5, 0.06 + 0.45 * c.x / mxc), x = c.m && c.u > 2 * c.m;
         return `<td class="c${x ? ' x' : ''}" style="background:color-mix(in srgb,#0f766e ${Math.round(a * 100)}%,transparent)" title="${esc(nomS(s))} · ${nfx(c.u)} uds${c.m ? ' · máx. ' + nfx(c.m) : ''}">${f(c.x)}</td>`; }).join('')}<td class="tot">${f(rt.get(p))}</td></tr>`;

@@ -3,7 +3,8 @@
    - Se guarda sola como borrador en cuanto hay local y algo escrito. El borrador solo lo ve quien lo escribe.
    - Las preguntas están en la base de datos (seg_preguntas). Cada respuesta guarda copia de su pregunta.
    - Conversación: al dictar o escribir se reconoce el local, el tema y el canal por sus palabras, sin IA ni coste. */
-import { redStorage } from './storage.js?v=20261222t';
+import * as FB from './franq-buscar.js?v=1';
+import { redStorage } from './storage.js?v=20261224sil';
 import { abiertos, reconocer, TEMAS, CANALES } from './seguimiento-texto.js?v=2';
 
 export const TIPO = { revision: ['Mensual', 'Cifras del mes y cuestionario corto.'], anual: ['Anual', 'Cuestionario completo. Se puede dejar a medias y seguir otro día.'], conversacion: ['Conversación', 'Llamada, reunión o mensaje sobre un tema.'] };
@@ -54,7 +55,7 @@ function ventana(titulo) {
 export async function abrirSeguimiento(C, o) {
   const sb = C.sb, esc = C.esc, co = C.S.me?.company_id || 'provalliance', yo = String(C.S.me?.email || '').toLowerCase(), admin = C.S.me?.role === 'admin';
   const w = ventana('Seguimiento'); w.innerHTML = '<div class="sf-b"><div class="sf-c">Cargando…</div></div>';
-  const { data: preg, error } = await sb.from('seg_preguntas').select('*').eq('company_id', co).order('orden_bloque').order('orden');
+  const [{ data: preg, error }, fq] = await Promise.all([sb.from('seg_preguntas').select('*').eq('company_id', co).order('orden_bloque').order('orden'), FB.nombres(C, co)]);
   if (error) { w.remove(); throw error; }
   const locales = abiertos(o.locales || C.S.salones || []);
   const st = redStorage(sb);
@@ -206,9 +207,8 @@ export async function abrirSeguimiento(C, o) {
   const locTxt = (l) => [l.marca, l.ciudad || l.provincia, l.dni].filter(Boolean).join(' · ');
   function pintaLista(q) {
     const c = w.querySelector('.sf-l'); c?.querySelector('ul')?.remove(); if (!c || !q.trim()) return;
-    const nq = q.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/\s+/).filter(Boolean);
-    const hay = locales.filter((l) => { const t = [l.nombre, locTxt(l)].join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); return nq.every((x) => t.includes(x)); }).slice(0, 12);
-    const ul = document.createElement('ul'); ul.innerHTML = hay.map((l) => `<li><button type="button" data-loc="${l.id}">${esc(l.nombre)} <small>${esc(locTxt(l))}</small></button></li>`).join('') || '<li style="padding:8px 10px" class="muted">Ningún local abierto con ese nombre</li>';
+    const hay = locales.filter((l) => FB.casa(q, [l.nombre, locTxt(l), l.franquiciado, l.sociedad, fq.get(l.id)])).slice(0, 12);
+    const ul = document.createElement('ul'); ul.innerHTML = hay.map((l) => `<li><button type="button" data-loc="${l.id}">${esc(l.nombre)} <small>${esc(locTxt(l))}</small></button></li>`).join('') || '<li style="padding:8px 10px" class="muted">Ningún local abierto con ese nombre o franquiciado</li>';
     c.appendChild(ul); ul.querySelectorAll('[data-loc]').forEach((x) => x.onclick = () => elige(+x.dataset.loc));
   }
   function elige(id) { s.local = locales.find((l) => l.id === id) || s.local; candidatos = []; if (aviso.startsWith('¿')) aviso = ''; draw(); cifras(); previo(); if (hayAlgo()) toca(); }

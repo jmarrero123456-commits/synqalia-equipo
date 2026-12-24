@@ -2,7 +2,7 @@
    Tras los minutos sin uso que marque el administrador (5, como la banca en línea) se tapa la pantalla y el servidor deja de
    atender a esta sesión. Se abre con huella, cara, PIN o llave (huella.js), o con el código de la aplicación del móvil.
    Un minuto antes sale un aviso; cualquier movimiento lo quita. La actividad se comparte entre pestañas. */
-import { conocida, crear, firmar, firmarSinRed, hay, texto } from './huella.js?v=1';
+import { conocida, crear, firmar, firmarSinRed, hay, texto } from './huella.js?v=20261224sil';
 
 const ls = { lee: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, pon: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* sin almacén */ } } };
 const num = (k) => Number(ls.lee(k)) || 0;
@@ -32,7 +32,7 @@ const limite = () => minutos * 6e4;
 function quitaAviso() { aviso?.remove(); aviso = null; }
 function avisa() {
   if (aviso) return;
-  aviso = el('div', { className: 'sqb-av' }, el('span', { textContent: 'Synqalia se bloqueará en 1 minuto por falta de uso.' }), el('button', { type: 'button', textContent: 'Seguir', onclick: () => actividad() }));
+  aviso = el('div', { className: 'sqb-av' }, el('span', { textContent: 'Silaquia se bloqueará en 1 minuto por falta de uso.' }), el('button', { type: 'button', textContent: 'Seguir', onclick: () => actividad() }));
   aviso.setAttribute('role', 'status');
   // por encima de un cuadro abierto
   if (aviso.showPopover) { aviso.popover = 'manual'; document.body.append(aviso); aviso.showPopover(); } else document.body.append(aviso);
@@ -58,7 +58,7 @@ function revisa() {
 function cierra(soloOfrece = false) {
   if (cerrada) return cerrada;
   quitaAviso(); if (!soloOfrece) rpc('bloqueo_cerrar').catch(() => {});
-  const d = el('dialog', { className: 'sqb' }); d.setAttribute('aria-label', 'Synqalia está bloqueada');
+  const d = el('dialog', { className: 'sqb' }); d.setAttribute('aria-label', 'Silaquia está bloqueada');
   let listo;
   cerrada = new Promise((ok) => {
     listo = () => { if (!cerrada) return; cerrada = null; document.documentElement.classList.remove('sqb-on'); removeEventListener('storage', otra); d.remove(); abierta(); ok(); };
@@ -87,14 +87,14 @@ function cierra(soloOfrece = false) {
   const ayuda = `Se bloquea tras ${minutos} ${minutos === 1 ? 'minuto' : 'minutos'} sin uso.`;
 
   function conHuella() {
-    pinta('Synqalia está bloqueada', ayuda, (er) => [er, boton('Desbloquear con huella, cara o PIN'), enlace('Usar el código del móvil', conCodigo), salir()], async () => {
+    pinta('Silaquia está bloqueada', ayuda, (er) => [er, boton('Desbloquear con huella, cara o PIN'), enlace('Usar el código del móvil', conCodigo), salir()], async () => {
       if (!navigator.onLine) { await firmarSinRed(); return listo(); }
       try { await firmar('app'); } catch (e) { if (e.codigo === 'sin_llave') { conCodigo(); return; } throw e; }
       listo();
     });
   }
   function conCodigo() {
-    const f = pinta('Synqalia está bloqueada', ayuda + ' Escribe el código de 6 cifras de tu aplicación del móvil.', (er) => {
+    const f = pinta('Silaquia está bloqueada', ayuda + ' Escribe el código de 6 cifras de tu aplicación del móvil.', (er) => {
       const i = el('input', { name: 'codigo', inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 7, required: true }); i.setAttribute('aria-label', 'Código de 6 cifras');
       return [i, er, boton('Desbloquear'), ...(conocida() && hay() ? [enlace('Usar huella, cara o PIN', conHuella)] : []), salir()];
     }, async (f) => {
@@ -108,7 +108,7 @@ function cierra(soloOfrece = false) {
     f.codigo.oninput = () => { if (f.codigo.value.replace(/\D/g, '').length === 6) f.requestSubmit(); };
   }
   function ofrece() {
-    pinta('La próxima vez, sin código', 'Registra la huella, la cara o el PIN de este dispositivo. Synqalia no recibe tu huella.', (er) => [er, boton('Registrar este dispositivo'), enlace('Ahora no', () => { ls.pon('sq-llave-no', Date.now()); listo(); })], async () => { await crear(); listo(); });
+    pinta('La próxima vez, sin código', 'Registra la huella, la cara o el PIN de este dispositivo. Silaquia no recibe tu huella.', (er) => [er, boton('Registrar este dispositivo'), enlace('Ahora no', () => { ls.pon('sq-llave-no', Date.now()); listo(); })], async () => { await crear(); listo(); });
   }
   if (soloOfrece) ofrece(); else if (conocida() && hay()) conHuella(); else conCodigo();
   return cerrada;

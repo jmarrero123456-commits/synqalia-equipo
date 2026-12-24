@@ -89,7 +89,7 @@ export async function pdfVisibilidad(D, marca, H, K, lib) {
   if (AS.some((a) => a.clave === 'gemini')) { y -= 4; parr('Gemini se mide sin búsqueda en internet: enseña lo que sabe de memoria, no lo que ve un cliente en la aplicación. No es comparable con los demás.'); }
 
   const P = pdf.getPages();
-  P.forEach((p, i) => { pg = p; y = 30; pon(tit, MX, 8, R, GRIS); dcha(`Synqalia · ${H.fecha(new Date().toISOString().slice(0, 10))} · ${i + 1} de ${P.length}`, MX + AN, 8, R, GRIS); });
+  P.forEach((p, i) => { pg = p; y = 30; pon(tit, MX, 8, R, GRIS); dcha(`Silaquia · ${H.fecha(new Date().toISOString().slice(0, 10))} · ${i + 1} de ${P.length}`, MX + AN, 8, R, GRIS); });
   return pdf.save();
 }
 

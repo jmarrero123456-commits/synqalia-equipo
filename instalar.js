@@ -27,8 +27,8 @@
   function aviso() {
     if (!/\/mi\.html$/.test(location.pathname) || dijoNo() || document.querySelector('.sq-inst-av')) return;
     var a = document.createElement('aside');
-    a.className = 'sq-inst-av'; a.setAttribute('aria-label', 'Instalar Synqalia');
-    a.innerHTML = '<b>Instala Synqalia en este equipo</b><p>Tendrás su icono en el escritorio y se abrirá en su propia ventana.</p><div><button type="button" class="sq-inst">Instalar</button><button type="button" class="sq-inst-no">Ahora no</button></div>';
+    a.className = 'sq-inst-av'; a.setAttribute('aria-label', 'Instalar Silaquia');
+    a.innerHTML = '<b>Instala Silaquia en este equipo</b><p>Tendrás su icono en el escritorio y se abrirá en su propia ventana.</p><div><button type="button" class="sq-inst">Instalar</button><button type="button" class="sq-inst-no">Ahora no</button></div>';
     document.body.appendChild(a);
   }
   addEventListener('beforeinstallprompt', function (e) {

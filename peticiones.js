@@ -3,7 +3,7 @@
    Accesos y Ajustes: solo el administrador. Los permisos los decide la base de datos (tk_*, pf_*). */
 import { instalar as ordenarTablas } from './ordenar.js?v=3';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { portalStorage } from './storage.js?v=20261222pf';
+import { portalStorage } from './storage.js?v=20261224sil';
 ordenarTablas();
 const sb = createClient('https://bijxbyoahhbvvegvwrlu.supabase.co', 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6', window.__sqSbOpts || {});
 // «Ver como»: la página se ve con la identidad de esa persona, solo en lectura (igual que en Equipo)
@@ -34,7 +34,7 @@ const gente = (e) => CFG.gente.find((g) => g.email === e)?.nombre || e;
 
 async function init() {
   YO = await Ses.usuario();
-  if (!YO) { main.innerHTML = '<div class="card"><p class="msg">Entra en Synqalia y vuelve a abrir esta página. <a href="./">Entrar</a></p></div>'; return; }
+  if (!YO) { main.innerHTML = '<div class="card"><p class="msg">Entra en Silaquia y vuelve a abrir esta página. <a href="./">Entrar</a></p></div>'; return; }
   await window.__sqAcceso(sb);
   const [c, pub, emp] = await Promise.all([rpc('tk_config'), rpc('pf_publica'), rpc('app_empresa_actual')]);
   if (!c) { main.innerHTML = '<div class="card"><p class="msg">Tu cuenta no tiene acceso.</p></div>'; return; }

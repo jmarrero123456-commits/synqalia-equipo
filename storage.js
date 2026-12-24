@@ -3,7 +3,7 @@
    En la ficha se guarda una referencia «sq:equipo/<board>/<item>/<nombre>», nunca un enlace público.
    Para abrir se usa ver(ref): el visor pasa por la función «archivos» (permiso, límite, marca de agua y registro, archivos.js).
    url(ref) es solo para que la aplicación use el archivo por dentro (fotos, sellar una factura). */
-import { urlInterna, borrar, verUrl } from './archivos.js?v=2';
+import { urlInterna, borrar, verUrl } from './archivos.js?v=20261224sil';
 const BUCKET = 'equipo';
 const PREFIX = 'sq:' + BUCKET + '/';
 export const isRef = (v) => typeof v === 'string' && v.startsWith(PREFIX);
@@ -145,7 +145,7 @@ export function mejorasStorage(sb) {
   return {
     async upload(file) {
       const [{ data: emp, error: e1 }, { data: s }] = await Promise.all([sb.rpc('app_empresa_actual'), sb.auth.getSession()]);
-      if (e1 || !emp || !s?.session) throw e1 || new Error('Vuelve a entrar en Synqalia');
+      if (e1 || !emp || !s?.session) throw e1 || new Error('Vuelve a entrar en Silaquia');
       const path = `${emp}/${s.session.user.id}/${Date.now()}-${safe(file.name)}`;
       const { error } = await sb.storage.from(MJ_BUCKET).upload(path, file, { contentType: file.type, upsert: false });
       if (error) throw error;
@@ -167,5 +167,20 @@ export function portalStorage(sb) {
       return PT_PREFIX + path;
     },
     ver(ref, nombre) { return verUrl(ref, nombre); },
+  };
+}
+
+/* Plantillas de la hoja de menú de cada marca (Cuenta de explotación). Bucket privado «plantillas», ruta <empresa>/<marca>-<nombre>.
+   Las sube el administrador; se abren y se borran por la función «archivos». */
+export function plantillasStorage(sb) {
+  return {
+    async upload(company, file) {
+      const path = `${safe(String(company))}/${Date.now()}-${safe(file.name)}`;
+      const { error } = await sb.storage.from('plantillas').upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false });
+      if (error) throw error;
+      return 'sq:plantillas/' + path;
+    },
+    async url(ref) { return urlInterna(ref); },
+    async remove(ref) { if (String(ref || '').startsWith('sq:plantillas/')) await borrar(ref); },
   };
 }

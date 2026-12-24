@@ -42,7 +42,7 @@ export function csvIrpf(filas) {
 export async function descargar(T, N, C) {
   const { filas, sinDni, sinIrpf } = filasIrpf(T, N);
   if (!filas.length) return C.toast?.('No hay nóminas con IRPF que descargar');
-  const A = await import('./archivos.js?v=2'); if (!(await A.puedeExportar('nominas-irpf', 'Nóminas para IRPF (Zottelo)'))) return;
+  const A = await import('./archivos.js?v=20261224sil'); if (!(await A.puedeExportar('nominas-irpf', 'Nóminas para IRPF (Zottelo)'))) return;
   const hasta = filas.reduce((m, f) => (f.periodo > m ? f.periodo : m), '');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csvIrpf(filas)], { type: 'text/csv;charset=utf-8' }));
   a.download = `Zottelo - nominas IRPF hasta ${hasta}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);

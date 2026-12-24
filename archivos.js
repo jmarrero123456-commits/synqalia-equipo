@@ -28,7 +28,7 @@ export async function traer(ref, op, nombre) {
   try { return await pide(); }
   catch (e) {
     // nóminas y contratos: huella o llave, y se vuelve a pedir
-    if (e.codigo !== 'llave' || !(await (await import('./huella.js?v=1')).confirmar(e.registrada))) throw e;
+    if (e.codigo !== 'llave' || !(await (await import('./huella.js?v=20261224sil')).confirmar(e.registrada))) throw e;
     return pide();
   }
 }
@@ -51,7 +51,7 @@ export async function puedeExportar(clave, nombre) {
   const { data, error } = await sb.rpc('archivo_autorizar', { p_ref: ref, p_accion: 'exportar', p_nombre: nombre });
   if (!error && data?.ok) return true;
   if (!error && data?.error === 'pedir') { await pedir(ref, nombre, data.pendiente); return false; }
-  await cuadro('No se ha podido exportar', error ? error.message : data?.error === 'limite' ? 'Has abierto demasiados archivos en la última hora. Se ha avisado al administrador.' : 'Vuelve a entrar en Synqalia e inténtalo de nuevo.');
+  await cuadro('No se ha podido exportar', error ? error.message : data?.error === 'limite' ? 'Has abierto demasiados archivos en la última hora. Se ha avisado al administrador.' : 'Vuelve a entrar en Silaquia e inténtalo de nuevo.');
   return false;
 }
 

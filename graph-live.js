@@ -93,7 +93,7 @@
   }
   function paintLive() {
     const live = card.querySelector('.sq-live');
-    if (live) { live.hidden = !(st?.directo || []).length; live.title = 'Microsoft avisa a Synqalia en cuanto llega algo nuevo'; }
+    if (live) { live.hidden = !(st?.directo || []).length; live.title = 'Microsoft avisa a Silaquia en cuanto llega algo nuevo'; }
     paintTeams();
   }
 
@@ -127,8 +127,8 @@
     pop.dataset.sqLive = '1';
     for (const p of pop.querySelectorAll('p')) if (/cada 10 minutos/.test(p.textContent)) {
       p.textContent = (st?.directo || []).length
-        ? 'Al instante: Microsoft avisa a Synqalia en cuanto llega un correo, cambia una reunión o te escriben en Teams. También se actualiza al abrir Synqalia.'
-        : 'Se actualiza al abrir Synqalia y cada 10 minutos.';
+        ? 'Al instante: Microsoft avisa a Silaquia en cuanto llega un correo, cambia una reunión o te escriben en Teams. También se actualiza al abrir Silaquia.'
+        : 'Se actualiza al abrir Silaquia y cada 10 minutos.';
     }
   }).observe(document.body, { childList: true });
 

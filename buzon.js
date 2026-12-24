@@ -316,7 +316,7 @@
     const opts = st.gm.map((a, i) => `${i + 1}. ${a.email}`).join('\n');
     const pick = st.gm.length === 1 ? '1' : prompt(`¿Qué cuenta de Gmail desconectas?\n${opts}\n\nEscribe el número:`);
     const a = st.gm[Number(pick) - 1]; if (!a) return;
-    if (!confirm(`¿Desconectar ${a.email} de Synqalia?\n\nSe quita el permiso en Google. Tus correos siguen en Gmail; solo dejan de verse aquí.`)) return;
+    if (!confirm(`¿Desconectar ${a.email} de Silaquia?\n\nSe quita el permiso en Google. Tus correos siguen en Gmail; solo dejan de verse aquí.`)) return;
     try {
       await raw('gmail', 'desconectar', { cuenta: a.ref });
       toast(`${a.email} desconectada`);
@@ -498,7 +498,7 @@
       busy = true; f.querySelectorAll('button, input').forEach((x) => { x.disabled = true; });
       const pr = f.querySelector('.bz-rprog'); pr.hidden = false;
       let total = 0, vueltas = 0;
-      say('Marcando en Outlook… puede tardar unos minutos si hay muchos. No cierres Synqalia.');
+      say('Marcando en Outlook… puede tardar unos minutos si hay muchos. No cierres Silaquia.');
       try {
         for (;;) {
           const r = await call('leerHasta', { hasta });
@@ -636,7 +636,7 @@
       list.innerHTML = '';
       statusEl.innerHTML = `<div class="bz-empty bz-gconnect"><b>Conecta tu Gmail</b><span>Vale para Gmail y para cuentas de Google Workspace. Podrás conectar más de una.</span>
         <button type="button" class="bz-btn gest" data-gconnect>Conectar Gmail</button>${st.err ? `<small class="bad">${esc(st.err)}</small>` : ''}
-        <small>Google te pedirá elegir la cuenta y dar permiso a Synqalia para leer, ordenar y enviar tu correo.</small></div>`;
+        <small>Google te pedirá elegir la cuenta y dar permiso a Synqalia (el nombre anterior de Silaquia) para leer, ordenar y enviar tu correo.</small></div>`;
       statusEl.querySelector('[data-gconnect]').addEventListener('click', () => { st.err = ''; gConnect(); });
       foot.innerHTML = '';
       return;
@@ -1066,10 +1066,10 @@
     if (hasClassic && slot.dataset.pid === pm.id && !done) return; // no tocar la caja de respuesta abierta
     slot.dataset.pid = pm.id;
     slot.innerHTML = `<div class="bz-syn${done ? ' done' : ''}">
-      <div class="bz-synh"><svg class="bz-logo" width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#121821"/><g transform="translate(7 7)"><circle cx="21" cy="20" r="9.5" fill="none" stroke="#fff" stroke-width="6"/><path d="M30.5 20v16" stroke="#fff" stroke-width="6" stroke-linecap="round"/><circle cx="30.5" cy="44" r="3.6" fill="#5fe0cf"/></g></svg><span>Synqalia</span>${done ? `<em>${svg('check', 13)} Gestionado${pm.cierre?.motivo ? ' · ' + esc(pm.cierre.motivo) : ''}</em>` : pos ? `<em>${svg('clock', 13)} Para otro día</em>` : ''}</div>
+      <div class="bz-synh"><svg class="bz-logo" width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#121821"/><g transform="translate(7 7)"><circle cx="21" cy="20" r="9.5" fill="none" stroke="#fff" stroke-width="6"/><path d="M30.5 20v16" stroke="#fff" stroke-width="6" stroke-linecap="round"/><circle cx="30.5" cy="44" r="3.6" fill="#5fe0cf"/></g></svg><span>Silaquia</span>${done ? `<em>${svg('check', 13)} Gestionado${pm.cierre?.motivo ? ' · ' + esc(pm.cierre.motivo) : ''}</em>` : pos ? `<em>${svg('clock', 13)} Para otro día</em>` : ''}</div>
       ${(rc?.resumen || pm.resumen) ? `<p><b>Resumen:</b> ${esc(rc?.resumen || pm.resumen)}</p>` : ''}
       ${(rc ? rc.peticion : pm.peticion) ? `<p class="pide"><b>Te piden:</b> ${esc(rc ? rc.peticion : pm.peticion)}</p>` : ''}
-      ${st.resumiendo === st.hilo[0].conv ? '<p class="bz-synwait">Synqalia está leyendo el correo…</p>' : ''}
+      ${st.resumiendo === st.hilo[0].conv ? '<p class="bz-synwait">Silaquia está leyendo el correo…</p>' : ''}
       <p class="bz-synerr" hidden></p>
       <div class="bz-synr"><button type="button" class="bz-sbtn" data-a="resumir"${st.resumiendo ? ' disabled' : ''}>${(rc?.resumen || pm.resumen) ? 'Resumir de nuevo' : 'Resumir correo'}</button></div>
       ${motivo && nivelOf(pm) === 'bloquea' ? `<p class="mot"><b>Por qué es urgente:</b> ${esc(motivo)}</p>` : ''}
@@ -1096,10 +1096,10 @@
     slot.dataset.pid = 'l:' + conv;
     const r = resCache.get(conv), cargando = st.resumiendo === conv;
     slot.innerHTML = `<div class="bz-syn lite">
-      <div class="bz-synh"><svg class="bz-logo" width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#121821"/><g transform="translate(7 7)"><circle cx="21" cy="20" r="9.5" fill="none" stroke="#fff" stroke-width="6"/><path d="M30.5 20v16" stroke="#fff" stroke-width="6" stroke-linecap="round"/><circle cx="30.5" cy="44" r="3.6" fill="#5fe0cf"/></g></svg><span>Synqalia</span></div>
+      <div class="bz-synh"><svg class="bz-logo" width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#121821"/><g transform="translate(7 7)"><circle cx="21" cy="20" r="9.5" fill="none" stroke="#fff" stroke-width="6"/><path d="M30.5 20v16" stroke="#fff" stroke-width="6" stroke-linecap="round"/><circle cx="30.5" cy="44" r="3.6" fill="#5fe0cf"/></g></svg><span>Silaquia</span></div>
       ${r?.resumen ? `<p><b>Resumen:</b> ${esc(r.resumen)}</p>` : ''}
       ${r?.peticion ? `<p class="pide"><b>Te piden:</b> ${esc(r.peticion)}</p>` : ''}
-      ${cargando ? '<p class="bz-synwait">Synqalia está leyendo el correo…</p>' : ''}
+      ${cargando ? '<p class="bz-synwait">Silaquia está leyendo el correo…</p>' : ''}
       <p class="bz-synerr" hidden></p>
       <div class="bz-synr">
         <button type="button" class="bz-sbtn" data-a="resumir"${cargando ? ' disabled' : ''}>${r ? 'Resumir de nuevo' : 'Resumir correo'}</button>
@@ -1564,7 +1564,7 @@
       const body = me.el.querySelector('.bz-vbody');
       if (navigator.pdfViewerEnabled && !mqNarrow.matches) body.innerHTML = `<iframe class="bz-vpdf" title="${esc(nombre)}" src="${u}#view=FitH"></iframe>`;
       else pintarPdf(me, body, r.bytes).catch(() => {});
-      say(`✔ Firmado por <b>${esc(r.firmante)}</b>${veces > 1 ? ` (${veces} firmas en el documento)` : ''}. ${guardado ? 'Hay una copia guardada en synqalia.' : 'No se pudo guardar la copia en synqalia: descárgalo para no perderlo.'} ${window.SQFirma.esMovil() ? '' : ' Si tiene que ir firmado también en otra hoja o en otra zona, pulsa <b>Firmar en otro sitio</b>.'}`, !guardado);
+      say(`✔ Firmado por <b>${esc(r.firmante)}</b>${veces > 1 ? ` (${veces} firmas en el documento)` : ''}. ${guardado ? 'Hay una copia guardada en Silaquia.' : 'No se pudo guardar la copia en Silaquia: descárgalo para no perderlo.'} ${window.SQFirma.esMovil() ? '' : ' Si tiene que ir firmado también en otra hoja o en otra zona, pulsa <b>Firmar en otro sitio</b>.'}`, !guardado);
       b.disabled = false; b.innerHTML = lbl(); b.classList.remove('pri');
       if (window.SQFirma.esMovil()) b.hidden = true; // en el móvil la firma no se coloca en una zona: no tiene sentido repetirla
       b.title = 'Añadir otra firma (otra hoja u otra zona) al documento ya firmado';
@@ -2068,7 +2068,7 @@
           if (window.__sqMicStop) window.__sqMicStop(); // en el móvil el dictado podía seguir escribiendo encima (02/12)
           const borrador = ta.value.trim();
           if (o.tipo === 'nuevo' && !borrador) { aiSt.textContent = 'Dicta o escribe primero qué quieres decir.'; ta.focus(); return; }
-          antes = ta.value; aiBtn.disabled = true; undo.hidden = true; aiSt.textContent = 'Synqalia está redactando…';
+          antes = ta.value; aiBtn.disabled = true; undo.hidden = true; aiSt.textContent = 'Silaquia está redactando…';
           const fd = new FormData(f);
           try {
             // 02/12: la IA ve el mensaje al que respondes y, debajo, el resto del hilo (también lo que ya contestaste)
@@ -2154,7 +2154,7 @@
     try {
       const esG = isG(body.cuenta) || isG(body.id);
       if (esG && o.att && o.att.count()) {
-        if (o.att.total() > 18 * 1024 * 1024) throw new Error('Desde Synqalia, con Gmail, los adjuntos pueden sumar hasta 18 MB. Para más, envíalo desde Gmail.');
+        if (o.att.total() > 18 * 1024 * 1024) throw new Error('Desde Silaquia, con Gmail, los adjuntos pueden sumar hasta 18 MB. Para más, envíalo desde Gmail.');
         say(`Subiendo ${o.att.count()} adjunto(s)…`);
         await call('redactar', { ...body, adjuntos: await o.att.payload() });
       } else if (o.att && o.att.count()) {

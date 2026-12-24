@@ -20,7 +20,7 @@ export async function vNegativas(H, P) {
     const acc = x.tipo === 'caso'
       ? `<div class="gr-row" style="gap:8px"><button class="btn sm primary" data-ng-abrir="${+x.local_id}">${x.estado === 'propuesta' ? 'Revisar y publicar' : 'Responder'}</button></div>`
       : `<div class="gr-row" style="gap:8px;flex-wrap:wrap"><button class="btn sm primary" data-ng-gest="${+x.local_id}" data-ng-clave="${esc(x.clave)}">Lo he gestionado</button>${x.uri ? `<a class="btn sm" href="${esc(x.uri)}" target="_blank" rel="noopener">Ver en Google</a>` : ''}
-         <span class="muted" style="font-size:12px">Esta ficha no está conectada: no se puede responder desde Synqalia. Habla con el ${x.propio ? 'salón' : 'franquiciado'} y anota qué se ha hecho.</span></div>`;
+         <span class="muted" style="font-size:12px">Esta ficha no está conectada: no se puede responder desde Silaquia. Habla con el ${x.propio ? 'salón' : 'franquiciado'} y anota qué se ha hecho.</span></div>`;
     return `<div class="grg-case bad">${cab}${txt}${prop}${acc}</div>`;
   };
   return `<p class="muted" style="margin:0 0 10px">${nf(items.length)} reseñas de 1 a 3★ por gestionar. Las de fichas conectadas se responden desde la ficha del salón; las demás se dan por gestionadas cuando anotas lo hablado, que queda en el Historial del local.</p>${items.map(card).join('')}`;

@@ -890,7 +890,7 @@ async function teamsEdit(ctx: Ctx, id: string, msgId: string, texto: string) {
     await g(ctx, `/chats/${encodeURIComponent(gid)}/messages/${encodeURIComponent(msgId)}`, { method: "PATCH", body: JSON.stringify({ body: { contentType: "html", content: body.split(/\n/).map(escH).join("<br>") } }) });
   } catch (e) {
     const st = (e as any).status;
-    if (st === 401 || st === 403) return { editado: false, permiso: false, motivo: "Para editar mensajes de Teams desde Synqalia falta el permiso Chat.ReadWrite (lo concede TI)." };
+    if (st === 401 || st === 403) return { editado: false, permiso: false, motivo: "Para editar mensajes de Teams desde Silaquia falta el permiso Chat.ReadWrite (lo concede TI)." };
     throw e;
   }
   await teamsThread(ctx, id).catch(() => null);
