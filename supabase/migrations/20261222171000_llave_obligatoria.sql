@@ -1,3 +1,4 @@
+-- En producción se aplicó en su lugar 20261224230000_encender_bloqueo.
 -- APLICAR DESPUÉS de publicar la web con la huella: la versión anterior no sabe pedirla.
 -- Nóminas y contratos solo se abren, descargan o leen con la huella o llave confirmada en los últimos 10 minutos.
 create or replace function public.archivo_autorizar(p_ref text, p_accion text, p_nombre text default null) returns jsonb
