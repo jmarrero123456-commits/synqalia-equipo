@@ -4,7 +4,7 @@
    - Las preguntas están en la base de datos (seg_preguntas). Cada respuesta guarda copia de su pregunta.
    - Conversación: al dictar o escribir se reconoce el local, el tema y el canal por sus palabras, sin IA ni coste. */
 import * as FB from './franq-buscar.js?v=1';
-import { redStorage } from './storage.js?v=20261222t';
+import { redStorage } from './storage.js?v=20261224sil';
 import { abiertos, reconocer, TEMAS, CANALES } from './seguimiento-texto.js?v=2';
 
 export const TIPO = { revision: ['Mensual', 'Cifras del mes y cuestionario corto.'], anual: ['Anual', 'Cuestionario completo. Se puede dejar a medias y seguir otro día.'], conversacion: ['Conversación', 'Llamada, reunión o mensaje sobre un tema.'] };

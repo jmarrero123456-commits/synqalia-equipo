@@ -257,7 +257,7 @@
     av.hidden = true; lastAv = null; say('');
   }
   function open() {
-    if (window.__sqGraph && !window.__sqGraph.connected) { alert('Para convocar reuniones desde Synqalia, primero conecta Microsoft 365.'); return; }
+    if (window.__sqGraph && !window.__sqGraph.connected) { alert('Para convocar reuniones desde Silaquia, primero conecta Microsoft 365.'); return; }
     reset(); card.hidden = false; openBtn.hidden = true; availSoon();
     if (!contacts.length) loadContacts();
     card.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => $('#nm-tit').focus(), 250);

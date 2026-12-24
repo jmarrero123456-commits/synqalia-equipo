@@ -68,7 +68,7 @@
     if (p.tipo === 'asignar') return `Le asigno a ${p.para.nombre} «${p.titulo}»${p.vence ? ' para el ' + fmtDia(p.vence) : ''}. ¿Se la envío?`;
     if (p.tipo === 'correo') return `Respondo a ${String(p.para).replace(/<[^>]*>/g, '').trim()} sobre «${String(p.asunto).replace(/^(re|rv|fw|fwd)\s*:\s*/i, '')}»: ${p.texto} ¿Lo envío?`;
     if (p.tipo === 'convocatoria') return `${RESP[p.respuesta]} «${p.titulo}», el ${fmtDia(p.fecha)} a las ${hora(p.inicio)}${p.serie > 1 ? ', toda la serie' : ''}${p.comentario ? ', con el mensaje: ' + p.comentario : ''}. ¿La envío?`;
-    if (p.tipo === 'mensaje') return `Le mando a ${corto(p.para.nombre)} por Synqalia: ${p.texto} ¿Lo envío?`;
+    if (p.tipo === 'mensaje') return `Le mando a ${corto(p.para.nombre)} por Silaquia: ${p.texto} ¿Lo envío?`;
     if (p.tipo === 'correo_nuevo') return p.modo === 'responder'
       ? `Respondo a ${corto(p.para[0].nombre)} sobre «${String(p.asunto).replace(/^(re|rv|fw|fwd)\s*:\s*/i, '')}»: ${p.texto} ¿Lo envío?`
       : `Correo para ${p.para.map((x) => corto(x.nombre)).join(', ').replace(/, ([^,]*)$/, ' y $1')}${p.cuenta !== 'outlook' ? ' desde ' + p.cuentaMail : ''}, asunto «${p.asunto}»: ${p.texto} ¿Lo envío?`;
@@ -83,7 +83,7 @@
     else if (p.tipo === 'convocatoria') $card.innerHTML = k('Respuesta a convocatoria') + `<div class="vz-card-t">${esc(RESP[p.respuesta])} · ${esc(p.titulo)}</div><div class="vz-card-m">${esc(fmtDia(p.fecha))} · ${esc(p.inicio)}–${esc(p.fin || '')}${p.serie > 1 ? ' · toda la serie' : ''}${p.organiza ? ' · convoca ' + esc(p.organiza) : ''}</div>${p.comentario ? `<div class="vz-card-txt">${esc(p.comentario)}</div>` : ''}`;
     else if (p.tipo === 'mover') $card.innerHTML = k('Mover reunión') + `<div class="vz-card-t">${esc(p.titulo)}</div><div class="vz-card-m">Ahora: ${esc(fmtDia(p.fecha))} · ${esc(p.inicio)}–${esc(p.fin)}</div><div class="vz-card-m"><b>Nueva: ${esc(fmtDia(p.nfecha))} · ${esc(p.ninicio)}–${esc(p.nfin)}</b>${p.asistentes ? ' · avisa a ' + p.asistentes + (p.asistentes === 1 ? ' persona' : ' personas') : ''}</div>`;
     else if (p.tipo === 'correo_nuevo') $card.innerHTML = k(p.modo === 'responder' ? 'Respuesta de correo' : 'Correo nuevo') + `<div class="vz-card-t">${esc(p.asunto)}</div><div class="vz-card-m">Para ${esc(p.para.map((x) => x.nombre && x.nombre !== x.email ? x.nombre + ' <' + x.email + '>' : x.email).join(', '))}${p.cc && p.cc.length ? ' · CC ' + esc(p.cc.map((x) => x.email).join(', ')) : ''}</div><div class="vz-card-m">Desde ${esc(p.cuentaMail || 'Outlook')}</div><div class="vz-card-txt">${esc(p.texto)}</div>`;
-    else if (p.tipo === 'mensaje') $card.innerHTML = k('Mensaje de Synqalia') + `<div class="vz-card-t">Para ${esc(p.para.nombre)}</div><div class="vz-card-txt">${esc(p.texto)}</div>`;
+    else if (p.tipo === 'mensaje') $card.innerHTML = k('Mensaje de Silaquia') + `<div class="vz-card-t">Para ${esc(p.para.nombre)}</div><div class="vz-card-txt">${esc(p.texto)}</div>`;
     else $card.innerHTML = k(p.cambia ? 'Cambio de la reunión' : 'Convocatoria preparada') + `<div class="vz-card-t">${esc(p.titulo)}</div>
       <div class="vz-card-m">${esc(fmtDia(p.fecha))} · ${esc(p.inicio)}–${esc(p.fin)} · ${p.teams ? 'Teams' : esc(p.lugar || 'Presencial')}</div>
       <div class="vz-card-m">Con ${esc(quien(p))}</div>`;

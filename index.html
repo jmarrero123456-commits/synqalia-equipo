@@ -60,7 +60,7 @@
   if (mi.indexOf('asistente') < 0) h.classList.add('sq-no-ia');
   if (!m.xima) { h.classList.add('sq-no-xima'); h.classList.remove('sq-xima-on'); } else h.classList.add('sq-xima-on');
 } catch (e) {} })();</script>
-<title>Synqalia · Equipo</title>
+<title>Silaquia · Equipo</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2215%22 fill=%22%23121821%22/%3E%3Cg transform=%22translate%287 7%29%22%3E%3Ccircle cx=%2221%22 cy=%2220%22 r=%229.5%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%226%22/%3E%3Cpath d=%22M30.5 20v16%22 stroke=%22%23fff%22 stroke-width=%226%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2230.5%22 cy=%2244%22 r=%223.6%22 fill=%22%235fe0cf%22/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -330,7 +330,7 @@
   .login { background:var(--glow); min-height:100vh; }
   .login-card { background:transparent; border:0; padding:0; gap:22px; }
   .login-card .brand { justify-content:center; padding-bottom:4px; }
-  .login-card .brand .wordmark h1 { font-size:34px; }
+  .login-card .brand .wordmark h1 svg { display:block; width:auto; height:48px; margin:0 auto; }
   .login-box { background:var(--panel); border-radius:16px; padding:24px; display:grid; gap:14px; box-shadow:0 20px 60px rgba(0,0,0,.35); }
 
   /* barra lateral oscura */
@@ -661,11 +661,10 @@ html.sq-xima-on .sq-switch a.sq-x { display: block; }
   height: calc(var(--sq-bar) + env(safe-area-inset-top, 0px));
   padding: env(safe-area-inset-top, 0px) 18px 0; margin: 0; display: flex; align-items: center; gap: 16px;
   background: #0b0e13; border-bottom: 1px solid rgba(255,255,255,.08); color: #fff; letter-spacing: -.003em; -webkit-font-smoothing: antialiased; }
-.sq-logo { display: flex; align-items: center; gap: 6px; text-decoration: none; color: #fff; flex: none; }
-.sq-logo svg.mark { width: 32px; height: 32px; color: #fff; }
+.sq-logo { display: flex; align-items: center; text-decoration: none; color: #fff; flex: none; }
+.sq-logo svg.nombre { display: block; width: auto; height: 30px; }
+.sq-logo svg.mark { display: none; width: 30px; height: 30px; color: #fff; }
 .sq-logo svg.mark .mark-dot { fill: #5fe0cf; }
-.sq-logo span { font: 800 22px/1 "Manrope", system-ui, sans-serif; letter-spacing: -.02em; color: #fff; }
-.sq-logo span b { font-weight: 800; color: #5fe0cf; }
 .sq-switch-bar { margin-left: auto; width: 250px; box-sizing: border-box; }
 body.sq-has-bar { padding-top: calc(var(--sq-bar) + env(safe-area-inset-top, 0px)); }
 body.sq-has-bar:has(.login) { padding-top: 0; }
@@ -674,8 +673,7 @@ body:has(.login) .sq-bar { display: none; }
 @media (max-width: 699px) {
   :root { --sq-bar: 52px; }
   .sq-bar { padding-left: 14px; padding-right: 10px; gap: 10px; }
-  .sq-logo { gap: 5px; } .sq-logo svg.mark { width: 30px; height: 30px; }
-  .sq-logo span { display: none; } /* en el móvil, solo la «q» (igual en las tres zonas) */
+  .sq-logo svg.nombre { display: none; } .sq-logo svg.mark { display: block; } /* en el móvil, solo la «q» (igual en las tres zonas) */
   .sq-switch-bar { flex: 0 0 auto; width: auto; }
   .sq-switch-bar a { padding: 6px 10px; font-size: 12.5px; }
 }
@@ -740,45 +738,46 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 </style>
 <link rel="stylesheet" href="synqalia.css?v=20261223b">
 <link rel="manifest" href="/manifest.webmanifest">
-<script src="instalar.js?v=1"></script>
+<script src="instalar.js?v=20261224sil"></script>
 <meta name="theme-color" content="#121821">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192-r.png">
 <script>if("serviceWorker" in navigator) addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));</script>
 </head>
 <body class="sq-has-bar">
-<header class="sq-bar"><a class="sq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></a><nav class="sq-switch sq-switch-bar" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav></header>
+<header class="sq-bar"><a class="sq-logo" href="mi.html" aria-label="Silaquia"><svg class="nombre" width="92" height="30" viewBox="8.822 5.5 82.798 27" aria-hidden="true"><path fill="#ffffff" d="M16.004 24.33Q13.76 24.33 12.38 23.312Q10.999 22.295 10.702 20.436L13.76 19.974Q13.947 20.81 14.591 21.283Q15.234 21.756 16.224 21.756Q17.038 21.756 17.478 21.443Q17.918 21.129 17.918 20.568Q17.918 20.216 17.742 20.002Q17.566 19.787 16.956 19.578Q16.345 19.369 15.058 19.028Q13.606 18.654 12.737 18.192Q11.868 17.73 11.483 17.087Q11.098 16.443 11.098 15.53Q11.098 14.386 11.681 13.545Q12.264 12.703 13.326 12.247Q14.387 11.79 15.828 11.79Q17.225 11.79 18.303 12.219Q19.381 12.648 20.047 13.44Q20.712 14.232 20.866 15.31L17.808 15.86Q17.731 15.2 17.236 14.815Q16.741 14.43 15.894 14.364Q15.069 14.309 14.569 14.584Q14.068 14.859 14.068 15.376Q14.068 15.684 14.283 15.893Q14.497 16.102 15.174 16.322Q15.85 16.542 17.236 16.894Q18.589 17.246 19.409 17.714Q20.228 18.181 20.602 18.836Q20.976 19.49 20.976 20.414Q20.976 22.24 19.656 23.285Q18.336 24.33 16.004 24.33ZM23.176 24V12.12H26.168V24ZM29.248 24V7.83H32.24V24ZM38.4 24.33Q37.124 24.33 36.239 23.84Q35.353 23.351 34.897 22.532Q34.44 21.712 34.44 20.722Q34.44 19.897 34.693 19.215Q34.946 18.533 35.513 18.011Q36.079 17.488 37.036 17.136Q37.696 16.894 38.609 16.707Q39.522 16.52 40.677 16.349Q41.832 16.179 43.218 15.97L42.14 16.564Q42.14 15.508 41.634 15.013Q41.128 14.518 39.94 14.518Q39.28 14.518 38.565 14.837Q37.85 15.156 37.564 15.97L34.858 15.112Q35.309 13.638 36.552 12.714Q37.795 11.79 39.94 11.79Q41.513 11.79 42.734 12.274Q43.955 12.758 44.582 13.946Q44.934 14.606 45 15.266Q45.066 15.926 45.066 16.74V24H42.448V21.558L42.822 22.064Q41.953 23.263 40.947 23.797Q39.94 24.33 38.4 24.33ZM39.038 21.976Q39.863 21.976 40.43 21.684Q40.996 21.393 41.332 21.019Q41.667 20.645 41.788 20.392Q42.019 19.908 42.058 19.265Q42.096 18.621 42.096 18.192L42.976 18.412Q41.645 18.632 40.82 18.781Q39.995 18.929 39.489 19.05Q38.983 19.171 38.598 19.314Q38.158 19.49 37.889 19.694Q37.619 19.897 37.492 20.139Q37.366 20.381 37.366 20.678Q37.366 21.085 37.57 21.377Q37.773 21.668 38.147 21.822Q38.521 21.976 39.038 21.976Z"/><g transform="translate(42.321 8.275) scale(0.49)"><circle cx="21" cy="20" r="9.5" fill="none" stroke="#ffffff" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/><circle cx="30.5" cy="44" r="3.6" fill="#5fe0cf"/></g><circle cx="24.672" cy="9.45" r="1.85" fill="#ffffff"/><path fill="#5fe0cf" d="M65.448 24.352Q64.051 24.352 63.171 23.879Q62.291 23.406 61.802 22.68Q61.312 21.954 61.103 21.168Q60.894 20.381 60.85 19.732Q60.806 19.083 60.806 18.786V12.12H63.842V17.73Q63.842 18.137 63.886 18.77Q63.93 19.402 64.161 20.04Q64.392 20.678 64.915 21.107Q65.437 21.536 66.394 21.536Q66.779 21.536 67.219 21.415Q67.659 21.294 68.044 20.947Q68.429 20.601 68.677 19.925Q68.924 19.248 68.924 18.148L70.64 18.962Q70.64 20.37 70.068 21.602Q69.496 22.834 68.347 23.593Q67.197 24.352 65.448 24.352ZM69.298 24V20.062H68.924V12.12H71.938V24ZM74.798 24V12.12H77.79V24ZM83.95 24.33Q82.674 24.33 81.789 23.84Q80.903 23.351 80.447 22.532Q79.99 21.712 79.99 20.722Q79.99 19.897 80.243 19.215Q80.496 18.533 81.063 18.011Q81.629 17.488 82.586 17.136Q83.246 16.894 84.159 16.707Q85.072 16.52 86.227 16.349Q87.382 16.179 88.768 15.97L87.69 16.564Q87.69 15.508 87.184 15.013Q86.678 14.518 85.49 14.518Q84.83 14.518 84.115 14.837Q83.4 15.156 83.114 15.97L80.408 15.112Q80.859 13.638 82.102 12.714Q83.345 11.79 85.49 11.79Q87.063 11.79 88.284 12.274Q89.505 12.758 90.132 13.946Q90.484 14.606 90.55 15.266Q90.616 15.926 90.616 16.74V24H87.998V21.558L88.372 22.064Q87.503 23.263 86.497 23.797Q85.49 24.33 83.95 24.33ZM84.588 21.976Q85.413 21.976 85.98 21.684Q86.546 21.393 86.882 21.019Q87.217 20.645 87.338 20.392Q87.569 19.908 87.608 19.265Q87.646 18.621 87.646 18.192L88.526 18.412Q87.195 18.632 86.37 18.781Q85.545 18.929 85.039 19.05Q84.533 19.171 84.148 19.314Q83.708 19.49 83.439 19.694Q83.169 19.897 83.043 20.139Q82.916 20.381 82.916 20.678Q82.916 21.085 83.12 21.377Q83.323 21.668 83.697 21.822Q84.071 21.976 84.588 21.976Z"/><circle cx="76.294" cy="9.45" r="1.85" fill="#5fe0cf"/></svg><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg></a><nav class="sq-switch sq-switch-bar" aria-label="Zona de Silaquia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav></header>
 <div id="app"><div class="loading">Cargando…</div></div>
 
-<script src="acceso.js?v=4"></script>
+<script src="acceso.js?v=20261224sil"></script>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import * as RS from './resumen.js?v=20261222esp';
-import * as FS from './storage.js?v=20261222t';
-import * as CM from './comunicaciones.js?v=20261223mf';
-import * as OB from './obras.js?v=20261222esp';
-import * as AC from './accesos.js?v=20261223';
+import * as RS from './resumen.js?v=20261224sil';
+import * as FS from './storage.js?v=20261224sil';
+import * as CM from './comunicaciones.js?v=20261224sil';
+import * as OB from './obras.js?v=20261224sil';
+import * as AC from './accesos.js?v=20261224co';
 import * as UP from './actualizaciones.js?v=1';
 import * as ORD from './ordenar.js?v=3';
-import * as LC from './locales.js?v=20261224fqb';
-import * as MS from './maestro.js?v=20261224fqb';
-import * as PG from './pyg.js?v=20261223mf';
-import * as SK from './stock.js?v=20261223mf';
-import * as DD from './deuda.js?v=20261224fqb';
-import * as EQ from './equipo.js?v=20261223mf';
-import * as TR from './trabajadores.js?v=20261223mf';
-import * as GR from './resenas.js?v=20261224fqb';
-import * as CP from './compras.js?v=20261224fqb';
-import * as SG from './seguimiento.js?v=20261224fq';
+import * as LC from './locales.js?v=20261224fqc';
+import * as MS from './maestro.js?v=20261224fqc';
+import * as PG from './pyg.js?v=20261224sil';
+import * as SK from './stock.js?v=20261224sil';
+import * as DD from './deuda.js?v=20261224fqc';
+import * as EQ from './equipo.js?v=20261224sil';
+import * as TR from './trabajadores.js?v=20261224sil';
+import * as GR from './resenas.js?v=20261224fqc';
+import * as CP from './compras.js?v=20261224fqc';
+import * as C1 from './club100.js?v=20261224fqc';
+import * as SG from './seguimiento.js?v=20261224sil';
 import * as RT from './retro.js?v=3';
-import * as RR from './red-resumen.js?v=20261224fqb';
-import * as AQ from './adquisiciones.js?v=20261222esp';
+import * as RR from './red-resumen.js?v=20261224fqc';
+import * as AQ from './adquisiciones.js?v=20261224sil';
 import * as MO from './menu-orden.js?v=1';
-import * as MI from './menu-iconos.js?v=6';
-import * as ED from './educacion.js?v=20261224fqb';
+import * as MI from './menu-iconos.js?v=7';
+import * as ED from './educacion.js?v=20261224fqc';
 import * as CF from './cabecera-fija.js?v=20261223au';
-import * as AU from './automatizaciones.js?v=2';
-import * as PR from './precarga.js?v=13';
+import * as AU from './automatizaciones.js?v=20261224sil';
+import * as PR from './precarga.js?v=17';
 { const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
 LC.css();         // estilos comunes de las listas de locales: hacen falta aunque se entre directo a otra pantalla
 ORD.instalar();   // toda tabla se ordena pulsando su cabecera
@@ -808,7 +807,7 @@ function err(e) { console.error(e); toast('Error: ' + (e?.message || e)); }
 const nextUrl = () => { const n = new URLSearchParams(location.search).get('next'); return n === 'mi.html' ? 'mi.html' : null; };
 // Al entrar en Synqalia se abre Mi trabajo (admin o quien no tiene espacios de equipo); al Equipo se va con ?z=equipo
 // o con un enlace a una pantalla concreta de Equipo («index.html#local-1127», de un aviso): si no, al administrador lo devolvía a Mi trabajo
-const PANTALLA = /^#(board|space|com|presupuesto|pagos|peticiones|locales|local|redpermisos|deuda|compras|seguimiento|retro|pyg|pygcarga|equipo|equipocarga|stock|stockcarga|trabajadores|nominascarga|resenas|adquisiciones|maestro|edu)-./;
+const PANTALLA = /^#(board|space|com|presupuesto|pagos|peticiones|locales|local|redpermisos|deuda|compras|club|seguimiento|retro|pyg|pygcarga|equipo|equipocarga|stock|stockcarga|trabajadores|nominascarga|resenas|adquisiciones|maestro|edu)-./;
 const wantEquipo = () => new URLSearchParams(location.search).get('z') === 'equipo' || PANTALLA.test(location.hash);
 async function homeIsMi() {
   if (wantEquipo()) return false;
@@ -850,11 +849,11 @@ function renderLogin(mode = 'ms', msg = '', cls = '') {
   const pwd = mode !== 'ms';
   $app.innerHTML = `
   <div class="login"><form class="login-card" id="lf">
-    <div class="brand">${logo(42)}<div class="wordmark"><h1>Synq<span class="alia">alia</span></h1><div class="tagline">Tu equipo, una sola inteligencia</div></div></div>
+    <div class="brand"><div class="wordmark"><h1 aria-label="Silaquia"><!--logo-nombre--><svg class="nombre" width="92" height="30" viewBox="8.822 5.5 82.798 27" aria-hidden="true"><path fill="#ffffff" d="M16.004 24.33Q13.76 24.33 12.38 23.312Q10.999 22.295 10.702 20.436L13.76 19.974Q13.947 20.81 14.591 21.283Q15.234 21.756 16.224 21.756Q17.038 21.756 17.478 21.443Q17.918 21.129 17.918 20.568Q17.918 20.216 17.742 20.002Q17.566 19.787 16.956 19.578Q16.345 19.369 15.058 19.028Q13.606 18.654 12.737 18.192Q11.868 17.73 11.483 17.087Q11.098 16.443 11.098 15.53Q11.098 14.386 11.681 13.545Q12.264 12.703 13.326 12.247Q14.387 11.79 15.828 11.79Q17.225 11.79 18.303 12.219Q19.381 12.648 20.047 13.44Q20.712 14.232 20.866 15.31L17.808 15.86Q17.731 15.2 17.236 14.815Q16.741 14.43 15.894 14.364Q15.069 14.309 14.569 14.584Q14.068 14.859 14.068 15.376Q14.068 15.684 14.283 15.893Q14.497 16.102 15.174 16.322Q15.85 16.542 17.236 16.894Q18.589 17.246 19.409 17.714Q20.228 18.181 20.602 18.836Q20.976 19.49 20.976 20.414Q20.976 22.24 19.656 23.285Q18.336 24.33 16.004 24.33ZM23.176 24V12.12H26.168V24ZM29.248 24V7.83H32.24V24ZM38.4 24.33Q37.124 24.33 36.239 23.84Q35.353 23.351 34.897 22.532Q34.44 21.712 34.44 20.722Q34.44 19.897 34.693 19.215Q34.946 18.533 35.513 18.011Q36.079 17.488 37.036 17.136Q37.696 16.894 38.609 16.707Q39.522 16.52 40.677 16.349Q41.832 16.179 43.218 15.97L42.14 16.564Q42.14 15.508 41.634 15.013Q41.128 14.518 39.94 14.518Q39.28 14.518 38.565 14.837Q37.85 15.156 37.564 15.97L34.858 15.112Q35.309 13.638 36.552 12.714Q37.795 11.79 39.94 11.79Q41.513 11.79 42.734 12.274Q43.955 12.758 44.582 13.946Q44.934 14.606 45 15.266Q45.066 15.926 45.066 16.74V24H42.448V21.558L42.822 22.064Q41.953 23.263 40.947 23.797Q39.94 24.33 38.4 24.33ZM39.038 21.976Q39.863 21.976 40.43 21.684Q40.996 21.393 41.332 21.019Q41.667 20.645 41.788 20.392Q42.019 19.908 42.058 19.265Q42.096 18.621 42.096 18.192L42.976 18.412Q41.645 18.632 40.82 18.781Q39.995 18.929 39.489 19.05Q38.983 19.171 38.598 19.314Q38.158 19.49 37.889 19.694Q37.619 19.897 37.492 20.139Q37.366 20.381 37.366 20.678Q37.366 21.085 37.57 21.377Q37.773 21.668 38.147 21.822Q38.521 21.976 39.038 21.976Z"/><g transform="translate(42.321 8.275) scale(0.49)"><circle cx="21" cy="20" r="9.5" fill="none" stroke="#ffffff" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/><circle cx="30.5" cy="44" r="3.6" fill="#5fe0cf"/></g><circle cx="24.672" cy="9.45" r="1.85" fill="#ffffff"/><path fill="#5fe0cf" d="M65.448 24.352Q64.051 24.352 63.171 23.879Q62.291 23.406 61.802 22.68Q61.312 21.954 61.103 21.168Q60.894 20.381 60.85 19.732Q60.806 19.083 60.806 18.786V12.12H63.842V17.73Q63.842 18.137 63.886 18.77Q63.93 19.402 64.161 20.04Q64.392 20.678 64.915 21.107Q65.437 21.536 66.394 21.536Q66.779 21.536 67.219 21.415Q67.659 21.294 68.044 20.947Q68.429 20.601 68.677 19.925Q68.924 19.248 68.924 18.148L70.64 18.962Q70.64 20.37 70.068 21.602Q69.496 22.834 68.347 23.593Q67.197 24.352 65.448 24.352ZM69.298 24V20.062H68.924V12.12H71.938V24ZM74.798 24V12.12H77.79V24ZM83.95 24.33Q82.674 24.33 81.789 23.84Q80.903 23.351 80.447 22.532Q79.99 21.712 79.99 20.722Q79.99 19.897 80.243 19.215Q80.496 18.533 81.063 18.011Q81.629 17.488 82.586 17.136Q83.246 16.894 84.159 16.707Q85.072 16.52 86.227 16.349Q87.382 16.179 88.768 15.97L87.69 16.564Q87.69 15.508 87.184 15.013Q86.678 14.518 85.49 14.518Q84.83 14.518 84.115 14.837Q83.4 15.156 83.114 15.97L80.408 15.112Q80.859 13.638 82.102 12.714Q83.345 11.79 85.49 11.79Q87.063 11.79 88.284 12.274Q89.505 12.758 90.132 13.946Q90.484 14.606 90.55 15.266Q90.616 15.926 90.616 16.74V24H87.998V21.558L88.372 22.064Q87.503 23.263 86.497 23.797Q85.49 24.33 83.95 24.33ZM84.588 21.976Q85.413 21.976 85.98 21.684Q86.546 21.393 86.882 21.019Q87.217 20.645 87.338 20.392Q87.569 19.908 87.608 19.265Q87.646 18.621 87.646 18.192L88.526 18.412Q87.195 18.632 86.37 18.781Q85.545 18.929 85.039 19.05Q84.533 19.171 84.148 19.314Q83.708 19.49 83.439 19.694Q83.169 19.897 83.043 20.139Q82.916 20.381 82.916 20.678Q82.916 21.085 83.12 21.377Q83.323 21.668 83.697 21.822Q84.071 21.976 84.588 21.976Z"/><circle cx="76.294" cy="9.45" r="1.85" fill="#5fe0cf"/></svg><!--/logo-nombre--></h1><div class="tagline">Tu equipo, una sola inteligencia</div></div></div>
     <div class="login-box">
     ${!pwd ? `
       <button class="btn primary ms" type="button" id="msbtn" style="justify-content:center;gap:10px;padding:12px">${MS_ICON}<span>Entrar con Microsoft</span></button>
-      <p class="msg" style="margin:0">Usa tu cuenta de trabajo de Provalliance. La primera vez Microsoft te pedirá que aceptes el acceso de Synqalia.</p>
+      <p class="msg" style="margin:0">Usa tu cuenta de trabajo de Provalliance. La primera vez Microsoft te pedirá que aceptes el acceso de Synqalia, el nombre anterior de Silaquia.</p>
       <div class="msg ${cls}" id="lmsg">${esc(msg)}</div>
       <button class="linkbtn" type="button" data-mode="login">Entrar con contraseña</button>
     ` : `
@@ -911,7 +910,7 @@ function snapGuarda(email) {
 }
 /* recordar dónde estaba (vista, filtros, fases plegadas, subtareas abiertas, desplazamientos, ficha abierta) */
 const POS_KEY = 'sq-eq-pos';
-const viewKey = (v = S.view) => v.kind === 'board' ? 'board-' + v.id : v.kind === 'com' ? 'com-' + v.id + '-' + (v.sec || 'inicio') : ['space', 'maestro', 'presupuesto', 'pagos', 'peticiones', 'locales', 'local', 'redpermisos', 'deuda', 'compras', 'seguimiento', 'retro', 'pyg', 'pygcarga', 'equipo', 'equipocarga', 'stock', 'stockcarga', 'trabajadores', 'nominascarga', 'resenas', 'adquisiciones', 'edu'].includes(v.kind) ? v.kind + '-' + v.id : v.kind;
+const viewKey = (v = S.view) => v.kind === 'board' ? 'board-' + v.id : v.kind === 'com' ? 'com-' + v.id + '-' + (v.sec || 'inicio') : ['space', 'maestro', 'presupuesto', 'pagos', 'peticiones', 'locales', 'local', 'redpermisos', 'deuda', 'compras', 'club', 'seguimiento', 'retro', 'pyg', 'pygcarga', 'equipo', 'equipocarga', 'stock', 'stockcarga', 'trabajadores', 'nominascarga', 'resenas', 'adquisiciones', 'edu'].includes(v.kind) ? v.kind + '-' + v.id : v.kind;
 let posT;
 function posGuarda(now) {
   if (!S.me) return;
@@ -974,7 +973,7 @@ async function loadAll() {
     for (const r of [mem, sp, bo]) if (r.error) throw r.error;
     S.members = mem.data; S.spaces = sp.data; S.boards = bo.data; S.spaceMembers = sm.data || []; S.items = items; S.directorio = dir?.data || [];
     S.me = S.members.find((m) => m.email.toLowerCase() === email);
-    if (!S.me) { snapBorra(); await sb.auth.signOut({ scope: 'local' }); S.user = null; return renderLogin('ms', `La cuenta ${email} no está dada de alta en Synqalia. Pide a Jaime que te añada al equipo.`, 'err'); }
+    if (!S.me) { snapBorra(); await sb.auth.signOut({ scope: 'local' }); S.user = null; return renderLogin('ms', `La cuenta ${email} no está dada de alta en Silaquia. Pide a Jaime que te añada al equipo.`, 'err'); }
     snapGuarda(email); // copia sin filtrar (antes de «Ver como»)
     aplicaVerComo();
     UP.init(CTX());
@@ -1138,7 +1137,7 @@ async function addPerson(pref = '') {
   const doms = [...new Set(S.members.map((m) => m.email.split('@')[1]?.toLowerCase()).filter(Boolean))];
   const v = await formModal('Añadir a alguien de la organización', `<label class="field"><span>Nombre y apellidos</span><input name="name" required placeholder="p. ej. José Pardo" value="${esc(pref)}"></label>
     <label class="field"><span>Correo corporativo</span><input name="email" type="email" required placeholder="nombre@${esc(doms[0] || 'empresa.com')}"></label>
-    <p class="sub" style="margin:0;color:var(--muted);font-size:12.5px">Solo correos de la organización (${esc(doms.map((d) => '@' + d).join(', '))}). No le da acceso a Synqalia: solo se podrá elegir en columnas como «Pedido por».</p>`, 'Añadir');
+    <p class="sub" style="margin:0;color:var(--muted);font-size:12.5px">Solo correos de la organización (${esc(doms.map((d) => '@' + d).join(', '))}). No le da acceso a Silaquia: solo se podrá elegir en columnas como «Pedido por».</p>`, 'Añadir');
   if (!v) return null;
   const email = String(v.email || '').trim().toLowerCase(); const name = String(v.name || '').trim();
   if (!name || !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(email)) { toast('Escribe el nombre y un correo válido'); return null; }
@@ -1163,7 +1162,6 @@ const statusCol = (cols) => cols.find((c) => c.type === 'status' && /^estado/i.t
 function initials(e) { const m = member(e); const n = m?.name || e; return n.split(/[\s.@]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join(''); }
 function avatar(e) { const m = member(e); return `<span class="av" title="${esc(m?.name || e)}" style="background:${m?.color || '#8891aa'}">${esc(initials(e))}</span>`; }
 function pill(col, v) { return v ? `<span class="pill" style="background:${optColor(col, v)}">${esc(v)}</span>` : `<span class="pill empty">—</span>`; }
-function logo(s = 32) { return `<svg class="mark" width="${s}" height="${s}" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg>`; }
 
 /* overdue: a dated row whose status isn't done and date < today */
 function overdueOf(b, it, cols) {
@@ -1188,7 +1186,7 @@ function grupoAM() {
 function go(v) { S.view = v; S.sideOpen = false; location.hash = v.kind === 'board' ? `board-${v.id}` : v.kind; route(); }
 /* Pantalla desde la que se abre la ficha de un local: la ficha muestra «← Volver a …» y vuelve con los mismos
    filtros, orden y posición (también con el botón atrás del navegador). */
-const VUELTA = { deuda: 'Deuda', compras: 'Compras y objetivos', seguimiento: 'Seguimiento', maestro: 'Maestro de salones', locales: 'Locales', pyg: 'Dashboard de salones', equipo: 'Equipo de salones', stock: 'Stock', retro: 'Plantillas de retroplanning', adquisiciones: 'Adquisiciones', resenas: 'Locations', edu: 'Educación', space: 'Resumen', board: 'el tablero', com: 'Comunicaciones', presupuesto: 'Presupuesto', pagos: 'Pagos', peticiones: 'Peticiones' };
+const VUELTA = { deuda: 'Deuda', compras: 'Compras y objetivos', club: 'Club 100', seguimiento: 'Seguimiento', maestro: 'Maestro de salones', locales: 'Locales', pyg: 'Dashboard de salones', equipo: 'Equipo de salones', stock: 'Stock', retro: 'Plantillas de retroplanning', adquisiciones: 'Adquisiciones', resenas: 'Locations', edu: 'Educación', space: 'Resumen', board: 'el tablero', com: 'Comunicaciones', presupuesto: 'Presupuesto', pagos: 'Pagos', peticiones: 'Peticiones' };
 /* Módulo desde el que se abrió la ficha de un local. Entrando con un enlace, la lista de locales de su grupo. */
 function origenLocal() {
   const defecto = { kind: 'locales', id: esAM() ? grupoAM() : 'agenda' };
@@ -1204,7 +1202,7 @@ function route() {
   else if (h.startsWith('local-')) S.lcBackHist = false;   // de una ficha a otra, o entrando directo con un enlace
   if (h.startsWith('board-')) { const id = +h.slice(6); if (board(id)) S.view = { kind: 'board', id }; }
   else if (h.startsWith('space-')) S.view = { kind: 'space', id: h.slice(6) };
-  else if (/^(presupuesto|pagos|peticiones|locales|local|redpermisos|deuda|compras|seguimiento|retro|pyg|pygcarga|equipo|equipocarga|stock|stockcarga|trabajadores|nominascarga|resenas|adquisiciones|maestro|edu)-/.test(h)) { const i = h.indexOf('-'); S.view = { kind: h.slice(0, i), id: h.slice(i + 1) }; }
+  else if (/^(presupuesto|pagos|peticiones|locales|local|redpermisos|deuda|compras|club|seguimiento|retro|pyg|pygcarga|equipo|equipocarga|stock|stockcarga|trabajadores|nominascarga|resenas|adquisiciones|maestro|edu)-/.test(h)) { const i = h.indexOf('-'); S.view = { kind: h.slice(0, i), id: h.slice(i + 1) }; }
   else if (h.startsWith('com-')) S.view = CM.parseHash(h);
   else if (h === 'team' && S.me.role === 'admin') S.view = { kind: 'team' };
   else if (h === 'automatizaciones' && S.me.role === 'admin') S.view = { kind: 'automatizaciones' };
@@ -1234,11 +1232,11 @@ function renderSide() {
   // en la ficha de un local sigue marcado el módulo desde el que se abrió (Jaime 23/12)
   const orig = v.kind === 'local' ? origenLocal() : null;
   const cur = (k, id) => (orig || v).kind === k && (id == null || String((orig || v).id) === String(id));
-  let h = `<div class="brand">${logo(36)}<div class="wordmark"><h1>Synq<span class="alia">alia</span></h1><div class="tagline">Una sola inteligencia</div></div><button class="side-x" id="sidex" title="${S.sideCollapsed ? 'Ensanchar el menú' : 'Recoger el menú (solo iconos)'}" aria-label="${S.sideCollapsed ? 'Ensanchar el menú' : 'Recoger el menú'}">${S.sideCollapsed ? '»' : '«'}</button></div><nav class="nav">
-    <div class="sq-switch" role="navigation" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></div>
+  let h = `<div class="brand"><div class="wordmark"><h1 aria-label="Silaquia"><!--logo-nombre--><svg class="nombre" width="92" height="30" viewBox="8.822 5.5 82.798 27" aria-hidden="true"><path fill="#ffffff" d="M16.004 24.33Q13.76 24.33 12.38 23.312Q10.999 22.295 10.702 20.436L13.76 19.974Q13.947 20.81 14.591 21.283Q15.234 21.756 16.224 21.756Q17.038 21.756 17.478 21.443Q17.918 21.129 17.918 20.568Q17.918 20.216 17.742 20.002Q17.566 19.787 16.956 19.578Q16.345 19.369 15.058 19.028Q13.606 18.654 12.737 18.192Q11.868 17.73 11.483 17.087Q11.098 16.443 11.098 15.53Q11.098 14.386 11.681 13.545Q12.264 12.703 13.326 12.247Q14.387 11.79 15.828 11.79Q17.225 11.79 18.303 12.219Q19.381 12.648 20.047 13.44Q20.712 14.232 20.866 15.31L17.808 15.86Q17.731 15.2 17.236 14.815Q16.741 14.43 15.894 14.364Q15.069 14.309 14.569 14.584Q14.068 14.859 14.068 15.376Q14.068 15.684 14.283 15.893Q14.497 16.102 15.174 16.322Q15.85 16.542 17.236 16.894Q18.589 17.246 19.409 17.714Q20.228 18.181 20.602 18.836Q20.976 19.49 20.976 20.414Q20.976 22.24 19.656 23.285Q18.336 24.33 16.004 24.33ZM23.176 24V12.12H26.168V24ZM29.248 24V7.83H32.24V24ZM38.4 24.33Q37.124 24.33 36.239 23.84Q35.353 23.351 34.897 22.532Q34.44 21.712 34.44 20.722Q34.44 19.897 34.693 19.215Q34.946 18.533 35.513 18.011Q36.079 17.488 37.036 17.136Q37.696 16.894 38.609 16.707Q39.522 16.52 40.677 16.349Q41.832 16.179 43.218 15.97L42.14 16.564Q42.14 15.508 41.634 15.013Q41.128 14.518 39.94 14.518Q39.28 14.518 38.565 14.837Q37.85 15.156 37.564 15.97L34.858 15.112Q35.309 13.638 36.552 12.714Q37.795 11.79 39.94 11.79Q41.513 11.79 42.734 12.274Q43.955 12.758 44.582 13.946Q44.934 14.606 45 15.266Q45.066 15.926 45.066 16.74V24H42.448V21.558L42.822 22.064Q41.953 23.263 40.947 23.797Q39.94 24.33 38.4 24.33ZM39.038 21.976Q39.863 21.976 40.43 21.684Q40.996 21.393 41.332 21.019Q41.667 20.645 41.788 20.392Q42.019 19.908 42.058 19.265Q42.096 18.621 42.096 18.192L42.976 18.412Q41.645 18.632 40.82 18.781Q39.995 18.929 39.489 19.05Q38.983 19.171 38.598 19.314Q38.158 19.49 37.889 19.694Q37.619 19.897 37.492 20.139Q37.366 20.381 37.366 20.678Q37.366 21.085 37.57 21.377Q37.773 21.668 38.147 21.822Q38.521 21.976 39.038 21.976Z"/><g transform="translate(42.321 8.275) scale(0.49)"><circle cx="21" cy="20" r="9.5" fill="none" stroke="#ffffff" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/><circle cx="30.5" cy="44" r="3.6" fill="#5fe0cf"/></g><circle cx="24.672" cy="9.45" r="1.85" fill="#ffffff"/><path fill="#5fe0cf" d="M65.448 24.352Q64.051 24.352 63.171 23.879Q62.291 23.406 61.802 22.68Q61.312 21.954 61.103 21.168Q60.894 20.381 60.85 19.732Q60.806 19.083 60.806 18.786V12.12H63.842V17.73Q63.842 18.137 63.886 18.77Q63.93 19.402 64.161 20.04Q64.392 20.678 64.915 21.107Q65.437 21.536 66.394 21.536Q66.779 21.536 67.219 21.415Q67.659 21.294 68.044 20.947Q68.429 20.601 68.677 19.925Q68.924 19.248 68.924 18.148L70.64 18.962Q70.64 20.37 70.068 21.602Q69.496 22.834 68.347 23.593Q67.197 24.352 65.448 24.352ZM69.298 24V20.062H68.924V12.12H71.938V24ZM74.798 24V12.12H77.79V24ZM83.95 24.33Q82.674 24.33 81.789 23.84Q80.903 23.351 80.447 22.532Q79.99 21.712 79.99 20.722Q79.99 19.897 80.243 19.215Q80.496 18.533 81.063 18.011Q81.629 17.488 82.586 17.136Q83.246 16.894 84.159 16.707Q85.072 16.52 86.227 16.349Q87.382 16.179 88.768 15.97L87.69 16.564Q87.69 15.508 87.184 15.013Q86.678 14.518 85.49 14.518Q84.83 14.518 84.115 14.837Q83.4 15.156 83.114 15.97L80.408 15.112Q80.859 13.638 82.102 12.714Q83.345 11.79 85.49 11.79Q87.063 11.79 88.284 12.274Q89.505 12.758 90.132 13.946Q90.484 14.606 90.55 15.266Q90.616 15.926 90.616 16.74V24H87.998V21.558L88.372 22.064Q87.503 23.263 86.497 23.797Q85.49 24.33 83.95 24.33ZM84.588 21.976Q85.413 21.976 85.98 21.684Q86.546 21.393 86.882 21.019Q87.217 20.645 87.338 20.392Q87.569 19.908 87.608 19.265Q87.646 18.621 87.646 18.192L88.526 18.412Q87.195 18.632 86.37 18.781Q85.545 18.929 85.039 19.05Q84.533 19.171 84.148 19.314Q83.708 19.49 83.439 19.694Q83.169 19.897 83.043 20.139Q82.916 20.381 82.916 20.678Q82.916 21.085 83.12 21.377Q83.323 21.668 83.697 21.822Q84.071 21.976 84.588 21.976Z"/><circle cx="76.294" cy="9.45" r="1.85" fill="#5fe0cf"/></svg><!--/logo-nombre--></h1><div class="tagline">Una sola inteligencia</div></div><button class="side-x" id="sidex" title="${S.sideCollapsed ? 'Ensanchar el menú' : 'Recoger el menú (solo iconos)'}" aria-label="${S.sideCollapsed ? 'Ensanchar el menú' : 'Recoger el menú'}">${S.sideCollapsed ? '»' : '«'}</button></div><nav class="nav">
+    <div class="sq-switch" role="navigation" aria-label="Zona de Silaquia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo" aria-current="page">Equipo</a><a class="sq-x" href="xima.html">Xima</a></div>
     ${esAM() ? '' : `<button data-go="home" aria-current="${cur('home')}">Grupos de trabajo</button>`}`;
   // selector de grupo de trabajo: el que estás viendo, o el último elegido
-  const here = ['space', 'presupuesto', 'pagos', 'peticiones', 'locales', 'redpermisos', 'deuda', 'compras', 'seguimiento', 'retro', 'pyg', 'pygcarga', 'equipo', 'equipocarga', 'stock', 'stockcarga', 'trabajadores', 'nominascarga', 'resenas', 'adquisiciones', 'maestro', 'com'].includes(v.kind) ? v.id : v.kind === 'edu' ? ED.ES : orig ? (orig.kind === 'board' ? board(orig.id)?.space_id : orig.kind === 'edu' ? ED.ES : orig.id) : v.kind === 'board' ? board(v.id)?.space_id : null;
+  const here = ['space', 'presupuesto', 'pagos', 'peticiones', 'locales', 'redpermisos', 'deuda', 'compras', 'club', 'seguimiento', 'retro', 'pyg', 'pygcarga', 'equipo', 'equipocarga', 'stock', 'stockcarga', 'trabajadores', 'nominascarga', 'resenas', 'adquisiciones', 'maestro', 'com'].includes(v.kind) ? v.id : v.kind === 'edu' ? ED.ES : orig ? (orig.kind === 'board' ? board(orig.id)?.space_id : orig.kind === 'edu' ? ED.ES : orig.id) : v.kind === 'board' ? board(v.id)?.space_id : null;
   let last = null; try { last = localStorage.getItem('sq-cur-grp'); } catch {}
   const curG = S.spaces.find((x) => x.id === here) || (esAM() ? space(grupoAM()) : S.spaces.find((x) => x.id === last)) || S.spaces[0];
   if (here) { try { localStorage.setItem('sq-cur-grp', here); } catch {} }
@@ -1269,7 +1267,7 @@ function renderSide() {
     h += `<button class="nb" data-newboard="${esc(curG.id)}">+ Nuevo tablero</button>`;
   }
   if (S.me.role === 'admin') h += `<div class="sec">Administración</div><button data-go="team" aria-current="${cur('team')}">Equipo y accesos</button><button data-go="automatizaciones" aria-current="${cur('automatizaciones')}">Automatizaciones</button><button data-href="acuerdos.html">Acuerdos de franquicia</button>`;
-  h += `</nav><button type="button" class="sq-inst sq-inst-side" title="Instalar Synqalia en este equipo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15"/></svg><span>Instalar Synqalia</span></button><div class="me">${avatar(S.me.email)}<div class="who"><b>${esc(S.me.name)}</b><span>${esc(S.me.email)}</span></div><button class="btn ghost sm" id="logout" title="Salir">Salir</button></div>`;
+  h += `</nav><button type="button" class="sq-inst sq-inst-side" title="Instalar Silaquia en este equipo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15"/></svg><span>Instalar Silaquia</span></button><div class="me">${avatar(S.me.email)}<div class="who"><b>${esc(S.me.name)}</b><span>${esc(S.me.email)}</span></div><button class="btn ghost sm" id="logout" title="Salir">Salir</button></div>`;
   el.innerHTML = h;
   el.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => go({ kind: b.dataset.go }));
   el.querySelectorAll('[data-href]').forEach((b) => b.onclick = () => { location.href = b.dataset.href; });
@@ -1330,6 +1328,7 @@ function renderMain() {
   else if (v.kind === 'adquisiciones') { if (!space(v.id)) { go({ kind: 'home' }); return; } AQ.renderLista(el, v.id, CTX()); }
   else if (v.kind === 'seguimiento') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } SG.renderSeguimiento(el, v.id, CTX()); }
   else if (v.kind === 'compras') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } CP.renderCompras(el, v.id, CTX()); }
+  else if (v.kind === 'club') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } C1.renderClub(el, v.id, CTX()); }
   else if (v.kind === 'pyg') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } PG.renderDashboard(el, v.id, CTX()); }
   else if (v.kind === 'pygcarga') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } PG.renderCarga(el, v.id, CTX()); }
   else if (v.kind === 'stock') { if (!space(v.id) || !LC.isRed(v.id)) { go({ kind: 'home' }); return; } SK.renderDashboard(el, v.id, CTX()); }
@@ -2318,7 +2317,7 @@ async function newItem(b, groupId, parentId = null) {
 }
 async function deleteItem(id) {
   const it = S.items.find((i) => i.id === id);
-  if (!(await confirmBox(`¿Eliminar «${it.name}»?`, it.parent_id ? 'Se borrará la subtarea. Puedes recuperarla con ↶ Deshacer.' : 'Se borrarán también sus subtareas y comentarios. Puedes recuperarlo con ↶ Deshacer mientras no cierres Synqalia.'))) return;
+  if (!(await confirmBox(`¿Eliminar «${it.name}»?`, it.parent_id ? 'Se borrará la subtarea. Puedes recuperarla con ↶ Deshacer.' : 'Se borrarán también sus subtareas y comentarios. Puedes recuperarlo con ↶ Deshacer mientras no cierres Silaquia.'))) return;
   const snap = await snapshotItems([id]);
   const { error } = await sb.from('items').delete().eq('id', id);
   if (error) return err(error);
@@ -2538,7 +2537,7 @@ async function importMonday() {
   const { data, error } = await sb.functions.invoke('equipo-archivos', { body: { action: 'importar' } });
   if (error) return err(error);
   const n = data?.hechos || 0, e = data?.errores?.length || 0;
-  toast(e ? `${n} archivos traídos · ${e} con error${/caducad/.test(data.errores.join()) ? ' (enlace caducado: pide a Claude que los renueve)' : ''}` : `${n} archivos traídos a Synqalia`);
+  toast(e ? `${n} archivos traídos · ${e} con error${/caducad/.test(data.errores.join()) ? ' (enlace caducado: pide a Claude que los renueve)' : ''}` : `${n} archivos traídos a Silaquia`);
   const { data: rows } = await sb.from('items').select('*').in('id', [...new Set(S.items.filter((i) => JSON.stringify(i.data).includes('monday.com/protected_static')).map((i) => i.id))]);
   for (const r of rows || []) { const it = S.items.find((i) => i.id === r.id); if (it) Object.assign(it, r); }
   renderMain(); if (S.open) renderDrawer();
@@ -2557,8 +2556,8 @@ function filesPop(b, c, id, td) {
   const m = document.createElement('div'); m.className = 'colmenu fpop';
   const draw = () => {
     m.innerHTML = `<div class="cm-t">${esc(c.title)} <span>${esc(it.name)}</span></div>
-      ${list.map((u, i) => `<div class="fr">${FS.isRef(u) ? `<a href="#" data-sq="${esc(u)}" title="Guardado en Synqalia">${fileIcon(u)} <span>${esc(fileName(u))}</span></a>` : /^https?:/.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener" title="${esc(u)}">${fileIcon(u)} <span>${esc(fileName(u))}</span></a>` : `<span>📄 ${esc(u)}</span>`}<button data-del="${i}" title="Quitar">✕</button></div>`).join('') || '<div class="fe">Sin archivos todavía.</div>'}
-      ${list.some((u) => /monday\.com\/protected_static/.test(u)) ? `<div class="fw">Este archivo sigue en Monday y solo se abre con sesión de Monday.${S.me.role === 'admin' ? ' <button id="fmon" class="fmon">Traer los archivos de Monday a Synqalia</button>' : ''}</div>` : ''}
+      ${list.map((u, i) => `<div class="fr">${FS.isRef(u) ? `<a href="#" data-sq="${esc(u)}" title="Guardado en Silaquia">${fileIcon(u)} <span>${esc(fileName(u))}</span></a>` : /^https?:/.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener" title="${esc(u)}">${fileIcon(u)} <span>${esc(fileName(u))}</span></a>` : `<span>📄 ${esc(u)}</span>`}<button data-del="${i}" title="Quitar">✕</button></div>`).join('') || '<div class="fe">Sin archivos todavía.</div>'}
+      ${list.some((u) => /monday\.com\/protected_static/.test(u)) ? `<div class="fw">Este archivo sigue en Monday y solo se abre con sesión de Monday.${S.me.role === 'admin' ? ' <button id="fmon" class="fmon">Traer los archivos de Monday a Silaquia</button>' : ''}</div>` : ''}
       <div class="fadd"><input placeholder="Pega un enlace (SharePoint, Drive…)" id="fu"><button id="fa">Añadir</button></div>
       <div class="fadd" style="border:0;margin:0;padding-top:0"><label class="fup">⬆ Subir archivo<input type="file" id="ff" multiple hidden></label></div>`;
     const inp = m.querySelector('#fu');
@@ -2833,9 +2832,9 @@ async function newSpace() {
 boot();
 </script>
 <script src="xima-nav.js?v=20261130b" defer></script>
-<script src="sq-vercomo.js?v=20261222a" defer></script>
-<script src="campana.js?v=20261223zb" defer></script>
+<script src="sq-vercomo.js?v=20261224sil" defer></script>
+<script src="campana.js?v=20261224a" defer></script>
 <script src="estrella.js?v=1" defer></script>
-<script src="mejoras.js?v=20261223m" defer></script>
+<script src="mejoras.js?v=20261224sil" defer></script>
 </body>
 </html>

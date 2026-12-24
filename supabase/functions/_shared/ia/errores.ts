@@ -4,20 +4,20 @@ export type CodigoIA =
   | 'configuracion' | 'modelo' | 'formato' | 'peticion' | 'interno';
 
 export const MENSAJES: Record<CodigoIA, string> = {
-  no_autorizado: 'Tu usuario no tiene acceso a la IA de Synqalia.',
-  sin_ia: 'No tienes la IA de Synqalia activada. Pídesela al administrador de tu empresa.',
+  no_autorizado: 'Tu usuario no tiene acceso a la IA de Silaquia.',
+  sin_ia: 'No tienes la IA de Silaquia activada. Pídesela al administrador de tu empresa.',
   sin_plan: 'Tu empresa no tiene un plan de IA activo. Habla con el administrador de tu empresa.',
   tope: 'Tu empresa ha llegado al límite de gasto de IA de este mes. Habla con el administrador de tu empresa.',
   tope_ficha: 'Esta ficha ha llegado a su límite de IA de este mes. Puedes escribir la respuesta a mano; se renueva el día 1.',
   limite_usuario: 'Has llegado a tu límite de IA de este mes. Se renueva el día 1; tu administrador puede ampliarlo.',
   saturada: 'La IA está saturada en este momento. Vuelve a probar en un minuto.',
   demasiadas_peticiones: 'Demasiadas peticiones seguidas a la IA. Espera un momento y vuelve a probar.',
-  servicio_no_disponible: 'La IA de Synqalia no está disponible ahora mismo. Ya estamos avisados; vuelve a probar más tarde.',
-  configuracion: 'La IA de Synqalia no está bien configurada. Ya estamos avisados.',
+  servicio_no_disponible: 'La IA de Silaquia no está disponible ahora mismo. Ya estamos avisados; vuelve a probar más tarde.',
+  configuracion: 'La IA de Silaquia no está bien configurada. Ya estamos avisados.',
   modelo: 'El modelo de IA configurado no está disponible.',
   formato: 'La IA ha contestado algo que no he podido leer. Vuelve a probar.',
   peticion: 'La petición a la IA no es válida.',
-  interno: 'Ha fallado la IA de Synqalia. Vuelve a probar.',
+  interno: 'Ha fallado la IA de Silaquia. Vuelve a probar.',
 };
 
 export const ESTADO_HTTP: Record<CodigoIA, number> = {

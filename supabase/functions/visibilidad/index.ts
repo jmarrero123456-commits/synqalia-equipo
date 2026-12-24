@@ -48,7 +48,7 @@ Deno.serve(async (req) => {
       return json({ faltan: faltan(), propietario: dueno, coste: dueno ? await rpc('vis_coste', { p_company: u.companyId }) : null });
     }
     if (!['activar', 'pausar', 'reintentar', 'tope', 'facturar'].includes(op)) return json({ error: 'Operación no válida' }, 400);
-    if (!dueno) return json({ error: 'Solo el propietario de Synqalia' }, 403);
+    if (!dueno) return json({ error: 'Solo el propietario de Silaquia' }, 403);
     if (op === 'activar' && faltan().length) return json({ error: 'Faltan claves: ' + faltan().map((k) => CLAVES[k]).join(', ') }, 400);
     const p: Record<string, unknown> = {};
     if (op === 'tope') {

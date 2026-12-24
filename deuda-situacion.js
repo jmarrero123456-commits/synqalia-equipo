@@ -6,7 +6,7 @@
    Solo administración mueve deuda de grupo; el servidor lo comprueba y lo deja apuntado. */
 
 import * as FB from './franq-buscar.js?v=1';
-import * as RL from './red-lista.js?v=20261224fqb';
+import * as RL from './red-lista.js?v=20261224fqc';
 
 let C;
 const esc = (s) => C.esc(s);

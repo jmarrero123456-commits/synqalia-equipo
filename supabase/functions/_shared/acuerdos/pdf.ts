@@ -1,9 +1,11 @@
 // Generación de los PDF de acuerdos con pdf-lib (sin dependencias de la plataforma: vale en Deno y en Node).
 // - documento(): rellena la plantilla y la maqueta en A4; deja al final un hueco de firma por parte y,
 //   si se le pasa un sobre, imprime su ID en cada página.
-// - conEvidencias(): estampa en esos huecos el sello «Firmado con Synqalia por» (firma adoptada, ID y fecha)
-//   y añade la hoja de evidencias. La huella que firmaron es la del documento sin sellos.
+// - conFirmas(): estampa en esos huecos el sello «Firmado con Synqalia por» (firma adoptada, ID y fecha).
+// - certificado(): archivo aparte con las evidencias de la firma y los avisos aceptados. La huella que firmaron es la del documento sin sellos.
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'npm:pdf-lib@1.17.1';
+import type { Avisos } from './avisos.ts';
+import { LOGO_PNG } from './logo.ts';
 
 const A4: [number, number] = [595.28, 841.89];
 const M = 62; // margen
@@ -24,13 +26,13 @@ export const fecha = (d: unknown) => {
 export const fechaHora = (d: unknown) => d ? new Date(String(d)).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
 
 export interface Acuerdo {
-  id: number; tipo: 'plan_pago' | 'bonificacion' | 'gestion_google' | 'renovacion' | 'conjunto'; numero?: string | null; local_nombre?: string | null;
+  id: number; tipo: 'plan_pago' | 'bonificacion' | 'gestion_google' | 'renovacion' | 'conjunto' | 'cambio_sociedad'; numero?: string | null; local_nombre?: string | null;
   franquiciado: Record<string, string>; datos: Record<string, any>; importe?: number | null; desde?: string | null; hasta?: string | null;
 }
 export interface Plantilla { titulo: string; cuerpo: string; version: number }
 export interface CajaFirma { parte: 'compania' | 'franquiciado'; pag: number; x: number; y: number; w: number; h: number }
 export interface Sobre { id: string; cajas: CajaFirma[] }
-export interface Compania { nombre?: string; cif?: string; domicilio?: string; ciudad?: string; firmante?: string; firmante_cargo?: string }
+export interface Compania { firmante_doc?: string; nombre?: string; cif?: string; domicilio?: string; ciudad?: string; firmante?: string; firmante_cargo?: string }
 
 // Importe en letras, como en los documentos firmados: «dos mil doscientos cuarenta euros con cincuenta y seis céntimos»
 const U = ['', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'trece', 'catorce', 'quince',
@@ -88,7 +90,7 @@ export function valores(a: Acuerdo, c: Compania): Record<string, string> {
   v['franquiciado.intro'] = fis
     ? `${f.sociedad || f.representante || '[NOMBRE]'}, mayor de edad, con domicilio en ${f.domicilio || '[DOMICILIO]'}, provisto de NIF ${f.dni || f.cif || '[NIF]'}, actuando en su propio nombre y derecho`
     : `${f.sociedad || '[SOCIEDAD]'}, con CIF ${f.cif || '[CIF]'} y domicilio social en ${f.domicilio || '[DOMICILIO]'}, representada por ${f.representante || '[REPRESENTANTE]'}, con ${docDe(f.dni)} ${f.dni || '[DNI]'}${f.rep_domicilio ? ' y domicilio en ' + f.rep_domicilio : ''}`;
-  v['compania.intro'] = `${c.nombre || '[COMPAÑÍA]'}, con CIF ${c.cif || '[CIF]'} y domicilio social en ${c.domicilio || '[DOMICILIO]'}, representada por ${v['compania.firmante']}${c.firmante_cargo ? ', en calidad de ' + c.firmante_cargo : ''}`;
+  v['compania.intro'] = `${c.nombre || '[COMPAÑÍA]'}, con CIF ${c.cif || '[CIF]'} y domicilio social en ${c.domicilio || '[DOMICILIO]'}, representada por ${v['compania.firmante']}${c.firmante_doc ? `, con ${docDe(c.firmante_doc)} ${c.firmante_doc}` : ''}${c.firmante_cargo ? ', en calidad de ' + c.firmante_cargo : ''}`;
   v['contrato.fecha'] = d.contrato_fecha ? fecha(d.contrato_fecha) : '[FECHA DEL CONTRATO]';
   v['contrato.situacion'] = d.contrato_fin
     ? `Que, con fecha ${fecha(d.contrato_fin)}, el Contrato de Franquicia quedó resuelto, quedando revocados, en consecuencia, todos los derechos de uso concedidos.`
@@ -128,6 +130,13 @@ export function valores(a: Acuerdo, c: Compania): Record<string, string> {
     v.vinculacion_texto = pierde.length
       ? `Las PARTES acuerdan que las condiciones de este Acuerdo forman un todo. En caso de que el Franquiciado incumpla el pago de cualquiera de las cuotas del Pacto Segundo en su vencimiento, ${pierde.join(', y ')}, sin perjuicio de lo previsto en el Pacto Sexto.`
       : 'El incumplimiento del Pacto Segundo se regirá por lo previsto en el Pacto Sexto.';
+  }
+  if (a.tipo === 'cambio_sociedad') {
+    // Cesión del contrato de franquicia a otra sociedad del grupo: la anterior cede, la nueva (compania) firma y factura
+    const an = d.anterior || {};
+    v['anterior.nombre'] = an.nombre || '[SOCIEDAD QUE CEDE]';
+    v['anterior.intro'] = `${an.nombre || '[SOCIEDAD QUE CEDE]'}, con CIF ${an.cif || '[CIF]'} y domicilio social en ${an.domicilio || '[DOMICILIO]'}, representada por ${v['compania.firmante']}${c.firmante_cargo ? ', en calidad de ' + c.firmante_cargo : ''}`;
+    v.fecha_efecto = d.fecha_efecto ? fecha(d.fecha_efecto) : '[FECHA DE EFECTO]';
   }
   if (a.tipo === 'renovacion') {
     // Anexo de renovación del contrato de franquicia
@@ -227,7 +236,7 @@ function bloqueFirmas(m: Maqueta, a: Acuerdo, c: Compania, v: Record<string, str
   const f = a.franquiciado || {};
   const fis = f.tipo === 'fisica';
   const partes: { parte: CajaFirma['parte']; titulo: string; lineas: string[] }[] = [
-    { parte: 'compania', titulo: 'Por la Compañía', lineas: [v['compania.firmante'], c.firmante_cargo || '', c.nombre || ''] },
+    { parte: 'compania', titulo: 'Por la Compañía', lineas: [v['compania.firmante'], c.firmante_doc ? `${docDe(c.firmante_doc)} ${c.firmante_doc}` : '', c.firmante_cargo || '', c.nombre || ''] },
     { parte: 'franquiciado', titulo: 'Por el Franquiciado', lineas: [fis ? f.sociedad || f.representante || '' : f.representante || '', f.dni ? `${docDe(f.dni)} ${f.dni}` : '', (fis ? f.domicilio : f.rep_domicilio) || '', fis ? '' : f.sociedad || ''] },
   ];
   m.y -= 14;
@@ -302,15 +311,9 @@ export function textoResuelto(a: Acuerdo, pl: Plantilla, c: Compania): string {
   return String(pl.cuerpo || '').replace(/\r/g, '').replace(/\{\{\s*([\w.]+)\s*\}\}/g, (x, k) => k.startsWith('tabla_') ? x : (v[k] ?? `[${k}]`));
 }
 
-export interface Evento { at: string; tipo: string; actor?: string | null; ip?: string | null; user_agent?: string | null; detalle?: any; hash: string; firmante?: string }
-export interface FirmanteEv { nombre: string; email: string; parte: string; firmado_at: string; ip?: string | null; movil?: string | null; sms?: boolean; firma?: string }
-
-const TXT: Record<string, string> = {
-  propuesto: 'Propuesto', aprobado: 'Aprobado', documento_generado: 'Documento generado', enviado_firma: 'Enviado a firmar',
-  enviado: 'Enlace de firma enviado', abierto: 'Documento abierto', codigo_enviado: 'Código enviado por correo',
-  codigo_ok: 'Código por correo correcto', codigo_mal: 'Código por correo incorrecto', sms_enviado: 'Código enviado por SMS',
-  sms_ok: 'Código por SMS correcto', firmado: 'Firma', recordatorio: 'Recordatorio enviado',
-};
+export interface FirmanteEv { nombre: string; email: string; parte: string; enviado_at?: string | null; abierto_at?: string | null; firmado_at: string; ip?: string | null; sms?: boolean; firma?: string; movil?: boolean; codigo_at?: string | null; avisos?: { at: string; id: string } | null }
+// Quién lo envió a firmar y cuándo se creó, se envió y se cerró
+export interface EnvioEv { autor?: string; email?: string; creado_at?: string | null; enviado_at?: string | null; completado_at: string; paginas: number; sha256?: string; sha256_firmado?: string; copias?: { nombre?: string; email: string }[] }
 
 export interface Sello { parte: string; nombre: string; firmado_at: string; png: Uint8Array | null; id: string }
 
@@ -345,32 +348,169 @@ async function sellar(pdf: PDFDocument, cajas: CajaFirma[], sellos: Sello[]) {
   }
 }
 
-export async function conEvidencias(original: Uint8Array, a: { numero: string; titulo: string; sha256: string; sobre?: Sobre | null },
-  firmantes: FirmanteEv[], eventos: Evento[], sellos: Sello[] = []): Promise<Uint8Array> {
+// Copia para leer mientras faltan firmas: el original con los sellos de quienes ya han firmado (sin hoja de evidencias).
+// No se guarda ni sustituye al original: lo que se firma es siempre la huella del original.
+export async function conFirmas(original: Uint8Array, cajas: CajaFirma[], sellos: Sello[]): Promise<Uint8Array> {
   const pdf = await PDFDocument.load(original);
-  if (a.sobre?.cajas?.length && sellos.length) await sellar(pdf, a.sobre.cajas, sellos);
-  const m = new Maqueta(pdf, `${a.numero} · Hoja de evidencias de firma`);
-  m.reg = await pdf.embedFont(StandardFonts.Helvetica); m.neg = await pdf.embedFont(StandardFonts.HelveticaBold);
-  m.nueva();
-  m.texto('HOJA DE EVIDENCIAS DE FIRMA ELECTRÓNICA', { negrita: true, tam: 13, interlinea: 19 });
-  m.texto(`${a.numero} · ${a.titulo}`, { color: gris });
-  m.texto('Huella SHA-256 del archivo que leyeron y firmaron los firmantes (se conserva en Synqalia):', { antes: 8, tam: 9 });
-  m.texto(a.sha256, { negrita: true, tam: 8.5 });
-  if (a.sobre?.id) m.texto(`ID del documento: ${a.sobre.id}`, { tam: 9, antes: 4 });
-  m.texto('Firmantes', { negrita: true, tam: 10.5, antes: 10 });
-  m.tabla(['Firmante', 'Parte', 'Firmó (hora de Madrid)', 'Verificación'],
-    firmantes.map((f) => [`${f.nombre} <${f.email}>`, f.parte === 'compania' ? 'Compañía' : 'Franquiciado', fechaHora(f.firmado_at), (f.sms ? 'Correo + SMS' : 'Código por correo') + (f.firma ? ` · firma ${f.firma}` : '')]),
-    [205, 70, 115, ANCHO - 390]);
-  m.texto('Registro de pasos', { negrita: true, tam: 10.5, antes: 6 });
-  m.tabla(['Fecha y hora', 'Paso', 'Quién / desde dónde'],
-    eventos.map((e) => [fechaHora(e.at), TXT[e.tipo] || e.tipo, [e.firmante || e.actor || '', e.ip ? 'IP ' + e.ip : ''].filter(Boolean).join(' · ').slice(0, 60)]),
-    [120, 140, ANCHO - 260]);
-  m.texto('Cómo se ha firmado', { negrita: true, tam: 10.5, antes: 6 });
-  m.texto('Cada firmante recibió un enlace personal por correo, leyó el documento completo, aceptó su contenido y confirmó la firma con un código de un solo uso enviado a su dirección de correo. Synqalia guarda cada paso con su fecha, hora, dirección IP y navegador en un registro encadenado: cada paso incluye la huella del anterior, de forma que no se puede alterar sin que se note. La huella de arriba identifica el archivo exacto que se firmó: cualquier cambio en él daría otra huella. Cada firmante adoptó su firma (un estilo manuscrito con su nombre o dibujada a mano) y, al completarse todas las firmas, Synqalia la estampó en el hueco de su parte con su identificador de firma (el comienzo de la huella del paso «Firma» de ese firmante) y la fecha y hora.', { tam: 9 });
-  m.texto(`Último eslabón del registro: ${eventos.at(-1)?.hash || ''}`, { tam: 7.5, color: gris, antes: 6 });
-  // El pie solo en la hoja nueva (en las páginas firmadas solo se añaden los sellos)
-  const ps = pdf.getPages(); const ult = ps[ps.length - 1];
-  ult.drawText(ansi(`${a.numero} · Hoja de evidencias · generada por Synqalia (servidores en la UE)`), { x: M, y: 30, size: 8, font: m.reg, color: verde });
+  await sellar(pdf, cajas, sellos);
+  return pdf.save();
+}
+
+export const paginasDe = async (b: Uint8Array): Promise<number> => (await PDFDocument.load(b)).getPageCount();
+
+// Certificado de firma, en archivo aparte del documento firmado (Jaime 24/12). Misma organización que los certificados que ya conoce
+// el cliente: franjas grises, tres columnas (quién, firma, fecha), seguimiento, copias, resumen de eventos y huellas. Detrás van los
+// avisos que aceptó cada firmante, con el texto exacto que vio. Lo reciben todas las partes: solo datos que constan en el registro
+// del acuerdo, sin pasos internos. firmantes y sellos van en el mismo orden.
+export async function certificado(a: { numero: string; titulo: string; sobre?: Sobre | null; envio: EnvioEv }, firmantes: FirmanteEv[], sellos: Sello[],
+  avisos: { avisos: Avisos; quienes: string[]; at: string }[] = []): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create();
+  pdf.setTitle(`Certificado de firma ${a.numero}`); pdf.setProducer('Synqalia Firma'); pdf.setCreator('Synqalia Firma');
+  const m = new Maqueta(pdf, '');
+  await m.init();
+  // Márgenes más estrechos que los del contrato, para que la hoja se aproveche entera
+  const T = 9, IL = 13.6, c1 = 32, AN = A4[0] - 64, c2 = c1 + 178, c3 = c1 + 364, w1 = 170, w2 = 178, w3 = AN - 364;
+  // Texto que se parte si no cabe; devuelve la altura siguiente
+  const pon = (x: number, y: number, ancho: number, v: string, o: { f?: PDFFont; color?: any; il?: number } = {}): number => {
+    for (let l of partir(ansi(v), o.f || m.reg, T, ancho)) {
+      // Una palabra sola más ancha que la columna (correo, IPv6) se corta
+      while ((o.f || m.reg).widthOfTextAtSize(l, T) > ancho) {
+        let n = l.length; while (n > 1 && (o.f || m.reg).widthOfTextAtSize(l.slice(0, n), T) > ancho) n--;
+        m.pag.drawText(l.slice(0, n), { x, y, size: T, font: o.f || m.reg, color: o.color || tinta }); y -= o.il || IL; l = l.slice(n);
+      }
+      m.pag.drawText(l, { x, y, size: T, font: o.f || m.reg, color: o.color || tinta }); y -= o.il || IL;
+    }
+    return y;
+  };
+  // Franja de apartado; `alto` es lo que ocupa su primer bloque, para no dejar un título solo al pie
+  const franja = (cols: [string, number][], alto = 30) => {
+    m.sitio(18 + alto);
+    m.pag.drawRectangle({ x: c1 - 4, y: m.y - 16, width: AN + 8, height: 16, color: rgb(0.86, 0.87, 0.88) });
+    for (const [c, x] of cols) m.pag.drawText(ansi(c), { x, y: m.y - 11.5, size: 9.5, font: m.neg, color: tinta });
+    m.y -= 28;
+  };
+  const e = a.envio, id = a.sobre?.id || a.numero, hora = (x?: string | null) => x ? fechaHora(x) : '-';
+  const logo = await pdf.embedPng(LOGO_PNG);
+  m.y += 14;
+  m.pag.drawImage(logo, { x: c1 + AN + 4 - 92, y: m.y - 25, width: 92, height: 92 * logo.height / logo.width });
+  m.y -= 34;
+
+  franja([['Certificado de firma electrónica', c1]]);
+  const primera = m.pag, y0 = m.y;
+  let y = pon(c1, y0, 350, `Identificador del documento: ${id}`);
+  y = pon(c1, y, 350, `Asunto: ${a.numero} · ${a.titulo}`);
+  const yPag = y;
+  y = pon(c1, y, w1, `Páginas del documento: ${e.paginas}`);
+  const yCert = y; y -= IL; // las páginas del certificado se escriben al final, cuando ya se saben
+  y = pon(c1, y, 350, `Identificador en cada página: ${a.sobre?.id ? 'Activado' : 'No'}`);
+  y = pon(c1, y, 350, 'Zona horaria: Madrid (España)');
+  pon(c2, yPag, w2, `Firmas: ${firmantes.length}`);
+  let yd = pon(c3, y0, w3, 'Estado: Completado');
+  yd = Math.min(yd, yPag);
+  yd = pon(c3, yd, w3, 'Enviado por:');
+  if (e.autor) yd = pon(c3, yd, w3, e.autor);
+  yd = pon(c3, yd, w3, e.email || '-');
+  m.y = Math.min(y, yd) + 1;
+
+  franja([['Seguimiento del registro', c1]]);
+  y = pon(c1, m.y, w1, 'Estado: Original'); y = pon(c1 + 26, y, w1 - 26, hora(e.creado_at));
+  yd = pon(c2, m.y, w2, `Titular: ${e.autor || e.email || '-'}`);
+  if (e.autor && e.email) yd = pon(c2 + 26, yd, w2 - 26, e.email);
+  pon(c3, m.y, w3, 'Ubicación: Synqalia Firma');
+  m.y = Math.min(y, yd) + 1;
+
+  franja([['Firmantes', c1], ['Firma', c2], ['Fecha y hora', c3]], 118);
+  const azul = rgb(0.06, 0.46, 0.43);
+  for (const [i, f] of firmantes.entries()) {
+    const s = sellos[i]; m.sitio(118);
+    const top = m.y;
+    y = pon(c1, top, w1, f.nombre);
+    y = pon(c1, y, w1, f.email);
+    y = pon(c1, y, w1, f.parte === 'compania' ? 'Por la Compañía' : 'Por el Franquiciado');
+    y = pon(c1, y, w1, `Nivel de seguridad: Correo electrónico, código de un solo uso${f.sms ? ' y SMS' : ''}`, { il: 10.5 });
+    y -= 5;
+    y = pon(c1, y, w1, 'Aceptación del documento:', { f: m.neg, il: 10.5 });
+    y = pon(c1 + 12, y, w1, `Aceptado: ${hora(f.firmado_at)}`, { il: 10.5 });
+    if (f.avisos) {
+      y = pon(c1, y - 3, w1, 'Avisos sobre la firma electrónica:', { f: m.neg, il: 10.5 });
+      y = pon(c1 + 12, y, w1, `Aceptados: ${hora(f.avisos.at)}`, { il: 10.5 });
+      y = pon(c1 + 12, y, w1, `ID: ${f.avisos.id}`, { il: 10.5 });
+    }
+    // Recuadro de la firma, igual que el que va en el documento
+    const bx = c2 + 1, by = top - 33, bh = 38, L = { thickness: 1.1, color: azul };
+    m.pag.drawLine({ start: { x: bx, y: by }, end: { x: bx, y: by + bh }, ...L });
+    for (const q of [by, by + bh]) m.pag.drawLine({ start: { x: bx, y: q }, end: { x: bx + 9, y: q }, ...L });
+    m.pag.drawText('Firmado con Synqalia por:', { x: bx + 12, y: by + bh - 2, size: 5.5, font: m.neg, color: tinta });
+    m.pag.drawText(ansi(s?.id || '-'), { x: bx + 12, y: by - 2, size: 5.5, font: m.reg, color: tinta });
+    try {
+      if (!s?.png) throw new Error('sin imagen');
+      const img = await pdf.embedPng(s.png), k = Math.min(138 / img.width, 27 / img.height);
+      m.pag.drawImage(img, { x: bx + 10, y: by + 5 + (27 - img.height * k) / 2, width: img.width * k, height: img.height * k });
+    } catch { const n = ansi(f.nombre); m.pag.drawText(n, { x: bx + 12, y: by + 14, size: Math.min(12, 146 / m.reg.widthOfTextAtSize(n, 1)), font: m.reg, color: tinta }); }
+    yd = top - 52;
+    if (f.firma) yd = pon(c2, yd, w2, `Adopción de firma: ${f.firma[0].toUpperCase()}${f.firma.slice(1)}`);
+    if (f.ip) yd = pon(c2, yd, w2, `Dirección IP: ${f.ip}`);
+    if (f.movil) yd = pon(c2, yd, w2, 'Firmado con un dispositivo móvil');
+    let yh = pon(c3, top, w3, `Enviado: ${hora(f.enviado_at)}`);
+    yh = pon(c3, yh, w3, `Visto: ${hora(f.abierto_at)}`);
+    if (f.codigo_at) yh = pon(c3, yh, w3, `Código: ${hora(f.codigo_at)}`);
+    yh = pon(c3, yh, w3, `Firmado: ${hora(f.firmado_at)}`);
+    m.y = Math.min(y, yd, yh) - 9;
+  }
+  m.y += 6;
+
+  if (e.copias?.length) {
+    franja([['Copia del documento firmado', c1], ['Estado', c2], ['Fecha y hora', c3]]);
+    for (const k of e.copias) {
+      m.sitio(30); const top = m.y;
+      y = k.nombre ? pon(c1, top, w1, k.nombre) : top;
+      y = pon(c1, y, w1, k.email);
+      pon(c2, top, w2, 'En copia'); pon(c3, top, w3, 'Al completarse');
+      m.y = y - 3;
+    }
+    m.y += 4;
+  }
+
+  // Lo que comprueba el sistema: la huella SHA-256 se guarda al crear el documento y se exige igual al firmar y al cerrar
+  const vistos = firmantes.map((f) => f.abierto_at).filter(Boolean).sort(), firmas = firmantes.map((f) => f.firmado_at).sort();
+  franja([['Resumen de eventos', c1], ['Estado', c2], ['Fecha y hora', c3]], 60);
+  for (const [ev, est, at] of [['Documento creado', 'Huella digital guardada', e.creado_at], ['Documento enviado', 'Registrado', e.enviado_at],
+    ['Documento visto', 'Registrado', vistos.at(-1)], ['Firma completada', 'Huella digital comprobada', firmas.at(-1)],
+    ['Completado', 'Huella digital comprobada', e.completado_at]] as [string, string, string | null | undefined][]) {
+    m.sitio(14); pon(c1, m.y, w1, ev); pon(c2, m.y, w2, est); m.y = pon(c3, m.y, w3, hora(at));
+  }
+  m.y += 1;
+
+  if (e.sha256) {
+    franja([['Huellas digitales (SHA-256)', c1]], 40);
+    m.y = pon(c1, m.y, AN, `Documento original: ${e.sha256}`);
+    if (e.sha256_firmado) m.y = pon(c1, m.y, AN, `Documento firmado: ${e.sha256_firmado}`);
+    m.y += 1;
+  }
+  // Con avisos, los textos legales van juntos en la hoja siguiente
+  if (avisos.length) { m.nueva(); m.y += 14; }
+  franja([['Firma y registro electrónicos', c1]], 60);
+  m.y = pon(c1, m.y, AN, 'Cada firmante ha leído el documento, ha aceptado su contenido y ha confirmado su firma con un código de un solo uso enviado a su correo. '
+    + 'La firma electrónica tiene efectos jurídicos y es admisible como prueba según el artículo 25.1 del Reglamento (UE) 910/2014 (eIDAS). '
+    + 'Para comprobar que el documento firmado o este certificado son los originales, súbelos en app.synqalia.com/comprobar.html', { il: 11 });
+
+  for (const v of avisos) {
+    m.y -= 4;
+    franja([['Avisos sobre la firma electrónica', c1]]);
+    m.y = pon(c1, m.y, AN, `Empresa: ${v.avisos.empresa}`);
+    m.y = pon(c1, m.y, AN, `Aceptados por: ${v.quienes.join(', ')}`) - 6;
+    for (const s of v.avisos.apartados) {
+      m.sitio(44);
+      m.y = pon(c1, m.y, AN, s.t, { f: m.neg });
+      for (const p of s.p) { m.sitio(partir(ansi(p), m.reg, T, AN).length * 12); m.y = pon(c1, m.y, AN, p, { il: 12 }) - 3; }
+      m.y -= 6;
+    }
+  }
+
+  const total = pdf.getPageCount();
+  primera.drawText(ansi(`Páginas del certificado: ${total}`), { x: c1, y: yCert, size: T, font: m.reg, color: tinta });
+  pdf.getPages().forEach((p, i) => p.drawText(ansi(`${a.numero} · ID ${id} · Emitido por Synqalia Firma${total > 1 ? ` · Página ${i + 1} de ${total}` : ''}`),
+    { x: c1, y: 30, size: 8, font: m.reg, color: gris }));
   return pdf.save();
 }
 

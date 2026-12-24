@@ -7,9 +7,9 @@
    Cada código se casa con su local por local_codigos. Objetivo anual por local y proveedor (compras_objetivos). */
 
 import * as FB from './franq-buscar.js?v=1';
-import * as RL from './red-lista.js?v=20261224fqb';
+import * as RL from './red-lista.js?v=20261224fqc';
 
-import { renderObjetivos, abrirObjetivos } from './compras-objetivos.js?v=20261224fqb';
+import { renderObjetivos, abrirObjetivos, MARCAS } from './compras-objetivos.js?v=20261224fqc';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -19,7 +19,7 @@ const eur = (n) => (n == null || n === '' ? '' : new Intl.NumberFormat('es-ES', 
 const pct = (n) => (n == null || !isFinite(n) ? '' : Math.round(n * 100) + '%');
 export const PROV = { central: 'Central de compras', loreal: "L'Oréal", wella: 'Wella', ghd: 'GHD' };
 /* Marcas que vende cada proveedor (claves de compras_mes.marcas). */
-export const MARCAS = { loreal: { lp: "L'Oréal Professionnel", k: 'Kérastase', rk: 'Redken', su: 'Shu Uemura', cw: 'Color Wow' } };
+export { MARCAS };
 const deMarca = (r, b) => +(r.marcas?.[b]) || 0;
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const MES_EN = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12, ENE: 1, ABR: 4, AGO: 8, DIC: 12 };
@@ -369,13 +369,13 @@ export async function renderCompras(el, sid, ctx) {
 }
 
 /* ---------- lectores ---------- */
-async function xlsxLib() {
+export async function xlsxLib() {
   if (window.XLSX) return window.XLSX;
   await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'vendor/xlsx.full.min.js'; s.onload = ok; s.onerror = () => ko(new Error('No se pudo cargar el lector de Excel')); document.head.appendChild(s); });
   return window.XLSX;
 }
 const filasDe = (XLSX, ws) => XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
-const mesDe = (v) => {
+export const mesDe = (v) => {
   if (v instanceof Date) return ym(v.getFullYear(), v.getMonth() + 1);
   const s = String(v ?? '').trim(); let m;
   if ((m = s.match(/^(\d{4})-(\d{2})/))) return ym(m[1], +m[2]);

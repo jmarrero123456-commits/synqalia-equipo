@@ -6,8 +6,9 @@
    La ficha del local muestra la deuda de ese salón. Quién ve qué lo decide el servidor (RLS). */
 
 import * as FB from './franq-buscar.js?v=1';
-import * as RL from './red-lista.js?v=20261224fqb';
-import * as DS from './deuda-situacion.js?v=20261224fqb';
+import * as RL from './red-lista.js?v=20261224fqc';
+import { clubDeLocal } from './club100.js?v=20261224fqc';
+import * as DS from './deuda-situacion.js?v=20261224fqc';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -378,7 +379,8 @@ export async function fichaDeuda(localId, ctx) {
   const { data, error } = await C.sb.from('deuda_salon').select('*').eq('company_id', EMPRESA()).eq('local_id', localId).order('fecha_corte', { ascending: false }).limit(24);
   if (error) return `<div class="card"><h3>Deuda</h3><p class="sub">${esc(error.message)}</p></div>`;
   const bonos = await DS.bonosDe(C, localId), bono = DS.bonoHtml(C, bonos);
-  if (!data?.length) return `${bono}<div class="card"><h3>Deuda</h3><p class="sub">No hay deuda cargada para este local. Si es una franquicia, revisa que tenga su código de salón (tercero X3 pedido) en Códigos.</p></div>`;
+  const club = await clubDeLocal(C, localId);
+  if (!data?.length) return `${bono}${club}<div class="card"><h3>Deuda</h3><p class="sub">No hay deuda cargada para este local. Si es una franquicia, revisa que tenga su código de salón (tercero X3 pedido) en Códigos.</p></div>`;
   const u = data[0]; const [G, planes] = await Promise.all([gestionLocal(), DS.planesDe(C, localId)]); const g = G[localId];
   u.facturas = DS.sinPlanFirmado(u); // lo pasado a un plan firmado tras el corte ya no es deuda
   const facts = (u.facturas || []).filter((f) => f.vencida || f.no_vencido);
@@ -390,7 +392,7 @@ export async function fichaDeuda(localId, ctx) {
       <div><span>Plan de pagos vencido</span><b>${eur(u.plan_vencido)}</b></div><div><span>Más de 180 días</span><b>${eur(u.mas_180_neta)}</b></div><div><span>No vencido</span><b>${eur(u.no_vencido - u.plan_no_vencido)}</b></div>
       <div><span>En manos de</span><b>${g?.en_manos_de ? `<span class="dd-pill" style="background:${MANOS_COL[g.en_manos_de]}">${esc(g.en_manos_de)}</span>` : '—'}</b>${g?.nota ? `<small class="muted">${esc(g.nota)}</small>` : ''}</div>
     </div>
-    ${u.alerta ? `<div class="lc-note"><span>${esc(u.alerta)}</span></div>` : ''}</div>
+    ${u.alerta ? `<div class="lc-note"><span>${esc(u.alerta)}</span></div>` : ''}${club}</div>
     <div class="card" data-sec="evo"><h3>Evolución por mes</h3><table class="dd-t"><thead><tr><th class="l">Corte</th><th>Vencida</th><th>Royalty</th><th>Producto</th><th>&gt;180 d</th><th>No vencido</th><th>En plan</th><th>Plan vencido</th><th>Total pendiente</th></tr></thead><tbody>
       ${data.map((r) => `<tr><td class="l">${fd(r.fecha_corte)}</td><td class="${+r.deuda_neta > 0 ? 'bad' : ''}">${eur(r.deuda_neta)}</td><td>${eur(r.royalty)}</td><td>${eur(r.producto)}</td><td>${eur(r.mas_180_neta)}</td><td>${eur(r.no_vencido - r.plan_no_vencido)}</td><td>${eur(DS.enPlan(r))}</td><td>${eur(r.plan_vencido)}</td><td>${eur(r.total_pendiente)}</td></tr>`).join('')}
     </tbody></table></div>

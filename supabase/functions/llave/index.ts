@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
     }
     if (b.op === 'alta') {
       const o = await generateRegistrationOptions({
-        rpName: 'Synqalia', rpID: DOMINIO, userName: u.email, userDisplayName: u.nombre, userID: new TextEncoder().encode(u.id),
+        rpName: 'Silaquia', rpID: DOMINIO, userName: u.email, userDisplayName: u.nombre, userID: new TextEncoder().encode(u.id),
         attestationType: 'none', excludeCredentials: conocidas, authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
       });
       await rpc('llave_reto_guardar', { p_user: u.id, p_sesion: sesion, p_tipo: 'alta', p_reto: o.challenge });

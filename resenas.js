@@ -10,13 +10,13 @@
    salones de España sin poder abrirlos (rpc mapa_salones).
    Fase 2 (resenas-gestion.js, función google-gestion): Casos (1-3★: marketing → AM → publicar), Bandeja con respuesta en bloque,
    Ficha (datos, horario, festivos, cambios de Google), Fotos, Publicaciones, Estadísticas, QR y Ajustes. Marketing = google_gestores. */
-import * as GG from './resenas-gestion.js?v=20261223mf';
+import * as GG from './resenas-gestion.js?v=20261224sil';
 import * as IF from './resenas-informe.js?v=20261222a4';
 import * as FB from './franq-buscar.js?v=1';
-import * as MP from './resenas-mapa.js?v=20261224fqb';
-import * as NG from './resenas-negativas.js?v=20261223est';
-import * as VI from './resenas-visibilidad.js?v=2';
-import * as WB from './resenas-web.js?v=1';
+import * as MP from './resenas-mapa.js?v=20261224fqc';
+import * as NG from './resenas-negativas.js?v=20261224sil';
+import * as VI from './resenas-visibilidad.js?v=20261224sil';
+import * as WB from './resenas-web.js?v=20261224sil';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -204,7 +204,7 @@ function bindEnlazar(el, again) {
 function fichaPlaces(f, serie) {
   const rs = f.resenas_places || [];
   C.S.grFicha = { revs: [] };
-  return `<div class="gr-note">Ficha de Google no conectada: Synqalia la lee cada semana como la ve cualquier cliente en Google Maps (nota, número de reseñas y 5 reseñas destacadas). Para ver todas las reseñas, responderlas y contar menciones del equipo hay que conectar la cuenta que administra la ficha.</div>
+  return `<div class="gr-note">Ficha de Google no conectada: Silaquia la lee cada semana como la ve cualquier cliente en Google Maps (nota, número de reseñas y 5 reseñas destacadas). Para ver todas las reseñas, responderlas y contar menciones del equipo hay que conectar la cuenta que administra la ficha.</div>
     <div class="gr-k">
       <div><div class="t">Nota en Google</div><div class="v">${nf(f.nota, 1)} ${estrellas(Math.round(f.nota || 0))}</div><div class="s">${nf(f.total)} reseñas${f.leida_at ? ' · leído ' + fecha(f.leida_at) : ' · pendiente de leer'}</div></div>
       <div><div class="t">Hace un mes</div><div class="v">${serie.length > 1 ? nf(serie[0].nota, 1) : '—'}</div><div class="s">${serie.length > 1 && f.nota != null ? (f.nota - serie[0].nota >= 0 ? '+' : '') + nf(f.nota - serie[0].nota, 2) + ' · ' + (f.total - serie[0].total >= 0 ? '+' : '') + nf(f.total - serie[0].total) + ' reseñas' : 'aún sin histórico'}</div></div>
@@ -418,7 +418,7 @@ async function vSalones(locInfo, enAmbito0, P, gestor, mios) {
     <div class="muted" style="font-size:12.5px;margin:0 0 10px">Los avisos cuentan solo los salones del filtro y las fichas administradas. Nota media ${nf(media, 2)} (${nf(conNota.length)} salones con nota) · <b>${nf(adm.length)}</b> administradas · ${nf(base.filter((r) => r.est === 'lec').length)} solo lectura${falta ? ` · <a href="#" data-gr-falta>${nf(falta)} sin ficha</a>` : ''} · <b>${nf(rows.length)}</b> en la lista</div>
     <div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Salón</th><th class="l">Tipo</th><th class="l">Marca</th><th class="l">Lo lleva</th><th class="l">Ficha</th><th class="l">En Google</th><th>Nota</th><th>Variación 90 días</th><th>Reseñas</th><th>Sin responder</th><th>Casos abiertos</th></tr></thead><tbody>
     ${rows.map((r) => `<tr data-l="${r.id}"><td class="l"><b>${esc(r.nombre)}</b>${r.ciudad ? ` <span class="muted" style="font-size:12px">${esc(r.ciudad)}</span>` : ''}</td><td class="l">${r.tipo === 'propio' ? 'Propio' : 'Franquicia'}</td><td class="l">${esc(r.marca)}</td><td class="l">${esc(r.am)}</td>
-      <td class="l">${r.est === 'con' ? '<span class="gr-tag ok" title="Conectada con permiso de Google: se responde y se cambia la ficha desde Synqalia">Administrada</span>' : r.est === 'lec' ? '<span class="gr-tag" title="Solo nota y 5 reseñas destacadas, leídas de Google Maps">Solo lectura</span>'
+      <td class="l">${r.est === 'con' ? '<span class="gr-tag ok" title="Conectada con permiso de Google: se responde y se cambia la ficha desde Silaquia">Administrada</span>' : r.est === 'lec' ? '<span class="gr-tag" title="Solo nota y 5 reseñas destacadas, leídas de Google Maps">Solo lectura</span>'
         : `<span class="gr-tag ${r.est === 'sin' ? '' : 'warn'}">${ESTADO[r.est]}</span>${isAdmin() ? ' <button class="btn sm ghost" data-gr-conx title="Elegir o buscar su ficha en Conexión">Elegir</button>' : ''}`}</td>
       <td class="l">${r.g === 'CLOSED_PERMANENTLY' ? '<span class="gr-tag bad">Cerrado en Google</span>' : r.g === 'CLOSED_TEMPORARILY' ? '<span class="gr-tag warn">Cerrado temporalmente</span>' : r.g ? 'Abierto' : '—'}</td>
       <td data-v="${r.nota ?? ''}"><b>${nf(r.nota, 1)}</b></td>
@@ -636,7 +636,7 @@ async function vConexion(L) {
   const sinCasar = fichas.filter((f) => !f.local_id).length;
   return `${e.configurado ? '' : '<div class="gr-note">Falta configurar las claves de Google (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET y TOKEN_KEY) en el servidor.</div>'}
     <div class="card" style="margin-bottom:8px"><h3>Cuenta de Google</h3>
-    <p class="sub">Conecta la cuenta de Google que administra las fichas de los salones (la de Google Business Profile). Synqalia solo lee las fichas y publica las respuestas que escribáis aquí.
+    <p class="sub">Conecta la cuenta de Google que administra las fichas de los salones (la de Google Business Profile). Silaquia solo lee las fichas y publica las respuestas que escribáis aquí.
       En la consola de Google Cloud, la dirección de vuelta autorizada debe ser <code>${esc(e.redirect || '')}</code>.</p>
     ${(e.conexiones || []).map((c) => `<div class="gr-row" style="margin:6px 0"><b>${esc(c.email)}</b><span class="muted" style="font-size:12px">conectada por ${esc(c.conectado_por || '')} el ${fecha(c.connected_at)}</span>
       ${c.last_error ? `<span class="gr-tag bad">${esc(c.last_error)}</span>` : '<span class="gr-tag ok">Conectada</span>'}<button class="btn sm ghost" data-gdesc="${esc(c.id)}">Desconectar</button></div>`).join('') || '<div class="empty" style="margin:6px 0">Ninguna cuenta conectada.</div>'}
@@ -645,7 +645,7 @@ async function vConexion(L) {
       <p class="muted" style="font-size:12.5px;margin:6px 0 0">Filtra las listas de abajo. Para enlazar la ficha de un salón también puedes ir a su pestaña Google y pegar el enlace de Google Maps.</p></div>
     ${placesHtml(e, opts)}
     <div class="card"><h3>Fichas conectadas ↔ salones</h3><p class="sub">${fichas.length} fichas${sinCasar ? `, <b>${sinCasar} sin salón</b>` : ''}. Las que se casaron solas por el nombre salen como «automático»: revísalas. Solo se leen las fichas casadas con un salón.</p>
-    <div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Ficha en Google</th><th class="l">Dirección</th><th class="l">Salón de Synqalia</th><th class="l">Casado</th><th>Nota</th><th>Reseñas</th><th class="l">Última lectura</th></tr></thead><tbody>
+    <div class="gr-wrap"><table class="gr-t"><thead><tr><th class="l">Ficha en Google</th><th class="l">Dirección</th><th class="l">Salón de Silaquia</th><th class="l">Casado</th><th>Nota</th><th>Reseñas</th><th class="l">Última lectura</th></tr></thead><tbody>
     ${fichas.map((f) => `<tr><td class="l">${f.maps_uri ? `<a href="${esc(f.maps_uri)}" target="_blank" rel="noopener">${esc(f.titulo || '')}</a>` : esc(f.titulo || '')}</td><td class="l" style="white-space:normal;max-width:280px">${esc(f.direccion || '')}</td>
       <td class="l"><select class="input" data-gcasar="${f.id}" style="min-width:200px"><option value="">— Sin salón —</option>${opts.map((l) => `<option value="${l.id}" ${l.id === f.local_id ? 'selected' : ''}>${esc(l.nombre)}</option>`).join('')}</select></td>
       <td class="l">${!f.local_id ? '' : f.verificado ? '<span class="gr-tag ok">Confirmado</span>' : `<span class="gr-tag warn">Automático</span> <button class="btn sm" data-gok="${f.id}" data-l="${f.local_id}">Confirmar</button>`}</td>
@@ -666,7 +666,7 @@ function placesHtml(e, L) {
     <td class="l">${conf ? `<button class="btn sm" data-gplok="${f.id}" data-p="${esc(f.place_id || '')}">Es correcta</button> ` : ''}<button class="btn sm ghost" data-gpl0="${f.id}" title="El salón no tiene ficha en Google: no se vuelve a buscar ni se lee.">No tiene ficha</button>
       <div class="gr-row" style="margin-top:6px"><input class="input" data-gplq="${f.id}" placeholder="Buscar a mano: nombre y ciudad, o pega el enlace de Google Maps" style="min-width:320px;flex:1"><button class="btn sm" data-gplm="${f.id}">Buscar</button></div></td></tr>`;
   return `<div class="card" style="margin-bottom:8px"><h3>Resto de salones (búsqueda en Google)</h3>
-    <p class="sub">Para los salones sin ficha conectada, Synqalia busca su ficha en Google y lee cada semana (de madrugada) la nota, el número de reseñas y 5 reseñas destacadas (lo que ve cualquiera en Google Maps). Google no deja guardar esos datos más de 30 días.</p>
+    <p class="sub">Para los salones sin ficha conectada, Silaquia busca su ficha en Google y lee cada semana (de madrugada) la nota, el número de reseñas y 5 reseñas destacadas (lo que ve cualquiera en Google Maps). Google no deja guardar esos datos más de 30 días.</p>
     ${e.places_error ? `<div class="gr-note">${esc(e.places_error)}</div>` : e.places_configurado ? '' : '<div class="gr-note">Falta guardar la clave de la Places API (GOOGLE_PLACES_KEY) en el servidor.</div>'}
     <div class="gr-row" style="margin:8px 0"><span class="gr-tag ok">${n('casada')} encontradas</span><span class="gr-tag warn">${n('dudosa')} por elegir</span><span class="gr-tag">${n('sin_resultado')} sin resultado</span><span class="gr-tag">${n('descartada')} sin ficha</span>
       <button class="btn sm" id="gr-plb">Buscar salones pendientes</button><button class="btn sm" id="gr-pll">Leer notas ahora</button></div>
@@ -712,7 +712,7 @@ function bindConexion(el, again0) {
   const con = el.querySelector('#gr-con'); if (con) con.onclick = async () => { try { const { url } = await fn('conectar'); location.href = url; } catch (e) { C.err(e); } };
   const fi = el.querySelector('#gr-fichas'); if (fi) fi.onclick = async () => { fi.disabled = true; fi.textContent = 'Trayendo…'; try { const { r } = await fn('fichas'); C.toast(r.map((x) => `${x.fichas} fichas, ${x.casadas} casadas solas`).join(' · ')); } catch (e) { C.err(e); } again(); };
   const le = el.querySelector('#gr-leer'); if (le) le.onclick = async () => { le.disabled = true; le.textContent = 'Leyendo…'; try { const r = await fn('leer'); C.toast(`${r.fichas} fichas leídas, ${r.resenas} reseñas${r.errores?.length ? ` · ${r.errores.length} con error` : ''}`); } catch (e) { C.err(e); } again(); };
-  el.querySelectorAll('[data-gdesc]').forEach((b) => b.onclick = async () => { if (!(await C.confirmBox('Desconectar Google', 'Synqalia dejará de leer las reseñas hasta que se vuelva a conectar.'))) return; try { await fn('desconectar', { id: b.dataset.gdesc }); } catch (e) { C.err(e); } again(); });
+  el.querySelectorAll('[data-gdesc]').forEach((b) => b.onclick = async () => { if (!(await C.confirmBox('Desconectar Google', 'Silaquia dejará de leer las reseñas hasta que se vuelva a conectar.'))) return; try { await fn('desconectar', { id: b.dataset.gdesc }); } catch (e) { C.err(e); } again(); });
   const casar = async (ficha, local) => { const { error } = await C.sb.rpc('google_ficha_casar', { p_ficha: ficha, p_local: local }); if (error) return C.err(error); again(); };
   el.querySelectorAll('[data-gcasar]').forEach((s) => s.onchange = () => casar(+s.dataset.gcasar, s.value ? +s.value : null));
   el.querySelectorAll('[data-gok]').forEach((b) => b.onclick = (ev) => { ev.stopPropagation(); casar(+b.dataset.gok, +b.dataset.l); });

@@ -5,8 +5,8 @@
    Todo cuelga del local (local_id). Quién ve y escribe lo decide el servidor (local_ve / red_permisos «historial»).
    Fotos por lib/storage (bucket privado «red», enlaces firmados que caducan). */
 import * as FB from './franq-buscar.js?v=1';
-import { redStorage, isRedRef } from './storage.js?v=20261222t';
-import { abrirSeguimiento, editarPreguntas, nota1, colorNota, porBloques } from './seguimiento-form.js?v=20261224fq';
+import { redStorage, isRedRef } from './storage.js?v=20261224sil';
+import { abrirSeguimiento, editarPreguntas, nota1, colorNota, porBloques } from './seguimiento-form.js?v=20261224sil';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -185,11 +185,10 @@ export async function renderSeguimiento(el, sid, ctx) {
   const vis = colsVis(); const COLS_ON = SG_COLS.filter(([k]) => vis.includes(k));
   const hechas = todas.filter((x) => x.rev).length;
   const nuevo = (o) => abrirSeguimiento(C, { locales: vivos, hecho: () => renderSeguimiento(el, sid, C), ...o }).catch((e) => C.err(e));
-  // Debajo del salón, su franquiciado y el código: al pulsar el nombre quedan solo sus salones (Jaime 24/12)
+  // Debajo del salón, su código LC y su franquiciado: al pulsar el nombre quedan solo sus salones (Jaime 24/12)
   const franqHtml = (l) => {
-    if (l.propio) return '';
-    const f = fq.get(l.id), n = f?.nombre || l.franquiciado || ''; if (!n && !f?.codigo) return '';
-    return `<div class="sg-fq">${n ? `<button type="button" data-fq="${esc(n)}" title="Ver todos los salones de ${esc(n)}">${esc(n)}</button>` : ''}${f?.codigo ? `<span title="Código del franquiciado">${esc(f.codigo)}</span>` : ''}</div>`;
+    const n = l.propio ? '' : fq.get(l.id)?.nombre || l.franquiciado || ''; if (!n && !l.dni) return '';
+    return `<div class="sg-fq">${l.dni ? `<span class="lc-dni">${esc(l.dni)}</span>` : ''}${n ? `<button type="button" data-fq="${esc(n)}" title="Ver todos los salones de ${esc(n)}">${esc(n)}</button>` : ''}</div>`;
   };
   const draw = () => {
     const col = SG_COLS.find(([k]) => k === F.orden) || SG_COLS[0]; const get = col[3];

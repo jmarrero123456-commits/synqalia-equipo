@@ -259,7 +259,7 @@
       const rv = document.createElement('button'); rv.className = 'pl-btn'; rv.type = 'button'; rv.textContent = 'Revisar ahora';
       rv.onclick = async () => { rv.disabled = true; rv.textContent = 'Revisando…'; await sincronizar(); };
       const dc = document.createElement('button'); dc.className = 'pl-btn lnk'; dc.type = 'button'; dc.textContent = 'Desconectar';
-      dc.onclick = async () => { if (!confirm('¿Desconectar tu Plaud de Synqalia? Las grabaciones ya traídas se quedan.')) return; await call('desconectar').catch(() => {}); estado = { conectado: false }; paint(); };
+      dc.onclick = async () => { if (!confirm('¿Desconectar tu Plaud de Silaquia? Las grabaciones ya traídas se quedan.')) return; await call('desconectar').catch(() => {}); estado = { conectado: false }; paint(); };
       h.append(rv, dc);
     }
     sec.appendChild(st);

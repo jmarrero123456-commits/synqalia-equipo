@@ -6,8 +6,8 @@
 
 import * as RK from './equipo-ranking.js?v=20261222esp';
 import * as DIA from './equipo-dia.js?v=20261222esp';
-import * as RS from './equipo-resumen.js?v=20261222t';
-import * as CP from './equipo-comparativo.js?v=20261222t';
+import * as RS from './equipo-resumen.js?v=20261224sil';
+import * as CP from './equipo-comparativo.js?v=20261224sil';
 import { calcularSistema } from './comisiones.js?v=6';
 import { prevision, cobraServicios, hastaDeCarga } from './comisiones-mes.js?v=3';
 

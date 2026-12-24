@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Comprueba si un PDF firmado con Synqalia Firma es el original o ha cambiado.">
+<title>Comprobar un documento · Synqalia Firma</title>
+<meta name="theme-color" content="#14202E">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192-r.png">
+<link id="sq-logo-font" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=block">
+<style>
+/* Página pública: dice si un PDF es exactamente el que se firmó. La huella se calcula aquí, en el navegador, y es lo único
+   que se envía (con el ID impreso en el documento) a la función «acuerdos», op «comprobar». El archivo no sale del equipo. */
+:root{--ink:#14202E;--muted:#5B6675;--line:#E2E6EB;--bg:#F6F7F9;--ok:#0F766E;--okd:#0F5F58;--warn:#B45309;--bad:#B4233A}
+*{box-sizing:border-box}
+body{margin:0;font-family:Manrope,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:var(--ink);color:#fff;padding:14px 20px;display:flex;align-items:center;gap:12px}
+main{max-width:640px;margin:0 auto;padding:28px 16px 60px}
+h1{font-size:24px;margin:0 0 6px;line-height:1.25}p{line-height:1.5}.sub{color:var(--muted);font-size:15px;margin:0 0 18px}
+.zona{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;background:#fff;border:2px dashed #AEB7C2;border-radius:12px;padding:32px 20px}
+.zona.sobre{border-color:var(--ok);background:#E6F4F1}.zona p{margin:0;color:var(--muted);font-size:14px}
+.zona input{position:absolute;width:1px;height:1px;opacity:0}
+.zona label{background:var(--ok);color:#fff;font-weight:700;font-size:16px;border-radius:10px;padding:13px 20px;cursor:pointer}
+.zona input:focus-visible+label{outline:3px solid #5fe0cf;outline-offset:2px}
+#res{margin-top:16px}#res:empty{display:none}
+.r{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+.r h2{font-size:19px;margin:0 0 6px}.r p{margin:0 0 10px;font-size:15px}.r p:last-child{margin:0}
+.ok h2{color:var(--okd)}.mal h2{color:var(--bad)}.duda h2{color:var(--warn)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:12px 0 0;font-size:14px}dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
+.pie{color:var(--muted);font-size:13px;margin-top:20px}
+</style>
+<style id="sq-logo-css">
+.sq-logo.sq-logo { display: flex; align-items: center; gap: 6px; text-decoration: none; color: #fff; flex: none; }
+.sq-logo.sq-logo svg.mark { width: 32px; height: 32px; color: #fff; }
+.sq-logo.sq-logo svg.mark .mark-dot { fill: #5fe0cf; }
+.sq-logo.sq-logo span { font: 800 22px/1 "Manrope", system-ui, sans-serif; letter-spacing: -.02em; color: #fff; }
+.sq-logo.sq-logo span b { font-weight: 800; color: #5fe0cf; }
+.sq-logo.sq-logo span b { font-size: inherit; }
+</style>
+</head>
+<body>
+<header><!--logo--><span class="sq-logo" role="img" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></span><!--/logo--></header>
+<main>
+  <h1>Comprobar un documento</h1>
+  <p class="sub">Sube un PDF firmado con Synqalia Firma y te decimos si es el original o si ha cambiado.</p>
+  <div class="zona" id="zona"><input type="file" id="pdf" accept="application/pdf,.pdf"><label for="pdf">Elegir PDF</label><p>o arrástralo aquí</p></div>
+  <div id="res" role="status" aria-live="polite"></div>
+  <p class="pie">Tu archivo no se envía a ningún sitio: tu navegador calcula su huella y solo se comparan esa huella y el ID del documento. Synqalia Firma es un servicio de NEUPAREDIS, S.L.</p>
+</main>
+<script type="module">
+const FN = 'https://bijxbyoahhbvvegvwrlu.supabase.co/functions/v1/acuerdos';
+const KEY = 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fh = (d) => d ? new Date(d).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', dateStyle: 'long', timeStyle: 'short' }) + ' (Madrid)' : '';
+const pinta = (clase, titulo, texto, mas = '') => { $('#res').innerHTML = `<div class="r ${clase}"><h2>${titulo}</h2><p>${texto}</p>${mas}</div>`; };
+
+// El ID que lleva impreso cada página: permite distinguir un documento nuestro cambiado de uno que no es nuestro
+async function idImpreso(bytes) {
+  try {
+    const pdfjs = await import(new URL('vendor/pdfjs/pdf.min.mjs', location.href).href);
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.mjs', location.href).href;
+    const doc = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
+    const txt = (await (await doc.getPage(1)).getTextContent()).items.map((i) => i.str).join('');
+    return (/(?:ID|Identificador) del documento:\s*([0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12})/i.exec(txt) || [])[1] || '';
+  } catch (e) { return ''; }
+}
+
+function resultado(r) {
+  if (r.resultado === 'distinto') return pinta('mal', 'Este archivo no es el original', 'Lleva el identificador de un documento de Synqalia Firma, pero su contenido no es idéntico al que guardamos.',
+    '<p>Puede que alguien lo haya modificado, o que se haya vuelto a guardar, escanear o imprimir en PDF. Prueba con el archivo que llegó adjunto en el correo.</p>');
+  if (r.resultado === 'desconocido') return pinta('duda', 'No reconocemos este archivo', 'No coincide con ningún documento de Synqalia Firma. Si crees que debería, prueba con el archivo que llegó adjunto en el correo.');
+  const parte = (p) => p === 'compania' ? 'Firma de la compañía' : 'Firma del franquiciado';
+  const datos = `<dl><dt>Documento</dt><dd>${esc(r.documento)}</dd>${r.id ? `<dt>ID</dt><dd>${esc(r.id)}</dd>` : ''}${r.firmas.map((f) => `<dt>${parte(f.parte)}</dt><dd>${esc(fh(f.firmado_at))}</dd>`).join('')}</dl>`;
+  const nota = (r.prueba ? '<p><b>Es un documento de prueba, sin validez.</b></p>' : '') + (r.anulado ? '<p><b>Este documento está anulado.</b></p>' : '');
+  if (r.resultado === 'sin_firmas') return pinta('duda', 'Es el original, pero sin firmas', 'Es el documento que se envió a firmar. El firmado es otro archivo, con las firmas puestas.', nota + datos);
+  if (r.resultado === 'certificado') return pinta(r.anulado || r.prueba ? 'duda' : 'ok', 'Es el certificado original', 'El certificado es idéntico al que se guardó al completarse las firmas. No ha cambiado nada. El documento firmado va en otro archivo y se comprueba igual.', nota + datos);
+  pinta(r.anulado || r.prueba ? 'duda' : 'ok', 'Es el original firmado', 'El archivo es idéntico al que se guardó al completarse las firmas. No ha cambiado nada.', nota + datos);
+}
+
+let turno = 0;
+async function comprobar(file) {
+  if (!file) return;
+  const n = ++turno;
+  pinta('', 'Comprobando…', esc(file.name));
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!new TextDecoder('latin1').decode(bytes.subarray(0, 1024)).includes('%PDF-')) return n === turno && pinta('duda', 'Este archivo no es un PDF', 'Elige el PDF que llegó adjunto en el correo.');
+    const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))).map((x) => x.toString(16).padStart(2, '0')).join('');
+    const id = await idImpreso(bytes); // después de la huella: pdf.js se queda con los datos
+    const res = await fetch(FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY }, body: JSON.stringify({ op: 'comprobar', sha256, id }) });
+    if (!res.ok) throw new Error(res.status);
+    const j = await res.json();
+    if (n === turno) resultado(j);
+  } catch (e) { if (n === turno) pinta('duda', 'No se ha podido comprobar', 'Esto no dice nada del documento: ha fallado la consulta. Inténtalo otra vez en unos minutos.'); }
+}
+$('#pdf').onchange = (e) => { comprobar(e.target.files[0]); e.target.value = ''; };
+const z = $('#zona');
+for (const ev of ['dragover', 'drop']) document.addEventListener(ev, (e) => e.preventDefault());
+z.ondragover = () => z.classList.add('sobre'); z.ondragleave = () => z.classList.remove('sobre');
+z.ondrop = (e) => { z.classList.remove('sobre'); comprobar(e.dataTransfer.files[0]); };
+</script>
+</body>
+</html>

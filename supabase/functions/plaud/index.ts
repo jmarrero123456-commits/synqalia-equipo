@@ -89,7 +89,7 @@ async function registrar() {
     body: JSON.stringify({ client_name: "Synqalia", redirect_uris: [REDIRECT], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }),
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.client_id) throw new Error(j.error_description || j.error || `No se ha podido registrar Synqalia en Plaud (${r.status})`);
+  if (!r.ok || !j.client_id) throw new Error(j.error_description || j.error || `No se ha podido registrar Silaquia en Plaud (${r.status})`);
   return String(j.client_id);
 }
 async function guardarTokens(owner: string, t: any, extra: Record<string, unknown> = {}) {
@@ -198,7 +198,7 @@ const unirSegmentos = (segs: any[]) => {
 };
 // ---------- ficha visual de la reunión (como la tarjeta de Plaud), hecha con Claude a partir del resumen de Plaud ----------
 // FICHA_PROMPT_V1 · cambiar aquí la línea de estilo; la web (plaud.js) pinta el JSON con la plantilla fija.
-const FICHA_PROMPT = `Eres el diseñador de las fichas de reunión de Synqalia. A partir del RESUMEN DE PLAUD de una reunión, prepara una ficha visual de una sola pantalla, en la misma línea que las tarjetas de resumen de Plaud: un vistazo con lo importante, ordenado por temas en bloques de colores, cifras destacadas, estados y las tareas por persona.
+const FICHA_PROMPT = `Eres el diseñador de las fichas de reunión de Silaquia. A partir del RESUMEN DE PLAUD de una reunión, prepara una ficha visual de una sola pantalla, en la misma línea que las tarjetas de resumen de Plaud: un vistazo con lo importante, ordenado por temas en bloques de colores, cifras destacadas, estados y las tareas por persona.
 
 REGLAS DE CONTENIDO
 - Usa SOLO lo que dice el resumen. No inventes cifras, nombres, fechas ni conclusiones. Si algo quedó abierto o confuso, dilo así («sin decidir», «por confirmar»).
