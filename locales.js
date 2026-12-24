@@ -301,8 +301,8 @@ export async function renderFicha(el, id, ctx) {
   if (!l.propio && actual?.modelo === 'franquicia') tabs.push(['franquiciado', 'Franquiciado']);
   if (l.propio && (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL))) tabs.push(['cuenta', 'Dashboard']);
   if (isAdmin() || [l.responsable_email, actual?.responsable_email].some((x) => (x || '').toLowerCase() === meL)) tabs.push(['google', 'Google']);
-  // De momento solo la ve el administrador (Jaime, 23/12/2026). Para abrirla a quien lleva el salón: (isAdmin() || llevaLocal)
-  const veCuenta = !l.propio && actual?.modelo === 'franquicia' && isAdmin();
+  // La ven el administrador y quien lleva el salón (Jaime, 24/12/2026); la base de datos lo comprueba con ce_ve()
+  const veCuenta = !l.propio && actual?.modelo === 'franquicia' && (isAdmin() || llevaLocal);
   if (veCuenta) tabs.push(['explota', 'Cuenta de explotación']);
   tabs.push(['historial', 'Historial'], ['expedientes', `Expedientes (${items.length + xima.length})`]);
   if (!l.propio && (puede.has('deuda') || isAdmin())) tabs.push(['deuda', 'Deuda']);
