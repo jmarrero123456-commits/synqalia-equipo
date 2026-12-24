@@ -169,3 +169,18 @@ export function portalStorage(sb) {
     ver(ref, nombre) { return verUrl(ref, nombre); },
   };
 }
+
+/* Plantillas de la hoja de menú de cada marca (Cuenta de explotación). Bucket privado «plantillas», ruta <empresa>/<marca>-<nombre>.
+   Las sube el administrador; se abren y se borran por la función «archivos». */
+export function plantillasStorage(sb) {
+  return {
+    async upload(company, file) {
+      const path = `${safe(String(company))}/${Date.now()}-${safe(file.name)}`;
+      const { error } = await sb.storage.from('plantillas').upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false });
+      if (error) throw error;
+      return 'sq:plantillas/' + path;
+    },
+    async url(ref) { return urlInterna(ref); },
+    async remove(ref) { if (String(ref || '').startsWith('sq:plantillas/')) await borrar(ref); },
+  };
+}
