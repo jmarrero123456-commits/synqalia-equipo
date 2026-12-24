@@ -209,7 +209,8 @@ async function firmaPng() {
 /* ---------- avisos sobre la firma electrónica: el texto que se acepta queda en el certificado ---------- */
 function zonaAvisos() {
   const v = S.avisos?.avisos; if (!v) return '';
-  return `<label class="ck"><input type="checkbox" id="avisos"><span>Acepto los avisos sobre la firma electrónica de ${esc(v.empresa)}</span></label>
+  return (S.avisos.aceptado_at ? `<p class="msg" style="margin:12px 0 0">Ya aceptaste los avisos sobre la firma electrónica de ${esc(v.empresa)} el ${fh(S.avisos.aceptado_at)}</p>`
+    : `<label class="ck"><input type="checkbox" id="avisos"><span>Acepto los avisos sobre la firma electrónica de ${esc(v.empresa)}, para este documento y los siguientes</span></label>`) + `
     <details class="avisos"><summary>Leer los avisos</summary>${v.apartados.map((a) => `<h3>${esc(a.t)}</h3>${a.p.map((p) => `<p>${esc(p)}</p>`).join('')}`).join('')}</details>`;
 }
 const avisosOk = () => !$('#avisos') || $('#avisos').checked;

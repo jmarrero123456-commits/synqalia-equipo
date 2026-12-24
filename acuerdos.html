@@ -895,7 +895,7 @@ async function ver(id) {
 const EVT = {
   propuesto: 'Propuesto', aprobado: 'Aprobado', devuelto: 'Devuelto para cambios', rechazado: 'Rechazado', documento_generado: 'Documento generado',
   enviado_firma: 'Enviado a firmar', enviado: 'Enlace de firma enviado', abierto: 'Abrió el documento', codigo_enviado: 'Código enviado por correo',
-  avisos_aceptados: 'Aceptó los avisos sobre la firma electrónica', codigo_ok: 'Código por correo correcto', codigo_mal: 'Código por correo incorrecto', sms_enviado: 'Código enviado por SMS', sms_ok: 'Código por SMS correcto',
+  avisos_vigentes: 'Tenía aceptados los avisos sobre la firma electrónica', avisos_aceptados: 'Aceptó los avisos sobre la firma electrónica', codigo_ok: 'Código por correo correcto', codigo_mal: 'Código por correo incorrecto', sms_enviado: 'Código enviado por SMS', sms_ok: 'Código por SMS correcto',
   sms_mal: 'Código por SMS incorrecto', firmado: 'Firmó', firma_rechazada: 'No firma', firmado_completo: 'Firmado por todos y enviado a jurídico y financiero',
   recordatorio: 'Recordatorio enviado', texto_editado: 'Texto del documento ajustado', legal_ok: 'Visto bueno de Legal', legal_devuelve: 'Legal lo devuelve para cambios', caducado: 'Caducado sin firmar', anulado: 'Anulado', descargado: 'Descargado', cuota_pagada: 'Cuota pagada', cuota_pendiente: 'Cuota marcada pendiente', datos_actualizados: 'Datos del franquiciado traídos de su ficha', motivo_editado: 'Motivo u objetivos del acuerdo cambiados', prueba_creada: 'Copia de prueba creada', envio_retirado: 'Envío retirado: vuelve a estar listo para enviar', reabierto: 'Vuelve a estar listo para enviar',
 };
@@ -1037,7 +1037,7 @@ async function ajustes() {
       <div style="overflow-x:auto"><table data-nosort><thead><tr><th>Correo</th><th>Nombre completo</th><th>DNI o NIE</th></tr></thead><tbody>
       ${firmanCompania.map((e) => { const x = (pers || []).find((y) => y.email === e) || {}; return `<tr data-per="${esc(e)}"><td>${esc(e)}</td><td><input data-pk="nombre" aria-label="Nombre completo de ${esc(e)}" value="${esc(x.nombre)}" style="min-width:240px"></td><td><input data-pk="documento" aria-label="DNI o NIE de ${esc(e)}" value="${esc(x.documento)}" style="max-width:140px"></td></tr>`; }).join('') || '<tr><td colspan="3">Elige antes quién firma, arriba.</td></tr>'}
       </tbody></table></div><p class="err" id="errp"></p></div>
-    <div class="card"><h2>Avisos legales del certificado de firma</h2><p class="msg" style="margin-top:0">Cada firmante los acepta antes de firmar y salen al final del certificado. Si dejas algo vacío, la empresa será la sociedad del acuerdo y el correo, el de quien lo envía a firmar.</p>
+    <div class="card"><h2>Avisos legales del certificado de firma</h2><p class="msg" style="margin-top:0">Cada firmante los acepta la primera vez que firma, valen para las siguientes y salen al final del certificado. Si dejas algo vacío, la empresa será la sociedad del acuerdo y el correo, el de quien lo envía a firmar.</p>
       <div class="grid">${[['razon_social', 'Empresa que envía', ''], ['email', 'Correo de contacto', 'p. ej. firmas@tuempresa.es'], ['telefono', 'Teléfono', ''], ['direccion', 'Dirección postal', ''], ['coste_papel', 'Coste de la copia en papel', 'vacío: sin coste']]
         .map(([k, n, ph]) => `<label class="f">${n}<input data-av="${k}" placeholder="${ph}" value="${esc(AJ?.avisos?.[k])}"></label>`).join('')}</div>
       <p class="err" id="errv"></p><button class="b ok" id="gav">Guardar los avisos</button></div>
