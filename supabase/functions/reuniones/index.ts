@@ -258,7 +258,7 @@ async function teamsAhora(ctx: Ctx, b: any) {
     start: { dateTime: ini.toISOString().slice(0, 19), timeZone: "UTC" },
     end: { dateTime: fin.toISOString().slice(0, 19), timeZone: "UTC" },
     isOnlineMeeting: true, onlineMeetingProvider: "teamsForBusiness",
-    body: { contentType: "HTML", content: toHtml("Videollamada iniciada desde el chat de Synqalia.") },
+    body: { contentType: "HTML", content: toHtml("Videollamada iniciada desde el chat de Silaquia.") },
     showAs: "busy",
   };
   const e: any = await g(ctx, "/me/events", { method: "POST", body: JSON.stringify(ev) });

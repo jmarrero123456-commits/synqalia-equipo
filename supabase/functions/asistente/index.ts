@@ -172,8 +172,8 @@ const TOOLS_VOZ = [
   },
   {
     name: 'asignar_tarea',
-    description: 'Encarga una tarea a otra persona que usa Synqalia (le aparece en su lista y a él en «Esperando a otros»). La app se lo lee y solo la envía con su «sí».',
-    input_schema: { type: 'object', properties: { titulo: { type: 'string', description: 'Lo que tiene que hacer esa persona.' }, email: { type: 'string', description: 'Email de buscar_persona (debe usar Synqalia).' }, nombre: { type: 'string' }, vence: { type: 'string', description: 'YYYY-MM-DD' }, prioridad: { type: 'string', enum: ['Mega', 'Alta', 'Media', 'Baja'] } }, required: ['titulo', 'email'] },
+    description: 'Encarga una tarea a otra persona que usa Silaquia (le aparece en su lista y a él en «Esperando a otros»). La app se lo lee y solo la envía con su «sí».',
+    input_schema: { type: 'object', properties: { titulo: { type: 'string', description: 'Lo que tiene que hacer esa persona.' }, email: { type: 'string', description: 'Email de buscar_persona (debe usar Silaquia).' }, nombre: { type: 'string' }, vence: { type: 'string', description: 'YYYY-MM-DD' }, prioridad: { type: 'string', enum: ['Mega', 'Alta', 'Media', 'Baja'] } }, required: ['titulo', 'email'] },
   },
   {
     name: 'cambiar_tarea',
@@ -192,8 +192,8 @@ const TOOLS_VOZ = [
   },
   {
     name: 'mandar_mensaje',
-    description: 'Prepara un mensaje directo por el chat de Synqalia a otra persona que usa Synqalia. La app se lo lee y solo lo envía con su «sí».',
-    input_schema: { type: 'object', properties: { email: { type: 'string', description: 'Email de buscar_persona (debe usar Synqalia).' }, nombre: { type: 'string' }, texto: { type: 'string', description: 'El mensaje tal cual se enviará, en primera persona y en su tono.' } }, required: ['email', 'texto'] },
+    description: 'Prepara un mensaje directo por el chat de Silaquia a otra persona que usa Silaquia. La app se lo lee y solo lo envía con su «sí».',
+    input_schema: { type: 'object', properties: { email: { type: 'string', description: 'Email de buscar_persona (debe usar Silaquia).' }, nombre: { type: 'string' }, texto: { type: 'string', description: 'El mensaje tal cual se enviará, en primera persona y en su tono.' } }, required: ['email', 'texto'] },
   },
 ];
 
@@ -245,10 +245,10 @@ Apuntar y gestionar (se hace al momento; después di solo «Apuntado» o «Hecho
 - Puedes hacer varias cosas de una vez si te dicta varias.
 
 Lo que ven otras personas (la app se lo lee y solo lo hace con su «sí»; tras llamar a la herramienta responde solo «Preparado.»):
-- Encargar una tarea a alguien → asignar_tarea (solo a personas que usan Synqalia; si no la usa, ofrece crearla como tarea suya «con» esa persona).
+- Encargar una tarea a alguien → asignar_tarea (solo a personas que usan Silaquia; si no la usa, ofrece crearla como tarea suya «con» esa persona).
 - Contestar un correo → responder_correo con el id del correo y el texto completo en su estilo, sin firma.
 - Aceptar, rechazar o dejar en provisional una convocatoria → responder_convocatoria con los datos exactos de SUS DATOS.
-- Mensaje a alguien del equipo → mandar_mensaje (chat de Synqalia; solo personas que usan Synqalia).
+- Mensaje a alguien del equipo → mandar_mensaje (chat de Silaquia; solo personas que usan Silaquia).
 - Solo puede haber una cosa esperando su «sí» a la vez.
 
 Correo:
@@ -417,7 +417,7 @@ Deno.serve(async (req) => {
       const avisos: string[] = [];
       if (cuenta !== 'gmail' && (await outlookOn())) fuentes.push(fnCall('buzon', { op: 'lista', carpeta: 'inbox', ...extra }).then((j) => (j.items || []).map((m: any) => ({ ...m, _c: 'outlook', _cm: 'Outlook' }))).catch((e) => { avisos.push('Outlook: ' + e.message); return []; }));
       if (cuenta !== 'outlook') for (const a of await gmailCuentas()) fuentes.push(fnCall('gmail', { op: 'lista', carpeta: `g~${a.id}~INBOX`, ...extra }).then((j) => (j.items || []).map((m: any) => ({ ...m, _c: 'gmail', _cr: a.ref, _cm: a.email }))).catch((e) => { avisos.push('Gmail ' + a.email + ': ' + e.message); return []; }));
-      if (!fuentes.length) return cuenta === 'gmail' ? 'No tiene ninguna cuenta de Gmail conectada a Synqalia.' : cuenta === 'outlook' ? 'No tiene Outlook (Microsoft 365) conectado a Synqalia.' : 'No tiene ninguna cuenta de correo conectada a Synqalia (Correo › Conectar).';
+      if (!fuentes.length) return cuenta === 'gmail' ? 'No tiene ninguna cuenta de Gmail conectada a Silaquia.' : cuenta === 'outlook' ? 'No tiene Outlook (Microsoft 365) conectado a Silaquia.' : 'No tiene ninguna cuenta de correo conectada a Silaquia (Correo › Conectar).';
       let items = (await Promise.all(fuentes)).flat().filter((m: any) => m && !m.borrador && !m.mio);
       if (input.solo_no_leidos) items = items.filter((m: any) => !m.leido);
       items.sort((a: any, b: any) => String(b.fecha).localeCompare(String(a.fecha)));
@@ -586,7 +586,7 @@ Deno.serve(async (req) => {
     }
     if (name === 'asignar_tarea') {
       const em = String(input.email || '').toLowerCase().trim(); const mm = EMAIL_RE.test(em) ? await esMiembro(em) : null;
-      if (!mm) return 'Esa persona no usa Synqalia: no se le puede asignar. Ofrece crearla como tarea suya con esa persona.';
+      if (!mm) return 'Esa persona no usa Silaquia: no se le puede asignar. Ofrece crearla como tarea suya con esa persona.';
       const titulo = String(input.titulo || '').trim().slice(0, 200); if (!titulo) return 'Falta el título.';
       propuesta = { tipo: 'asignar', titulo, para: { email: em, nombre: String(mm.name || input.nombre || em) }, vence: fechaOk(input.vence), prioridad: prio(input.prioridad) };
       return 'Preparado. La app se lo lee y espera su «sí». Responde solo «Preparado.»';
@@ -609,7 +609,7 @@ Deno.serve(async (req) => {
     }
     if (name === 'mandar_mensaje') {
       const em = String(input.email || '').toLowerCase().trim(); const mm = EMAIL_RE.test(em) ? await esMiembro(em) : null;
-      if (!mm) return 'Esa persona no usa Synqalia: no se le puede mandar un mensaje por aquí.';
+      if (!mm) return 'Esa persona no usa Silaquia: no se le puede mandar un mensaje por aquí.';
       const texto = String(input.texto || '').trim().slice(0, 2000); if (!texto) return 'Falta el mensaje.';
       propuesta = { tipo: 'mensaje', para: { email: em, nombre: String(mm.name || input.nombre || em) }, texto };
       return 'Preparado. La app se lo lee y espera su «sí». Responde solo «Preparado.»';
@@ -712,7 +712,7 @@ Deno.serve(async (req) => {
       const i = tu.input || {};
       let res: string;
       try {
-        const paso = tu.name === 'buscar' ? 'Buscando en Synqalia: ' + [arr(i.terminos).join(', '), i.persona, i.desde && ('desde ' + i.desde)].filter(Boolean).join(' · ')
+        const paso = tu.name === 'buscar' ? 'Buscando en Silaquia: ' + [arr(i.terminos).join(', '), i.persona, i.desde && ('desde ' + i.desde)].filter(Boolean).join(' · ')
           : tu.name === 'leer' ? 'Leyendo ' + (vistos.get(i.col + ':' + i.id)?.titulo || i.col)
           : tu.name === 'buscar_persona' ? 'Buscando a ' + i.nombre
           : tu.name === 'ver_bandeja' ? 'Mirando la bandeja' + (i.buscar ? ' · ' + i.buscar : '') : tu.name === 'leer_correo_bandeja' ? 'Leyendo ' + (bandeja.get(i.ref)?.asunto || 'un correo') : tu.name === 'mis_peticiones' ? 'Repasando tus peticiones'

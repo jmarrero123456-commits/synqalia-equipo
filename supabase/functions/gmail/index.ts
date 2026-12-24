@@ -563,7 +563,7 @@ Deno.serve(async (req) => {
   const user = await userFrom(req);
   if (!user) return json({ error: "Inicia sesión" }, 401);
   const { data: member } = await db.from("members").select("email").eq("email", (user.email || "").toLowerCase()).maybeSingle();
-  if (!member) return json({ error: "No eres miembro de Synqalia" }, 403);
+  if (!member) return json({ error: "No eres miembro de Silaquia" }, 403);
   try {
     if (body.op === "cuentas") return json(await cuentas(user.id));
     if (body.op === "conectar") return json(await conectar(user.id, body));
