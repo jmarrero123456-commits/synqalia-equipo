@@ -14,7 +14,8 @@ import { env } from '../_shared/env.ts';
 import { enviarCorreo, escHtml } from '../_shared/correo-graph.ts';
 import { proveedorSms, smsDisponible } from '../_shared/sms.ts';
 import { almacenAcuerdos, sha256Hex } from '../_shared/acuerdos/storage.ts';
-import { documento, textoResuelto, conEvidencias, conFirmas, eur, fecha, fechaHora, type Acuerdo, type Sobre, type Sello } from '../_shared/acuerdos/pdf.ts';
+import { avisosDe, type Avisos } from '../_shared/acuerdos/avisos.ts';
+import { documento, textoResuelto, certificado, conFirmas, paginasDe, eur, fecha, fechaHora, type Acuerdo, type Sobre, type Sello } from '../_shared/acuerdos/pdf.ts';
 
 const APP = env('APP_URL') || 'https://app.synqalia.com';
 const cors = {
@@ -59,6 +60,13 @@ async function cargar(id: number) {
 // Sociedad del grupo con la que se firma (datos.franquiciador): sus datos sustituyen a los generales de Ajustes
 // Firmante: el del tipo de acuerdo (Ajustes › Quién firma), que firma por todas las sociedades; si no hay, el de la sociedad o el general
 async function companiaDe(company: string, datos: any, general: any, firm?: any) {
+  const c = await companiaBase(company, datos, general, firm);
+  if (!c.firmante_email) return c;
+  // Nombre completo y documento de quien firma por la compañía, si están guardados (Jaime 24/12)
+  const { data: p } = await db().from('firma_personas').select('nombre,documento').eq('company_id', company).eq('email', String(c.firmante_email).toLowerCase()).maybeSingle();
+  return p ? { ...c, firmante: p.nombre || c.firmante, firmante_doc: p.documento || '' } : c;
+}
+async function companiaBase(company: string, datos: any, general: any, firm?: any) {
   const base = general || {};
   const porTipo = firm?.nombre ? { firmante: firm.nombre, firmante_email: firm.email || '', firmante_cargo: firm.cargo || '' } : {};
   const cod = datos?.franquiciador;
@@ -226,40 +234,60 @@ async function cerrar(id: number, company: string) {
   const { data: fs } = await db().from('acuerdo_firmantes').select('*').eq('acuerdo_id', id).order('orden');
   if (!fs?.length || fs.some((f: any) => f.estado !== 'firmado')) return;
   const { data: pl } = await db().from('acuerdo_plantillas').select('titulo').eq('id', a.plantilla_id).single();
-  let ref = a.firmado_ref, bytes: Uint8Array, shaFinal = a.firmado_sha256;
+  // Dos archivos: el documento con las firmas puestas y su certificado. Los cerrados antes del 24/12/2026 llevan el certificado dentro.
+  let ref = a.firmado_ref, bytes: Uint8Array, shaFinal = a.firmado_sha256, cert: Uint8Array | null = null, shaCert = a.certificado_sha256;
   if (!ref) {
     const original = await almacenAcuerdos.leer(a.pdf_ref);
     if (await sha256Hex(original) !== a.pdf_sha256) throw new Error('el documento guardado no coincide con su huella');
-    const { data: evs } = await db().from('acuerdo_eventos').select('tipo,hash,firmante_id,at').eq('acuerdo_id', id).order('id');
+    const { data: evs } = await db().from('acuerdo_eventos').select('tipo,hash,firmante_id,at,detalle').eq('acuerdo_id', id).order('id');
     const autor = await enviadoPor(id), cuando = (tipo: string) => (evs || []).filter((e: any) => e.tipo === tipo).at(-1)?.at;
     const { data: quien } = autor ? await db().from('members').select('name').ilike('email', autor).maybeSingle() : { data: null };
     // Los mismos que van en copia del correo final
     const enCopia = copiasDe(a, fs, autor);
     const { data: nombres } = enCopia.length ? await db().from('members').select('name,email').in('email', enCopia) : { data: [] };
-    bytes = await conEvidencias(original, { numero: a.numero, titulo: pl!.titulo, sobre: a.firma_cajas,
-      envio: { autor: quien?.name || undefined, email: autor || undefined, creado_at: cuando('documento_generado'), enviado_at: cuando('enviado_firma'), completado_at: new Date().toISOString(), sha256: a.pdf_sha256,
+    const sellos = sellosDe(fs, evs || []);
+    bytes = await conFirmas(original, a.firma_cajas?.cajas || [], sellos);
+    shaFinal = await sha256Hex(bytes);
+    // Avisos que aceptó cada firmante, con el texto exacto que vio
+    const acepto = (f: any) => (evs || []).filter((e: any) => e.tipo === 'avisos_aceptados' && e.firmante_id === f.id).at(-1);
+    const textos = new Map<string, { avisos: Avisos; quienes: string[]; at: string }>();
+    for (const f of fs) {
+      const e: any = acepto(f); if (!e?.detalle?.avisos) continue;
+      const v = textos.get(e.detalle.sha256) || { avisos: e.detalle.avisos, quienes: [], at: e.at };
+      v.quienes.push(f.nombre); textos.set(e.detalle.sha256, v);
+    }
+    cert = await certificado({ numero: a.numero, titulo: pl!.titulo, sobre: a.firma_cajas,
+      envio: { autor: quien?.name || undefined, email: autor || undefined, creado_at: cuando('documento_generado'), enviado_at: cuando('enviado_firma'), completado_at: new Date().toISOString(),
+        paginas: await paginasDe(original), sha256: a.pdf_sha256, sha256_firmado: shaFinal,
         copias: enCopia.map((x) => ({ email: x, nombre: (nombres || []).find((n: any) => String(n.email).toLowerCase() === x)?.name || undefined })) } },
-      fs.map((f: any) => ({ nombre: f.nombre, email: f.email, parte: f.parte, enviado_at: f.enviado_at, abierto_at: f.abierto_at, firmado_at: f.firmado_at, ip: f.ip, sms: !!f.sms_ok_at,
-        codigo_at: (evs || []).filter((e: any) => e.tipo === 'codigo_ok' && e.firmante_id === f.id).at(-1)?.at,
+      fs.map((f: any) => { const e: any = acepto(f); return { nombre: f.nombre, email: f.email, parte: f.parte, enviado_at: f.enviado_at, abierto_at: f.abierto_at, firmado_at: f.firmado_at, ip: f.ip, sms: !!f.sms_ok_at,
+        codigo_at: (evs || []).filter((x: any) => x.tipo === 'codigo_ok' && x.firmante_id === f.id).at(-1)?.at,
+        avisos: e ? { at: e.at, id: String(e.hash || '').slice(0, 16).toUpperCase() } : null,
         movil: /Mobi|Android|iPhone/i.test(f.user_agent || ''),
-        firma: f.firma_tipo === 'dibujo' ? 'dibujada' : f.firma_tipo === 'estilo' ? 'estilo elegido' : undefined })), sellosDe(fs, evs || []));
-    const sha = shaFinal = await sha256Hex(bytes);
+        firma: f.firma_tipo === 'dibujo' ? 'dibujada' : f.firma_tipo === 'estilo' ? 'estilo elegido' : undefined }; }), sellos, [...textos.values()]);
+    shaCert = await sha256Hex(cert);
+    const refCert = await almacenAcuerdos.guardar(a.company_id, a.id, 'certificado', cert);
     ref = await almacenAcuerdos.guardar(a.company_id, a.id, 'firmado', bytes);
-    await db().from('acuerdos').update({ firmado_ref: ref, firmado_sha256: sha, firmado_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', id);
+    const { error: eg } = await db().from('acuerdos').update({ firmado_ref: ref, firmado_sha256: shaFinal, certificado_ref: refCert, certificado_sha256: shaCert,
+      firmado_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', id);
+    if (eg) throw new Error('acuerdo: ' + eg.message);
   } else {
     bytes = await almacenAcuerdos.leer(ref);
     if (shaFinal && await sha256Hex(bytes) !== shaFinal) throw new Error('el documento firmado no coincide con su huella');
+    if (a.certificado_ref) {
+      cert = await almacenAcuerdos.leer(a.certificado_ref);
+      if (await sha256Hex(cert) !== shaCert) throw new Error('el certificado no coincide con su huella');
+    }
   }
-  const nombre = `${a.numero} firmado.pdf`;
   const doc = `${TIPO[a.tipo as keyof typeof TIPO]} ${a.numero}`;
   const resumen = `<p><b>${escHtml(doc)}</b> · ${escHtml(a.franquiciado?.sociedad || '')}${a.local_nombre ? ' · ' + escHtml(a.local_nombre) : ''}${a.importe ? ' · ' + escHtml(eur(a.importe)) : ''}</p>
     <p>Firmado por: ${fs.map((f: any) => `${escHtml(f.nombre)} (${fechaHora(f.firmado_at)})`).join(', ')}.</p>`;
-  const adj = [{ nombre, tipo: 'application/pdf', bytes }];
+  const adj = [{ nombre: `${a.numero} firmado.pdf`, tipo: 'application/pdf', bytes }, ...(cert ? [{ nombre: `${a.numero} certificado de firma.pdf`, tipo: 'application/pdf', bytes: cert }] : [])];
   const rems = await remitentesDe(a, aj);
   // 1) Firmantes, con copia a quien lo envió a firmar y a quien lo pidió (el AM lo recibe firmado en su correo)
   const copia = copiasDe(a, fs, await enviadoPor(a.id));
   await mandar(rems, { como: buzonDe(aj), para: fs.map((f: any) => f.email), cc: copia, asunto: `Firmado: ${doc}`, adjuntos: adj,
-    html: marco('Documento firmado por todas las partes', resumen + '<p>Te adjuntamos el documento firmado con su hoja de evidencias. Guárdalo para tus registros.</p>') });
+    html: marco('Documento firmado por todas las partes', resumen + '<p>Te adjuntamos el documento firmado y su certificado de firma. Guarda los dos archivos.</p>') });
   // 2) Jurídico y financiero, para su conocimiento
   // Copia de prueba: el firmado solo va a quienes firman
   // Jurídico y financiero: los elegidos al enviar este acuerdo; si no se eligieron, los de Ajustes (Jaime 23/12)
@@ -272,17 +300,17 @@ async function cerrar(id: number, company: string) {
     const jur = [...new Set((dest.juridico || []).map((x: string) => x.toLowerCase()))];
     const fin = [...new Set((dest.financiero || []).map((x: string) => x.toLowerCase()))];
     if (jur.length) await mandar(rems, { como: buzonDe(aj), para: jur, asunto: `Nuevo acuerdo: ${doc} firmado`, adjuntos: adj,
-      html: marco('Nuevo acuerdo firmado', resumen + '<p>El franquiciado autoriza a la compañía a gestionar su ficha de Google. Se adjunta el documento firmado con su hoja de evidencias para archivarlo.</p>' + enlace) });
+      html: marco('Nuevo acuerdo firmado', resumen + '<p>El franquiciado autoriza a la compañía a gestionar su ficha de Google. Se adjuntan el documento firmado y su certificado de firma para archivarlos.</p>' + enlace) });
     if (fin.length) await mandar(rems, { como: buzonDe(aj), para: fin, asunto: `Alta de giro mensual: ${doc}`, adjuntos: adj,
       html: marco('Nuevo giro bancario', resumen + `<p>Hay que dar de alta un recibo mensual de <b>${escHtml(eur(+d.cuota_mes || 0))} más IVA</b>, desde el ${escHtml(fecha(d.inicio))}, con cargo el día ${escHtml(String(d.dia_pago || 15))} de cada mes, como concepto separado en factura («Gestión de la ficha de Google»). El IBAN y los datos de la sociedad están en el documento adjunto.</p>` + enlace) });
   } else if (internos.length) {
     await mandar(rems, { como: buzonDe(aj), para: internos, asunto: `Para vuestro conocimiento: ${doc} firmado`, adjuntos: adj,
       html: marco('Acuerdo firmado', resumen + (a.tipo === 'renovacion'
         ? `<p>Contrato de franquicia renovado: ${escHtml(String(a.datos?.duracion || ''))} años desde el ${escHtml(fecha(a.datos?.inicio))}, royalty ${escHtml(String(a.datos?.royalty ?? ''))} %${a.datos?.bonif_pct ? `, bonificación del ${escHtml(String(a.datos.bonif_pct))} %${a.datos.bonif_hasta ? ' hasta el ' + escHtml(fecha(a.datos.bonif_hasta)) : ''}` : ''}.${+a.importe > 0 ? ` <b>Financiero: hay que facturar la cuota de renovación de ${escHtml(eur(+a.importe))} más IVA.</b>` : ''} La ficha del salón ya tiene las fechas nuevas.</p>`
-        : '') + `<p>Se adjunta el documento firmado con su hoja de evidencias. También está en Synqalia: <a href="${APP}/acuerdos.html?id=${a.id}">abrir el acuerdo</a>.</p>`) });
+        : '') + `<p>Se adjuntan el documento firmado y su certificado de firma. También está en Synqalia: <a href="${APP}/acuerdos.html?id=${a.id}">abrir el acuerdo</a>.</p>`) });
   }
   await db().from('acuerdos').update({ estado: 'firmado', enviado_a: internos, updated_at: new Date().toISOString() }).eq('id', id);
-  await evento(id, 'firmado_completo', { actor: 'synqalia', detalle: { enviado_a: internos, sha256: shaFinal } });
+  await evento(id, 'firmado_completo', { actor: 'synqalia', detalle: { enviado_a: internos, sha256: shaFinal, sha256_certificado: shaCert || undefined } });
   if (!a.datos?.prueba) await db().rpc('acuerdo_tras_firma', { p_id: id });
 }
 
@@ -354,14 +382,23 @@ async function comprobar(b: any) {
   const sha = String(b.sha256 || '').toLowerCase(), id = String(b.id || '').toUpperCase();
   if (!/^[0-9a-f]{64}$/.test(sha)) return json({ error: 'huella_no_valida' }, 400);
   const por = async (k: string, v: string) => (await db().from('acuerdos').select('id,numero,tipo,estado,firmado_at,firma_cajas,datos').eq(k, v).limit(1).maybeSingle()).data;
-  const final = await por('firmado_sha256', sha), a = final || await por('pdf_sha256', sha);
+  const final = await por('firmado_sha256', sha), cert = final ? null : await por('certificado_sha256', sha), a = final || cert || await por('pdf_sha256', sha);
   if (!a) {
     const conocido = /^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/.test(id) && await por('firma_cajas->>id', id);
     return json({ resultado: conocido ? 'distinto' : 'desconocido' });
   }
   const { data: fs } = await db().from('acuerdo_firmantes').select('parte,firmado_at').eq('acuerdo_id', a.id).not('firmado_at', 'is', null).order('orden');
-  return json({ resultado: final ? 'firmado' : 'sin_firmas', documento: `${TIPO[a.tipo as keyof typeof TIPO]} ${a.numero}`, id: a.firma_cajas?.id || null,
-    anulado: a.estado === 'anulado', prueba: !!a.datos?.prueba, firmado_at: final ? a.firmado_at : null, firmas: final ? (fs || []) : [] });
+  return json({ resultado: final ? 'firmado' : cert ? 'certificado' : 'sin_firmas', documento: `${TIPO[a.tipo as keyof typeof TIPO]} ${a.numero}`, id: a.firma_cajas?.id || null,
+    anulado: a.estado === 'anulado', prueba: !!a.datos?.prueba, firmado_at: final || cert ? a.firmado_at : null, firmas: final || cert ? (fs || []) : [] });
+}
+
+// Avisos que tiene que aceptar quien firma: los datos de Ajustes y, si faltan, la sociedad del acuerdo y quien lo envió
+async function avisosPara(a: any): Promise<{ avisos: Avisos; sha256: string } | null> {
+  const { aj } = await cargar(a.id);
+  const cfg = (aj as any).avisos || {};
+  const c = cfg.razon_social ? null : await companiaBase(a.company_id, a.datos, aj.compania);
+  const avisos = avisosDe(cfg, { empresa: c?.nombre, email: cfg.email ? '' : (await enviadoPor(a.id)) || a.propuesto_por });
+  return avisos && { avisos, sha256: await sha256Hex(JSON.stringify(avisos)) };
 }
 
 async function publica(req: Request, b: any) {
@@ -387,6 +424,8 @@ async function publica(req: Request, b: any) {
       importe: a.importe, estado_acuerdo: a.estado, firmante: { nombre: f.nombre, email: f.email, estado: f.estado, parte: f.parte,
         movil: f.movil ? '•••• ' + String(f.movil).replace(/\D/g, '').slice(-4) : null, codigo_ok: !!f.otp_ok_at, sms_ok: !!f.sms_ok_at },
       reforzada, sms_disponible: smsDisponible(), firmantes: fs, pdf: ref ? await almacenAcuerdos.enlace(ref, 900) : null, sha256: a.pdf_sha256,
+      certificado: a.estado === 'firmado' && a.certificado_ref ? await almacenAcuerdos.enlace(a.certificado_ref, 900) : null,
+      avisos: abierta && f.estado !== 'firmado' ? await avisosPara(a) : null,
     });
   }
   if (b.op === 'vista') return (await vista(a)) || json({ error: 'sin_firmas' }, 404);
@@ -435,6 +474,9 @@ async function publica(req: Request, b: any) {
     if (!f.otp_ok_at || Date.now() - new Date(f.otp_ok_at).getTime() > 30 * 6e4) return json({ error: 'falta_codigo' }, 400);
     if (reforzada && (!f.sms_ok_at || Date.now() - new Date(f.sms_ok_at).getTime() > 30 * 6e4)) return json({ error: 'falta_sms' }, 400);
     if (b.sha256 && b.sha256 !== a.pdf_sha256) return json({ error: 'documento_cambiado' }, 409);
+    // Avisos sobre la firma electrónica: se aceptan con el texto que se está enseñando, no con uno anterior
+    const av = await avisosPara(a);
+    if (av && b.avisos_sha256 !== av.sha256) return json({ error: b.avisos_sha256 ? 'avisos_cambiados' : 'falta_avisos' }, 409);
     // Firma adoptada (estilo o dibujada). Si no llega (página antigua en caché), el sello lleva el nombre escrito.
     const tipoFirma = b.firma ? (b.firma.tipo === 'dibujo' ? 'dibujo' : 'estilo') : null;
     const png = b.firma ? dePng(b.firma.img) : null;
@@ -445,6 +487,7 @@ async function publica(req: Request, b: any) {
     const ahora = new Date().toISOString();
     await db().from('acuerdo_firmantes').update({ estado: 'firmado', firmado_at: ahora, ip, user_agent: ua?.slice(0, 300),
       firma_img: png ? String(b.firma.img) : null, firma_tipo: tipoFirma }).eq('id', f.id);
+    if (av) await evento(a.id, 'avisos_aceptados', { firmante: f.id, ip, ua, detalle: av });
     await evento(a.id, 'firmado', { firmante: f.id, ip, ua, detalle: { sha256: a.pdf_sha256, acepto: true, nivel: a.nivel_firma, email: f.email, via: sesion ? 'sesion' : 'enlace',
       firma: png ? { tipo: tipoFirma, estilo: tipoFirma === 'estilo' ? String(b.firma?.estilo || '').slice(0, 40) : undefined, sha256: await sha256Hex(png) } : null } });
     await encolar(a.company_id, 'acuerdos.enviar', { acuerdo_id: a.id });
@@ -492,9 +535,9 @@ async function interna(req: Request, b: any) {
     const a0 = await puedeVer(+b.id); if (!a0) return json({ error: 'no_autorizado' }, 403);
     // Jaime 23/12: el área manager ve el borrador antes de pedir aprobación y el documento final para enviarlo al franquiciado
     const { a } = await cargar(+b.id);
-    const ref = b.cual === 'firmado' ? a.firmado_ref : a.pdf_ref;
+    const ref = b.cual === 'firmado' ? a.firmado_ref : b.cual === 'certificado' ? a.certificado_ref : a.pdf_ref;
     if (!ref) return json({ error: 'sin_documento' }, 404);
-    const url = await almacenAcuerdos.enlace(ref, 600, b.descargar ? `${a.numero}${b.cual === 'firmado' ? ' firmado' : ''}.pdf` : undefined);
+    const url = await almacenAcuerdos.enlace(ref, 600, b.descargar ? `${a.numero}${b.cual === 'firmado' ? ' firmado' : b.cual === 'certificado' ? ' certificado de firma' : ''}.pdf` : undefined);
     await evento(a.id, 'descargado', { actor: u.email, detalle: { cual: b.cual || 'documento' } });
     return json({ url });
   }

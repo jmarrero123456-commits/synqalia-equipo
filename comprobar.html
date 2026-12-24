@@ -62,7 +62,7 @@ async function idImpreso(bytes) {
     pdfjs.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.mjs', location.href).href;
     const doc = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
     const txt = (await (await doc.getPage(1)).getTextContent()).items.map((i) => i.str).join('');
-    return (/ID del documento:\s*([0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12})/i.exec(txt) || [])[1] || '';
+    return (/(?:ID|Identificador) del documento:\s*([0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12})/i.exec(txt) || [])[1] || '';
   } catch (e) { return ''; }
 }
 
@@ -73,7 +73,8 @@ function resultado(r) {
   const parte = (p) => p === 'compania' ? 'Firma de la compañía' : 'Firma del franquiciado';
   const datos = `<dl><dt>Documento</dt><dd>${esc(r.documento)}</dd>${r.id ? `<dt>ID</dt><dd>${esc(r.id)}</dd>` : ''}${r.firmas.map((f) => `<dt>${parte(f.parte)}</dt><dd>${esc(fh(f.firmado_at))}</dd>`).join('')}</dl>`;
   const nota = (r.prueba ? '<p><b>Es un documento de prueba, sin validez.</b></p>' : '') + (r.anulado ? '<p><b>Este documento está anulado.</b></p>' : '');
-  if (r.resultado === 'sin_firmas') return pinta('duda', 'Es el original, pero sin firmas', 'Es el documento que se envió a firmar. El firmado es otro archivo, con el certificado de firma al final.', nota + datos);
+  if (r.resultado === 'sin_firmas') return pinta('duda', 'Es el original, pero sin firmas', 'Es el documento que se envió a firmar. El firmado es otro archivo, con las firmas puestas.', nota + datos);
+  if (r.resultado === 'certificado') return pinta(r.anulado || r.prueba ? 'duda' : 'ok', 'Es el certificado original', 'El certificado es idéntico al que se guardó al completarse las firmas. No ha cambiado nada. El documento firmado va en otro archivo y se comprueba igual.', nota + datos);
   pinta(r.anulado || r.prueba ? 'duda' : 'ok', 'Es el original firmado', 'El archivo es idéntico al que se guardó al completarse las firmas. No ha cambiado nada.', nota + datos);
 }
 
