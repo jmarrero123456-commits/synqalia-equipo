@@ -110,7 +110,8 @@ export function sideButtons(sid, cur, ctx) {
 }
 // Las cargas van al final de todo el menú (después de Maestro de salones), solo para Jaime,
 // en Red y en Salones propios.
-export function cargasButtons(sid, cur) {
+export function cargasButtons(sid, cur, ctx) {
+  C = ctx || C; // abriendo directamente en Marketing o Educación nadie ha dado antes el contexto
   if (!isAdmin() || (sid !== 'agenda' && sid !== 'propios')) return '';
   return '<div class="sec">Cargas</div>'
     + `<button data-lcv="pygcarga" aria-current="${cur('pygcarga', sid)}">Carga del P&amp;L</button>`
