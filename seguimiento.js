@@ -6,7 +6,7 @@
    Fotos por lib/storage (bucket privado «red», enlaces firmados que caducan). */
 import * as FB from './franq-buscar.js?v=1';
 import { redStorage, isRedRef } from './storage.js?v=20261222t';
-import { abrirSeguimiento, editarPreguntas, nota1, colorNota, porBloques } from './seguimiento-form.js?v=20261223fqb';
+import { abrirSeguimiento, editarPreguntas, nota1, colorNota, porBloques } from './seguimiento-form.js?v=20261224fq';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -43,6 +43,7 @@ function css() {
   table.sg-t { width:100%; border-collapse:collapse; font-size:13px; } table.sg-t th { text-align:right; font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); padding:8px 6px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--panel); white-space:nowrap; }
   table.sg-t td { padding:6px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; } table.sg-t .l { text-align:left; } table.sg-t tr[data-l] { cursor:pointer; } table.sg-t tr[data-l]:hover td { background:var(--soft); }
   table.sg-t .bad { color:var(--bad); } table.sg-t .ok { color:var(--ok); }
+  .sg-fq { display:flex; gap:8px; align-items:baseline; font-size:12px; color:var(--muted); } .sg-fq button { border:0; background:none; padding:2px 0; font:inherit; color:var(--accent); cursor:pointer; text-align:left; } .sg-fq button:hover { text-decoration:underline; }
   @media (max-width:600px) { .sg-bar { grid-template-columns:minmax(0,130px) minmax(40px,1fr) 30px 44px; gap:6px; } }
   `;
   document.head.appendChild(s);
@@ -113,10 +114,10 @@ export async function fichaSeguimiento(el, local, eventos, puede, ctx, again) {
     .sort((x, y) => String(y.f).localeCompare(String(x.f)) || String(y.c).localeCompare(String(x.c)));
   const F = C.S.sgFil || '';
   const ver = lista.filter((x) => !F || x.k === F);
-  el.innerHTML = `<div class="card" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap"><label class="field" style="flex:0 1 240px"><span>Mostrar</span><select class="input" id="sg-fil">${FILTROS.map(([k, t]) => `<option value="${k}" ${k === F ? 'selected' : ''}>${t} (${k ? lista.filter((x) => x.k === k).length : lista.length})</option>`).join('')}</select></label><span style="flex:1"></span>${escribe ? '<button class="btn primary" id="sg-nuevo">Nuevo seguimiento</button>' : ''}</div>
-    ${abiertas.length ? `<div class="card"><h3>Acciones abiertas (${abiertas.length})</h3><div class="sg-ac">${abiertas.map(accHtml).join('')}</div></div>` : ''}
-    <div style="display:grid;gap:10px">${ver.map((x) => x.h()).join('') || `<div class="card"><div class="empty">${lista.length ? 'Nada de este tipo.' : 'Aún no hay seguimientos ni notas.'}</div></div>`}</div>
-    ${cierres.length ? `<div class="card"><h3>Cierres mensuales</h3><div class="lc-wrap" style="max-height:340px"><table class="sg-t"><thead><tr><th class="l">Mes</th><th>Ventas</th><th>vs año ant.</th><th>Servicios</th><th>Producto</th><th>Clientes</th><th>Ticket</th><th class="l">Comentario del mes</th></tr></thead><tbody>
+  el.innerHTML = `<div class="card" data-sec="conv" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap"><label class="field" style="flex:0 1 240px"><span>Mostrar</span><select class="input" id="sg-fil">${FILTROS.map(([k, t]) => `<option value="${k}" ${k === F ? 'selected' : ''}>${t} (${k ? lista.filter((x) => x.k === k).length : lista.length})</option>`).join('')}</select></label><span style="flex:1"></span>${escribe ? '<button class="btn primary" id="sg-nuevo">Nuevo seguimiento</button>' : ''}</div>
+    ${abiertas.length ? `<div class="card" data-sec="acc"><h3>Acciones abiertas (${abiertas.length})</h3><div class="sg-ac">${abiertas.map(accHtml).join('')}</div></div>` : ''}
+    <div data-sec="conv" style="display:grid;gap:10px">${ver.map((x) => x.h()).join('') || `<div class="card"><div class="empty">${lista.length ? 'Nada de este tipo.' : 'Aún no hay seguimientos ni notas.'}</div></div>`}</div>
+    ${cierres.length ? `<div class="card" data-sec="cie"><h3>Cierres mensuales</h3><div class="lc-wrap" style="max-height:340px"><table class="sg-t"><thead><tr><th class="l">Mes</th><th>Ventas</th><th>vs año ant.</th><th>Servicios</th><th>Producto</th><th>Clientes</th><th>Ticket</th><th class="l">Comentario del mes</th></tr></thead><tbody>
       ${cierres.map((c) => { const p = C24.get(restaAnio(c.mes)); const d = p?.ventas ? c.ventas / p.ventas - 1 : null;
         return `<tr><td class="l">${esc(mesTxt(c.mes))}</td><td>${eur(c.ventas)}</td><td class="${d == null ? '' : d < 0 ? 'bad' : 'ok'}">${pct(d)}</td><td>${eur(c.ventas_servicios)}</td><td>${eur(c.ventas_producto)}</td><td>${c.clientes == null ? '' : Math.round(c.clientes)}</td><td>${eur(c.ticket_medio)}</td><td class="l" style="white-space:normal;min-width:220px">${escribe ? `<textarea class="input" data-cie="${c.id}" rows="2" placeholder="Qué explica el mes y qué se va a hacer">${esc(c.comentario || '')}</textarea>` : esc(c.comentario || '')}${c.comentario_por ? `<div class="muted" style="font-size:11px">${esc(quien(c.comentario_por))} · ${fd(c.comentario_at)}</div>` : ''}</td></tr>`; }).join('')}
     </tbody></table></div></div>` : ''}`;
@@ -160,7 +161,7 @@ export async function renderSeguimiento(el, sid, ctx) {
   const locs = vivos.filter((l) => !F.am || amKey(l) === F.am);
   const ids = locs.map((l) => l.id);
   const sel = async (t, cols, f) => { const out = []; for (let i = 0; i < ids.length; i += 150) { let q = sb.from(t).select(cols).eq('company_id', co).in('local_id', ids.slice(i, i + 150)); q = f ? f(q) : q; const { data } = await q; out.push(...(data || [])); } return out; };
-  const pFq = FB.nombres(C, co);
+  const pFq = FB.franquiciados(C, co);
   const [ci, vi, ac, de, cp] = ids.length ? await Promise.all([
     sel('local_cierres', 'id,local_id,mes,ventas,clientes,ticket_medio,comentario', (q) => q.in('mes', [m, m1])),
     sel('local_visitas', 'id,local_id,tipo,fecha,mes,nota,como', (q) => q.eq('estado', 'cerrada').order('fecha', { ascending: false })),
@@ -184,13 +185,19 @@ export async function renderSeguimiento(el, sid, ctx) {
   const vis = colsVis(); const COLS_ON = SG_COLS.filter(([k]) => vis.includes(k));
   const hechas = todas.filter((x) => x.rev).length;
   const nuevo = (o) => abrirSeguimiento(C, { locales: vivos, hecho: () => renderSeguimiento(el, sid, C), ...o }).catch((e) => C.err(e));
+  // Debajo del salón, su franquiciado y el código: al pulsar el nombre quedan solo sus salones (Jaime 24/12)
+  const franqHtml = (l) => {
+    if (l.propio) return '';
+    const f = fq.get(l.id), n = f?.nombre || l.franquiciado || ''; if (!n && !f?.codigo) return '';
+    return `<div class="sg-fq">${n ? `<button type="button" data-fq="${esc(n)}" title="Ver todos los salones de ${esc(n)}">${esc(n)}</button>` : ''}${f?.codigo ? `<span title="Código del franquiciado">${esc(f.codigo)}</span>` : ''}</div>`;
+  };
   const draw = () => {
     const col = SG_COLS.find(([k]) => k === F.orden) || SG_COLS[0]; const get = col[3];
-    const filas = todas.filter((x) => FB.casa(F.q, [x.l.nombre, x.l.dni, x.l.marca, x.l.ciudad, x.l.provincia, x.l.responsable, x.l.franquiciado, x.l.sociedad, fq.get(x.l.id)]))
+    const filas = todas.filter((x) => FB.casa(F.q, [x.l.nombre, x.l.dni, x.l.marca, x.l.ciudad, x.l.provincia, x.l.responsable, x.l.franquiciado, x.l.sociedad, fq.get(x.l.id)?.codigo, ...(fq.get(x.l.id)?.nombres || [])]))
       .sort((a, z) => { const va = get(a); const vz = get(z); if (va == null || va === '') return vz == null || vz === '' ? 0 : 1; if (vz == null || vz === '') return -1; return (typeof va === 'number' && typeof vz === 'number' ? va - vz : String(va).localeCompare(String(vz), 'es', { numeric: true })) * F.dir; });
     const cell = (k, x) => {
       switch (k) {
-        case 'salon': return `${esc(x.l.nombre)}`;
+        case 'salon': return esc(x.l.nombre) + franqHtml(x.l);
         case 'dni': return `<span class="lc-dni">${esc(x.l.dni || '')}</span>`;
         case 'marca': return esc(x.l.marca || ''); case 'modelo': return x.l.propio ? 'Propio' : 'Franquicia';
         case 'ciudad': return esc(x.l.ciudad || x.l.provincia || ''); case 'lleva': return esc(x.l.responsable || '');
@@ -212,14 +219,14 @@ export async function renderSeguimiento(el, sid, ctx) {
     </tbody></table>`;
     el.querySelector('#sg-n').textContent = `${filas.length} salones`;
     el.querySelectorAll('[data-sort]').forEach((h) => h.onclick = () => { if (F.orden === h.dataset.sort) F.dir = -F.dir; else { F.orden = h.dataset.sort; F.dir = ['ventas', 'vsant', 'ticket', 'clientes', 'compras', 'deuda', 'acciones', 'vencidas', 'notaanual'].includes(F.orden) ? -1 : 1; } draw(); });
-    el.querySelectorAll('tr[data-l]').forEach((tr) => tr.onclick = (e) => { const r = e.target.closest('[data-rev]'); if (r) { e.stopPropagation(); nuevo({ local: vivos.find((l) => l.id === +tr.dataset.l), tipo: 'revision', mes: m }); return; } C.S.lcTab = 'seguimiento'; location.hash = 'local-' + tr.dataset.l; });
+    el.querySelectorAll('tr[data-l]').forEach((tr) => tr.onclick = (e) => { const f = e.target.closest('[data-fq]'); if (f) { const qi = el.querySelector('#sg-q'); clearTimeout(F.t); qi.value = F.q = f.dataset.fq; draw(); return; } const r = e.target.closest('[data-rev]'); if (r) { e.stopPropagation(); nuevo({ local: vivos.find((l) => l.id === +tr.dataset.l), tipo: 'revision', mes: m }); return; } C.S.lcTab = 'seguimiento'; location.hash = 'local-' + tr.dataset.l; });
   };
   el.innerHTML = `<div class="page">${C.headHtml('Seguimiento', `${esc(mesTxt(m))}: ${hechas} de ${todas.length} salones con el mensual hecho`, '<button class="btn primary" id="sg-nuevo">Nuevo seguimiento</button>')}
     <div class="lc-bar">
       <input class="input" type="month" id="sg-mes" value="${m.slice(0, 7)}" style="width:auto">
       ${isAdmin() ? `<select class="input" id="sg-am" style="width:auto"><option value="">Todos los área managers</option>${ams.map(([k, [n, cnt, sinUsr]]) => `<option value="${esc(k)}" ${k === F.am ? 'selected' : ''}>${esc(n)} (${cnt})${sinUsr ? ' · sin usuario' : ''}</option>`).join('')}</select>` : ''}
       <select class="input" id="sg-mod" aria-label="Tipo de salón" style="width:auto">${[['', 'Propios y franquicias'], ['propio', 'Propios'], ['franquicia', 'Franquicias']].map(([k, t]) => `<option value="${k}" ${(F.modelo || '') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
-      <input class="input" id="sg-q" placeholder="Buscar salón, franquiciado, ciudad…" value="${esc(F.q || '')}" style="max-width:220px">
+      <input class="input" type="search" id="sg-q" aria-label="Buscar" placeholder="Buscar franquiciado, salón, código, ciudad…" value="${esc(F.q || '')}" style="width:300px;max-width:100%">
       <details class="sg-colsel" style="position:relative"><summary class="btn" style="list-style:none">Columnas</summary>
         <div style="position:absolute;z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:grid;gap:4px;min-width:200px;box-shadow:0 6px 20px rgba(0,0,0,.12)">
         ${SG_COLS.map(([k, t]) => `<label style="display:flex;gap:6px;font-size:13px"><input type="checkbox" data-col="${k}" ${vis.includes(k) ? 'checked' : ''} ${k === 'salon' ? 'disabled' : ''}> ${esc(t)}</label>`).join('')}
@@ -228,7 +235,7 @@ export async function renderSeguimiento(el, sid, ctx) {
       ${isAdmin() ? `<button class="btn" id="sg-preg">Preguntas</button><button class="btn" id="sg-up">Cargar cierres de Maxneo</button><input type="file" id="sg-file" accept=".xlsx,.xls,.csv" hidden>` : ''}
     </div>
     <div class="lc-wrap" id="sg-tb"></div>
-    <p class="sub" style="margin-top:10px">Pulsa el título de una columna para ordenar (otra vez, al revés) y elige en «Columnas» cuáles ver. Pulsa un salón para abrir su ficha en «Historial».</p>
+    <p class="sub" style="margin-top:10px">Pulsa el título de una columna para ordenar (otra vez, al revés) y elige en «Columnas» cuáles ver. Pulsa un salón para abrir su ficha en «Historial», o el nombre de su franquiciado para ver solo sus salones.</p>
   </div>`;
   draw();
   const S = (s) => el.querySelector(s);

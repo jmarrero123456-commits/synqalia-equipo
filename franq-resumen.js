@@ -3,8 +3,8 @@
    de 4,5 sin gestionar este mes, salones con atención especial, compras por debajo del objetivo y contratos que vencen.
    Todo llega en una sola lectura (franq_resumen). El servidor decide qué salones ve cada uno; aquí solo se agrupa. */
 
-import * as RL from './red-lista.js?v=20261223fqb';
-import { trimTxt, abrirObjetivos } from './compras-objetivos.js?v=20261223fqb';
+import * as RL from './red-lista.js?v=20261224fqb';
+import { trimTxt, abrirObjetivos } from './compras-objetivos.js?v=20261224fqb';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -15,7 +15,7 @@ const fd = (d) => (d ? C.fmtD(String(d).slice(0, 10)) : '');
 const nota1 = (n) => (+n).toFixed(1).replace('.', ',');
 const pl = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 const PROV = { central: 'Central de compras', loreal: "L'Oréal", wella: 'Wella', ghd: 'GHD' };
-const ACUERDO = { bonificacion: 'Bonificación de royalty', plan_pago: 'Plan de pago', gestion_google: 'Gestión de la ficha de Google' };
+const ACUERDO = { bonificacion: 'Bonificación de royalty', plan_pago: 'Plan de pago', gestion_google: 'Gestión de la ficha de Google', renovacion: 'Renovación de contrato', conjunto: 'Acuerdo conjunto' };
 const PETICION = { alta: 'Alta de salón', apertura: 'Apertura', cierre: 'Cierre' };
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
@@ -104,7 +104,7 @@ function css() {
 export async function renderResumenFranquicias(el, sid, ctx) {
   C = ctx || C; css(); RL.css();   // el desplegable de área manager usa los estilos comunes de las listas
   C.S.cobAbre = false;   // Compras vuelve a abrirse por su lista, no por los objetivos
-  const titulo = 'Franquicias · Resumen';
+  const titulo = C.space(sid)?.name || 'Franquicias';
   if (!el.querySelector('#fr-pend')) el.innerHTML = `<div class="page">${C.headHtml(titulo, 'Cargando…')}</div>`;   // si ya se ve, se refresca sin parpadeo
   const [{ data: D, error }, GC] = await Promise.all([C.sb.rpc('franq_resumen'), C.sb.rpc('google_cerrados_lista').then((r) => r, () => ({ data: [] }))]);
   const CERR = Array.isArray(GC?.data) ? GC.data : [];   // salones cerrados con la ficha de Google abierta (Jaime 22/12)

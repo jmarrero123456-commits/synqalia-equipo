@@ -256,15 +256,15 @@ const TABS = [['general', 'General'], ['fte', 'FTE y productividad'], ['producto
 
 export async function renderDashboard(el, sid, ctx) {
   C = ctx || C; css();
-  el.innerHTML = `<div class="page">${C.headHtml('Resultados de salones', 'Cargando…')}</div>`;
+  C.espera(el, `<div class="page">${C.headHtml('', 'Cargando…')}</div>`);
   let D;
-  try { D = await cargarDatos(true); } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('Resultados de salones', '')}<div class="card"><h3>No puedes ver el P&amp;L</h3><p class="sub">${esc(e.message || '')}</p></div></div>`; return; }
+  try { D = await cargarDatos(true); } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('', '')}<div class="card"><h3>No puedes ver el P&amp;L</h3><p class="sub">${esc(e.message || '')}</p></div></div>`; return; }
   const F = (C.S.pgF ||= { comp: 'budget', periodo: 'ytd', tab: 'general', am: '' });
   const me = C.S.me.email.toLowerCase();
   const draw = async () => {
     const P = preparar(D.rows, F, D.red);
     if (!P) {
-      el.innerHTML = `<div class="page">${C.headHtml('Resultados de salones', '')}<div class="card"><h3>Aún no hay P&amp;L cargado</h3><p class="sub">${isAdmin() ? 'Súbelo en Red › Carga del P&amp;L.' : 'Jaime lo cargará cada mes y aquí verás tus salones.'}</p>${isAdmin() ? '<button class="btn primary" id="pg-gocarga">Ir a la carga</button>' : ''}</div></div>`;
+      el.innerHTML = `<div class="page">${C.headHtml('', '')}<div class="card"><h3>Aún no hay P&amp;L cargado</h3><p class="sub">${isAdmin() ? 'Súbelo en Red › Carga del P&amp;L.' : 'Jaime lo cargará cada mes y aquí verás tus salones.'}</p>${isAdmin() ? '<button class="btn primary" id="pg-gocarga">Ir a la carga</button>' : ''}</div></div>`;
       const g = el.querySelector('#pg-gocarga'); if (g) g.onclick = () => { location.hash = 'pygcarga-agenda'; };
       C.bindMenu?.(el); return;
     }
@@ -370,12 +370,12 @@ export async function renderDashboard(el, sid, ctx) {
         </tbody></table></div>`;
     }
     el.innerHTML = `<div class="page">${C.headHtml(titulo, esc(sub), isAdmin() ? '<button class="btn" id="pg-gocarga">Carga del P&amp;L</button>' : '')}
+      <div class="pg-tabs" role="tablist">${TABS.map(([kk, t]) => `<button data-pgt="${kk}" aria-selected="${kk === tab}">${t}</button>`).join('')}</div>
       <div class="pg-bar">
         ${isAdmin() ? `<label>Área manager<select class="input" id="pg-am"><option value="">Toda la red</option>${ams.map((a) => `<option ${a === F.am ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></label>` : ''}
         <label>Comparar con<select class="input" id="pg-comp"><option value="budget" ${F.comp === 'budget' ? 'selected' : ''}>Budget ${P.Y}</option><option value="anterior" ${F.comp !== 'budget' ? 'selected' : ''}>${P.Y - 1}</option></select></label>
         <label>Periodo<select class="input" id="pg-per"><option value="ytd" ${F.periodo !== 'mes' ? 'selected' : ''}>Acumulado del año (YTD)</option><option value="mes" ${F.periodo === 'mes' ? 'selected' : ''}>Solo el mes (MTD)</option></select></label><label>${F.periodo === 'mes' ? 'Mes' : 'Hasta'}<select class="input" id="pg-hasta">${MESES.slice(0, P.Mmax).map((m, i) => `<option value="${i + 1}" ${i + 1 === P.M ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
       </div>
-      <div class="pg-tabs" role="tablist">${TABS.map(([kk, t]) => `<button data-pgt="${kk}" aria-selected="${kk === tab}">${t}</button>`).join('')}</div>
       ${kp ? `<div class="pg-k">${kp}</div>` : ''}
       ${difHtml}${att.length && tab === 'general' ? `<div class="pg-att"><b>Necesitan atención</b>${att.map(({ x, r }) => `<div><a data-gl="${x.local_id || ''}">${esc(x.nombre)}</a>: ${esc(r.join(' · '))}</div>`).join('')}</div>` : ''}
       ${body}
@@ -551,7 +551,7 @@ export async function bloqueResumen(el, sid, ctx) {
 /* ---------- carga mensual (solo administrador) ---------- */
 export async function renderCarga(el, sid, ctx) {
   C = ctx || C; css();
-  if (!isAdmin()) { el.innerHTML = `<div class="page">${C.headHtml('Carga del P&L', '')}<div class="card"><div class="empty">Solo Jaime carga el P&amp;L.</div></div></div>`; return; }
+  if (!isAdmin()) { el.innerHTML = `<div class="page">${C.headHtml('', '')}<div class="card"><div class="empty">Solo Jaime carga el P&amp;L.</div></div></div>`; return; }
   const st = (C.S.pgCarga ||= {});
   const [cg, sl] = await Promise.all([
     C.sb.from('pyg_cargas').select('*').eq('company_id', EMPRESA()).order('created_at', { ascending: false }).limit(12),
@@ -566,7 +566,7 @@ export async function renderCarga(el, sid, ctx) {
       ${cqA.length ? `<div class="pg-wrap" style="border:0"><table class="pg-t"><thead><tr><th class="l">Salón</th><th class="l">Mes</th><th>P&amp;L</th><th>Maxneo</th><th>Diferencia</th><th>%</th></tr></thead><tbody>${cqA.map((o) => `<tr data-l="${o.local_id}"><td class="l">${esc(nomL(o.local_id))}</td><td class="l">${MESES[+o.mes.slice(5, 7) - 1]} ${o.mes.slice(0, 4)}</td><td>${o.pyg == null ? 'no está' : eur(o.pyg)}</td><td>${o.mx == null ? 'no está' : eur(o.mx)}</td><td class="pg-bad">${o.dif > 0 ? '+' : ''}${eur(o.dif)}</td><td>${o.pct == null ? '—' : var_(o.pct)}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
   const sin = [...new Map((sl.data || []).map((r) => [r.cco, r])).values()];
   const ult = cargas[0];
-  el.innerHTML = `<div class="page">${C.headHtml('Carga mensual del P&L de salones', 'Sube cada mes el pack de dashboards (HTML) o su JSON: se guardan real, budget y año anterior de cada salón.', '<button class="btn" id="pg-godash">Ver resultados</button>')}
+  el.innerHTML = `<div class="page">${C.headHtml('', 'Sube cada mes el pack de dashboards (HTML) o su JSON: se guardan real, budget y año anterior de cada salón.', '<button class="btn" id="pg-godash">Ver resultados</button>')}
     <label class="pg-drop" style="display:block"><input type="file" id="pg-file" accept=".html,.htm,.json" hidden><b>Elegir el archivo del pack</b><br><span class="sub">Por ejemplo Provalliance_Dashboard_General_Noviembre_2026.html (todos los HTML del pack llevan los mismos datos)</span></label>
     <div id="pg-prev" style="margin-top:10px">${st.msg || ''}</div>
     ${cuadreHtml}

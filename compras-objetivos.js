@@ -26,7 +26,7 @@ export async function renderObjetivos(el, sid, ctx, volver) {
   C = ctx;
   const F = (C.S.cobF ||= {}); const hoy = new Date();
   F.prov ||= 'central'; F.g ??= 0; F.anio ||= hoy.getFullYear(); F.trim ||= Math.floor(hoy.getMonth() / 3) + 1; F.q ||= '';
-  const cabecera = (sub, der = '') => C.headHtml('Compras · Objetivos por trimestre', sub, der);
+  const cabecera = (sub, der = '') => C.headHtml('Objetivos por trimestre', sub, der);
   el.innerHTML = `<div class="page">${cabecera('Cargando…')}</div>`;
   const clave = F.prov + F.anio + F.trim;
   const { data: D, error } = await C.sb.rpc('compras_trimestre', { p_prov: F.prov, p_anio: F.anio, p_trim: F.trim });

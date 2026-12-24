@@ -6,8 +6,8 @@
    La ficha del local muestra la deuda de ese salón. Quién ve qué lo decide el servidor (RLS). */
 
 import * as FB from './franq-buscar.js?v=1';
-import * as RL from './red-lista.js?v=20261223fqb';
-import * as DS from './deuda-situacion.js?v=20261223fqb';
+import * as RL from './red-lista.js?v=20261224fqb';
+import * as DS from './deuda-situacion.js?v=20261224fqb';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -84,7 +84,7 @@ export async function renderDeuda(el, sid, ctx) {
   const tabs = `<div class="rl-tabs" role="tablist">${Object.entries(TABS).map(([k, t]) => `<button role="tab" data-ddt="${k}" aria-selected="${T === k}">${t}</button>`).join('')}</div>`;
   const pon = (e) => e.querySelectorAll('[data-ddt]').forEach((b) => b.onclick = () => ir(b.dataset.ddt));
   if (T === 'salon') return renderSalones(el, sid, tabs, pon);
-  const cab = (sub) => C.headHtml('Deuda de franquiciados', sub); cab.bind = pon; cab.otra = () => renderDeuda(el, sid, C);
+  const cab = (sub) => C.headHtml('', sub); cab.bind = pon; cab.otra = () => renderDeuda(el, sid, C);
   el.innerHTML = `<div class="page">${cab('Cargando…')}${tabs}</div>`; pon(el);
   try {
     const [cs, all] = await Promise.all([cortes(), RL.locales(C, EMPRESA())]);
@@ -98,9 +98,9 @@ export async function renderDeuda(el, sid, ctx) {
 
 /* ---------- vista mensual: una fila por local (ID de salón), como en Locales ---------- */
 async function renderSalones(el, sid, tabs, pon) {
-  el.innerHTML = `<div class="page">${C.headHtml('Deuda de franquiciados', 'Cargando…')}</div>`;
+  el.innerHTML = `<div class="page">${C.headHtml('', 'Cargando…')}</div>`;
   let cs, all;
-  try { [cs, all] = await Promise.all([cortes(), RL.locales(C, EMPRESA())]); } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('Deuda de franquiciados', '')}<div class="card"><h3>No puedes ver la deuda</h3><p class="sub">${esc(e.message || '')}</p></div></div>`; return; }
+  try { [cs, all] = await Promise.all([cortes(), RL.locales(C, EMPRESA())]); } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('', '')}<div class="card"><h3>No puedes ver la deuda</h3><p class="sub">${esc(e.message || '')}</p></div></div>`; return; }
   const F = RL.filtros(C, 'ddF2', null);
   F.solo ||= 'deuda';
   // Desde el Resumen de Franquicias se entra con un franquiciado elegido: se ven todos sus salones, también los cerrados.
@@ -142,7 +142,7 @@ async function renderSalones(el, sid, tabs, pon) {
       return sel + (g?.nota ? `<span class="rl-sub" style="white-space:normal;max-width:220px">${esc(g.nota)}</span>` : ''); };
     const th = (k, t, cls = 'n') => `<th class="${cls}" data-sort="${k}">${t}${RL.flecha(F, k)}</th>`;
     const nI = RL.nColsIzq(ctxL);
-    el.innerHTML = `<div class="page">${C.headHtml('Deuda de franquiciados', c ? `Corte ${fd(c.fecha_corte)} · ${list.length} locales` : 'Aún no hay ninguna carga', isAdmin() ? '<button class="btn primary" id="dd-up">Cargar reporte del mes</button><input type="file" id="dd-file" accept=".xlsx,.xlsm,.xls" hidden>' : '')}${tabs}
+    el.innerHTML = `<div class="page">${C.headHtml('', c ? `Corte ${fd(c.fecha_corte)} · ${list.length} locales` : 'Aún no hay ninguna carga', isAdmin() ? '<button class="btn primary" id="dd-up">Cargar reporte del mes</button><input type="file" id="dd-file" accept=".xlsx,.xlsm,.xls" hidden>' : '')}${tabs}
       ${RL.barra(C, F, ctxL, franq, { placeholder: 'Local, ID de salón, franquiciado o código', antes: cs.length ? RL.sel(C, 'dd-corte', 'Corte', F.corte, cs.map((x) => [x.id, fd(x.fecha_corte)])) : '', extra: RL.sel(C, 'dd-fr', 'Franquiciado', F.fr || '', [['', 'Todos'], ...franqs, ...(F.fr && !franqs.some(([k]) => k === F.fr) ? [[F.fr, F.fr]] : [])], 'style="max-width:240px"') + RL.sel(C, 'dd-solo', 'Mostrar', F.solo, [['deuda', 'Con deuda'], ['todos', 'Todos'], ['sinlocal', 'Sin local']]) })}
       ${F.fr ? `<div class="sub" style="margin:0 0 10px;font-size:13px">${TABS[F.deResumen] ? `<a href="#" id="dd-sit">← Volver a ${TABS[F.deResumen]}</a> · ` : F.deResumen ? `<a href="#space-${sid}" id="dd-volver">← Volver a Resumen</a> · ` : ''}Solo la deuda de <b>${esc(franqs.find(([k]) => k === F.fr)?.[1] || F.fr)}</b>. <a href="#" id="dd-fr-x">Ver la de todos</a></div>` : ''}
       ${c ? `<div class="rl-kpis">
@@ -307,12 +307,12 @@ async function importar(file, done) {
 /* ---------- mayor del año: royalty y producto, facturado / pendiente / cobrado por mes ----------
    Facturado: royalty de Finanzas (local_royalty) y compras a la central (compras_mes). Vienen sin IVA y la cartera de X3 lo lleva,
    así que a los salones de Península y Baleares se les suma el 21 % para poder restar (comprobado con las facturas de noviembre de 2026).
-   Pendiente: facturas en cartera X3 al último corte, por mes de vencimiento. Cobrado = facturado − pendiente (aproximado
+   Pendiente: facturas en cartera X3 al último corte, por mes de vencimiento. Ya no pendiente = facturado − pendiente (aproximado
    hasta tener el mayor de clientes de X3). Impagados: hoja «Impagados» del reporte, por fecha del impagado. */
 const MES3 = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const IVA = 0.21;
 const llevaIva = (l) => (!l?.pais || norm(l.pais) === 'espana') && !/^(35|38|51|52)/.test(String(l?.cp || '').trim()) && !/palmas|tenerife|ceuta|melilla/.test(norm(l?.provincia));
-async function mayorHtml(localId, u, planes = []) {
+async function mayorHtml(localId, u, planes = [], bonos = [], gestion = null) {
   const Y = +String(u.fecha_corte).slice(0, 4); const mCorte = +String(u.fecha_corte).slice(5, 7);
   const [{ data: roy }, { data: cmp }, { data: loc }] = await Promise.all([
     C.sb.from('local_royalty').select('mes,importe,fuente').eq('company_id', EMPRESA()).eq('local_id', localId).gte('mes', `${Y}-01-01`).lte('mes', `${Y}-12-31`),
@@ -347,17 +347,25 @@ async function mayorHtml(localId, u, planes = []) {
   const meses = Array.from({ length: 12 }, (_, i) => i);
   const fila = (t, arr, cls = '', ant = null, solo = null) => `<tr class="${cls}"><td class="l">${t}</td><td class="ant">${ant == null ? '' : n(ant)}</td>${meses.map((i) => `<td class="${i + 1 > mCorte ? 'fut' : ''}">${solo && !solo[i] ? '' : n(arr[i])}</td>`).join('')}<td><b>${n(arr.reduce((a, b) => a + b, 0) + (ant || 0))}</b></td></tr>`;
   const cob = (f, p, hay) => f.map((x, i) => (hay[i] && i + 1 <= mCorte ? Math.max(0, x - p[i]) : 0));
-  const est = (f, p, hay) => meses.map((i) => (i + 1 > mCorte ? '' : p[i] > 0.5 ? '<span class="dd-pill" style="background:#e2445c">Debe</span>' : hay[i] ? '<span class="dd-pill" style="background:#00c875">Pagado</span>' : ''));
+  // el reporte no trae cobros: un mes sin nada pendiente no se da por pagado
+  const ex = DS.explica(u, roy || [], bonos, gestion), mesY = (i) => `${Y}-${String(i + 1).padStart(2, '0')}`;
+  const limpio = (i, deRoy) => (deRoy && bonos.some((x) => x.viva && x.desde && x.desde.slice(0, 7) <= mesY(i) && (!x.hasta || x.hasta.slice(0, 7) >= mesY(i))) ? '<span class="ds-pill plan mes" title="Mes con el royalty bonificado">Bonif.</span>'
+    : deRoy && ex?.tipo === 'revisar' && ex.desde && mesY(i) >= ex.desde ? '<span class="ds-pill rev mes" title="No sale nada pendiente, pero nada demuestra que esté pagado">Revisar</span>' : '<span class="ds-pill mes" title="No sale nada pendiente de este mes">Sin pdte.</span>');
+  const est = (f, p, hay, deRoy) => meses.map((i) => (i + 1 > mCorte ? '' : p[i] > 0.5 ? '<span class="dd-pill" style="background:#e2445c">Debe</span>' : hay[i] ? limpio(i, deRoy) : ''));
+  // meses de este año con una bonificación de royalty ya acordada
+  const bon = meses.map((i) => { const m = `${Y}-${String(i + 1).padStart(2, '0')}`, b = bonos.find((x) => x.viva && x.desde && x.desde.slice(0, 7) <= m && (!x.hasta || x.hasta.slice(0, 7) >= m)); return b ? `<span class="ds-pill plan mes">${esc(b.cuanto)}</span>` : ''; });
   const filaEst = (t, e) => `<tr class="est"><td class="l">${t}</td><td class="ant"></td>${e.map((x) => `<td>${x}</td>`).join('')}<td></td></tr>`;
   const fuenteRoy = (roy || [])[0]?.fuente || 'Finanzas';
   return `<div class="card"><h3>Mayor ${Y} · royalty y producto</h3>
-    <p class="sub">Facturado: royalty de ${esc(fuenteRoy)}; producto = compras a la central${iva ? '; los dos con el 21 % de IVA sumado, como las facturas' : ''}. Pendiente: facturas en cartera X3 al corte del ${fd(u.fecha_corte)}, por mes de vencimiento. Cobrado = facturado − pendiente (aproximado hasta tener el mayor de clientes de X3).</p>
+    <p class="sub">Facturado: royalty de ${esc(fuenteRoy)}; producto = compras a la central${iva ? '; los dos con el 21 % de IVA sumado, como las facturas' : ''}. Pendiente: facturas en cartera X3 al corte del ${fd(u.fecha_corte)}, por mes de vencimiento. Ya no pendiente = facturado − pendiente: puede estar pagado, bonificado o pasado a un plan. Para saberlo hacen falta los cobros de X3.</p>
+    ${ex?.tipo === 'revisar' ? `<div class="lc-note"><span><b>Por revisar.</b> ${esc(ex.txt)}. Puede haber pagado o tener un plan o una bonificación que no está en Acuerdos.</span></div>` : ''}
     ${sinDetalle ? '<div class="lc-note"><span>Este corte se cargó sin el detalle por factura: vuelve a subir el reporte de deuda con el botón de Red › Deuda y aquí saldrá lo pendiente de cada mes.</span></div>' : ''}
     <div style="overflow-x:auto"><table class="dd-t dd-may" data-nosort><thead><tr><th class="l"></th><th title="Pendiente de años anteriores">Antes de ${Y}</th>${MES3.map((m) => `<th>${m}</th>`).join('')}<th>Total</th></tr></thead><tbody>
       <tr class="grp"><td class="l" colspan="15">Royalty</td></tr>
-      ${fila('Facturado', fRoy, '', null, hayRoy)}${fila('Pendiente', pRoy, 'pend', antRoy)}${fila('Cobrado', cob(fRoy, pRoy, hayRoy), 'cob')}${filaEst('Situación', est(fRoy, pRoy, hayRoy))}
+      ${fila('Facturado', fRoy, '', null, hayRoy)}${fila('Pendiente', pRoy, 'pend', antRoy)}${fila('Ya no pendiente', cob(fRoy, pRoy, hayRoy), 'cob')}${filaEst('Situación', est(fRoy, pRoy, hayRoy, true))}
+      ${bon.some(Boolean) ? filaEst('Bonificación acordada', bon) : ''}
       <tr class="grp"><td class="l" colspan="15">Producto</td></tr>
-      ${fila('Facturado (central)', fProd, '', null, hayProd)}${fila('Pendiente', pProd, 'pend', antProd)}${fila('Cobrado', cob(fProd, pProd, hayProd), 'cob')}${filaEst('Situación', est(fProd, pProd, hayProd))}
+      ${fila('Facturado (central)', fProd, '', null, hayProd)}${fila('Pendiente', pProd, 'pend', antProd)}${fila('Ya no pendiente', cob(fProd, pProd, hayProd), 'cob')}${filaEst('Situación', est(fProd, pProd, hayProd))}
       ${pOtr.some(Boolean) || antOtr ? `<tr class="grp"><td class="l" colspan="15">Otros</td></tr>${fila('Pendiente', pOtr, 'pend', antOtr)}` : ''}
       ${pPlan.some(Boolean) || antPlan || despPlan ? `<tr class="grp"><td class="l" colspan="15">Plan de pagos · aparte de la deuda${despPlan ? ` · quedan además ${eur(despPlan)} en cuotas posteriores a ${Y}` : ''}</td></tr>${fila('Cuotas pendientes', pPlan, 'pend', antPlan)}` : ''}
       ${imp.some(Boolean) ? `<tr class="grp"><td class="l" colspan="15">Impagados (devoluciones del mes)</td></tr>${fila('Importe impagado', imp)}${fila('Sigue pendiente', impP, 'pend')}` : ''}
@@ -369,24 +377,25 @@ export async function fichaDeuda(localId, ctx) {
   C = ctx || C; css();
   const { data, error } = await C.sb.from('deuda_salon').select('*').eq('company_id', EMPRESA()).eq('local_id', localId).order('fecha_corte', { ascending: false }).limit(24);
   if (error) return `<div class="card"><h3>Deuda</h3><p class="sub">${esc(error.message)}</p></div>`;
-  if (!data?.length) return `<div class="card"><h3>Deuda</h3><p class="sub">No hay deuda cargada para este local. Si es una franquicia, revisa que tenga su código de salón (tercero X3 pedido) en Códigos.</p></div>`;
+  const bonos = await DS.bonosDe(C, localId), bono = DS.bonoHtml(C, bonos);
+  if (!data?.length) return `${bono}<div class="card"><h3>Deuda</h3><p class="sub">No hay deuda cargada para este local. Si es una franquicia, revisa que tenga su código de salón (tercero X3 pedido) en Códigos.</p></div>`;
   const u = data[0]; const [G, planes] = await Promise.all([gestionLocal(), DS.planesDe(C, localId)]); const g = G[localId];
   u.facturas = DS.sinPlanFirmado(u); // lo pasado a un plan firmado tras el corte ya no es deuda
   const facts = (u.facturas || []).filter((f) => f.vencida || f.no_vencido);
   const neto = (re, si) => (+u.plan_firmado > 0 ? u.facturas.filter((f) => re.test(f.clase || '')).reduce((t, f) => t + (+f.vencida || 0), 0) : si);
-  const mayor = await mayorHtml(localId, u, planes);
-  return `${DS.planHtml(C, u, planes)}${mayor}<div class="dd-kpis">
+  const mayor = await mayorHtml(localId, u, planes, bonos, g);
+  return `<div data-sec="sit" style="display:grid;gap:12px">${bono}${DS.planHtml(C, u, planes)}<div class="dd-kpis" style="margin-bottom:0">
       <div><span>Deuda vencida · ${fd(u.fecha_corte)}</span><b class="${+u.deuda_neta > 0 ? 'bad' : ''}">${eur(u.deuda_neta)}</b>${DS.enPlan(u) > 0.5 ? '<small class="muted">sin el plan de pagos</small>' : ''}</div>
       <div><span>Royalty</span><b>${eur(neto(/royalty/i, u.royalty))}</b></div><div><span>Producto</span><b>${eur(neto(/producto/i, u.producto))}</b></div>
       <div><span>Plan de pagos vencido</span><b>${eur(u.plan_vencido)}</b></div><div><span>Más de 180 días</span><b>${eur(u.mas_180_neta)}</b></div><div><span>No vencido</span><b>${eur(u.no_vencido - u.plan_no_vencido)}</b></div>
       <div><span>En manos de</span><b>${g?.en_manos_de ? `<span class="dd-pill" style="background:${MANOS_COL[g.en_manos_de]}">${esc(g.en_manos_de)}</span>` : '—'}</b>${g?.nota ? `<small class="muted">${esc(g.nota)}</small>` : ''}</div>
     </div>
-    ${u.alerta ? `<div class="lc-note"><span>${esc(u.alerta)}</span></div>` : ''}
-    <div class="card"><h3>Evolución por mes</h3><table class="dd-t"><thead><tr><th class="l">Corte</th><th>Vencida</th><th>Royalty</th><th>Producto</th><th>&gt;180 d</th><th>No vencido</th><th>En plan</th><th>Plan vencido</th><th>Total pendiente</th></tr></thead><tbody>
+    ${u.alerta ? `<div class="lc-note"><span>${esc(u.alerta)}</span></div>` : ''}</div>
+    <div class="card" data-sec="evo"><h3>Evolución por mes</h3><table class="dd-t"><thead><tr><th class="l">Corte</th><th>Vencida</th><th>Royalty</th><th>Producto</th><th>&gt;180 d</th><th>No vencido</th><th>En plan</th><th>Plan vencido</th><th>Total pendiente</th></tr></thead><tbody>
       ${data.map((r) => `<tr><td class="l">${fd(r.fecha_corte)}</td><td class="${+r.deuda_neta > 0 ? 'bad' : ''}">${eur(r.deuda_neta)}</td><td>${eur(r.royalty)}</td><td>${eur(r.producto)}</td><td>${eur(r.mas_180_neta)}</td><td>${eur(r.no_vencido - r.plan_no_vencido)}</td><td>${eur(DS.enPlan(r))}</td><td>${eur(r.plan_vencido)}</td><td>${eur(r.total_pendiente)}</td></tr>`).join('')}
     </tbody></table></div>
-    <div class="card"><h3>Facturas pendientes · corte ${fd(u.fecha_corte)}</h3><p class="sub">${esc(u.razon_social || u.franquiciado || '')} · ${esc(u.sociedad || '')}</p><table class="dd-t"><thead><tr><th class="l">Documento</th><th class="l">Origen</th><th class="l">Vencimiento</th><th>Días</th><th class="l">Tipo</th><th>Vencida</th><th>No vencido</th></tr></thead><tbody>
+    <div class="card" data-sec="fac"><h3>Facturas pendientes · corte ${fd(u.fecha_corte)}</h3><p class="sub">${esc(u.razon_social || u.franquiciado || '')} · ${esc(u.sociedad || '')}</p><table class="dd-t"><thead><tr><th class="l">Documento</th><th class="l">Origen</th><th class="l">Vencimiento</th><th>Días</th><th class="l">Tipo</th><th>Vencida</th><th>No vencido</th></tr></thead><tbody>
       ${facts.map((f) => `<tr><td class="l lc-dni">${esc(f.doc)}</td><td class="l lc-dni">${esc(f.origen || '')}</td><td class="l">${fd(f.vto)}</td><td>${f.dias ?? ''}</td><td class="l">${esc(f.clase || '')}</td><td class="${f.vencida > 0 ? 'bad' : ''}">${eur(f.vencida)}</td><td>${eur(f.no_vencido)}</td></tr>`).join('') || '<tr><td colspan="7" class="l"><div class="empty">Sin facturas pendientes.</div></td></tr>'}
-    </tbody></table></div>`;
+    </tbody></table></div>${mayor ? `<div data-sec="mayor" style="display:grid;gap:12px">${mayor}</div>` : ''}`;
 }
 export const planFranquiciado = (localId, ctx) => DS.planFranquiciado(ctx, localId);

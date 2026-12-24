@@ -1,6 +1,8 @@
 /* Synqalia · Peticiones, Mensajes y Alarmas de la franja de arriba (Mi trabajo, Equipo, Xima, Acuerdos, Seguridad).
    Cada cosa sale en UN solo sitio; lo reparte el servidor (función mis_avisos, 20261222250000_avisos_tres_iconos.sql):
-   - Peticiones (rojo): lo que espera tu decisión, de cualquier módulo. Solo baja cuando se decide.
+   - Peticiones (rojo): lo que espera tu decisión, de cualquier módulo. Solo baja cuando se decide. Un icono por departamento
+     (casco = Obras, tienda = Franquicias…; «depto», 20261223140000_peticiones_departamento.sql), y solo los que tienen algo.
+     Por debajo de 1080 px no caben: queda un icono con el total y, dentro, el filtro por departamento.
    - Mensajes (gris): comunicados, respuestas, menciones, notas y decisiones sobre lo que pediste. A cero al abrirlo.
    - Alarmas (gris): vencimientos y tus tareas y notas con fecha, solo lo de hoy y lo vencido, agrupado en una línea.
    Los de seguridad (permisos, entradas) están en Seguridad y descargas; aquí solo un enlace al pie de Alarmas.
@@ -33,6 +35,8 @@
   // Los que solo traen la pantalla («index.html#local-5», «./#resenas», «#local-5») son siempre de Equipo: sin «?z=equipo»
   // la entrada devolvía al administrador a Mi trabajo y la petición no se podía abrir
   function href(a) {
+    // sin acceso a la ficha (el supervisor que no está en Works): se decide aquí mismo, el enlace no lleva a ningún sitio
+    if (a.ficha === false) return 'mi.html';
     if (a.enlace) return String(a.enlace).replace(/^(?:\.\/)?(?:index\.html)?#(?=[a-z]+-|resenas$)/, './?z=equipo#');
     if (a.item_id) return './?z=equipo&item=' + a.item_id + '&com=1#board-' + a.board_id;
     return 'mi.html';
@@ -42,16 +46,45 @@
   function leer(cli) { return cli.rpc('mis_avisos', { p_hoy: hoy() }); }
   function marcar(cli, ids) { return ids.length ? cli.from('avisos').update({ read_at: new Date().toISOString() }).in('id', ids).is('read_at', null) : Promise.resolve({}); }
 
+  // ---- departamentos de las peticiones, siempre en este orden: nombre, color en la franja, color en las listas, dibujo
+  var DEP = {
+    obras: ['Obras', '#ffc163', '#b45f06', '<path d="M10 10V5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5"/><path d="M14 6a6 6 0 0 1 6 6v3"/><path d="M4 15v-3a6 6 0 0 1 6-6"/><rect x="2" y="15" width="20" height="4" rx="1"/>'],
+    franquicias: ['Franquicias', '#c9a8ff', '#7c4fc4', '<path d="M3 9 4.5 4h15L21 9"/><path d="M4 9v11h16V9"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M10 20v-5h4v5"/>'],
+    propios: ['Salones propios', '#8cc8ff', '#1f6fbf', '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9"/><path d="M14.5 14.5 20 20"/><path d="M8.1 8.1 12 12"/>'],
+    expansion: ['Expansión', '#8fe3a0', '#2c7d43', '<path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12Z"/><circle cx="12" cy="10" r="2.5"/>'],
+    otras: ['Otras', '#e3e6ec', '#59627a', '<circle cx="12" cy="12" r="9"/><path d="m8.2 12.3 2.6 2.6 5-5.4"/>']
+  };
+  var DEPS = Object.keys(DEP);
+  // El departamento lo pone el servidor; si aún no viene, se deduce del tipo. Lo que no encaje va a «Otras»: nunca se pierde
+  function depto(p) {
+    if (DEP[p.depto]) return p.depto;
+    var ti = p.tipo;
+    if (/^(obra|obra_aprobacion|visto_bueno|presupuesto)$/.test(ti)) return 'obras';
+    if (ti === 'acuerdo' || ti === 'ticket') return 'franquicias';
+    if (ti === 'salon' && /alta|apertura/.test(p.titulo)) return 'expansion';
+    return ti === 'resena' ? 'propios' : 'otras';
+  }
+  function deptos(l) { return DEPS.map(function (k) { return { k: k, nombre: DEP[k][0], n: l.filter(function (p) { return depto(p) === k; }).length }; }).filter(function (x) { return x.n; }); }
+  function dibujo(k) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + DEP[k][3] + '</svg>'; }
+  function redondo(k) { return '<span class="ic sq-dp" style="background:' + DEP[k][2] + '">' + dibujo(k) + '</span>'; }
+
   /* Altas, aperturas y cierres de salón: se aprueban o rechazan aquí mismo, sin entrar en la ficha (función local_decidir, que
-     comprueba en el servidor que es el administrador y deja auditoría). Lo usan los tres iconos y la tarjeta «Avisos» de Inicio.
+     comprueba en el servidor que es el administrador y deja auditoría), y las obras de Works, con obra_decidir (igual). Lo usan los tres iconos y la tarjeta «Avisos» de Inicio.
      El cuadro guarda en data-modo que se está a medias («no», «si») o recién decidido («hecho»): mientras, la lista no se repinta. */
   function otroAnio(p) { // una fecha de otro año suele ser un despiste al teclearla, y al aprobar se queda guardada
     var f = / · (\d\d\/\d\d\/(\d{4}))(?: · |$)/.exec(p.texto || '');
     return f && !/alta/.test(p.titulo) && f[2] !== hoy().slice(0, 4) ? f[1] : '';
   }
   var B_INI = '<button type="button" data-dec="no">Rechazar</button><button type="button" class="p" data-dec="si">Aprobar</button>';
+  // Documentos de lo que se decide: se abren en el visor, con su permiso y marca de agua
+  function docs(p) {
+    var l = (p.archivos || []).filter(function (r) { return /^sq:/.test(r); });
+    return l.length ? '<div class="dc-docs">' + l.map(function (r, i) { return '<a href="ver.html?ref=' + encodeURIComponent(r) + '" target="_blank" rel="noopener">Ver documento' + (l.length > 1 ? ' ' + (i + 1) : '') + '</a>'; }).join('') + '</div>' : '';
+  }
   function decidir(p) {
-    if (p.tipo !== 'salon' || window.__sqVc) return '';
+    if (!/^(salon|obra|visto_bueno)$/.test(p.tipo) || window.__sqVc) return '';
+    if (p.tipo === 'visto_bueno') return '<div class="sq-dec" data-vb="' + esc(p.id) + '">' + docs(p) + '<div class="dc-bs">' + B_INI + '</div></div>';
+    if (p.tipo === 'obra') return '<div class="sq-dec" data-obra="' + Number(p.id) + '"><div class="dc-bs">' + B_INI + '</div></div>';
     var o = otroAnio(p), l = /#local-(\d+)/.exec(p.enlace || '');
     return '<div class="sq-dec" data-pet="' + Number(p.id) + '" data-local="' + (l ? l[1] : '') + '" data-anio="' + o + '">'
       + (o ? '<div class="dc-ojo">Ojo: la fecha es del ' + o + ', no de este año.</div>' : '') + '<div class="dc-bs">' + B_INI + '</div></div>';
@@ -71,7 +104,12 @@
     }
     var si = k !== 'no-ya', i = z.querySelector('input'), bs = [].slice.call(z.querySelectorAll('button')), cli = window.__sb || sb;
     d.dataset.modo = si ? 'si' : 'no'; bs.forEach(function (x) { x.disabled = true; });
-    var r; try { r = await cli.rpc('local_decidir', { p_id: Number(d.dataset.pet), p_aprobar: si, p_comentario: i && i.value.trim() || null }); } catch (er) { r = { error: er }; }
+    var r, nota = i && i.value.trim() || null;
+    try {
+      r = await (d.dataset.vb ? cli.rpc('obra_vb_decidir', { p_item: Number(d.dataset.vb.split('-')[0]), p_factura: d.dataset.vb.slice(d.dataset.vb.indexOf('-') + 1), p_si: si, p_nota: nota })
+        : d.dataset.obra ? cli.rpc('obra_decidir', { p_item: Number(d.dataset.obra), p_decision: si ? 'aprobada' : 'rechazada', p_nota: nota })
+        : cli.rpc('local_decidir', { p_id: Number(d.dataset.pet), p_aprobar: si, p_comentario: nota }));
+    } catch (er) { r = { error: er }; }
     if (r.error) {
       bs.forEach(function (x) { x.disabled = false; });
       var m = d.querySelector('.dc-er') || d.appendChild(document.createElement('div')); m.className = 'dc-er'; m.setAttribute('role', 'alert');
@@ -86,7 +124,7 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && e.target.matches && e.target.matches('.sq-dec input')) { e.preventDefault(); e.target.closest('.sq-dec').querySelector('[data-dec="no-ya"]').click(); }
   });
-  window.SQAvisos = { tono: tono, href: href, ago: ago, leer: leer, marcar: marcar, decidir: decidir, css: css };
+  window.SQAvisos = { tono: tono, href: href, ago: ago, leer: leer, marcar: marcar, decidir: decidir, css: css, depto: depto, deptos: deptos, redondo: redondo, abrir: abrir, encaja: encaja };
 
   function css() {
     if (document.getElementById('sq-bell-css')) return;
@@ -113,8 +151,17 @@
 .sq-bell-r .ic { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 14px; }\
 .sq-bell-r .tt { font-weight: 700; } .sq-bell-r .tx { opacity: .75; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }\
 .sq-bell-r .tm { font-size: 11.5px; opacity: .55; white-space: nowrap; }\
+.sq-dp svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }\
+.sq-bell-h .sq-dp { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: #fff; margin: -4px 0; } .sq-bell-h .sq-dp + b { margin-right: auto; }\
+.sq-dep + .sq-dep, .sq-dep + .sq-sobre { margin-left: -6px; } .sq-dep .sq-bell-n.r { background: #d6334c; }\
+.sq-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 9px 8px; border-bottom: 1px solid #eef0f5; }\
+.sq-chips button { display: flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 7px; border: 1px solid #d5dae6; border-radius: 10px; background: #fff; color: #1f2430; font: 700 13.5px/1 "Manrope", system-ui, sans-serif; cursor: pointer; }\
+.sq-chips svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }\
+.sq-chips button[aria-pressed="true"] { background: #1f2430; border-color: #1f2430; color: #fff; }\
+button.sq-bell-s { width: 100%; border-width: 1px 0 0; background: #fff; font: 600 13px/1.35 system-ui, sans-serif; color: #0064cc; text-align: left; cursor: pointer; }\
 .sq-dec { padding: 0 8px 10px 48px; font: 400 13px/1.35 system-ui, sans-serif; } .av-list .sq-dec { padding: 0 10px 6px 50px; }\
 .sq-dec .dc-bs { display: flex; flex-wrap: wrap; gap: 8px; } .sq-dec .dc-ojo { color: #9a5b00; font-weight: 600; margin-bottom: 7px; }\
+.sq-dec .dc-docs { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; } .sq-dec .dc-docs a { color: #0064cc; font-weight: 600; }\
 .sq-dec .dc-er { color: #c62f3b; margin-top: 6px; } .sq-dec .dc-ok { color: #0f766e; font-weight: 700; padding: 6px 0; }\
 .sq-dec button { font: 600 13px/1 system-ui, sans-serif; min-height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid #cfd5e2; background: #fff; color: #1f2430; cursor: pointer; }\
 .sq-dec button.p { background: #0f766e; border-color: #0f766e; color: #fff; } .sq-dec button.x { background: #c62f3b; border-color: #c62f3b; color: #fff; } .sq-dec button:disabled { opacity: .5; cursor: default; }\
@@ -145,25 +192,33 @@
   var CLAVES = ['pet', 'men', 'ala'];
   // Alarmas: cuenta líneas, no tareas («37 tareas vencidas» es una)
   function cuantos(k) { return !D ? 0 : k === 'pet' ? D.peticiones.length : k === 'men' ? D.sin_leer.length : D.alarmas.filter(function (a) { return !a.leido; }).length; }
+  function cuantasDe(d) { return D ? D.peticiones.filter(function (p) { return depto(p) === d; }).length : 0; }
   var tope = function (n) { return n > 99 ? '99+' : String(n); };
 
   function fila(o) {
     return '<a class="sq-bell-r' + (o.nuevo ? ' nl' : '') + '"' + (o.id ? ' data-aid="' + o.id + '"' : '') + (o.nota ? ' data-nota="' + esc(o.nota) + '"' : '') + ' href="' + esc(o.href) + '">'
-      + '<span class="ic" style="background:' + esc(o.tono[1]) + '">' + esc(o.tono[0]) + '</span>'
+      + (o.dep ? redondo(o.dep) : '<span class="ic" style="background:' + esc(o.tono[1]) + '">' + esc(o.tono[0]) + '</span>')
       + '<span><span class="tt" style="display:block">' + esc(o.titulo) + '</span><span class="tx">' + esc(o.texto) + '</span></span>'
       + '<span class="tm">' + esc(o.cuando) + '</span></a>';
   }
-  var AHI = 4;   // peticiones que se ven de cada grupo antes de «Ver las demás»
-  function listaPet() {
-    var g = {}, orden = [];
-    D.peticiones.forEach(function (p) { var k = p.grupo || 'Otras'; if (!g[k]) { g[k] = []; orden.push(k); } g[k].push(p); });
-    return orden.map(function (k) {
-      // lo más reciente arriba
-      var l = g[k].sort(function (a, b) { return new Date(b.desde) - new Date(a.desde); }), ver = todas[k] || l.length <= AHI + 1 ? l : l.slice(0, AHI);
-      return '<div class="sq-bell-g">' + esc(k) + ' · ' + l.length + '</div>' + ver.map(function (p) {
-        return fila({ href: href(p), titulo: p.titulo, texto: (p.texto || '') + (p.de ? ' · pide ' + p.de : ''), tono: ['!', '#e2445c'], cuando: ago(p.desde) }) + decidir(p);
-      }).join('') + (ver.length < l.length ? '<button type="button" class="sq-bell-mas" data-mas="' + esc(k) + '">Ver las ' + (l.length - ver.length) + ' restantes</button>' : '');
+  var AHI = 4;   // peticiones que se ven de cada departamento antes de «Ver las demás»
+  // dep: solo las de ese departamento; sin él, todas agrupadas
+  function listaPet(dep) {
+    var una = function (p) { return fila({ href: href(p), titulo: p.titulo, texto: (p.texto || '') + (p.de ? ' · pide ' + p.de : ''), dep: depto(p), cuando: ago(p.desde) }) + decidir(p); };
+    var recientes = function (a, b) { return new Date(b.desde) - new Date(a.desde); };
+    if (dep) return D.peticiones.filter(function (p) { return depto(p) === dep; }).sort(recientes).map(una).join('');
+    return deptos(D.peticiones).map(function (x) {
+      var l = D.peticiones.filter(function (p) { return depto(p) === x.k; }).sort(recientes), ver = todas[x.k] || l.length <= AHI + 1 ? l : l.slice(0, AHI);
+      return '<div class="sq-bell-g">' + esc(x.nombre) + ' · ' + l.length + '</div>' + ver.map(una).join('')
+        + (ver.length < l.length ? '<button type="button" class="sq-bell-mas" data-mas="' + x.k + '">Ver las ' + (l.length - ver.length) + ' restantes</button>' : '');
     }).join('');
+  }
+  // Filtro por departamento, cuando hay más de uno (icono único: móvil y pantallas estrechas)
+  function chips(dep) {
+    var l = deptos(D.peticiones); if (l.length < 2) return '';
+    return '<div class="sq-chips" role="group" aria-label="Filtrar por departamento"><button type="button" data-chip="" aria-pressed="' + !dep + '">Todas</button>' + l.map(function (x) {
+      return '<button type="button" data-chip="' + x.k + '" aria-pressed="' + (dep === x.k) + '" aria-label="' + x.nombre + ': ' + x.n + '" title="' + x.nombre + '"><span style="display:flex;color:' + DEP[x.k][dep === x.k ? 1 : 2] + '">' + dibujo(x.k) + '</span>' + x.n + '</button>';
+    }).join('') + '</div>';
   }
   function listaMen() {
     return D.mensajes.map(function (a) {
@@ -182,14 +237,28 @@
       return fila({ id: a.tipo === 'aviso' ? a.id : 0, nota: a.nota, href: a.enlace ? href(a) : './?z=equipo', titulo: a.titulo, texto: a.texto || '', tono: T[a.tipo] || ['!', '#12a594'], cuando: a.tipo === 'tareas' ? '' : ago(a.desde), nuevo: !a.leido });
     }).join('');
   }
-  function cuerpo(k) {
+  function cuerpo(k, c) {
     if (!D) return '<div class="sq-bell-v">Cargando…</div>';
-    var h = (k === 'pet' ? listaPet : k === 'men' ? listaMen : listaAla)();
+    if (k === 'pet') {
+      if (!c.dep && c.fil && !deptos(D.peticiones).some(function (x) { return x.k === c.fil; })) c.fil = ''; // ya no queda nada de ese departamento
+      var solo = c.dep ? (c.todas ? '' : c.dep) : c.fil, hay = D.peticiones.length, suyas = solo ? cuantasDe(solo) : hay;
+      return (c.dep ? '' : chips(c.fil)) + '<div class="sq-bell-l">' + (listaPet(solo) || '<div class="sq-bell-v">' + SITIO.pet.vacio + '</div>') + '</div>'
+        + (c.dep && solo && hay > suyas ? '<button type="button" class="sq-bell-s" data-todas>Ver todas mis peticiones (' + hay + ')</button>' : '');
+    }
+    var h = (k === 'men' ? listaMen : listaAla)();
     return '<div class="sq-bell-l">' + (h || '<div class="sq-bell-v">' + SITIO[k].vacio + '</div>') + '</div>'
       + (k === 'ala' && D.seguridad ? '<a class="sq-bell-s" href="seguridad.html">Seguridad: ' + D.seguridad + (D.seguridad === 1 ? ' novedad' : ' novedades') + ' (permisos y entradas) →</a>' : '');
   }
   function numeros() {
+    coloca();
+    var unico = D ? deptos(D.peticiones) : [];
     cajas.forEach(function (c) {
+      if (c.dep) {
+        var nd = cuantasDe(c.dep), e = c.box.querySelector('.sq-bell-n'); e.hidden = !nd; e.textContent = tope(nd); e.classList.add('r');
+        c.box.querySelector('.sq-bell-b').setAttribute('aria-label', DEP[c.dep][0] + ': ' + nd + ' por decidir'); return;
+      }
+      // quien solo tiene de un departamento ve su dibujo en el icono de Peticiones
+      if (c.k === 'pet') { var kd = unico.length === 1 ? unico[0].k : ''; if (c.pinta !== kd) { c.pinta = kd; c.box.querySelector('.sq-bell-b svg').innerHTML = kd ? DEP[kd][3] : SITIO.pet.icono; c.box.querySelector('.sq-bell-b').style.color = kd ? DEP[kd][1] : ''; } }
       var ks = c.k ? [c.k] : CLAVES, rojo = ks.indexOf('pet') >= 0 ? cuantos('pet') : 0;
       // En el móvil, si hay peticiones el número es el de las peticiones: lo demás no lo tapa
       var tot = rojo || ks.reduce(function (s, k) { return s + cuantos(k); }, 0);
@@ -204,10 +273,11 @@
       var m = c.box.querySelector('.sq-bell-m'); if (m.hidden || sola && m.querySelector('.sq-dec[data-modo]')) return;
       var k = c.k || c.tab, y = m.scrollTop, leer = k === 'ala' && D && D.alarmas.some(function (a) { return a.tipo === 'aviso' && !a.leido; });
       var boton = leer ? '<button type="button" data-leer>Marcar vencimientos como vistos</button>' : '';
-      m.innerHTML = (c.k ? '<div class="sq-bell-h"><b>' + esc(SITIO[k].nombre + de) + '</b>' + boton + '</div>'
+      var cab = c.dep && !c.todas ? redondo(c.dep) + '<b>' + esc(DEP[c.dep][0] + de) + ' · ' + cuantasDe(c.dep) + '</b>' : '<b>' + esc((c.dep ? 'Todas las peticiones' : SITIO[k].nombre) + de) + '</b>';
+      m.innerHTML = (c.k ? '<div class="sq-bell-h">' + cab + boton + '</div>'
         : '<div class="sq-bell-t" role="tablist">' + CLAVES.map(function (x) {
             return '<button type="button" role="tab" data-tab="' + x + '" aria-selected="' + (x === k) + '">' + SITIO[x].nombre + (cuantos(x) ? '<span' + (x === 'pet' ? ' class="r"' : '') + '>' + tope(cuantos(x)) + '</span>' : '') + '</button>';
-          }).join('') + '</div>' + (de || boton ? '<div class="sq-bell-h"><b>' + esc(de ? SITIO[k].nombre + de : '') + '</b>' + boton + '</div>' : '')) + cuerpo(k);
+          }).join('') + '</div>' + (de || boton ? '<div class="sq-bell-h"><b>' + esc(de ? SITIO[k].nombre + de : '') + '</b>' + boton + '</div>' : '')) + cuerpo(k, c);
       m.scrollTop = y;
     });
   }
@@ -230,23 +300,34 @@
     D.sin_leer = []; pinta(); avisa();
   }
 
-  function pieza(k) {
-    var c = { k: k, tab: 'pet' }, s = SITIO[k] || { clase: 'sq-uno', nombre: 'Avisos', icono: SITIO.ala.icono };
+  // El panel se abre hacia la izquierda de su icono; si no cabe, se corre lo justo para verse entero. Lo usa también mejoras.js
+  function encaja(m) {
+    m.style.right = ''; if (getComputedStyle(m).position !== 'absolute') return;
+    var r = m.getBoundingClientRect(); if (r.left < 10) m.style.right = (r.left - 10) / (r.width / m.offsetWidth) + 'px';
+  }
+  function pieza(k, dep) {
+    var c = { k: k, tab: 'pet', dep: dep || '', fil: '' }, s = dep ? { clase: 'sq-dep', nombre: DEP[dep][0], icono: DEP[dep][3] } : SITIO[k] || { clase: 'sq-uno', nombre: 'Avisos', icono: SITIO.ala.icono };
     var box = c.box = document.createElement('div'); box.className = 'sq-bell ' + s.clase;
     box.innerHTML = '<button type="button" class="sq-bell-b" aria-haspopup="true" aria-expanded="false" aria-label="' + s.nombre + '" title="' + s.nombre + '">'
       + '<svg viewBox="0 0 24 24" aria-hidden="true">' + s.icono + '</svg><span class="sq-bell-n" hidden></span></button><div class="sq-bell-m" role="dialog" aria-label="' + s.nombre + '" hidden></div>';
     var b = box.querySelector('.sq-bell-b'), m = box.querySelector('.sq-bell-m');
-    var cierra = function () { if (m.hidden) return; m.hidden = true; b.setAttribute('aria-expanded', 'false'); nuevos = {}; };
-    b.onclick = function () {
-      if (!m.hidden) return cierra();
-      m.hidden = false; b.setAttribute('aria-expanded', 'true');
-      if (!k) c.tab = CLAVES.filter(cuantos)[0] || 'pet';
-      pinta(); m.scrollTop = 0; visto(); carga();
+    if (dep) b.style.color = DEP[dep][1];
+    var cierra = function () { if (m.hidden) return; m.hidden = true; b.setAttribute('aria-expanded', 'false'); nuevos = {}; if (dep) coloca(); };
+    // fil: departamento con el que se abre (desde Inicio)
+    c.abre = function (fil) {
+      cajas.forEach(function (o) { if (o !== c) o.cierra(); });
+      m.hidden = false; b.setAttribute('aria-expanded', 'true'); c.todas = false; c.fil = fil || '';
+      if (!k) c.tab = fil ? 'pet' : CLAVES.filter(cuantos)[0] || 'pet';
+      pinta(); encaja(m); m.scrollTop = 0; visto(); carga();
     };
+    c.cierra = cierra;
+    b.onclick = function () { if (m.hidden) c.abre(); else cierra(); };
     document.addEventListener('click', function (e) { if (!e.composedPath().includes(box)) cierra(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') cierra(); });
     m.addEventListener('click', async function (e) {
       var x = e.target.closest('[data-tab]'); if (x) { c.tab = x.dataset.tab; pinta(); m.scrollTop = 0; visto(); return; }
+      x = e.target.closest('[data-chip]'); if (x) { c.fil = x.dataset.chip; pinta(); m.scrollTop = 0; var ch = m.querySelector('[data-chip="' + c.fil + '"]'); if (ch) ch.focus(); return; }
+      if (e.target.closest('[data-todas]')) { c.todas = true; pinta(); m.scrollTop = 0; return; }
       x = e.target.closest('[data-mas]'); if (x) { todas[x.dataset.mas] = 1; pinta(); return; }
       if (e.target.closest('[data-leer]')) {
         await marcar(sb, D.alarmas.filter(function (a) { return a.tipo === 'aviso' && !a.leido; }).map(function (a) { return a.id; })); carga(); avisa(); return;
@@ -269,7 +350,24 @@
     css();
     var ref = bar.querySelector(':scope > .sq-vc') || bar.querySelector(':scope > .sq-switch-bar') || null;
     CLAVES.concat([null]).forEach(function (k) { bar.insertBefore(pieza(k), ref); });
+    coloca();
+    if (ANCHA.addEventListener) ANCHA.addEventListener('change', function () { cajas.forEach(function (c) { c.cierra(); }); numeros(); });
     return true;
+  }
+  /* Con sitio, un icono por departamento con algo pendiente; sin él, el icono único de Peticiones. Los que no tocan se quitan de
+     la franja (no solo se ocultan): los márgenes dependen de cuál es el primero. Uno abierto no se quita hasta que se cierra. */
+  var ANCHA = window.matchMedia('(min-width: 1080px)');
+  function coloca() {
+    var sobre = cajas.filter(function (c) { return c.k === 'men'; })[0]; if (!sobre || !sobre.box.parentNode) return;
+    var bar = sobre.box.parentNode, pon = function (c, si) { if (!si) { if (c.box.parentNode) c.box.remove(); } else if (!c.box.parentNode) { var sig = orden.slice(orden.indexOf(c) + 1).filter(function (o) { return o.box.parentNode; })[0]; bar.insertBefore(c.box, (sig || sobre).box); } };
+    if (ANCHA.matches) DEPS.forEach(function (d) { if (cuantasDe(d) && !cajas.some(function (c) { return c.dep === d; })) pieza('pet', d); });
+    var orden = DEPS.map(function (d) { return cajas.filter(function (c) { return c.dep === d; })[0]; }).filter(Boolean).concat(cajas.filter(function (c) { return c.k === 'pet' && !c.dep; }));
+    orden.forEach(function (c) { pon(c, c.dep ? ANCHA.matches && (cuantasDe(c.dep) || !c.box.querySelector('.sq-bell-m').hidden) : !ANCHA.matches); });
+  }
+  // Abre las peticiones de un departamento en el icono que se vea (tarjeta «Te toca decidir» de Inicio)
+  function abrir(dep) {
+    var c = cajas.filter(function (x) { return x.box.offsetParent && (x.dep ? x.dep === dep : !x.k || x.k === 'pet'); })[0];
+    if (c) { c.abre(dep); c.box.querySelector('.sq-bell-b').focus({ preventScroll: true }); }
   }
 
   async function cliente() {

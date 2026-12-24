@@ -7,9 +7,9 @@
    Cada código se casa con su local por local_codigos. Objetivo anual por local y proveedor (compras_objetivos). */
 
 import * as FB from './franq-buscar.js?v=1';
-import * as RL from './red-lista.js?v=20261223fqb';
+import * as RL from './red-lista.js?v=20261224fqb';
 
-import { renderObjetivos, abrirObjetivos } from './compras-objetivos.js?v=20261223fqb';
+import { renderObjetivos, abrirObjetivos } from './compras-objetivos.js?v=20261224fqb';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -83,7 +83,7 @@ function mesesTxt(is) {
 export async function renderCompras(el, sid, ctx) {
   C = ctx || C; css(); RL.css();
   if (C.S.cobAbre && isAdmin()) return renderObjetivos(el, sid, C, () => { C.S.cobAbre = false; renderCompras(el, sid, C); });
-  el.innerHTML = `<div class="page">${C.headHtml('Compras y objetivos', 'Cargando…')}</div>`;
+  C.espera(el, `<div class="page">${C.headHtml('Compras y objetivos', 'Cargando…')}</div>`);
   const fijo = sid === 'propios' ? 'propio' : sid === 'franquicias' ? 'franquicia' : null;
   const F = RL.filtros(C, 'cpF3', null);
   F.prov ||= 'todos'; F.per ||= 'ytd'; F.ver ||= 'local';
@@ -559,6 +559,7 @@ function elegir() {
 }
 
 /* ---------- pestaña Compras de la ficha del local ---------- */
+export const PROVEEDORES = PROV;
 export async function fichaCompras(localId, ctx) {
   C = ctx || C; css();
   const y = new Date().getFullYear();
@@ -581,7 +582,7 @@ export async function fichaCompras(localId, ctx) {
     if (yy === y) { const a = Array.from({ length: ultG }, (_, i) => tot(pp, y - 1, i + 1, m_, true)).reduce((s, x) => s + x, 0); const b = ms.slice(0, ultG).reduce((s, x) => s + x, 0); var_ = a > 0 ? `<span style="color:${b >= a ? '#1a7f37' : '#c0392b'}">${b >= a ? '+' : ''}${pct(b / a - 1)}</span>` : ''; }
     return `<tr class="${cls}"><td style="text-align:left;white-space:nowrap">${nombre}</td>${ms.map((x) => `<td>${fmt(x)}</td>`).join('')}<td><b>${fmt(t)}</b></td><td>${var_}</td></tr>`;
   };
-  const tabla = `<div class="card"><h3>Compras por mes</h3><p class="sub">Importes en euros. La variación compara ${y} con ${y - 1} solo de enero a ${ultG ? MESES[ultG - 1] : '—'} (meses con datos en ${y}).${cobL && provs.includes('loreal') && ultG && Array.from({ length: ultG }, (_, i) => i + 1).some((m) => !cobL.has(m)) ? ` De L'Oréal faltan por cargar ${mesesTxt(Array.from({ length: ultG }, (_, i) => i + 1).filter((m) => !cobL.has(m)).map((m) => ix(ym(y, m))))}: no cuentan en su variación.` : ''}</p>
+  const tabla = `<div class="card" data-sec="todos"><h3>Compras por mes</h3><p class="sub">Importes en euros. La variación compara ${y} con ${y - 1} solo de enero a ${ultG ? MESES[ultG - 1] : '—'} (meses con datos en ${y}).${cobL && provs.includes('loreal') && ultG && Array.from({ length: ultG }, (_, i) => i + 1).some((m) => !cobL.has(m)) ? ` De L'Oréal faltan por cargar ${mesesTxt(Array.from({ length: ultG }, (_, i) => i + 1).filter((m) => !cobL.has(m)).map((m) => ix(ym(y, m))))}: no cuentan en su variación.` : ''}</p>
     <div class="tablewrap" style="overflow-x:auto"><table class="cp-xl" data-nosort><thead><tr><th style="text-align:left">Proveedor</th>${MESES.map((m) => `<th>${m}</th>`).join('')}<th>Total</th><th>Var.</th></tr></thead><tbody>
     ${provs.map((p) => fila(p, y, `${esc(PROV[p])} ${y}`, '') + fila(p, y - 1, `<span class="sub">${y - 1}</span>`, 'ant') + marcasDe(p).map(([b, t]) => fila(p, y, `${esc(t)} ${y}`, 'mar', b) + fila(p, y - 1, `<span class="sub">${y - 1}</span>`, 'mar ant', b)).join('')).join('')}
     ${fila(null, y, `<b>Total ${y}</b>`, 'tot') + fila(null, y - 1, `<span class="sub">Total ${y - 1}</span>`, 'tot ant')}
@@ -591,7 +592,7 @@ export async function fichaCompras(localId, ctx) {
     const a = Array.from({ length: 12 }, (_, i) => v(y - 1, i + 1)); const b = Array.from({ length: 12 }, (_, i) => v(y, i + 1));
     const ult = b.reduce((u, x, i) => (x ? i + 1 : u), 0); const ytd = b.slice(0, ult).reduce((s, x) => s + x, 0); const pytd = a.slice(0, ult).reduce((s, x, i) => s + (p === 'loreal' && cobL && !cobL.has(i + 1) ? 0 : x), 0);
     const o = (obj || []).find((x) => x.proveedor === p); const mx = Math.max(1, ...a, ...b);
-    return `<div class="card"><h3>${esc(PROV[p])}</h3><p class="sub">${y} hasta ${ult ? MESES[ult - 1] : '—'}: <b>${eur(ytd)}</b> · mismo periodo ${y - 1}: ${eur(pytd)}${pytd ? ` (${ytd >= pytd ? '+' : ''}${pct(ytd / pytd - 1)})` : ''}${o ? ` · objetivo ${y}: ${eur(o.importe)} (${pct(ytd / o.importe)} cumplido)` : ''}</p>
+    return `<div class="card" data-sec="${p}"><h3>${esc(PROV[p])}</h3><p class="sub">${y} hasta ${ult ? MESES[ult - 1] : '—'}: <b>${eur(ytd)}</b> · mismo periodo ${y - 1}: ${eur(pytd)}${pytd ? ` (${ytd >= pytd ? '+' : ''}${pct(ytd / pytd - 1)})` : ''}${o ? ` · objetivo ${y}: ${eur(o.importe)} (${pct(ytd / o.importe)} cumplido)` : ''}</p>
       ${ytd > 0 && marcasDe(p).length ? `<p class="sub">Por marca en ${y}: ${marcasDe(p).map(([m, t]) => { const x = Array.from({ length: ult }, (_, i) => tot(p, y, i + 1, m)).reduce((s, z) => s + z, 0); return `${esc(t)} <b>${eur(x)}</b> (${pct(x / ytd)})`; }).join(' · ')}</p>` : ''}
       <div class="cp-chart">${a.map((x, i) => `<div title="${MESES[i]}: ${y - 1} ${eur(x)} · ${y} ${eur(b[i])}"><i class="a" style="height:${Math.round(100 * x / mx)}%"></i><i class="b" style="height:${Math.round(100 * b[i] / mx)}%"></i></div>`).join('')}</div>
       <div class="cp-ml">${MESES.map((m) => `<span>${m}</span>`).join('')}</div>

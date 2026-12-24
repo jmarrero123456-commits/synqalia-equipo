@@ -3,6 +3,7 @@
    - Mi uso: lo que ha usado este mes, lo que le queda (en % y usos aproximados) y su nivel de IA.
    - Empresa (administrador): consumo por persona y función, límites, avisos, recargas y registro de cambios.
    - Synqalia (propietario): todas las empresas, coste de Anthropic frente a lo cobrado, saldo de Anthropic y solicitudes.
+   - Locations (propietario): lo que cuesta la IA de cada ficha de Google, por franquiciado, persona y consulta, tarifa y topes.
    La web nunca lee las tablas de saldo: todo llega ya filtrado por la empresa de la persona. */
 (() => {
   const view = document.getElementById('view-ia');
@@ -26,7 +27,8 @@
     ext: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
   };
 
-  const S = { tab: 'yo', yo: null, adm: null, own: null, busy: false, edit: null, editPlan: null, importe: 100, msg: null };
+  const S = { tab: 'yo', yo: null, adm: null, own: null, busy: false, edit: null, editPlan: null, importe: 100, msg: null,
+    loc: null, lv: 'resumen', lmes: null, lq: '', lest: '', led: null, lsort: {}, lcons: null, lfil: {} };
 
   async function call(action, extra) {
     const sb = window.__sb;
@@ -52,6 +54,7 @@
       S.yo = await call('estado');
       if (S.yo.rol?.admin && S.tab === 'empresa') S.adm = await call('admin');
       if (S.yo.rol?.propietario && S.tab === 'synqalia') S.own = await call('propietario');
+      if (S.yo.rol?.propietario && S.tab === 'locations') await cargarLoc();
       render();
     } catch (e) { view.innerHTML = `<div class="iax"><p class="note">${esc(e.message || e)}</p></div>`; }
   }
@@ -61,6 +64,7 @@
     try {
       if (tab === 'empresa') S.adm = await call('admin');
       if (tab === 'synqalia') S.own = await call('propietario');
+      if (tab === 'locations') await cargarLoc();
     } catch (e) { toast(e.message, true); }
     render();
   }
@@ -248,21 +252,121 @@
     <p class="iax-foot">Todos los datos se tratan y guardan en la UE. Esta vista solo la ve el propietario de Synqalia.</p>`;
   }
 
+  /* ---------- Locations: coste de la IA por ficha de Google (propietario) ---------- */
+  const eur4 = (v) => { const n = Number(v) || 0; return n && Math.abs(n) < 0.1 ? n.toLocaleString('es-ES', { minimumFractionDigits: 4, maximumFractionDigits: 4 }) + ' €' : eur(n); };
+  const fMesL = (ym) => { const t = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' }).format(new Date(ym + '-15T12:00:00')); return t[0].toUpperCase() + t.slice(1); };
+  const norm = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const suma = (a, k) => a.reduce((t, x) => t + (Number(x[k]) || 0), 0);
+  const LV = [['resumen', 'Resumen'], ['franquiciados', 'Por franquiciado'], ['fichas', 'Por ficha'], ['personas', 'Por persona'], ['consultas', 'Consultas'], ['ajustes', 'Tarifa y topes']];
+  const quedaEmp = (f) => f.cuota - f.tarifa - f.uberall_eur, quedaSyn = (f) => f.tarifa - f.ia;
+  async function cargarLoc() {
+    S.loc = await call('locations', { mes: S.lmes });
+    S.lmes = S.loc.mes;
+    if (S.lv === 'consultas') S.lcons = await call('locations_consultas', { mes: S.lmes, ...S.lfil });
+  }
+  // Tabla que se ordena por cualquier columna. cols: [clave, título, valor(f), html(f)?, numérica?]
+  function tabla(id, cols, filas, { extra, pie, vacio } = {}) {
+    if (!filas.length) return `<p class="iax-soft">${vacio || 'No hay datos en este mes.'}</p>`;
+    const o = S.lsort[id];
+    const col = o && cols.find((c) => c[0] === o.k);
+    const orden = col ? [...filas].sort((a, b) => {
+      const x = col[2](a), y = col[2](b);
+      if (x == null || x === '') return 1; if (y == null || y === '') return -1;
+      return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'es', { numeric: true })) * o.d;
+    }) : filas;
+    return `<div class="iax-scroll"><table class="iax-tab iax-loc"><thead><tr>${cols.map((c) => `<th data-sort class="${c[4] ? 'r' : ''}" aria-sort="${o?.k === c[0] ? (o.d > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" data-a="lsort" data-t="${id}" data-k="${c[0]}" data-n="${c[4] ? 1 : ''}">${c[1]}${o?.k === c[0] ? (o.d > 0 ? ' ▲' : ' ▼') : ''}</button></th>`).join('')}${extra ? '<th><span class="vh">Acciones</span></th>' : ''}</tr></thead>
+      <tbody>${orden.map((f) => `<tr>${cols.map((c) => `<td data-l="${esc(c[1])}" class="${c[4] ? 'r' : ''}">${c[3] ? c[3](f) : esc(c[2](f) || '—')}</td>`).join('')}${extra ? extra(f, cols.length + 1) : ''}</tr>`).join('')}</tbody>${pie ? `<tfoot><tr>${pie}</tr></tfoot>` : ''}</table></div>`;
+  }
+  const estFicha = (f) => (f.uberall === true ? 'Sigue en Uberall' : f.uberall === false ? 'Solo Synqalia' : 'Sin confirmar');
+  const chipFicha = (f) => `<span class="iax-chip ${f.uberall === true ? 'warn' : f.uberall === false ? 'ok' : ''}">${estFicha(f)}</span>${f.uberall === false && f.tarifa_desde ? `<br><small>tarifa desde ${esc(fMesL(String(f.tarifa_desde).slice(0, 7)).toLowerCase())}</small>` : ''}`;
+  const chipTope = (f, c) => (f.a_mano >= c.tope_eur ? ' <span class="iax-chip bad">En el tope</span>' : f.a_mano >= c.aviso_eur ? ' <span class="iax-chip warn">Aviso</span>' : '');
+  function locFiltradas(d) {
+    const q = norm(S.lq).trim();
+    return d.fichas.filter((f) => (!q || norm([f.nombre, f.dni, f.franquiciado, f.responsable].join(' ')).includes(q))
+      && (!S.lest || (S.lest === 'uso' ? f.consultas > 0 : S.lest === 'acuerdo' ? !!f.acuerdo : S.lest === 'uberall' ? f.uberall === true : S.lest === 'solo' ? f.uberall === false : f.uberall == null)));
+  }
+  function vLocFichas(d) {
+    const c = d.config, l = locFiltradas(d);
+    const cols = [['nombre', 'Salón', (f) => f.nombre, (f) => `<b>${esc(f.nombre)}</b>${chipTope(f, c)}<br><small>${esc(f.dni || 'sin ID de salón')}</small>`], ['franq', 'Franquiciado', (f) => (f.propio ? 'Salón propio' : f.franquiciado)], ['am', 'Área manager', (f) => f.responsable],
+      ['est', 'Uberall', estFicha, chipFicha], ['cuota', 'Cuota', (f) => f.cuota, (f) => (f.cuota ? eur(f.cuota) : '—'), 1], ['tarifa', 'Tarifa', (f) => f.tarifa, (f) => (f.tarifa ? eur(f.tarifa) : '—'), 1],
+      ['n', 'Consultas', (f) => f.consultas, (f) => f.consultas, 1], ['ia', 'Coste de IA', (f) => f.ia, (f) => eur4(f.ia), 1], ['q', 'Queda a Synqalia', quedaSyn, (f) => eur4(quedaSyn(f)), 1]];
+    const extra = (f, n) => { const ab = S.led === f.id; return `<td class="iax-acc">${f.consultas ? `<button type="button" class="btn" data-a="lver" data-id="${f.id}">Consultas</button> ` : ''}${d.cerrado ? '' : `<button type="button" class="btn" data-a="led" data-id="${f.id}" aria-expanded="${ab}" aria-label="Cambiar Uberall y tarifa de ${esc(f.nombre)}">${ab ? 'Cerrar' : 'Cambiar'}</button>`}</td>${ab && !d.cerrado ? `</tr><tr class="iax-planrow"><td colspan="${n}"><form class="iax-pform" data-f="lficha" data-id="${f.id}">
+        <label>¿Sigue en Uberall?<select name="uberall"><option value="">Sin confirmar</option><option value="si"${f.uberall === true ? ' selected' : ''}>Sigue en Uberall</option><option value="no"${f.uberall === false ? ' selected' : ''}>Solo Synqalia</option></select></label>
+        <label>Tarifa desde (solo si no sigue en Uberall)<input type="month" name="desde" value="${esc(String(f.tarifa_desde || d.mes).slice(0, 7))}"></label>
+        <button type="submit" class="btn primary">Guardar</button></form></td>` : ''}`; };
+    return `<section class="iax-card"><div class="iax-lfil"><label class="iax-grow"><span class="vh">Buscar</span><input type="search" data-l="q" value="${esc(S.lq)}" placeholder="Buscar salón, ID, franquiciado o área manager"></label>
+      <label><span class="vh">Mostrar</span><select data-l="est">${[['', 'Todas las fichas'], ['uso', 'Con consultas este mes'], ['acuerdo', 'Con acuerdo firmado'], ['uberall', 'Siguen en Uberall'], ['solo', 'Solo Synqalia'], ['conf', 'Sin confirmar']].map(([k, t]) => `<option value="${k}"${S.lest === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>
+      <div id="iax-lt">${tabla('fichas', cols, l, { extra, vacio: 'Ninguna ficha coincide.' })}</div></section>`;
+  }
+  function vLoc(d) {
+    if (!d) return '<p class="note">Cargando…</p>';
+    const F = d.fichas, c = d.config || {}, a = d.ajustes || {};
+    const t = { cuota: suma(F, 'cuota'), tarifa: suma(F, 'tarifa'), ub: suma(F, 'uberall_eur'), ia: suma(F, 'ia') + Number(d.sin_ficha || 0), n: suma(F, 'consultas') };
+    const cobr = F.filter((f) => f.tarifa > 0).length, tope = F.filter((f) => f.a_mano >= c.tope_eur), sinConf = F.filter((f) => f.acuerdo && f.uberall == null).length;
+    let cuerpo = '';
+    if (S.lv === 'resumen') {
+      const lin = (x, v, k = '') => `<div class="iax-line"><span>${x}</span><b class="${k}">${v}</b></div>`;
+      const qe = t.cuota - t.tarifa - t.ub, qs = t.tarifa - t.ia;
+      cuerpo = `${tope.length ? `<div class="iax-alert warn" role="status">${IC.warn}<div><b>${tope.length === 1 ? 'Una ficha ha' : tope.length + ' fichas han'} llegado al tope de IA:</b> ${tope.slice(0, 5).map((f) => esc(f.nombre)).join(', ')}${tope.length > 5 ? '…' : ''}. Lo automático y las reseñas de 1 a 3 estrellas siguen.</div></div>` : ''}
+      ${sinConf ? `<div class="iax-alert warn" role="status">${IC.warn}<div><b>${sinConf === 1 ? 'Una ficha con acuerdo firmado no dice' : sinConf + ' fichas con acuerdo firmado no dicen'} si sigue en Uberall.</b> Mientras no lo marques en «Por ficha», no se cuenta su tarifa.</div></div>` : ''}
+      <div class="iax-grid iax-g4">
+        <div class="iax-kpi"><small>Coste de IA</small><strong>${eur4(t.ia)}</strong><span>${t.n.toLocaleString('es-ES', { useGrouping: 'always' })} consultas</span></div>
+        <div class="iax-kpi"><small>Coste medio por consulta</small><strong>${t.n ? eur4(suma(F, 'ia') / t.n) : '—'}</strong><span>lo que cobra el proveedor de IA</span></div>
+        <div class="iax-kpi"><small>Fichas con tarifa</small><strong>${cobr}</strong><span>${eur(c.tarifa_eur)} por ficha y mes</span></div>
+        <div class="iax-kpi"><small>Queda a Synqalia</small><strong class="${qs < 0 ? 'bad' : ''}">${eur4(qs)}</strong><span>tarifa menos coste de IA</span></div></div>
+      <div class="iax-grid iax-g2">
+        <section class="iax-card"><h3>Cuenta de Provalliance</h3>${lin('Cuotas de franquiciados con acuerdo firmado', eur(t.cuota))}${lin('Tarifa de Synqalia', eur(-t.tarifa))}${lin('Uberall, fichas que siguen allí', eur(-t.ub))}${lin('<b>Le queda</b>', eur(qe), qe < 0 ? 'bad' : '')}</section>
+        <section class="iax-card"><h3>Cuenta de Synqalia</h3>${lin('Tarifa que cobra a Provalliance', eur(t.tarifa))}${lin('Coste de la IA de las fichas', eur4(-t.ia))}${lin('<b>Le queda</b>', eur4(qs), qs < 0 ? 'bad' : '')}</section></div>
+      ${Number(d.antes) ? `<p class="iax-muted">Además hay ${eur4(d.antes)} de reseñas de este mes de antes de anotar la ficha: no se pueden repartir por salón.</p>` : ''}`;
+    } else if (S.lv === 'franquiciados') {
+      const g = new Map();
+      for (const f of F) { const k = f.propio ? 'Salones propios' : f.franquiciado || 'Sin franquiciado'; if (!g.has(k)) g.set(k, []); g.get(k).push(f); }
+      const fs = [...g].map(([nombre, x]) => ({ nombre, fichas: x.length, acuerdos: x.filter((f) => f.acuerdo).length, cuota: suma(x, 'cuota'), tarifa: suma(x, 'tarifa'), n: suma(x, 'consultas'), ia: suma(x, 'ia'), qe: x.reduce((s, f) => s + quedaEmp(f), 0), qs: x.reduce((s, f) => s + quedaSyn(f), 0) }));
+      const e = (k, f = eur) => (x) => f(x[k]);
+      cuerpo = `<section class="iax-card">${tabla('franq', [['nombre', 'Franquiciado', (x) => x.nombre, (x) => `<button type="button" class="iax-link" data-a="lfr" data-q="${esc(x.nombre)}">${esc(x.nombre)}</button>`], ['fichas', 'Fichas', (x) => x.fichas, (x) => x.fichas, 1], ['ac', 'Con acuerdo', (x) => x.acuerdos, (x) => x.acuerdos, 1], ['cuota', 'Cuota', (x) => x.cuota, e('cuota'), 1], ['tarifa', 'Tarifa', (x) => x.tarifa, e('tarifa'), 1], ['qe', 'Queda a Provalliance', (x) => x.qe, e('qe'), 1], ['n', 'Consultas', (x) => x.n, (x) => x.n, 1], ['ia', 'Coste de IA', (x) => x.ia, e('ia', eur4), 1], ['qs', 'Queda a Synqalia', (x) => x.qs, e('qs', eur4), 1]], fs)}</section>`;
+    } else if (S.lv === 'fichas') cuerpo = vLocFichas(d);
+    else if (S.lv === 'personas') {
+      cuerpo = `<section class="iax-card"><h3>Quién ha usado la IA</h3>${tabla('pers', [['nombre', 'Persona', (p) => p.nombre], ['b', 'Borradores', (p) => p.borradores, (p) => p.borradores, 1], ['l', 'Lecturas', (p) => p.lecturas, (p) => p.lecturas, 1], ['n', 'Consultas', (p) => p.consultas, (p) => p.consultas, 1], ['ia', 'Coste de IA', (p) => p.ia, (p) => eur4(p.ia), 1], ['m', 'Media', (p) => (p.consultas ? p.ia / p.consultas : 0), (p) => eur4(p.consultas ? p.ia / p.consultas : 0), 1]], d.personas, { vacio: 'Nadie ha usado la IA en las fichas este mes.', extra: (p) => `<td class="iax-acc"><button type="button" class="btn" data-a="lver" data-q="${esc(p.usuario || 'automatico')}">Consultas</button></td>` })}</section>
+      <section class="iax-card"><h3>Quién puede usar la IA en las fichas</h3><p class="iax-soft">Solo dentro de Locations y con el tope por ficha; no activa el resto de la IA. Conviene informar antes a cada persona de que su uso queda anotado.</p><div class="iax-list">${d.accesos.map((p) => `<div class="iax-line"><span><b>${esc(p.nombre)}</b> · ${p.general ? 'ya tiene la IA de Synqalia' : p.activa ? 'IA solo en las fichas' : 'sin IA'}</span>${p.general && !p.activa ? '' : `<button type="button" class="btn${p.activa ? ' on' : ''}" aria-pressed="${p.activa}" data-a="lpers" data-e="${esc(p.email)}" data-n="${p.activa ? '' : 1}">${p.activa ? 'Quitar' : 'Activar'}</button>`}</div>`).join('') || '<p class="iax-soft">Nadie tiene salones asignados.</p>'}</div></section>`;
+    } else if (S.lv === 'consultas') {
+      const k = S.lcons, nom = new Map(F.map((f) => [f.id, f.nombre])), hay = S.lfil.local_id || S.lfil.quien;
+      const quien = S.lfil.quien && (d.personas.find((p) => (p.usuario || 'automatico') === S.lfil.quien) || {}).nombre;
+      cuerpo = `<section class="iax-card">${hay ? `<div class="iax-line"><span>Solo <b>${esc(S.lfil.local_id ? nom.get(S.lfil.local_id) || 'esta ficha' : quien || S.lfil.quien)}</b></span><button type="button" class="btn" data-a="lver">Ver todas</button></div>` : ''}
+      ${!k ? '<p class="note">Cargando…</p>' : tabla('cons', [['f', 'Cuándo', (x) => x.fecha, (x) => esc(fHora(x.fecha))], ['s', 'Salón', (x) => nom.get(x.local_id) || 'Sin ficha'], ['a', 'Qué', (x) => x.accion], ['q', 'Quién', (x) => x.quien], ['e', 'Tokens leídos', (x) => x.entrada, (x) => Number(x.entrada).toLocaleString('es-ES', { useGrouping: 'always' }), 1], ['t', 'Tokens escritos', (x) => x.salida, (x) => Number(x.salida).toLocaleString('es-ES', { useGrouping: 'always' }), 1], ['c', 'Coste', (x) => x.coste, (x) => eur4(x.coste), 1]], k.filas, { vacio: 'No hay consultas anotadas este mes.' })}
+      ${k && k.total > k.filas.length ? `<p class="iax-muted">Se ven las ${k.filas.length} últimas de ${Number(k.total).toLocaleString('es-ES', { useGrouping: 'always' })}. Elige una ficha o una persona para ver las suyas.</p>` : ''}</section>`;
+    } else {
+      const campo = (n, l, y) => `<label>${l}<input name="${n}" inputmode="decimal" value="${esc(String(a[n] ?? '').replace('.', ','))}"><small>${y}</small></label>`;
+      cuerpo = `<section class="iax-card"><form class="iax-form" data-f="lconf"><div class="iax-two">
+        ${campo('tarifa_eur', 'Tarifa de Synqalia por ficha y mes (€)', 'Se cuenta desde el mes que marques en cada ficha.')}${campo('uberall_eur', 'Lo que cobra Uberall por ficha y mes (€)', 'Dato tuyo, pendiente de comprobar con su factura.')}
+        ${campo('aviso_eur', 'Avisarme cuando una ficha pase de (€ al mes)', 'Un aviso por ficha y mes, solo a ti.')}${campo('tope_eur', 'Tope por ficha (€ al mes)', 'Para lo que se pide a mano. Lo automático y las reseñas de 1 a 3 estrellas siguen.')}
+        ${campo('bolsa_ficha_eur', 'IA prevista por ficha (€ al mes)', 'Referencia: no descuenta del saldo de IA de la empresa.')}</div>
+        <button type="submit" class="btn primary">Guardar</button><small class="iax-muted">Se aplica al mes en curso y a los siguientes. Los meses cerrados no cambian.</small></form></section>`;
+    }
+    return `<div class="iax-head"><div><h2>IA de las fichas de Google</h2><p>${d.cerrado ? 'Mes cerrado: estas cifras ya no cambian' : 'Mes en curso'} · solo lo ves tú</p></div>
+      <label class="iax-mes"><span class="vh">Mes</span><select data-l="mes">${[...new Set([d.mes, ...d.meses])].sort().reverse().map((m) => `<option value="${m}"${m === d.mes ? ' selected' : ''}>${esc(fMesL(m))}</option>`).join('')}</select></label><button type="button" class="btn" data-a="lcsv">Exportar CSV</button></div>
+      <div class="iax-sub" role="tablist" aria-label="Locations">${LV.map(([k, l]) => `<button type="button" role="tab" aria-selected="${S.lv === k}" data-a="lv" data-t="${k}">${l}</button>`).join('')}</div>${cuerpo}`;
+  }
+  async function verConsultas(fil) {
+    S.lv = 'consultas'; S.lfil = fil || {}; S.lcons = null; render();
+    try { S.lcons = await call('locations_consultas', { mes: S.lmes, ...S.lfil }); } catch (e) { S.lcons = { total: 0, filas: [] }; toast(e.message, true); }
+    if (S.tab === 'locations' && S.lv === 'consultas') render();
+  }
+
   function render() {
     const d = S.yo;
     if (!d) return;
-    const tabs = [['yo', 'Mi uso'], d.rol?.admin && ['empresa', 'Empresa'], d.rol?.propietario && ['synqalia', 'Synqalia']].filter(Boolean);
+    const tabs = [['yo', 'Mi uso'], d.rol?.admin && ['empresa', 'Empresa'], d.rol?.propietario && ['synqalia', 'Synqalia'], d.rol?.propietario && ['locations', 'Locations']].filter(Boolean);
     if (!tabs.find((t) => t[0] === S.tab)) S.tab = 'yo';
     const y = view.scrollTop;
     view.innerHTML = `<div class="iax">
       <div class="iax-top"><div><small>Configuración</small><h2>IA y saldo</h2></div>
       ${tabs.length > 1 ? `<div class="iax-tabs" role="tablist" aria-label="Vista">${tabs.map(([k, l]) => `<button type="button" role="tab" aria-selected="${S.tab === k}" data-a="tab" data-t="${k}">${l}</button>`).join('')}</div>` : ''}</div>
-      <div class="iax-body">${S.tab === 'empresa' ? vAdmin(S.adm) : S.tab === 'synqalia' ? vOwner(S.own) : vYo(d)}</div></div>`;
+      <div class="iax-body">${S.tab === 'empresa' ? vAdmin(S.adm) : S.tab === 'synqalia' ? vOwner(S.own) : S.tab === 'locations' ? vLoc(S.loc) : vYo(d)}</div></div>`;
     view.scrollTop = y;
     paintMsg();
   }
 
-  async function refresh(tab) { if (tab === 'empresa') S.adm = await call('admin'); if (tab === 'synqalia') S.own = await call('propietario'); S.yo = await call('estado'); render(); }
+  async function refresh(tab) { if (tab === 'empresa') S.adm = await call('admin'); if (tab === 'synqalia') S.own = await call('propietario'); if (tab === 'locations') await cargarLoc(); S.yo = await call('estado'); render(); }
   async function descargar(r) {
     const A = await import('./archivos.js?v=2'); if (!(await A.puedeExportar('ia-consumo', r.nombre))) return;
     const a = document.createElement('a');
@@ -276,6 +380,18 @@
     if (!b || b.tagName === 'INPUT' || b.disabled) return;
     const a = b.dataset.a;
     if (a === 'tab') return go(b.dataset.t);
+    if (a === 'lv') { S.led = null; if (b.dataset.t === 'consultas') return verConsultas(); S.lv = b.dataset.t; return render(); }
+    if (a === 'lsort') { const o = S.lsort[b.dataset.t]; S.lsort[b.dataset.t] = { k: b.dataset.k, d: o?.k === b.dataset.k ? -o.d : b.dataset.n ? -1 : 1 }; return render(); }
+    if (a === 'led') { const id = Number(b.dataset.id); S.led = S.led === id ? null : id; return render(); }
+    if (a === 'lver') return verConsultas(b.dataset.id ? { local_id: Number(b.dataset.id) } : b.dataset.q ? { quien: b.dataset.q } : {});
+    if (a === 'lfr') { S.lv = 'fichas'; S.lest = ''; S.lq = b.dataset.q === 'Salones propios' || b.dataset.q === 'Sin franquiciado' ? '' : b.dataset.q; return render(); }
+    if (a === 'lpers') {
+      const on = !!b.dataset.n;
+      if (on && !confirm('Esta persona podrá pedir borradores con IA en sus fichas, con el tope por ficha. ¿Activar?')) return;
+      if (await act('locations_persona', { email: b.dataset.e, activa: on }, on ? 'IA activada solo en las fichas' : 'IA quitada')) refresh('locations');
+      return;
+    }
+    if (a === 'lcsv') { const r = await act('locations_exportar', { mes: S.lmes }); if (r) descargar(r); return; }
     if (a === 'editp') { S.edit = S.edit === b.dataset.e ? null : b.dataset.e; return render(); }
     if (a === 'plan') { S.editPlan = S.editPlan === b.dataset.c ? null : b.dataset.c; return render(); }
     if (a === 'imp') { S.importe = Number(b.dataset.v); return render(); }
@@ -298,7 +414,13 @@
       if (await act('ajuste', { company_id: b.dataset.c, importe: v, nota: f.elements.motivo.value.trim() }, 'Saldo ajustado')) refresh('synqalia');
     }
   });
+  view.addEventListener('change', async (ev) => {
+    const k = ev.target.dataset?.l;
+    if (k === 'mes') { S.lmes = ev.target.value; S.led = null; S.lfil = {}; return go('locations'); }
+    if (k === 'est') { S.lest = ev.target.value; render(); }
+  });
   view.addEventListener('input', (ev) => {
+    if (ev.target.dataset?.l === 'q') { S.lq = ev.target.value; const p = document.createElement('div'); p.innerHTML = vLocFichas(S.loc); view.querySelector('#iax-lt').innerHTML = p.querySelector('#iax-lt').innerHTML; return; }
     if (ev.target.dataset && ev.target.dataset.a === 'impotro') { const v = num(ev.target.value); if (v > 0) { S.importe = v; view.querySelectorAll('[data-a="pagar"],[data-a="solicitar"]').forEach((x) => { x.textContent = x.dataset.a === 'pagar' ? (x.disabled ? x.textContent : 'Pagar ' + eur(v) + ' + IVA con tarjeta') : 'Enviar solicitud de ' + eur(v); }); view.querySelectorAll('[data-a="imp"]').forEach((x) => { x.classList.remove('on'); x.setAttribute('aria-pressed', 'false'); }); } }
   });
   view.addEventListener('submit', async (ev) => {
@@ -306,7 +428,15 @@
     ev.preventDefault();
     const E = f.elements, k = f.dataset.f;
     const bad = (x) => x !== null && !(x >= 0);
-    if (k === 'persona') {
+    if (k === 'lficha') {
+      const v = E.uberall.value;
+      if (v === 'no' && !E.desde.value) return toast('Indica desde qué mes se cobra la tarifa', true);
+      if (await act('locations_ficha', { local_id: Number(f.dataset.id), uberall: v === 'si' ? true : v === 'no' ? false : null, desde: E.desde.value }, 'Ficha guardada')) { S.led = null; refresh('locations'); }
+    } else if (k === 'lconf') {
+      const cfg = {}; for (const n of ['tarifa_eur', 'uberall_eur', 'aviso_eur', 'tope_eur', 'bolsa_ficha_eur']) cfg[n] = num(E[n].value);
+      if (Object.values(cfg).some((x) => x == null || bad(x))) return toast('Revisa los importes', true);
+      if (await act('locations_guardar', { config: cfg }, 'Cambios guardados')) refresh('locations');
+    } else if (k === 'persona') {
       const lim = num(E.limite.value); if (bad(lim)) return toast('Límite no válido', true);
       if (await act('guardar_persona', { email: f.dataset.e, nivel: E.nivel.value, limite: lim }, 'Guardado')) { S.edit = null; refresh('empresa'); }
     } else if (k === 'empresa') {

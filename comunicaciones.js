@@ -210,8 +210,8 @@ export async function render(el, v, ctx) {
   // enlaces directos desde un aviso: ~p~<id> abre una publicación, ~q~<id> una petición
   if (v.sec === 'p' && v.item) { const id = v.item; v.sec = null; v.item = null; abrirDespues = { t: 'p', id }; }
   if (v.sec === 'q' && v.item) { v.sec = 'peticiones'; v.selPet = v.item; v.item = null; }
-  if (!D(sid).lista) el.innerHTML = `<div class="page">${C.headHtml(C.space(sid).name, 'Comunicaciones')}<div class="cm-empty">Cargando…</div></div>`;
-  try { await cargar(sid); } catch (e) { el.innerHTML = `<div class="page">${C.headHtml(C.space(sid).name, 'Comunicaciones')}<div class="cm-empty">No se ha podido cargar: ${esc(e.message)}</div></div>`; return; }
+  if (!D(sid).lista) el.innerHTML = `<div class="page">${C.headHtml('', esc(C.space(sid).name))}<div class="cm-empty">Cargando…</div></div>`;
+  try { await cargar(sid); } catch (e) { el.innerHTML = `<div class="page">${C.headHtml('', esc(C.space(sid).name))}<div class="cm-empty">No se ha podido cargar: ${esc(e.message)}</div></div>`; return; }
   if (C.S.view !== v) return;
   if (!v.sec) {
     const p = abrirDespues && D(sid).lista.find((x) => x.id === abrirDespues.id);
@@ -228,7 +228,7 @@ function pintar() {
   const secs = SECS.filter(([k]) => k !== 'registro' || g);
   const cnt = { inicio: contador(sid), chat: sinLeerChat(sid) };
   const right = `${g ? `<button class="btn primary" id="cm-new">+ Nuevo</button>` : `<button class="btn primary" id="cm-pedir">+ Nueva petición</button>`}${isAdmin() ? '<button class="btn sm" id="cm-resp">Responsables</button>' : ''}`;
-  let h = `<div class="page">${C.headHtml(s.name, `Comunicaciones · ${(d.personas || []).length} personas${g ? ' · gestionas este grupo' : ''}`, right)}
+  let h = `<div class="page">${C.headHtml('', `${esc(s.name)} · ${(d.personas || []).length} personas${g ? ' · gestionas este grupo' : ''}`, right)}
     <nav class="cm-tabs" aria-label="Secciones de Comunicaciones">${secs.map(([k, l]) => `<button data-sec="${k}" aria-selected="${v.sec === k}">${l}${cnt[k] ? `<span class="n">${cnt[k]}</span>` : ''}</button>`).join('')}</nav><div id="cm-body"></div></div>`;
   el.innerHTML = h;
   C.renderMain && el.querySelector('#menu') && (el.querySelector('#menu').onclick = () => document.querySelector('#sidex')?.click());
@@ -783,6 +783,11 @@ const CIRC_PLANTILLAS = {
   horario: { nombre: 'Cambio de horario', formulario: [{ key: 'salones', label: 'Salones', req: true }, { key: 'cambio', label: 'Cambio', req: true }, { key: 'desde', label: 'Desde', tipo: 'fecha' }] },
   gasto: { nombre: 'Gasto o compra', formulario: [{ key: 'que', label: 'Qué', req: true }, { key: 'importe', label: 'Importe (€)', tipo: 'numero', req: true }, { key: 'proveedor', label: 'Proveedor' }] },
 };
+// La pantalla de Automatizaciones abre este mismo editor para cualquier grupo
+let alCerrarTipos = null;
+export async function editarTipos(sid, ctx, alCerrar) {
+  C = ctx || C; css(); await cargar(sid, true); alCerrarTipos = alCerrar || null; circuitos(sid);
+}
 function circuitos(sid) {
   const d = D(sid); const root = document.getElementById('modal-root');
   const ppl = C.S.members.filter((m) => m.activated !== false || true).slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'es'));
@@ -794,7 +799,6 @@ function circuitos(sid) {
       <label class="field"><span>Campos del formulario (uno por línea; añade * si es obligatorio, y «:fecha», «:numero» o «:largo» para el tipo)</span><textarea class="input" name="campos" rows="5">${esc((c.formulario || []).map((f) => f.label + (f.tipo && f.tipo !== 'texto' ? ':' + f.tipo : '') + (f.req ? ' *' : '')).join('\n'))}</textarea></label>
       <label class="field"><span>Quién aprueba</span><select class="input" name="aprobador"><option value="responsable">Los responsables del grupo (o administradores)</option>${ppl.map((m) => `<option value="${esc(m.email.toLowerCase())}" ${c.aprobador === m.email.toLowerCase() ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
       <label class="field"><span>Quién lo hace después (recibe la tarea en Mi trabajo)</span><select class="input" name="ejecutor"><option value="">— Nadie / pendiente de decidir</option>${ppl.map((m) => `<option value="${esc(m.email.toLowerCase())}" ${String(c.ejecutor || '') === m.email.toLowerCase() ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
-      <details><summary class="cm-meta" style="cursor:pointer">Avanzado: acción automática al aprobar</summary><label class="field" style="margin-top:8px"><span>Clave de la acción (en vez de crear la tarea), p. ej. acuerdos.generar_y_firmar</span><input class="input" name="al_aprobar" value="${esc(c.al_aprobar || '')}"></label></details>
       ${c.id ? `<label class="cm-chk"><input type="checkbox" name="activo" ${c.activo ? 'checked' : ''}> Activo</label>` : ''}
       <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="cx">Volver</button><button class="btn primary">Guardar</button></div></form></div>`;
     const f = root.querySelector('form');
@@ -812,7 +816,7 @@ function circuitos(sid) {
       let clave = c.clave || slug(f.nombre.value); if (clave.length < 2) clave = 'pet_' + clave;
       while (!c.id && d.pets.circuitos.some((q) => q.clave === clave)) clave = clave.replace(/_\d+$/, '') + '_' + Math.floor(Math.random() * 90 + 10);
       try {
-        await rpc('com_circuito_guardar', { p: { id: c.id || null, space_id: sid, clave, nombre: f.nombre.value.trim(), formulario, aprobador: f.aprobador.value, ejecutor: f.ejecutor.value || null, al_aprobar: f.al_aprobar.value.trim() || null, activo: c.id ? !!f.activo?.checked : true } });
+        await rpc('com_circuito_guardar', { p: { id: c.id || null, space_id: sid, clave, nombre: f.nombre.value.trim(), formulario, aprobador: f.aprobador.value, ejecutor: f.ejecutor.value || null, al_aprobar: c.al_aprobar || null, activo: c.id ? !!f.activo?.checked : true } });
         await cargar(sid, true); C.toast('Guardado'); circuitos(sid);
       } catch (err) { C.toast(err.message); }
     };
@@ -821,7 +825,7 @@ function circuitos(sid) {
     <p class="cm-meta" style="margin:0">Cada tipo define el formulario, quién lo aprueba y quién lo hace después. Al aprobarlo, a quien lo hace le llega una tarea en Mi trabajo; cuando la completa, a quien lo pidió le llega «Hecho».</p>
     ${d.pets.circuitos.map((c) => `<div class="cm-row"><span class="nm">${esc(c.nombre)}${c.activo ? '' : ' (inactivo)'}<br><span class="cm-meta" style="font-weight:400">Aprueba ${esc(c.aprobador === 'responsable' ? 'responsables' : (C.member(c.aprobador)?.name || c.aprobador))} · ${c.ejecutor ? 'lo hace ' + esc(C.member(c.ejecutor)?.name || c.ejecutor) : 'sin nadie que lo haga'}</span></span><button class="btn sm" data-ed="${c.id}">Editar</button></div>`).join('') || '<div class="cm-meta">Aún no hay ninguno.</div>'}
     <div style="display:flex;gap:8px;justify-content:space-between"><button class="btn primary" id="cm-cn">+ Nuevo tipo</button><button class="btn" id="cx">Cerrar</button></div></div></div>`;
-  root.querySelector('#cx').onclick = async () => { root.innerHTML = ''; pintar(); };
+  root.querySelector('#cx').onclick = async () => { root.innerHTML = ''; pintar(); alCerrarTipos?.(); alCerrarTipos = null; };
   root.querySelector('#cm-cn').onclick = () => editar(null);
   root.querySelectorAll('[data-ed]').forEach((b) => b.onclick = () => editar(d.pets.circuitos.find((c) => c.id === +b.dataset.ed)));
 }

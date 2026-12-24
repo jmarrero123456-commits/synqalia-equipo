@@ -12,7 +12,7 @@ import { env } from '../_shared/env.ts';
 import { enviarCorreo, escHtml } from '../_shared/correo-graph.ts';
 import { proveedorSms, smsDisponible } from '../_shared/sms.ts';
 import { almacenAcuerdos, sha256Hex } from '../_shared/acuerdos/storage.ts';
-import { documento, conEvidencias, eur, fecha, fechaHora, type Acuerdo, type Sobre, type Sello } from '../_shared/acuerdos/pdf.ts';
+import { documento, textoResuelto, conEvidencias, eur, fecha, fechaHora, type Acuerdo, type Sobre, type Sello } from '../_shared/acuerdos/pdf.ts';
 
 const APP = env('APP_URL') || 'https://app.synqalia.com';
 const cors = {
@@ -22,7 +22,7 @@ const cors = {
 };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, 'Content-Type': 'application/json' } });
 const db = () => clienteServicio();
-const TIPO = { plan_pago: 'Plan de pago', bonificacion: 'Bonificación de royalty', gestion_google: 'Gestión de la ficha de Google', renovacion: 'Renovación del contrato de franquicia' } as const;
+const TIPO = { plan_pago: 'Plan de pago', bonificacion: 'Bonificación de royalty', gestion_google: 'Gestión de la ficha de Google', renovacion: 'Renovación del contrato de franquicia', conjunto: 'Acuerdo conjunto de deuda, plan de pago y bonificación' } as const;
 const DIAS_ENLACE = 30, MIN_CODIGO = 10, MAX_INTENTOS = 5;
 
 const rnd = (n: number) => { const b = new Uint8Array(n); crypto.getRandomValues(b); return b; };
@@ -63,9 +63,48 @@ async function companiaDe(company: string, datos: any, general: any, firm?: any)
   if (!cod) return { ...base, ...porTipo };
   const { data: s } = await db().from('grupo_sociedades').select('*').eq('company_id', company).eq('codigo', cod).maybeSingle();
   if (!s) return { ...base, ...porTipo };
-  return { ...base, nombre: s.nombre, cif: s.cif || '', domicilio: s.domicilio || '',
+  // Lugar de firma (Jaime 23/12): SIEMPRE la ciudad de la sociedad franquiciadora, la de su domicilio («…, 08008 Barcelona»)
+  const ultimo = String(s.domicilio || '').split(',').pop()!.trim();
+  const ciudad = (ultimo.match(/^\d{5}\s+(.+)$/)?.[1] || (/\d/.test(ultimo) ? '' : ultimo)).replace(/\s*\(.*\)\s*$/, '').trim() || base.ciudad || '';
+  return { ...base, ciudad, nombre: s.nombre, cif: s.cif || '', domicilio: s.domicilio || '',
     ...(s.firmante ? { firmante: s.firmante, firmante_email: s.firmante_email, firmante_cargo: s.firmante_cargo } : {}), ...porTipo };
 }
+// Datos del franquiciado y del salón desde la ficha (Jaime 23/12): lo que el acuerdo tenga vacío se rellena con la etapa abierta
+// del salón (persona y empresa de Red), su dirección, la fecha del contrato y la sociedad franquiciadora. Nunca pisa lo escrito.
+async function completar(company: string, a: any) {
+  if (!a?.local_id) return a;
+  const vacio = (x: any) => x == null || String(x).trim() === '';
+  const { data: e } = await db().from('local_etapas').select('titular,cif,franquiciador,inicio_contrato,franq_persona_id,franq_empresa_id')
+    .eq('company_id', company).eq('local_id', +a.local_id).is('hasta', null).order('desde', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+  const ids = [e?.franq_persona_id, e?.franq_empresa_id].filter(Boolean);
+  const [{ data: its }, { data: l }, { data: ct }] = await Promise.all([
+    ids.length ? db().from('items').select('id,name,data').in('id', ids) : Promise.resolve({ data: [] as any[] }),
+    db().from('locales').select('nombre,direccion,num_local,cp,ciudad,provincia').eq('company_id', company).eq('id', +a.local_id).maybeSingle(),
+    db().from('contratos').select('fecha_firma,inicio').eq('company_id', company).eq('local_id', +a.local_id).eq('clase', 'franquicia')
+      .order('inicio', { ascending: false, nullsFirst: false }).limit(1),
+  ]);
+  const pe: any = (its || []).find((i: any) => i.id === e?.franq_persona_id) || null, em: any = (its || []).find((i: any) => i.id === e?.franq_empresa_id) || null;
+  const f = { ...(a.franquiciado || {}) }, d = { ...(a.datos || {}) };
+  const pon = (o: any, k: string, v: any) => { if (vacio(o[k]) && !vacio(v)) o[k] = String(v).trim(); };
+  if (vacio(f.tipo)) f.tipo = em ? 'sociedad' : pe ? 'fisica' : f.tipo;
+  pon(f, 'sociedad', f.tipo === 'fisica' ? (pe?.name || em?.name) : (em?.name || e?.titular));
+  if (f.tipo !== 'fisica') pon(f, 'cif', em?.data?.cif || e?.cif);
+  pon(f, 'domicilio', f.tipo === 'fisica' ? (pe?.data?.domicilio || em?.data?.direccion) : em?.data?.direccion);
+  pon(f, 'representante', pe?.name);
+  // DNI y domicilio del firmante: solo si quien firma es la persona de la ficha
+  if (pe && String(f.representante || '').trim().toLowerCase() === String(pe.name).trim().toLowerCase()) {
+    pon(f, 'dni', pe.data?.dni);
+    if (f.tipo !== 'fisica') pon(f, 'rep_domicilio', pe.data?.domicilio);
+  }
+  pon(f, 'email', pe?.data?.email || em?.data?.email);
+  pon(f, 'movil', pe?.data?.telefono || em?.data?.telefono);
+  const dir = l ? [l.direccion, l.num_local, [l.cp, l.ciudad].filter(Boolean).join(' '), l.provincia].filter((x) => !vacio(x)).join(', ') : '';
+  pon(d, 'salon_direccion', dir);
+  pon(d, 'contrato_fecha', ct?.[0]?.fecha_firma || ct?.[0]?.inicio || e?.inicio_contrato);
+  pon(d, 'franquiciador', e?.franquiciador);
+  return { ...a, franquiciado: f, datos: d };
+}
+
 // Acuerdo de gestión de la ficha de Google: guía de alta como última página y dirección a la que nos invitan (Locations › Ajustes)
 async function anexoDe(company: string, a: any) {
   if (a?.tipo !== 'gestion_google') return { a, anexo: null };
@@ -76,8 +115,30 @@ async function anexoDe(company: string, a: any) {
   const email = String((gr as any)?.email_alta || '').trim();
   return { a: { ...a, datos: { ...(a.datos || {}), ...(email ? { email_alta: email } : {}) } }, anexo: an || null };
 }
-// Remitente: el de ajustes; si no, quien aprobó o propuso, si tiene Microsoft conectado (lo comprueba lib/correo)
-const remitenteDe = (a: any, aj: any) => aj.remitente || a.decidido_por || a.propuesto_por;
+// Remitente (Jaime 23/12): sale del correo de quien envió el acuerdo a firmar (el AM que lo pidió, p. ej. Blas o José),
+// no de quien lo aprobó. Orden: el fijado en Ajustes, quien pulsó «Enviar a firmar», quien lo propuso y quien lo aprobó;
+// se usa el primero que tenga Microsoft conectado en Synqalia.
+async function enviadoPor(id: number): Promise<string | null> {
+  const { data } = await db().from('acuerdo_eventos').select('actor').eq('acuerdo_id', id).eq('tipo', 'enviado_firma').order('id', { ascending: false }).limit(1).maybeSingle();
+  const x = String((data as any)?.actor || '');
+  return x.includes('@') ? x.toLowerCase() : null;
+}
+async function remitentesDe(a: any, aj: any): Promise<string[]> {
+  const xs = [aj.remitente, await enviadoPor(a.id), a.propuesto_por, a.decidido_por].filter((x) => x && String(x).includes('@')).map((x) => String(x).toLowerCase());
+  return [...new Set(xs)];
+}
+async function mandar(rems: string[], c: Parameters<typeof enviarCorreo>[1]): Promise<string> {
+  let ultimo: unknown = new Error('correo: no hay remitente');
+  for (const r of rems) {
+    try { await enviarCorreo(r, c); return r; } catch (e) {
+      ultimo = e;
+      if (!/no tiene (cuenta|Microsoft)/.test(String((e as Error)?.message || e))) throw e;
+    }
+  }
+  throw ultimo;
+}
+// Buzón compartido de la empresa (Ajustes › Compañía): los correos salen con su nombre y dirección (Jaime 23/12)
+const buzonDe = (aj: any) => aj?.compania?.buzon ? { email: String(aj.compania.buzon), nombre: aj.compania.buzon_nombre || undefined } : null;
 
 const marco = (titulo: string, cuerpo: string) => `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;color:#14202E">
   <div style="background:#14202E;color:#fff;padding:14px 20px;font-weight:700;font-size:16px">Synqalia · Firma</div>
@@ -92,13 +153,15 @@ async function generar(id: number, company: string) {
   if (a.estado !== 'aprobado' || a.pdf_ref) return;
   const { data: pl } = await db().from('acuerdo_plantillas').select('titulo,cuerpo,version').eq('id', a.plantilla_id).single();
   const sobre: Sobre = { id: crypto.randomUUID().toUpperCase(), cajas: [] };
-  const ax = await anexoDe(a.company_id, a);
-  const bytes = await documento(ax.a as Acuerdo, pl!, await companiaDe(a.company_id, a.datos, aj.compania, aj.firmantes?.[a.tipo]), sobre, ax.anexo);
+  const ac = await completar(a.company_id, a);
+  const ax = await anexoDe(a.company_id, ac);
+  const bytes = await documento(ax.a as Acuerdo, pl!, await companiaDe(a.company_id, ax.a.datos, aj.compania, aj.firmantes?.[a.tipo]), sobre, ax.anexo);
   const sha = await sha256Hex(bytes);
   const ref = await almacenAcuerdos.guardar(a.company_id, a.id, 'documento', bytes);
-  await db().from('acuerdos').update({ pdf_ref: ref, pdf_sha256: sha, firma_cajas: sobre, updated_at: new Date().toISOString() }).eq('id', id);
+  // Se guardan también los datos del franquiciado traídos de la ficha: así salen ya en «Enviar a firmar»
+  await db().from('acuerdos').update({ pdf_ref: ref, pdf_sha256: sha, firma_cajas: sobre, franquiciado: ac.franquiciado, datos: ac.datos, updated_at: new Date().toISOString() }).eq('id', id);
   await evento(id, 'documento_generado', { actor: 'synqalia', detalle: { sha256: sha, plantilla_version: pl!.version, id_documento: sobre.id } });
-  await db().rpc('acuerdo_aviso_sistema', { p_id: id, p_email: a.propuesto_por, p_titulo: 'Acuerdo listo para enviar a firmar',
+  if (!a.datos?.prueba) await db().rpc('acuerdo_aviso_sistema', { p_id: id, p_email: a.propuesto_por, p_titulo: 'Acuerdo listo para enviar a firmar',
     p_texto: `${a.numero} · ${a.franquiciado?.sociedad || ''}` });
 }
 
@@ -121,7 +184,7 @@ async function mandarEnlace(a: any, aj: any, f: any, recordatorio: boolean) {
   }).eq('id', f.id);
   const enlace = `${APP}/firmar.html?t=${token}`;
   const doc = `${TIPO[a.tipo as keyof typeof TIPO]} ${a.numero}`;
-  await enviarCorreo(remitenteDe(a, aj), {
+  await mandar(await remitentesDe(a, aj), { como: buzonDe(aj),
     para: [f.email],
     asunto: `${recordatorio ? 'Recordatorio: ' : ''}Documento para firmar: ${doc}`,
     html: marco(`Tienes un documento para firmar`, `<p>Hola, ${escHtml(f.nombre)}.</p>
@@ -163,31 +226,36 @@ async function cerrar(id: number, company: string) {
   const resumen = `<p><b>${escHtml(doc)}</b> · ${escHtml(a.franquiciado?.sociedad || '')}${a.local_nombre ? ' · ' + escHtml(a.local_nombre) : ''}${a.importe ? ' · ' + escHtml(eur(a.importe)) : ''}</p>
     <p>Firmado por: ${fs.map((f: any) => `${escHtml(f.nombre)} (${fechaHora(f.firmado_at)})`).join(', ')}.</p>`;
   const adj = [{ nombre, tipo: 'application/pdf', bytes }];
-  const rem = remitenteDe(a, aj);
-  // 1) Firmantes
-  await enviarCorreo(rem, { para: fs.map((f: any) => f.email), asunto: `Firmado: ${doc}`, adjuntos: adj,
+  const rems = await remitentesDe(a, aj);
+  // 1) Firmantes, con copia a quien lo envió a firmar y a quien lo pidió (el AM lo recibe firmado en su correo)
+  const firmantesEm = new Set(fs.map((f: any) => String(f.email).toLowerCase()));
+  const copia = a.datos?.prueba ? [] : [...new Set([await enviadoPor(a.id), a.propuesto_por].filter((x) => x && String(x).includes('@')).map((x) => String(x).toLowerCase()))].filter((x) => !firmantesEm.has(x));
+  await mandar(rems, { como: buzonDe(aj), para: fs.map((f: any) => f.email), cc: copia, asunto: `Firmado: ${doc}`, adjuntos: adj,
     html: marco('Documento firmado por todas las partes', resumen + '<p>Te adjuntamos el documento firmado con su hoja de evidencias. Guárdalo para tus registros.</p>') });
   // 2) Jurídico y financiero, para su conocimiento
-  const internos = [...new Set([...(aj.juridico || []), ...(aj.financiero || [])].map((x: string) => x.toLowerCase()))];
-  if (a.tipo === 'gestion_google') {
+  // Copia de prueba: el firmado solo va a quienes firman
+  // Jurídico y financiero: los elegidos al enviar este acuerdo; si no se eligieron, los de Ajustes (Jaime 23/12)
+  const dest = a.datos?.destinatarios || { juridico: aj.juridico || [], financiero: aj.financiero || [] };
+  const internos = a.datos?.prueba ? [] : [...new Set([...(dest.juridico || []), ...(dest.financiero || [])].map((x: string) => x.toLowerCase()))];
+  if (a.datos?.prueba) { /* nada más */ } else if (a.tipo === 'gestion_google') {
     // Legal: acuerdo nuevo · Financiero: alta del giro mensual
     const d = a.datos || {};
     const enlace = `<p>También está en Synqalia: <a href="${APP}/acuerdos.html?id=${a.id}">abrir el acuerdo</a>.</p>`;
-    const jur = [...new Set((aj.juridico || []).map((x: string) => x.toLowerCase()))];
-    const fin = [...new Set((aj.financiero || []).map((x: string) => x.toLowerCase()))];
-    if (jur.length) await enviarCorreo(rem, { para: jur, asunto: `Nuevo acuerdo: ${doc} firmado`, adjuntos: adj,
+    const jur = [...new Set((dest.juridico || []).map((x: string) => x.toLowerCase()))];
+    const fin = [...new Set((dest.financiero || []).map((x: string) => x.toLowerCase()))];
+    if (jur.length) await mandar(rems, { como: buzonDe(aj), para: jur, asunto: `Nuevo acuerdo: ${doc} firmado`, adjuntos: adj,
       html: marco('Nuevo acuerdo firmado', resumen + '<p>El franquiciado autoriza a la compañía a gestionar su ficha de Google. Se adjunta el documento firmado con su hoja de evidencias para archivarlo.</p>' + enlace) });
-    if (fin.length) await enviarCorreo(rem, { para: fin, asunto: `Alta de giro mensual: ${doc}`, adjuntos: adj,
+    if (fin.length) await mandar(rems, { como: buzonDe(aj), para: fin, asunto: `Alta de giro mensual: ${doc}`, adjuntos: adj,
       html: marco('Nuevo giro bancario', resumen + `<p>Hay que dar de alta un recibo mensual de <b>${escHtml(eur(+d.cuota_mes || 0))} más IVA</b>, desde el ${escHtml(fecha(d.inicio))}, con cargo el día ${escHtml(String(d.dia_pago || 15))} de cada mes, como concepto separado en factura («Gestión de la ficha de Google»). El IBAN y los datos de la sociedad están en el documento adjunto.</p>` + enlace) });
   } else if (internos.length) {
-    await enviarCorreo(rem, { para: internos, asunto: `Para vuestro conocimiento: ${doc} firmado`, adjuntos: adj,
+    await mandar(rems, { como: buzonDe(aj), para: internos, asunto: `Para vuestro conocimiento: ${doc} firmado`, adjuntos: adj,
       html: marco('Acuerdo firmado', resumen + (a.tipo === 'renovacion'
         ? `<p>Contrato de franquicia renovado: ${escHtml(String(a.datos?.duracion || ''))} años desde el ${escHtml(fecha(a.datos?.inicio))}, royalty ${escHtml(String(a.datos?.royalty ?? ''))} %${a.datos?.bonif_pct ? `, bonificación del ${escHtml(String(a.datos.bonif_pct))} %${a.datos.bonif_hasta ? ' hasta el ' + escHtml(fecha(a.datos.bonif_hasta)) : ''}` : ''}.${+a.importe > 0 ? ` <b>Financiero: hay que facturar la cuota de renovación de ${escHtml(eur(+a.importe))} más IVA.</b>` : ''} La ficha del salón ya tiene las fechas nuevas.</p>`
         : '') + `<p>Se adjunta el documento firmado con su hoja de evidencias. También está en Synqalia: <a href="${APP}/acuerdos.html?id=${a.id}">abrir el acuerdo</a>.</p>`) });
   }
   await db().from('acuerdos').update({ estado: 'firmado', enviado_a: internos, updated_at: new Date().toISOString() }).eq('id', id);
   await evento(id, 'firmado_completo', { actor: 'synqalia', detalle: { enviado_a: internos } });
-  await db().rpc('acuerdo_tras_firma', { p_id: id });
+  if (!a.datos?.prueba) await db().rpc('acuerdo_tras_firma', { p_id: id });
 }
 
 async function mantenimiento() {
@@ -280,7 +348,7 @@ async function publica(req: Request, b: any) {
       await db().from('acuerdo_firmantes').update({ sms_hash: h, sms_caduca: cad, sms_intentos: 0 }).eq('id', f.id);
     } else {
       const { aj } = await cargar(a.id);
-      await enviarCorreo(remitenteDe(a, aj), { para: [f.email], asunto: `Código para firmar ${a.numero}: ${c}`,
+      await mandar(await remitentesDe(a, aj), { como: buzonDe(aj), para: [f.email], asunto: `Código para firmar ${a.numero}: ${c}`,
         html: marco('Tu código de firma', `<p>Tu código para firmar el <b>${escHtml(TIPO[a.tipo as keyof typeof TIPO])} ${escHtml(a.numero)}</b> es:</p>
           <p style="font-size:30px;font-weight:800;letter-spacing:6px;margin:10px 0">${c}</p>
           <p style="font-size:13px;color:#5B6675">Caduca en ${MIN_CODIGO} minutos. No lo compartas con nadie: equivale a tu firma.</p>`) });
@@ -380,9 +448,23 @@ async function interna(req: Request, b: any) {
     const id0 = +(b.acuerdo?.id || 0);
     const ok = u.rol === 'admin' || enLista(aj?.editores) || (id0 && await puedeVer(id0)) || await llevaLocal(b.acuerdo?.local_id);
     if (!ok) return json({ error: 'no_autorizado' }, 403);
-    const ax = await anexoDe(u.companyId, { ...b.acuerdo, id: 0, numero: null });
-    const bytes = await documento(ax.a as Acuerdo, pl, await companiaDe(u.companyId, b.acuerdo?.datos, aj?.compania, aj?.firmantes?.[b.acuerdo?.tipo]), undefined, ax.anexo);
+    const ax = await anexoDe(u.companyId, await completar(u.companyId, { ...b.acuerdo, id: 0, numero: null }));
+    const bytes = await documento(ax.a as Acuerdo, pl, await companiaDe(u.companyId, ax.a.datos, aj?.compania, aj?.firmantes?.[b.acuerdo?.tipo]), undefined, ax.anexo);
     return new Response(bytes, { headers: { ...cors, 'Content-Type': 'application/pdf' } });
+  }
+  if (b.op === 'texto') {
+    // Texto del documento con los datos puestos, para ajustarlo a mano antes de firmar (Jaime 23/12)
+    const aj = await ajustesDe();
+    const id0 = +(b.acuerdo?.id || 0);
+    const ok = u.rol === 'admin' || enLista(aj?.editores) || (id0 && await puedeVer(id0)) || await llevaLocal(b.acuerdo?.local_id);
+    if (!ok) return json({ error: 'no_autorizado' }, 403);
+    const a = id0 ? (await cargar(id0)).a : b.acuerdo;
+    if (id0 && a.company_id !== u.companyId) return json({ error: 'no_autorizado' }, 403);
+    // Siempre la plantilla activa del tipo: si Legal la ha mejorado, el texto a ajustar ya sale con la versión nueva
+    const { data: pl } = await db().from('acuerdo_plantillas').select('titulo,cuerpo,version').eq('company_id', u.companyId).eq('tipo', a.tipo).eq('activa', true).order('version', { ascending: false }).limit(1).maybeSingle();
+    if (!pl) return json({ error: 'sin_plantilla' }, 404);
+    const ax = await anexoDe(u.companyId, await completar(u.companyId, a));
+    return json({ texto: textoResuelto(ax.a as Acuerdo, pl, await companiaDe(u.companyId, ax.a.datos, aj?.compania, aj?.firmantes?.[a.tipo])) });
   }
   if (b.op === 'tick') return json({ hechos: await tick() });
   if (b.op === 'config') return json({ sms: smsDisponible() });

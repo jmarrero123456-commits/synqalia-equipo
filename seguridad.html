@@ -156,10 +156,15 @@ html.sq-no-xima .sq-switch a.sq-x { display: none !important; }
 .sq-vc-n { margin: 6px 4px 4px; padding: 8px 8px 4px; border-top: 1px solid #eef0f4; font: 500 12px/1.4 "Manrope", system-ui, sans-serif; color: #6b7385; }
 @media (max-width: 699px) { .sq-vc-b span { display: none; } .sq-vc-b { padding: 0 9px; } .sq-vc.on .sq-vc-b span { display: inline; max-width: 90px; overflow: hidden; text-overflow: ellipsis; } }
 @media print { .sq-vc { display: none; } }
+/* Tablet y ventana estrecha: la franja se compacta para que todos los iconos y las tres zonas quepan enteros */
+@media (min-width: 700px) and (max-width: 899px) {
+  .sq-bar:has(.sq-vc) { gap: 8px; } .sq-vc:not(.on) .sq-vc-b span { display: none; }
+}
 /* Móvil estrecho (Z Fold cerrado): mejoras, sobre, campana y «Ver como» caben junto a las tres zonas */
 @media (max-width: 420px) {
   .sq-bar:has(.sq-vc) { gap: 5px; padding-left: 9px; padding-right: 6px; }
   .sq-bar:has(.sq-vc) > .sq-mej .sq-mej-b, .sq-bar:has(.sq-vc) > .sq-bell .sq-bell-b { width: 28px; }
+  .sq-vc-m { position: fixed; right: 8px; top: calc(var(--sq-bar) + env(safe-area-inset-top, 0px) + 6px); }
   .sq-bar .sq-vc:not(.on) .sq-vc-b { padding: 0 5px; } .sq-bar .sq-vc:not(.on) .sq-vc-b i { display: none; }
   .sq-bar .sq-vc.on .sq-vc-b span { display: none; } .sq-bar .sq-vc.on .sq-vc-b { padding: 0 6px; gap: 3px; }
   .sq-bar:has(.sq-vc) .sq-switch-bar { padding: 2px; gap: 0; } .sq-bar:has(.sq-vc) .sq-switch-bar a { padding: 6px 4px; font-size: 11px; letter-spacing: -.02em; }
@@ -185,7 +190,7 @@ main button.ok{background:var(--ok);border-color:var(--ok);color:#fff}main butto
 <!--franja--><header class="sq-bar"><a class="sq-logo" href="mi.html" aria-label="Synqalia"><svg class="mark" width="32" height="32" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="20" r="9.5" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30.5 20v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle class="mark-dot" cx="30.5" cy="44" r="3.6"/></svg><span>Synq<b>alia</b></span></a><nav class="sq-switch sq-switch-bar" aria-label="Zona de Synqalia"><a href="mi.html">Mi trabajo</a><a href="./?z=equipo">Equipo</a><a class="sq-x" href="xima.html">Xima</a></nav></header><!--/franja-->
 <div class="pag"><button id="volver" type="button" class="vuelve">← Volver</button><b>Seguridad y descargas</b></div>
 <main><h1 id="t">Descargas</h1><div id="e" role="alert"></div><div id="m" style="display:grid;gap:18px"><p class="muted">Cargando…</p></div></main>
-<script src="acceso.js?v=3"></script>
+<script src="acceso.js?v=4"></script>
 <script type="module">
 import { instalar } from './ordenar.js?v=3'; instalar();
 import { cliente, bajar, verUrl, pregunta } from './archivos.js?v=2';
@@ -238,7 +243,7 @@ document.addEventListener('submit', async (e) => {
 document.getElementById('volver').onclick = function () { if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) history.back(); else location.href = 'mi.html'; };
 </script>
 <!--franja-guiones--><script src="sq-vercomo.js?v=20261222a" defer></script>
-<script src="campana.js?v=20261223x" defer></script>
-<script src="mejoras.js?v=20261222a" defer></script><!--/franja-guiones-->
+<script src="campana.js?v=20261223zb" defer></script>
+<script src="mejoras.js?v=20261223m" defer></script><!--/franja-guiones-->
 </body>
 </html>
