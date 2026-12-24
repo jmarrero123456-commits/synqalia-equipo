@@ -20,7 +20,7 @@
 // GOOGLE_RESENAS_REDIRECT_URI (opcional), APP_URL (opcional), GOOGLE_CRON_SECRET (opcional; si no, google_ajustes).
 import { clienteServicio, usuarioDePeticion } from "../_shared/auth.ts";
 import { env } from "../_shared/env.ts";
-import { preguntar, textoDe } from "../_shared/ia/motor.ts";
+import { ErrorIA, preguntar, textoDe } from "../_shared/ia/motor.ts";
 import { baseDatosSupabase } from "../_shared/db.ts";
 
 const SB_URL = env("SUPABASE_URL")!;
@@ -32,6 +32,7 @@ const APP_URL = (env("APP_URL") || "https://app.synqalia.com").replace(/\/$/, ""
 const SCOPES = "openid email https://www.googleapis.com/auth/business.manage";
 const LOTE_FICHAS = 12;        // fichas por pasada (cada pasada dura poco; el cron pasa cada 10 minutos)
 const LOTE_IA = 40;            // reseñas que la IA lee por pasada
+const LOTE_LLAMADA = 12;       // reseñas por llamada a la IA: con más, la respuesta no cabe, llega cortada y se paga sin servir
 const DIAS_RELECTURA = 60;     // cada día se repasan las reseñas de los últimos 60 días (respuestas, borradas)
 // Normas de la API de Perfil de Empresa: el contenido de Google se guarda como mucho 30 días. Por eso cada ficha se
 // vuelve a leer ENTERA cada DIAS_COMPLETA días (así todo lo guardado está renovado) y el texto y el autor de las reseñas
@@ -310,9 +311,12 @@ async function analizar(companyId: string, iaEmail: string | null) {
     if (!porLocal.has(k)) porLocal.set(k, { localId: r.local_id, historico, rs: [] });
     porLocal.get(k)!.rs.push(r);
   }
-  let leidas = 0;
-  for (const { localId, historico, rs } of porLocal.values()) {
-    const equipo = await plantilla(companyId, localId);
+  const lotes = [...porLocal.values()].flatMap((g) => Array.from({ length: Math.ceil(g.rs.length / LOTE_LLAMADA) }, (_, i) => ({ ...g, rs: g.rs.slice(i * LOTE_LLAMADA, (i + 1) * LOTE_LLAMADA) })));
+  const equipos = new Map<number, Awaited<ReturnType<typeof plantilla>>>();
+  let leidas = 0, error: string | undefined;
+  for (const { localId, historico, rs } of lotes) {
+    if (!equipos.has(localId)) equipos.set(localId, await plantilla(companyId, localId));
+    const equipo = equipos.get(localId)!;
     const conTexto = rs.filter((r) => (r.texto || "").trim().length > 2);
     let res: Record<string, any> = {};
     if (conTexto.length && iaEmail) {
@@ -331,7 +335,9 @@ ${JSON.stringify(conTexto.map((r) => ({ k: r.id, estrellas: r.estrellas, texto: 
         for (const x of (m ? JSON.parse(m[0]) : [])) res[String(x.k)] = x;
       } catch (e) {
         console.error("google-resenas: IA", String((e as Error).message || e));
-        return { leidas, error: String((e as Error).message || e) }; // se reintenta en la siguiente pasada
+        error = String((e as Error).message || e); // este lote se reintenta en la siguiente pasada; los demás siguen
+        if (e instanceof ErrorIA) break; // sin IA (saldo, tope, proveedor caído): no insistir
+        continue;
       }
     }
     for (const r of rs) {
@@ -362,7 +368,7 @@ ${JSON.stringify(conTexto.map((r) => ({ k: r.id, estrellas: r.estrellas, texto: 
       leidas++;
     }
   }
-  return { leidas };
+  return { leidas, ...(error ? { error } : {}) };
 }
 
 /* ---------- pasada (diaria o a mano) ---------- */
