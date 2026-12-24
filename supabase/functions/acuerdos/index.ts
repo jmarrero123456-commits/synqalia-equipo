@@ -2,7 +2,8 @@
 // Desplegar con verify_jwt = false: la página de firma la abre el franquiciado sin cuenta (se identifica con su enlace
 // personal + código por correo). Las acciones internas comprueban la sesión con lib/auth (_shared/auth.ts).
 // Rutas (POST, cuerpo JSON con «op»):
-//   Públicas por enlace: ver · codigo · verificar · firmar · rechazar
+//   Públicas por enlace: ver · codigo · verificar · firmar · rechazar. Con «acuerdo» en lugar de «t», quien firma se
+//   identifica con su sesión (icono «Firmas»); el código por correo se pide igual.
 //   Con sesión: url (enlace firmado de un PDF) · previa (PDF de vista previa) · tick (procesar la cola ahora) · estado_firma
 //   Cron (cabecera x-cron-secret): tick · mantenimiento
 // Trabajos en segundo plano (tabla trabajos, tipos «acuerdos.*»): generar · enviar · cerrar · mantenimiento.
@@ -308,9 +309,23 @@ async function firmantePorToken(t: string) {
   return f;
 }
 
+// Quien ya está dentro de Synqalia firma sin el enlace del correo: la fila es la suya (mismo correo) y ya se le ha enviado
+async function firmantePorSesion(req: Request, acuerdo: number) {
+  const u = await usuarioDePeticion(req);
+  if (!u || u === 'no_miembro') return 'sin_sesion' as const;
+  const { data: fs } = await db().from('acuerdo_firmantes').select('*').eq('acuerdo_id', acuerdo).eq('company_id', u.companyId)
+    .eq('email', u.email).not('enviado_at', 'is', null).order('orden');
+  const f = (fs || []).find((x: any) => x.estado !== 'firmado') || (fs || []).at(-1);
+  if (!f) return null;
+  if (f.estado !== 'firmado' && f.token_caduca && new Date(f.token_caduca).getTime() < Date.now()) return { caducado: true } as any;
+  return f;
+}
+
 async function publica(req: Request, b: any) {
-  const f = await firmantePorToken(String(b.t || ''));
-  if (!f) return json({ error: 'enlace_no_valido' }, 404);
+  const sesion = !b.t && !!b.acuerdo;
+  const f = sesion ? await firmantePorSesion(req, Number(b.acuerdo) || 0) : await firmantePorToken(String(b.t || ''));
+  if (f === 'sin_sesion') return json({ error: f }, 401);
+  if (!f) return json({ error: sesion ? 'no_te_toca' : 'enlace_no_valido' }, 404);
   if (f.caducado) return json({ error: 'enlace_caducado' }, 410);
   const { a } = await cargar(f.acuerdo_id);
   const ip = ipDe(req), ua = req.headers.get('user-agent');
@@ -320,7 +335,7 @@ async function publica(req: Request, b: any) {
   if (b.op === 'ver') {
     if (!f.abierto_at && abierta) {
       await db().from('acuerdo_firmantes').update({ abierto_at: new Date().toISOString(), estado: f.estado === 'enviado' ? 'abierto' : f.estado }).eq('id', f.id);
-      await evento(a.id, 'abierto', { firmante: f.id, ip, ua });
+      await evento(a.id, 'abierto', { firmante: f.id, ip, ua, detalle: { via: sesion ? 'sesion' : 'enlace' } });
     }
     const { data: fs } = await db().from('acuerdo_firmantes').select('nombre,parte,estado,firmado_at,orden').eq('acuerdo_id', a.id).order('orden');
     const ref = a.estado === 'firmado' && a.firmado_ref ? a.firmado_ref : a.pdf_ref;
@@ -386,7 +401,7 @@ async function publica(req: Request, b: any) {
     const ahora = new Date().toISOString();
     await db().from('acuerdo_firmantes').update({ estado: 'firmado', firmado_at: ahora, ip, user_agent: ua?.slice(0, 300),
       firma_img: png ? String(b.firma.img) : null, firma_tipo: tipoFirma }).eq('id', f.id);
-    await evento(a.id, 'firmado', { firmante: f.id, ip, ua, detalle: { sha256: a.pdf_sha256, acepto: true, nivel: a.nivel_firma, email: f.email,
+    await evento(a.id, 'firmado', { firmante: f.id, ip, ua, detalle: { sha256: a.pdf_sha256, acepto: true, nivel: a.nivel_firma, email: f.email, via: sesion ? 'sesion' : 'enlace',
       firma: png ? { tipo: tipoFirma, estilo: tipoFirma === 'estilo' ? String(b.firma?.estilo || '').slice(0, 40) : undefined, sha256: await sha256Hex(png) } : null } });
     await encolar(a.company_id, 'acuerdos.enviar', { acuerdo_id: a.id });
     tick().catch((e) => console.error('tick', e)); // el cron lo recoge si esto no termina

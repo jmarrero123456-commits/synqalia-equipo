@@ -12,7 +12,8 @@
 <link id="sq-logo-font" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=block">
 <style>
 /* Página pública de firma (acuerdos de franquicia). La abre el firmante desde el enlace personal de su correo,
-   sin cuenta en Synqalia. Todo pasa por la función «acuerdos» (ops ver/codigo/verificar/firmar/rechazar). */
+   sin cuenta en Synqalia, o quien ya está dentro de la aplicación desde el icono «Firmas» (?acuerdo=…, con su sesión).
+   En los dos casos se confirma con el código del correo. Todo pasa por la función «acuerdos» (ops ver/codigo/verificar/firmar/rechazar). */
 :root{--ink:#14202E;--muted:#5B6675;--line:#E2E6EB;--bg:#F6F7F9;--ok:#0F766E;--okd:#0F5F58;--warn:#B45309;--bad:#B4233A}
 *{box-sizing:border-box}
 body{margin:0;font-family:Manrope,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
@@ -71,7 +72,8 @@ button:disabled{opacity:.5;cursor:default}
 const FN = 'https://bijxbyoahhbvvegvwrlu.supabase.co/functions/v1/acuerdos';
 const KEY = 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6';
 const t = new URLSearchParams(location.search).get('t') || '';
-history.replaceState(null, '', location.pathname + '?t=' + encodeURIComponent(t)); // sin otros parámetros
+const acuerdo = t ? 0 : Number(new URLSearchParams(location.search).get('acuerdo')) || 0; // desde la aplicación: identifica la sesión
+history.replaceState(null, '', location.pathname + (acuerdo ? '?acuerdo=' + acuerdo : '?t=' + encodeURIComponent(t))); // sin otros parámetros
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = (n) => n == null ? '' : new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always' }).format(+n);
@@ -79,6 +81,8 @@ const fh = (d) => d ? new Date(d).toLocaleString('es-ES', { timeZone: 'Europe/Ma
 const ERR = {
   enlace_no_valido: 'Este enlace no es válido o ya no está activo. Pide a quien te lo envió uno nuevo.',
   enlace_caducado: 'Este enlace ha caducado. Pide a quien te lo envió uno nuevo.',
+  sin_sesion: 'Entra en Synqalia y vuelve a abrir el documento, o usa el enlace que te llegó por correo.',
+  no_te_toca: 'Este documento no está pendiente de tu firma.',
   no_esta_en_firma: 'Este documento ya no está pendiente de firma.',
   codigo_incorrecto: 'El código no es correcto.', codigo_caducado: 'El código ha caducado. Pide otro.',
   demasiados_intentos: 'Demasiados intentos. Pide un código nuevo.', espera_un_poco: 'Espera unos segundos antes de pedir otro código.',
@@ -90,15 +94,31 @@ const main = $('#main');
 let S = null, paso = 1, leido = false, firma = null;
 
 async function llamar(op, extra = {}) {
-  const r = await fetch(FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY }, body: JSON.stringify({ op, t, ...extra }) });
+  const quien = acuerdo ? { acuerdo } : { t }, cab = { 'Content-Type': 'application/json', apikey: KEY };
+  if (acuerdo) cab.Authorization = 'Bearer ' + await window.__sqSesion.token();
+  const r = await fetch(FN, { method: 'POST', headers: cab, body: JSON.stringify({ op, ...quien, ...extra }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(ERR[j.error] || j.error || 'Error ' + r.status); e.code = j.error; e.quedan = j.quedan; throw e; }
   return j;
 }
 const aviso = (txt) => { main.innerHTML = `<div class="card"><p class="msg">${txt}</p></div>`; };
 
+const suelto = (src) => new Promise((ok, mal) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = mal; document.head.append(s); });
+// Desde la aplicación: la sesión de siempre, con su doble verificación y su bloqueo por inactividad (acceso.js)
+async function conSesion() {
+  const v = document.createElement('a'); v.href = './'; v.textContent = '← Volver a Synqalia'; v.style.cssText = 'margin-left:auto;color:#fff;font-size:14px';
+  v.onclick = (e) => { if (history.length > 1) { e.preventDefault(); history.back(); } };
+  document.querySelector('header').append(v);
+  const [{ createClient }] = await Promise.all([import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'), suelto('sesion.js'), suelto('acceso.js?v=4')]);
+  window.__sb = createClient(new URL(FN).origin, KEY);
+  if (!await window.__sqSesion.usuario()) return false;
+  await window.__sqAcceso(window.__sb);
+  return true;
+}
+
 async function cargar() {
-  if (!t) return aviso(ERR.enlace_no_valido);
+  if (acuerdo) { try { if (!await conSesion()) return aviso(ERR.sin_sesion); } catch (e) { return aviso('No se ha podido abrir. Comprueba la conexión y recarga la página.'); } }
+  else if (!t) return aviso(ERR.enlace_no_valido);
   try { S = await llamar('ver'); } catch (e) { return aviso(esc(e.message)); }
   const f = S.firmante;
   if (f.estado === 'firmado' || S.estado_acuerdo === 'firmado') return pintarHecho();
