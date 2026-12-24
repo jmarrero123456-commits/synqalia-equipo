@@ -883,7 +883,11 @@ async function ver(id) {
     const nota = prompt('¿Por qué lo anulas?'); if (nota === null) return;
     const { error: e } = await sb.rpc('acuerdo_anular', { p_id: id, p_nota: nota }); if (e) return alert(errTxt(e)); ver(id);
   });
-  $$('[data-pdf]').forEach((b) => b.onclick = async () => { const w = window.open('', '_blank'); try { const { url } = await fn('url', { id, cual: b.dataset.pdf }); if (w) w.location = url; } catch (e) { w?.close(); alert(errTxt(e)); } });
+  $$('[data-pdf]').forEach((b) => b.onclick = async () => { const w = window.open('', '_blank'); try {
+    // A medio firmar: se enseña con las firmas que ya están puestas
+    const url = b.dataset.pdf === 'documento' && a.estado === 'en_firma' && (fs || []).some((x) => x.estado === 'firmado')
+      ? URL.createObjectURL(await (await fn('vista', { id }, true)).blob()) : (await fn('url', { id, cual: b.dataset.pdf })).url;
+    if (w) w.location = url; } catch (e) { w?.close(); alert(errTxt(e)); } });
   $$('[data-cuota]').forEach((x) => x.onchange = async () => { const { error: e } = await sb.rpc('acuerdo_cuota_pagada', { p_cuota: +x.dataset.cuota, p_pagada: x.checked }); if (e) { alert(errTxt(e)); x.checked = !x.checked; } });
   if (a.estado === 'aprobado' && a.pdf_ref && !faltaLegal && $('#ff')) engancharFirma(a);
   if (a.estado === 'aprobado' && !a.pdf_ref && !d.sin_firma) setTimeout(async () => { if (new URLSearchParams(location.search).get('id') == id) { await procesar(); ver(id); } }, 4000);
