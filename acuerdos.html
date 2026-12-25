@@ -224,7 +224,7 @@ button:disabled{opacity:.5;cursor:default}
 import { instalar as ordenarTablas } from './ordenar.js?v=3'; ordenarTablas();
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { informeHtml } from './resenas-informe.js?v=20261222a4';
-import * as PU from './pulima.js?v=20261225act';
+import * as PU from './pulima.js?v=20261225con';
 const sb = createClient('https://bijxbyoahhbvvegvwrlu.supabase.co', 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6', window.__sqSbOpts || {});
 // «Ver como»: la página se ve con la identidad de esa persona, solo en lectura (igual que en Equipo)
 if (window.__sqVc && window.__sqVcUser) { const g0 = sb.auth.getSession.bind(sb.auth); sb.auth.getSession = async () => { const r = await g0(); if (r?.data?.session) r.data.session = { ...r.data.session, user: window.__sqVcUser(r.data.session.user) }; return r; }; }

@@ -12,7 +12,7 @@ import * as LX from './locales-exportar.js?v=1';
 import * as CT from './contratos.js?v=20261222esp';
 import * as FQ from './franquiciado.js?v=20261224fq';
 import * as CE from './cuenta-explotacion.js?v=20261224sil';
-import * as PU from './pulima.js?v=20261225act';
+import * as PU from './pulima.js?v=20261225con';
 /* Synqalia · Red · Ficha única del local
    Cada local físico tiene un ID de salón fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
    titular y quién lo lleva), códigos en otros sistemas, interacciones y fichas enlazadas (obras, Expansión).
