@@ -150,7 +150,7 @@ export async function ajustes(caja, sb, quien, k = ACU) {
       <p class="${k.p}">La activó ${esc(quien(c.por))} el ${fh(c.desde)}.</p>${activar(c.error ? 'Volver a activar' : 'Activar con otra cuenta de Pulima', c.error)}${plegado('Poner una clave a mano', c.error && !op.activar)}<div><button class="${k.b}" data-des style="margin-top:10px">Desactivar</button></div>`
     : `<h3 style="margin:0">Contrata Pulima para firmar tus documentos</h3>
       <p class="${k.p}" style="margin:0">Con Pulima, tus clientes firman desde el móvil y el documento firmado vuelve solo a Silaquia. Es un servicio aparte y opcional: hasta que lo conectes, nadie de tu empresa ve nada nuevo.</p>
-      <ol class="pu-pasos"><li><b>Crea la cuenta de tu empresa</b><p class="${k.p}">Pulima todavía no está abierto a todo el mundo: para crear la cuenta hace falta un código. Si no lo tienes, pídelo en <a href="mailto:hola@pulima.es">hola@pulima.es</a>. De momento solo se pueden mandar documentos de prueba, que no tienen validez.</p>
+      <ol class="pu-pasos"><li><b>Crea la cuenta de tu empresa</b><p class="${k.p}">Crea tu cuenta gratis o contrata tu plan.</p>
           <a class="pu-ir" href="https://pulima.es/cuenta" target="_blank" rel="noopener">Crear cuenta en Pulima</a></li>
         <li><b>Conéctala con Silaquia</b><p class="${k.p}">${op.activar ? 'Entra en Pulima con la cuenta de tu empresa y pulsa «Permitir». Vuelves aquí con todo conectado.' : 'Vuelve a esta pantalla cuando tengas la cuenta. Solo se hace una vez.'}</p>
           <button class="${k.b}" ${op.activar ? 'data-act' : 'data-con aria-expanded="false" aria-controls="pu-man"'}>Ya tengo cuenta · Conectar</button>
