@@ -12,6 +12,7 @@ import * as LX from './locales-exportar.js?v=1';
 import * as CT from './contratos.js?v=20261222esp';
 import * as FQ from './franquiciado.js?v=20261224fq';
 import * as CE from './cuenta-explotacion.js?v=20261224sil';
+import * as PU from './pulima.js?v=20261225pu';
 /* Synqalia · Red · Ficha única del local
    Cada local físico tiene un ID de salón fijo (LC-00001) y su ficha con historial: etapas (marca, propio/franquicia,
    titular y quién lo lleva), códigos en otros sistemas, interacciones y fichas enlazadas (obras, Expansión).
@@ -274,7 +275,7 @@ export async function renderFicha(el, id, ctx) {
   if (C.S.sgIr) C.S.lcSub.historial = 'conv'; // desde un aviso se abre esa conversación
   const turno = (C.S.lcTurno = (C.S.lcTurno || 0) + 1);
   const sb = C.sb;
-  const [lo, et, co, ev, pu, xr, gs, ct, fqd] = await Promise.all([
+  const [lo, et, co, ev, pu, xr, gs, fir, ct, fqd] = await Promise.all([
     sb.from('locales').select('*').eq('company_id', EMPRESA()).eq('id', id).maybeSingle(),
     sb.from('local_etapas').select('*').eq('company_id', EMPRESA()).eq('local_id', id).order('desde', { ascending: false, nullsFirst: false }),
     sb.from('local_codigos').select('*').eq('company_id', EMPRESA()).eq('local_id', id).order('sistema'),
@@ -282,6 +283,7 @@ export async function renderFicha(el, id, ctx) {
     sb.rpc('local_secciones', { p_id: id }),
     sb.from('xima_docs').select('id, nombre:data->>nombre, modo:data->>modo, estado:data->>estado').eq('company_id', EMPRESA()).eq('col', 'projects').eq('data->>local_id', String(id)),
     sb.from('grupo_sociedades').select('codigo,nombre').eq('company_id', EMPRESA()).eq('activa', true).order('nombre'),
+    PU.datosFicha(id, C).catch(() => null), // Pulima es opcional: si falla, la ficha se ve igual
     CT.datosFicha(id, C).catch((e) => { C.err(e); return { contratos: [], nivel: null }; }),
     FQ.datosFranquiciado(id, C).catch(() => null), // sin acceso al local, lo dice la propia ficha
   ]);
@@ -309,6 +311,7 @@ export async function renderFicha(el, id, ctx) {
   tabs.push(['historial', 'Historial'], ['expedientes', `Expedientes (${items.length + xima.length})`]);
   if (!l.propio && (puede.has('deuda') || isAdmin())) tabs.push(['deuda', 'Deuda']);
   if (!l.propio && (isAdmin() || llevaLocal || puede.has('deuda'))) tabs.push(['acuerdos', 'Acuerdos']);
+  if (fir) tabs.push(['firmas', 'Firmas']);
   if (ct.contratos.length || ct.nivel === 'documento') tabs.push(['contratos', 'Contratos']);
   tabs.push(['compras', 'Compras'], ['fotos', 'Fotos'], ['codigos', `Códigos (${codigos.length})`]);
   if (C.S.lcTab === 'retro') C.S.lcTab = 'expedientes'; // el retroplanning cuelga de cada proyecto
@@ -458,6 +461,8 @@ export async function renderFicha(el, id, ctx) {
       ${(acs || []).length ? `<table class="lc-t"><thead><tr><th>Número</th><th>Qué</th><th>Estado</th><th>Pedido</th></tr></thead><tbody>
       ${acs.map((a) => `<tr><td class="lc-dni"><a href="acuerdos.html?id=${a.id}">${esc(a.numero || 'Ver')}</a></td><td>${esc(que(a))}${a.datos?.sin_firma ? ' <span class="muted">· sin firma</span>' : ''}</td><td>${esc(EST[a.estado] || a.estado)}</td><td>${esc(fd(a.propuesto_at || a.created_at))}</td></tr>`).join('')}
       </tbody></table>` : '<div class="empty">Aún no hay acuerdos de este salón en Silaquia.</div>'}</div>`;
+  } else if (tab === 'firmas') {
+    body = PU.fichaHtml(fir, C);
   } else if (tab === 'contratos') {
     body = await CT.fichaContratos(id, ct, C);
   } else if (tab === 'codigos') {
@@ -516,6 +521,7 @@ export async function renderFicha(el, id, ctx) {
   if (tab === 'google') { if (subs.length && (C.S.lcSub.google || 'resumen') !== 'resumen') GR.bindOpcion(el, C, again); else GR.bindFichaGoogle(el, id, C, again); }
   const gg = el.querySelector('#lc-gest'); if (gg) gg.onclick = () => abrirSeguimiento(C, { local: l, locales: [l], tipo: 'conversacion', tema: TEMA_GOOGLE, hecho: again }).catch((e) => C.err(e));
   if (tab === 'contratos') CT.bindFicha(el, ct, C, again);
+  if (tab === 'firmas') PU.bindFicha(el, l, fqd, fir, C, again);
   const sgEl = el.querySelector('#lc-seg'); if (sgEl) SG.fichaSeguimiento(sgEl, l, eventos, puede, C, again).then(() => { if (sgEl.isConnected) pintaSub(el, tab, subs); }).catch((e) => { sgEl.innerHTML = '<div class="card"><div class="empty">No se ha podido cargar el historial. Vuelve a abrir la pestaña.</div></div>'; C.err(e); });
   const rtEl = el.querySelector('#lc-retro'); if (rtEl) RT.fichaRetro(rtEl, id, puede, C, again).catch((e) => C.err(e));
   if (tab === 'franquiciado') FQ.bind(el, id, C, again);
