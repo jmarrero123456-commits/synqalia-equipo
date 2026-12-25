@@ -2,7 +2,7 @@
 // - Páginas y archivos propios: primero la red (para recibir siempre la última versión); sin red, la copia guardada.
 // - Librerías y tipografías externas: la copia guardada al momento y se refresca en segundo plano.
 // - Nunca guarda datos ni llamadas a Supabase (las notas offline viven en IndexedDB, dentro de la app).
-const CACHE = 'sq-app-v359';
+const CACHE = 'sq-app-v360';
 const LIBS = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'];
 // Páginas que se guardan al instalar (06/12: faltaba esta lista y la instalación fallaba con «SHELL is not defined»)
 const SHELL = ['/mi.html', '/index.html', '/acceso.js?v=20261224blq', '/instalar.js?v=20261224sil', '/bloqueo.js?v=20261224blq', '/huella.js?v=20261224sil', '/archivos.js?v=20261224sil'];
@@ -73,6 +73,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method === 'POST' && new URL(req.url).pathname === '/compartir') { e.respondWith(recibirCompartido(req)); return; }
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (url.origin === self.location.origin && url.pathname === '/pulima.html') return; // su dirección lleva un código de un solo uso: no se guarda
   if (url.origin === self.location.origin) { e.respondWith(/[?&]v=/.test(url.search) ? cacheFirst(req) : networkFirst(req)); return; }
   if (EXTERNAL.test(req.url)) e.respondWith(staleWhileRevalidate(req));
 });
