@@ -6,7 +6,7 @@
    si se le permite, publica). */
 import { googleStorage } from './storage.js?v=20261224sil';
 import qrcode from './vendor/qrcode.js';
-import * as AN from './resenas-analisis.js?v=20261222esp';
+import * as AN from './resenas-analisis.js?v=20261224rk2';
 
 let C, H;
 const esc = (s) => C.esc(s);
