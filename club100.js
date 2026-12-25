@@ -3,8 +3,8 @@
    el 9+1 de Wella. Todo se calcula en la base de datos (club100_panel y club100_lineas); aquí solo se enseña y se decide.
    El administrador gestiona; un área manager ve a sus franquiciados. */
 
-import * as RL from './red-lista.js?v=20261223am';
-import { PROV, MARCAS, xlsxLib, mesDe } from './compras.js?v=20261224c1';
+import * as RL from './red-lista.js?v=20261224fqc';
+import { PROV, MARCAS, xlsxLib, mesDe } from './compras.js?v=20261224fqc';
 
 let C;
 const esc = (s) => C.esc(s);

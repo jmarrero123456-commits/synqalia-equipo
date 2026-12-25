@@ -12,7 +12,8 @@
    Ficha (datos, horario, festivos, cambios de Google), Fotos, Publicaciones, Estadísticas, QR y Ajustes. Marketing = google_gestores. */
 import * as GG from './resenas-gestion.js?v=20261224sil';
 import * as IF from './resenas-informe.js?v=20261222a4';
-import * as MP from './resenas-mapa.js?v=20261222am';
+import * as FB from './franq-buscar.js?v=1';
+import * as MP from './resenas-mapa.js?v=20261224fqc';
 import * as NG from './resenas-negativas.js?v=20261224sil';
 import * as VI from './resenas-visibilidad.js?v=20261224sil';
 import * as WB from './resenas-web.js?v=20261224sil';
@@ -257,17 +258,19 @@ export async function render(el, sid, ctx) {
   C.S.grMapa = null;
   let body = '', gestor = isAdmin(), amPublica = isAdmin(), L = [];
   try {
-    const [{ data: L0 }, eg, rg, mg] = await Promise.all([
+    const [{ data: L0 }, eg, rg, mg, fq] = await Promise.all([
       C.sb.from('locales').select('id,dni,nombre,marca,propio,responsable,responsable_email,estado,ciudad,franquiciado,provincia,pais,es_salon').eq('company_id', EMPRESA()).limit(5000),
       isAdmin() ? Promise.resolve({ data: true }) : C.sb.rpc('google_es_gestor'),
       C.sb.from('google_reglas').select('am_publica').eq('company_id', EMPRESA()).maybeSingle(),
       C.sb.from('google_gestores').select('rol').eq('company_id', EMPRESA()).eq('email', String(C.S.me?.email || '').toLowerCase()),
+      FB.nombres(C, EMPRESA()),
     ]);
     L = L0 || [];
     gestor = isAdmin() || eg.data === true;
     if (gestor && !isAdmin()) { const { data: GL, error: eL } = await C.sb.rpc('google_locales'); if (eL) throw eL; L = GL || []; }
     amPublica = gestor || !!rg.data?.am_publica || (mg.data || []).some((x) => x.rol === 'am_publica');
     if ((P.v === 'ajustes' && !gestor) || (P.v === 'conexion' && !isAdmin()) || (['festivos', 'posts', 'cambios', 'ia', 'web'].includes(P.v) && !gestor)) P.v = '';
+    L.forEach((l) => { l.fq = fq.get(l.id) || ''; }); // persona y empresa franquiciada, para buscar
     const locs = new Map(L.map((l) => [l.id, l.nombre]));
     const locInfo = new Map(L.map((l) => [l.id, l]));
     // cada área manager solo ve sus salones (propios o franquiciados); el admin y marketing, todos. Nunca los cerrados.
@@ -275,9 +278,8 @@ export async function render(el, sid, ctx) {
     if (!gestor) { const { data: M, error: eM } = await C.sb.rpc('pyg_locales'); if (eM) throw eM; mios = new Set((M || []).map((x) => +(x?.pyg_locales ?? x))); }
     const enAmbito0 = (id) => { const l = locInfo.get(id); if (!l || l.es_salon === false || l.estado !== 'explotacion' || (mios && !mios.has(id))) return false; return sid === 'propios' ? !!l.propio : sid === 'franquicias' ? !l.propio : true; };
     // filtros de la lista (zona): Tipo, Marca, Lo lleva y Buscar
-    const q = (P.sQ || '').trim().toLowerCase();
     const enZona = (id) => { if (!enAmbito0(id)) return false; const l = locInfo.get(id);
-      return (!P.sTipo || (P.sTipo === 'propio') === !!l.propio) && (!P.sMarca || l.marca === P.sMarca) && (!P.sAm || l.responsable === P.sAm) && (!P.sFr || l.franquiciado === P.sFr) && (!P.sZo || !P.zoDe || P.zoDe.get(id) === P.sZo) && (!q || [l.dni, l.nombre, l.ciudad, P.zoDe?.get(id), l.marca, l.responsable, l.franquiciado].join(' ').toLowerCase().includes(q)); };
+      return (!P.sTipo || (P.sTipo === 'propio') === !!l.propio) && (!P.sMarca || l.marca === P.sMarca) && (!P.sAm || l.responsable === P.sAm) && (!P.sFr || l.franquiciado === P.sFr) && (!P.sZo || !P.zoDe || P.zoDe.get(id) === P.sZo) && FB.casa(P.sQ, [l.dni, l.nombre, l.ciudad, P.zoDe?.get(id), l.marca, l.responsable, l.franquiciado, l.fq]); };
     const enAmbito = P.v === 'salon' ? (id) => id === +P.loc && enAmbito0(id) : P.v && !['retos', 'ajustes', 'conexion', 'ia', 'web'].includes(P.v) ? enZona : enAmbito0;
     C.S.grH = { C, locs, locInfo, enAmbito, gestor, amPublica, puede: (id) => gestor || !!(mios && mios.has(+id)), isAdmin, empresa: EMPRESA, esc, nf, fecha, estrellas, haceDias, menciones, revHtml, todas, fn, P };
     if (P.v === '') body = await vSalones(locInfo, enAmbito0, P, gestor, mios);
@@ -385,7 +387,7 @@ async function vSalones(locInfo, enAmbito0, P, gestor, mios) {
   const ESTADO = { con: 'Administrada', sinp: 'Conectada sin permiso', lec: 'Solo lectura', eleg: 'Por elegir', sin: 'Sin ficha en Google', nob: 'Sin buscar aún' };
   const all = [...locInfo.values()].filter((l) => enAmbito(l.id)).map((l) => {
     const f = porLocal.get(l.id), est = estF(f), con = est === 'con';
-    return { id: l.id, dni: l.dni || '', nombre: l.nombre || '', marca: l.marca || '', am: l.responsable || '', ciudad: l.ciudad || '', tipo: l.propio ? 'propio' : 'franq', est, con, fr: l.franquiciado || '', provincia: l.provincia || '', pais: l.pais || '',
+    return { id: l.id, dni: l.dni || '', nombre: l.nombre || '', marca: l.marca || '', am: l.responsable || '', ciudad: l.ciudad || '', tipo: l.propio ? 'propio' : 'franq', est, con, fr: l.franquiciado || '', fq: l.fq || '', provincia: l.provincia || '', pais: l.pais || '',
       g: f?.gstat || '', nota: f?.nota ?? null, total: f?.total ?? null, d90: f?.nota != null && n90.has(l.id) ? f.nota - n90.get(l.id) : null,
       sin: con ? nSin.get(l.id) || 0 : null, casos: con ? nCas.get(l.id) || 0 : null, cam: con ? nCam.get(l.id) || 0 : 0, fot: con && fotosMal(l.id) };
   });

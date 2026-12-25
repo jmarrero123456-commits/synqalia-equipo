@@ -3,7 +3,7 @@
    pendiente con ellos (deuda, revisiones del mes, acciones y sus tareas de los retroplannings de proyectos). Un administrador ve toda
    la red del grupo. Lo que cada uno ve lo decide el servidor (local_ve y las reglas de cada tabla). */
 
-import { renderResumenFranquicias } from './franq-resumen.js?v=20261224c1';
+import { renderResumenFranquicias } from './franq-resumen.js?v=20261224fqc';
 
 let C;
 const esc = (s) => C.esc(s);

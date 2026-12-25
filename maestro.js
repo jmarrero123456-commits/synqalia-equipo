@@ -2,6 +2,7 @@
    Foto de toda la red en consulta para cualquier usuario de cualquier tablero (rpc red_maestro, datos generales).
    La ficha completa solo la ve quien la puede ver (local_ve). Altas, aperturas y cierres se piden aquí o en la
    ficha (rpc local_pedir) y los aprueba el director de salones (rpc local_decidir); todo queda en el historial. */
+import * as FB from './franq-buscar.js?v=1';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -169,7 +170,7 @@ function movimientos(locales, etapas, anio) {
 export async function renderMaestro(el, sid, ctx) {
   C = ctx || C; css();
   el.innerHTML = `<div class="page">${C.headHtml('Maestro de salones', 'Cargando…')}</div>`;
-  const { data, error } = await C.sb.rpc('red_maestro');
+  const [{ data, error }, fq] = await Promise.all([C.sb.rpc('red_maestro'), FB.nombres(C, C.S.me?.company_id || 'provalliance')]);
   if (error) return C.err(error);
   const all = data?.locales || []; const etapas = data?.etapas || []; const pets = data?.peticiones || [];
   const locById = new Map(all.map((l) => [l.id, l]));
@@ -203,7 +204,7 @@ export async function renderMaestro(el, sid, ctx) {
     const q = (F.q || '').trim().toLowerCase();
     const est = F.estado || 'abiertos';
     const lista = base.filter((l) => (est === 'todos' || (est === 'abiertos' ? abierto(l) : l.estado === est))
-      && (!q || [l.nombre, l.dni, l.ciudad, l.provincia, l.titular, l.responsable, l.marca, l.centro_comercial].some((x) => (x || '').toLowerCase().includes(q))));
+      && FB.casa(q, [l.nombre, l.dni, l.ciudad, l.provincia, l.titular, l.responsable, l.marca, l.centro_comercial, fq.get(l.id)]));
     const chip = (k, v, t) => `<button data-mf="${k}" data-v="${v}" aria-pressed="${(F[k] || '') === v}">${t}</button>`;
     const sel = (k, opts, t) => `<label style="font-size:13px;display:flex;gap:6px;align-items:center;color:var(--muted)">${t}<select class="input" data-ms="${k}" style="width:auto"><option value="">Todas</option>${opts.map((o) => `<option ${F[k] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
 

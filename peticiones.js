@@ -3,6 +3,7 @@
    Accesos y Ajustes: solo el administrador. Los permisos los decide la base de datos (tk_*, pf_*). */
 import { instalar as ordenarTablas } from './ordenar.js?v=3';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { casa } from './franq-buscar.js?v=1';
 import { portalStorage } from './storage.js?v=20261224sil';
 ordenarTablas();
 const sb = createClient('https://bijxbyoahhbvvegvwrlu.supabase.co', 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6', window.__sqSbOpts || {});
@@ -173,7 +174,7 @@ async function accesos(aviso) {
   main.innerHTML = `${aviso ? `<div class="aviso" role="status">${esc(aviso)}</div>` : ''}<div class="card"><h1>Accesos al portal</h1><p class="sub">El propietario ve todos sus salones con un solo usuario. Si lo desea, puede haber además un usuario por salón. Al crear uno le llega un correo para poner su contraseña.</p></div>
     <label class="f">Buscar franquiciado o salón<input id="q" type="search" value="${esc(Q)}"></label><div class="card tw"><table><thead><tr><th>Franquiciado</th><th>Salones</th><th>Usuarios</th><th></th></tr></thead><tbody>${l.map((p) => `<tr data-p="${p.persona_id}"><td><b>${esc(p.nombre)}</b><div class="msg">${esc(p.email || 'Sin correo')}</div></td><td>${p.salones.map((s) => esc(s.nombre)).join('<br>')}</td>
     <td>${p.usuarios.map((u) => `<div style="margin-bottom:8px"><b>${esc(u.nombre)}</b> ${u.activo ? (u.con_clave ? pill(['Activo', '#0F5F58', '#D5EFEA']) : u.pendiente ? pill(['Invitación por salir', '#8A4B08', '#FFF1DC']) : pill(['Invitado', '#1D4ED8', '#E7EEFE'])) : pill(['Sin acceso', '#B4233A', '#FCE8EC'])}<div class="msg">${esc(u.email)} · ${esc(ROL[u.rol] || 'Solo ' + (p.salones.find((s) => s.id === u.local_id)?.nombre || 'un salón que ya no es suyo'))}${u.ultimo ? ' · entró el ' + fd(u.ultimo) : ''}</div><div class="adj">${u.activo ? `<button data-u="${u.id}" data-a="invitar">Reenviar invitación</button><button data-u="${u.id}" data-a="quitar">Quitar acceso</button>` : `<button data-u="${u.id}" data-a="devolver">Devolver acceso</button>`}</div></div>`).join('') || '<span class="msg">Ninguno</span>'}</td><td><button class="b" data-n>Crear usuario</button><button class="b" data-vc style="margin-top:6px">Ver como</button></td></tr>`).join('')}</tbody></table></div>`;
-  const fil = () => { Q = $('#q').value; const t = Q.toLowerCase(); $$('tr[data-p]').forEach((r) => { const p = l.find((x) => x.persona_id === +r.dataset.p); r.hidden = t && ![p.nombre, p.email, ...p.salones.map((s) => s.nombre)].join(' ').toLowerCase().includes(t); }); };
+  const fil = () => { Q = $('#q').value; $$('tr[data-p]').forEach((r) => { const p = l.find((x) => x.persona_id === +r.dataset.p); r.hidden = !casa(Q, [p.nombre, p.email, ...p.salones.map((s) => s.nombre)]); }); };
   $('#q').oninput = fil; fil();
   $$('[data-vc]').forEach((b) => b.onclick = () => ir('ver', +b.closest('tr').dataset.p));
   $$('[data-u]').forEach((b) => b.onclick = () => { if (b.dataset.a === 'quitar' && !confirm('Deja de poder entrar al momento. ¿Quitar el acceso?')) return; hacer(b, main, async () => { await rpc('pf_usuario_accion', { p_id: +b.dataset.u, p_accion: b.dataset.a }); const r = b.dataset.a === 'invitar' ? await enviarYa() : null; await accesos(b.dataset.a === 'invitar' ? textoEnvio(r) : 'Hecho.'); }); });

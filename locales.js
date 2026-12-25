@@ -1,13 +1,14 @@
-import * as DD from './deuda.js?v=20261224sil';
-import * as CP from './compras.js?v=20261224c1';
+import * as FB from './franq-buscar.js?v=1';
+import * as DD from './deuda.js?v=20261224fqc';
+import * as CP from './compras.js?v=20261224fqc';
 import * as SG from './seguimiento.js?v=20261224sil';
 import * as RT from './retro.js?v=3';
 import * as PG from './pyg.js?v=20261224sil';
 import { redStorage, isRedRef } from './storage.js?v=20261224sil';
-import * as MS from './maestro.js?v=20261222rep';
+import * as MS from './maestro.js?v=20261224fqc';
 import { abrirSeguimiento } from './seguimiento-form.js?v=20261224sil';
-import * as GR from './resenas.js?v=20261224sil';
-import * as RL from './red-lista.js?v=20261223am';
+import * as GR from './resenas.js?v=20261224fqc';
+import * as RL from './red-lista.js?v=20261224fqc';
 import * as LX from './locales-exportar.js?v=1';
 import * as CT from './contratos.js?v=20261222esp';
 import * as FQ from './franquiciado.js?v=20261224fq';
@@ -142,11 +143,11 @@ function venceCel(c) {
 
 /* ---------- datos ---------- */
 async function loadLocales() {
-  const { data, error } = await C.sb.from('locales')
+  const [{ data, error }, fq] = await Promise.all([C.sb.from('locales')
     .select('id,dni,nombre,marca,propio,estado,ciudad,provincia,franquiciado,sociedad,responsable,responsable_email,revisar,revisar_nota,centro_comercial')
-    .eq('company_id', EMPRESA()).order('nombre').limit(5000);
+    .eq('company_id', EMPRESA()).order('nombre').limit(5000), FB.nombres(C, EMPRESA())]);
   if (error) { C.err(error); return []; }
-  C.S.locales = data || [];
+  C.S.locales = (data || []).map((l) => ({ ...l, fq: fq.get(l.id) || '' }));
   return C.S.locales;
 }
 
@@ -185,14 +186,14 @@ export async function renderLista(el, sid, ctx) {
       && (est === 'todos' || (est === 'vivos' ? ['explotacion', 'apertura'].includes(l.estado) : est === 'revisar' ? l.revisar : l.estado === est))
       && esAm(l)
       && (!F.mios || (l.responsable_email || '').toLowerCase() === me)
-      && (!q || [l.nombre, l.dni, l.ciudad, l.provincia, l.franquiciado, l.responsable, l.marca].some((x) => (x || '').toLowerCase().includes(q))));
+      && FB.casa(q, [l.nombre, l.dni, l.ciudad, l.provincia, l.franquiciado, l.sociedad, l.responsable, l.marca, l.fq]));
     const cnt = (f) => all.filter((l) => (modelo === 'todos' || (modelo === 'propio') === !!l.propio) && esAm(l) && f(l)).length;
     const estados = [['vivos', `Abiertos (${cnt((l) => ['explotacion', 'apertura'].includes(l.estado))})`], ...(depto ? [['estudio', `En estudio (${cnt((l) => l.estado === 'estudio')})`]] : []), ['cerrado', `Cerrados (${cnt((l) => l.estado === 'cerrado')})`], ...(depto ? [['revisar', `Por revisar (${cnt((l) => l.revisar)})`]] : []), ['todos', 'Todos']];
     const modelos = [['todos', 'Propios y franquicias'], ['propio', 'Propios'], ['franquicia', 'Franquicias']];
     const sub = `${list.length} de ${all.length} locales que puedes ver · cada uno con su ID de salón y su historial`;
     el.innerHTML = `<div class="page">${C.headHtml('', esc(sub), isAdmin() || C.S.spaceMembers?.some((m) => ['works', 'expansion'].includes(m.space_id) && m.email.toLowerCase() === me) ? '<button class="btn primary" id="lc-new">+ Nuevo local</button>' : '')}
       <div class="rl-bar">
-        <label class="rl-f rl-q"><span>Buscar</span><input class="input" id="lc-q" placeholder="Nombre, ID de salón, ciudad…" value="${esc(F.q || '')}"></label>
+        <label class="rl-f rl-q"><span>Buscar</span><input class="input" id="lc-q" placeholder="Local, ID de salón, franquiciado…" value="${esc(F.q || '')}"></label>
         ${fijo || !dosModelos ? '' : RL.sel(C, 'lc-modelo', 'Tipo', modelo, modelos)}
         ${todosMios || ams.length < 2 ? '' : RL.sel(C, 'lc-am', 'Área manager', F.am || '', [['', 'Todos'], ...ams])}
         ${RL.sel(C, 'lc-estado', 'Situación', est, estados)}

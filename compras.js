@@ -6,9 +6,10 @@
    - GHD (y L'Oréal sin marcas): cualquier Excel con columnas de código, mes (o fecha) e importe.
    Cada código se casa con su local por local_codigos. Objetivo anual por local y proveedor (compras_objetivos). */
 
-import * as RL from './red-lista.js?v=20261223am';
+import * as FB from './franq-buscar.js?v=1';
+import * as RL from './red-lista.js?v=20261224fqc';
 
-import { renderObjetivos, abrirObjetivos, MARCAS } from './compras-objetivos.js?v=20261224c1';
+import { renderObjetivos, abrirObjetivos, MARCAS } from './compras-objetivos.js?v=20261224fqc';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -181,7 +182,7 @@ export async function renderCompras(el, sid, ctx) {
     // Oficinas de grupo: salen si el filtro deja ver franquicias y alguno de sus locales pasa el filtro (o el grupo coincide con la búsqueda).
     const oficinas = [...acc.values()].filter((s) => s.oficina && (s.tot || s.cmpB || s.anual) && F.modelo !== 'propio' && !F.am
       && (!F.franq || F.franq === s.oficina)
-      && (all.some((l) => grupoDe(l) === s.oficina && pasa(l, F)) || (F.q && norm(s.oficina).includes(norm(F.q)))));
+      && (all.some((l) => grupoDe(l) === s.oficina && pasa(l, F)) || (F.q && FB.casa(F.q, [s.oficina]))));
     let list = [...acc.values()].filter((s) => s.local_id && pasa(L.get(s.local_id), F) && (!F.franq || grupoDe(L.get(s.local_id)) === F.franq));
     const ocultos = F.verSinCompra ? 0 : list.filter((s) => !compran.has(s.local_id) && !s.obj).length;
     if (!F.verSinCompra) list = list.filter((s) => compran.has(s.local_id) || s.obj);
@@ -336,10 +337,10 @@ export async function renderCompras(el, sid, ctx) {
     el.querySelectorAll('tr[data-of]').forEach((tr) => tr.onclick = () => { if (!desplegar) return; const id = 'G:' + tr.dataset.of; const k = F.abiertos.indexOf(id); if (k >= 0) F.abiertos.splice(k, 1); else F.abiertos.push(id); draw(); });
     el.querySelectorAll('[data-ficha]').forEach((a) => a.onclick = (e) => { e.preventDefault(); C.S.lcTab = 'compras'; location.hash = 'local-' + a.dataset.ficha; });
     el.querySelectorAll('[data-asig]').forEach((b) => b.onclick = async () => {
-      const q = await C.ask('Asignar local', `¿De qué local es el código ${b.dataset.asig} de ${PROV[b.dataset.p]}? Escribe su ID de salón (LC-00123) o parte del nombre:`, '');
+      const q = await C.ask('Asignar local', `¿De qué local es el código ${b.dataset.asig} de ${PROV[b.dataset.p]}? Escribe su ID de salón (LC-00123), parte del nombre o su franquiciado:`, '');
       if (!q) return;
       const m = String(q).match(/LC-?0*(\d+)/i);
-      const cand = m ? all.filter((s) => s.id === +m[1]) : all.filter((s) => norm(s.nombre).includes(norm(q)) && s.estado !== 'cerrado' && s.estado !== 'descartado');
+      const cand = m ? all.filter((s) => s.id === +m[1]) : all.filter((s) => FB.casa(q, [s.nombre, s.franquiciado, s.fq]) && s.estado !== 'cerrado' && s.estado !== 'descartado');
       if (cand.length !== 1) return C.toast(cand.length ? `Hay ${cand.length} locales que encajan: escribe el ID de salón` : 'No encuentro ese local');
       if (!(await C.confirmBox('Asignar local', `El código ${b.dataset.asig} de ${PROV[b.dataset.p]} pasa a ser de ${cand[0].nombre} (${cand[0].dni}).`))) return;
       const { error } = await C.sb.rpc('compras_asignar', { p_proveedor: b.dataset.p, p_codigo: b.dataset.asig, p_local: cand[0].id });

@@ -5,7 +5,8 @@
    Los números salen de deuda_situacion(): una fila por salón y grupo, ya filtrada por permisos en el servidor.
    Solo administración mueve deuda de grupo; el servidor lo comprueba y lo deja apuntado. */
 
-import * as RL from './red-lista.js?v=20261223am';
+import * as FB from './franq-buscar.js?v=1';
+import * as RL from './red-lista.js?v=20261224fqc';
 
 let C;
 const esc = (s) => C.esc(s);
@@ -91,8 +92,9 @@ export async function pintaSituacion(el, ctx, { cs, all, cab, tabs, abreFranq })
   const mueve = isAdmin();
   const vale = (r) => (F.que === 'todo' ? true : F.que === 'cuenta' ? !!G.get(r.grupo)?.cuenta : F.que === 'nocuenta' ? !G.get(r.grupo)?.cuenta : String(r.grupo) === F.que);
 
+  const LO = new Map(all.map((l) => [l.id, l]));
   const draw = () => {
-    const base = filas.filter((r) => (!F.am || r.am === F.am) && (!F.q || norm([r.franq, r.salon, r.codigo, r.marca].join(' ')).includes(norm(F.q))));
+    const base = filas.filter((r) => { const l = LO.get(r.local_id); return (!F.am || r.am === F.am) && FB.casa(F.q, [r.franq, r.salon, r.codigo, r.marca, l?.nombre, l?.dni, l?.franquiciado, l?.fq]); });
     // la forma de cobro se mira en el franquiciado entero: «Mixto» es quien tiene salones de las dos maneras
     const cob = new Map(junta(filas, (r) => r.clave, () => ({})).map((a) => [a.id, a.cob]));
     const B = base.filter((r) => !F.cobro || cob.get(r.clave) === F.cobro);
@@ -249,6 +251,9 @@ export async function pintaEvolucion(el, ctx, { cs, all, cab, tabs, abreFranq, c
       </tbody><tfoot><tr><td>Total</td>${tot.map((v) => `<td class="n">${n(v)}</td>`).join('')}<td class="n sep">${n(tot.reduce((a, b) => a + b, 0))}</td></tr></tfoot></table></div></div>`;
   };
 
+  // nombres de cada franquiciado (persona, empresa y titular de sus salones), para el buscador
+  const LO = new Map(all.map((l) => [l.id, l])), nomFr = new Map();
+  for (const c of cortes) for (const r of c.filas) { const l = LO.get(r.local_id); if (!nomFr.has(r.clave)) nomFr.set(r.clave, new Set()); if (l) nomFr.get(r.clave).add(l.franquiciado).add(l.fq); }
   const draw = () => {
     const S1 = cortes.map((c) => { const l = c.filas.filter((r) => vale(r) && (!F.am || r.am === F.am)); const v = suma(l, 'v'), g = suma(l, 'g'); return { ...c, l, v, g, a: v - g, o: suma(l, 'o'), p: suma(l, 'p') }; });
     const A = S1[0], Z = S1[S1.length - 1], d = Z.v - A.v;
@@ -256,7 +261,7 @@ export async function pintaEvolucion(el, ctx, { cs, all, cab, tabs, abreFranq, c
       for (const [lado, s] of [['ini', A], ['fin', Z]]) for (const r of s.l) { const id = k(r); let x = m.get(id); if (!x) m.set(id, x = { ...de(r), ini: 0, fin: 0, g: 0, p: 0 }); x[lado] += +r.v || 0; if (lado === 'fin') { x.g += +r.g || 0; x.p += +r.p || 0; } }
       return [...m.values()].map((x) => ({ ...x, d: x.fin - x.ini, a: x.fin - x.g })).filter((x) => Math.abs(x.ini) > 0.5 || Math.abs(x.fin) > 0.5 || x.p > 0.5); };
     const porAM = compara((r) => r.am, (r) => ({ n: r.am })).sort((a, z) => z.fin - a.fin);
-    let fr = compara((r) => r.clave, (r) => ({ clave: r.clave, n: r.franq, am: r.am })).filter((x) => !F.q || norm(x.n).includes(norm(F.q)));
+    let fr = compara((r) => r.clave, (r) => ({ clave: r.clave, n: r.franq, am: r.am })).filter((x) => FB.casa(F.q, [x.n, ...(nomFr.get(x.clave) || [])]));
     fr = RL.ordenar(fr, F, (a, k) => a[k]); if (!F.sort) fr.sort((a, z) => z.d - a.d);
     const mx = Math.max(1, ...S1.map((s) => s.v)), alto = (n) => Math.max(0, Math.round((150 * n) / mx));
     const th = (k, t, cls = 'n') => `<th class="${cls}" data-sort="${k}">${t}${RL.flecha(F, k)}</th>`;
