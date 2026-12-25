@@ -225,6 +225,7 @@ import { instalar as ordenarTablas } from './ordenar.js?v=3'; ordenarTablas();
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { casa } from './franq-buscar.js?v=1';
 import { informeHtml } from './resenas-informe.js?v=20261222a4';
+import * as PU from './pulima.js?v=20261225pu';
 const sb = createClient('https://bijxbyoahhbvvegvwrlu.supabase.co', 'sb_publishable_u7Zerof3GH6oB9XaNb-3lA_TmsJcYY6', window.__sqSbOpts || {});
 // «Ver como»: la página se ve con la identidad de esa persona, solo en lectura (igual que en Equipo)
 if (window.__sqVc && window.__sqVcUser) { const g0 = sb.auth.getSession.bind(sb.auth); sb.auth.getSession = async () => { const r = await g0(); if (r?.data?.session) r.data.session = { ...r.data.session, user: window.__sqVcUser(r.data.session.user) }; return r; }; }
@@ -252,6 +253,8 @@ const ERRS = {
   falta_legal: 'Antes de enviarla a firmar, Legal tiene que dar el visto bueno a la renovación.', falta_duracion: 'Falta la duración de la renovación.',
   falta_inicio: 'Falta la fecha de inicio de la renovación.', falta_royalty: 'Falta el royalty de la renovación.', falta_local: 'Elige el salón de la lista.',
   falta_nota: 'Escribe qué hay que cambiar.', falta_motivo: 'Escribe el motivo de la bonificación: es el que sale en el acuerdo.', falta_periodo: 'Falta el periodo de la bonificación de royalty.', falta_importe: 'Falta la deuda reconocida.', no_editable: 'Ya se ha enviado a firmar: no se puede cambiar.', texto_largo: 'El texto es demasiado largo.',
+  pulima_sin_sms: 'Este acuerdo pide firma reforzada con SMS y Pulima no la tiene: envíalo con Silaquia.', sin_conexion: 'Pulima ya no está conectado. Conéctalo en Ajustes o envíalo con Silaquia.',
+  clave_de_prueba: 'Pulima está conectado con una clave de pruebas: solo sirve para las copias de prueba.', faltan_firmantes: 'Faltan firmantes.', correo_repetido: 'Dos firmantes no pueden tener el mismo correo.',
 };
 const errTxt = (e) => { const m = String(e?.message || e); const k = Object.keys(ERRS).find((x) => m.includes(x)); return k ? ERRS[k] : m; };
 const main = $('#main');
@@ -321,9 +324,10 @@ async function init() {
   const qs = new URLSearchParams(location.search), id = +qs.get('id');
   // Desde la ficha del salón: acuerdos.html?nuevo=bonificacion&local=LC-01190
   if (!id && qs.get('nuevo')) { $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === 'nuevo')); return formulario(null, { tipo: ['plan_pago', 'gestion_google', 'renovacion', 'conjunto', 'cambio_sociedad'].includes(qs.get('nuevo')) ? qs.get('nuevo') : 'bonificacion', dni: qs.get('local') || '' }); }
-  id ? ver(id) : ir('lista');
+  PULIMA = !!qs.get('ajustes');
+  id ? ver(id) : ir(PULIMA && EDITOR ? 'ajustes' : 'lista');
 }
-let DENTRO = false, VISTA = '';
+let DENTRO = false, VISTA = '', PULIMA = false; // PULIMA: se ha llegado con ?ajustes=1, que baja hasta esa tarjeta
 function ir(v, arg) {
   VISTA = v;
   $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
@@ -758,10 +762,11 @@ async function ver(id) {
   VISTA = 'ver';
   $$('#nav button').forEach((b) => b.classList.remove('on'));
   history.replaceState(null, '', location.pathname + '?id=' + id);
-  const [{ data: a, error }, { data: fs }, { data: evs }, { data: cuotas }] = await Promise.all([
+  const [{ data: a, error }, { data: fs }, { data: evs }, { data: cuotas }, { data: pus }] = await Promise.all([
     sb.from('acuerdos').select('*').eq('id', id).maybeSingle(), sb.rpc('acuerdo_firmantes_de', { p_id: id }),
     sb.from('acuerdo_eventos').select('at,tipo,actor,ip,detalle,firmante_id').eq('acuerdo_id', id).order('id'),
     sb.from('acuerdo_cuotas').select('*').eq('acuerdo_id', id).order('n'),
+    sb.from('firma_envios').select('*').eq('acuerdo_id', id).order('id', { ascending: false }).limit(1),
   ]);
   if (error || !a) { main.innerHTML = `<div class="card"><p class="msg">${esc(error?.message || 'No existe o no te corresponde.')}</p></div>`; return; }
   const yo = YO.email.toLowerCase(), d = a.datos || {}, f = a.franquiciado || {};
@@ -834,9 +839,16 @@ async function ver(id) {
       ${a.estado === 'en_firma' && (soyProp || soyAprob || llevo) ? `<div class="row" style="margin-top:10px"><button class="b" id="retirar">Retirar el envío</button>${soyProp || soyAprob ? '<button class="b bad" id="anular">Anular el acuerdo</button>' : ''}</div>
       <p class="msg" style="margin:6px 0 0">«Retirar el envío» cancela los enlaces de firma y deja el acuerdo otra vez listo para enviar.</p>` : ''}</div>`;
   }
+  // Con Pulima: cómo va cada firmante y el rastro. Al firmar todos, las firmas pasan también a la tabla de arriba
+  const pul = a.proveedor === 'pulima' ? (pus || []).find((x) => String(x.id) === a.proveedor_ref) : null;
+  if (pul && a.estado === 'en_firma') { PU.css(); h += `<div class="card pu-e"><h2 style="margin:0">Firmas con Pulima</h2>
+      ${pul.retirar_at ? '<p class="msg" style="margin:0">Retirando el envío…</p>' : ['pendiente', 'preparando'].includes(pul.estado) ? '<p class="msg" style="margin:0">El documento está saliendo hacia Pulima. <button class="b s" id="puAct">Actualizar</button></p>' : ''}${PU.firmantesHtml(pul)}${PU.rastroHtml(pul)}
+      ${soyProp || soyAprob || llevo ? `<div class="row">${pul.estado === 'en_firma' ? '<button class="b" id="puRec">Enviar un recordatorio</button>' : ''}${pul.firmantes.some((x) => x.estado === 'firmado') ? '' : '<button class="b" id="retirar">Retirar el envío</button>'}${soyProp || soyAprob ? '<button class="b bad" id="anular">Anular el acuerdo</button>' : ''}</div>
+      <p class="msg" style="margin:0">«Retirar el envío» cancela los enlaces de firma y deja el acuerdo otra vez listo para enviar. Cuando alguien ya ha firmado, solo se puede anular.</p>` : ''}</div>`; }
+  else if (pul && a.estado === 'firmado' && pul.historial?.length) { PU.css(); h += `<div class="card pu-e"><h2 style="margin:0">Rastro de la firma en Pulima</h2>${PU.rastroHtml(pul)}</div>`; }
   if (a.pdf_ref || a.firmado_ref) {
     if (soyAprob || soyProp || llevo || lector || EDITOR) h += `<div class="card"><h2>Documentos</h2><div class="row">${a.pdf_ref ? '<button class="b" data-pdf="documento">Documento para firmar</button>' : ''}${a.firmado_ref ? `<button class="b ok" data-pdf="firmado">Documento firmado${a.certificado_ref ? '' : ' con evidencias'}</button>` : ''}${a.certificado_ref ? '<button class="b ok" data-pdf="certificado">Certificado de firma</button>' : ''}</div>
-      ${a.firmado_ref ? `<p class="msg" style="margin:10px 0 0">Enviado a jurídico y financiero: ${esc((a.enviado_a || []).map(nombreDe).join(', ') || '—')}. Huella SHA-256 del documento firmado: <code style="font-size:11px;word-break:break-all">${esc(a.pdf_sha256)}</code></p>` : ''}</div>`;
+      ${a.firmado_ref ? `<p class="msg" style="margin:10px 0 0">Enviado a jurídico y financiero: ${esc((a.enviado_a || []).map(nombreDe).join(', ') || '—')}. Huella SHA-256 del documento ${pul ? 'que se mandó a firmar' : 'firmado'}: <code style="font-size:11px;word-break:break-all">${esc(a.pdf_sha256)}</code></p>` : ''}</div>`;
   }
   if ((cuotas || []).length) {
     h += `<div class="card" style="overflow-x:auto"><h2>Cuotas</h2><table><thead><tr><th>Cuota</th><th>Vence</th><th class="n">Importe</th><th>Pagada</th></tr></thead><tbody>
@@ -847,8 +859,12 @@ async function ver(id) {
   main.innerHTML = h;
   $('#retirar') && ($('#retirar').onclick = async () => {
     if (!confirm('Se cancelan los enlaces de firma enviados y el acuerdo vuelve a quedar listo para enviar. ¿Seguir?')) return;
-    const { error: e } = await sb.rpc('acuerdo_retirar_envio', { p_id: id }); if (e) return alert(errTxt(e)); ver(id);
+    const { error: e } = await sb.rpc('acuerdo_retirar_envio', { p_id: id }); if (e) return alert(errTxt(e));
+    if (pul) await PU.adelantar();
+    ver(id);
   });
+  $('#puAct') && ($('#puAct').onclick = async () => { await PU.adelantar(); ver(id); });
+  $('#puRec') && ($('#puRec').onclick = async (ev) => { const b = ev.currentTarget; b.disabled = true; try { await PU.recordar(pul.id); b.textContent = 'Recordatorio enviado'; } catch (e) { b.disabled = false; alert(e.message); } });
   $('#finPrueba') && ($('#finPrueba').onclick = async () => {
     if (!confirm('Se anula la copia de prueba y se cancelan los enlaces de firma que queden. ¿Seguir?')) return;
     const { error: e } = await sb.rpc('acuerdo_prueba_terminar', { p_id: id }); if (e) return alert(errTxt(e));
@@ -963,6 +979,7 @@ function formFirma(a, f) {
       <div class="grid" style="margin-top:10px"><label class="f">Jurídico<span id="sj"></span></label><label class="f">Financiero<span id="sf"></span></label></div>
       ${ADMIN ? '<label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:600"><input type="checkbox" id="guardaDest" style="width:auto">Guardar para siguientes ocasiones</label>' : ''}</div>`}
     ${prueba ? '' : '<div class="aviso" id="msAviso" style="margin-top:14px;display:none"></div>'}
+    <fieldset id="conQue" hidden style="border:0;padding:0;margin:14px 0 0"><legend class="msg" style="font-weight:700;padding:0;margin-bottom:6px">Con qué se firma</legend><div class="tabs row"><label><input type="radio" name="conque" value="silaquia" checked>Silaquia</label><label><input type="radio" name="conque" value="pulima">Pulima</label></div><p class="msg" id="conQueN" style="margin:6px 0 0"></p></fieldset>
     <p class="err" id="errf"></p><div class="row"><button class="b" data-pdf="documento">Revisar el PDF</button><button class="b ok" id="enviarF">${prueba ? 'Enviar la prueba' : 'Enviar a firmar'}</button>${prueba ? '' : '<button class="b" id="probarF">Probar antes con mi correo</button>'}</div></div>`;
 }
 // Firmante del franquiciado: si el acuerdo no lo trae (aprobado antes de que se rellenara solo), sale de su ficha
@@ -1018,8 +1035,15 @@ function engancharFirma(a) {
     engancharSelector($('#sj'), J, pinta, true); engancharSelector($('#sf'), F, pinta, true);
   };
   if (!a.prueba_de) { pinta(); avisoMicrosoft(a); }
+  // Pulima es opcional: solo se ofrece si la empresa lo tiene conectado y sirve para este acuerdo
+  if (a.nivel_firma !== 'reforzada') PU.conexion(sb).then((c) => {
+    if (!c.conectada || c.error || (c.prueba && !a.prueba_de) || !$('#conQue')) return;
+    $('#conQue').hidden = false;
+    $$('[name="conque"]').forEach((x) => x.onchange = () => { const p = x.value === 'pulima'; $('#conQueN').textContent = p ? 'Los correos con el enlace los manda Pulima, y a cada firmante le llega de allí su copia firmada. Los móviles no se usan.' : ''; if ($('#msAviso')) $('#msAviso').hidden = p; });
+  });
   $('#enviarF').onclick = async () => {
     $('#errf').textContent = '';
+    const conPulima = $('[name="conque"]:checked')?.value === 'pulima';
     const e2 = $('#f2').value;
     const firm = [
       { parte: 'franquiciado', nombre: $('#f1n').value, email: $('#f1e').value, movil: $('#f1m').value, cargo: 'Representante' },
@@ -1033,9 +1057,9 @@ function engancharFirma(a) {
       if (ed) { $('#errf').textContent = errTxt(ed); $('#enviarF').disabled = false; return; }
       if (guardar) AJ = (await sb.from('acuerdo_ajustes').select('*').maybeSingle()).data;
     }
-    const { error } = await sb.rpc('acuerdo_enviar_firma', { p_id: a.id, p_firmantes: firm });
+    const { error } = await sb.rpc(conPulima ? 'firma_ext_acuerdo' : 'acuerdo_enviar_firma', { p_id: a.id, p_firmantes: firm });
     if (error) { $('#errf').textContent = errTxt(error); $('#enviarF').disabled = false; return; }
-    await procesar(); ver(a.id);
+    await (conPulima ? PU.adelantar() : procesar()); ver(a.id);
   };
 }
 
@@ -1072,6 +1096,7 @@ async function ajustes() {
       <div style="overflow-x:auto"><table data-nosort><thead><tr><th>Correo</th><th>Nombre completo</th><th>DNI o NIE</th></tr></thead><tbody>
       ${firmanCompania.map((e) => { const x = (pers || []).find((y) => y.email === e) || {}; return `<tr data-per="${esc(e)}"><td>${esc(e)}</td><td><input data-pk="nombre" aria-label="Nombre completo de ${esc(e)}" value="${esc(x.nombre)}" style="min-width:240px"></td><td><input data-pk="documento" aria-label="DNI o NIE de ${esc(e)}" value="${esc(x.documento)}" style="max-width:140px"></td></tr>`; }).join('') || '<tr><td colspan="3">Elige antes quién firma, arriba.</td></tr>'}
       </tbody></table></div><p class="err" id="errp"></p></div>
+    <div class="card" id="pulimaAj" hidden></div>
     <div class="card"><h2>Avisos legales del certificado de firma</h2><p class="msg" style="margin-top:0">Cada firmante los acepta la primera vez que firma, valen para las siguientes y salen al final del certificado. Si dejas algo vacío, la empresa será la sociedad del acuerdo y el correo, el de quien lo envía a firmar.</p>
       <div class="grid">${[['razon_social', 'Empresa que envía', ''], ['email', 'Correo de contacto', 'p. ej. firmas@tuempresa.es'], ['telefono', 'Teléfono', ''], ['direccion', 'Dirección postal', ''], ['coste_papel', 'Coste de la copia en papel', 'vacío: sin coste']]
         .map(([k, n, ph]) => `<label class="f">${n}<input data-av="${k}" placeholder="${ph}" value="${esc(AJ?.avisos?.[k])}"></label>`).join('')}</div>
@@ -1105,6 +1130,7 @@ async function ajustes() {
     const { error } = await sb.rpc('firma_persona_guardar', { p: { email: tr.dataset.per, nombre: g('nombre'), documento: g('documento') } });
     $('#errp').innerHTML = error ? esc(errTxt(error)) : '<span style="color:var(--okd)">Guardado.</span>';
   }));
+  if ($('#pulimaAj')) PU.ajustes($('#pulimaAj'), sb, nombreDe).then(() => { if (PULIMA) $('#pulimaAj')?.scrollIntoView({ block: 'center' }); PULIMA = false; });
   if ($('#gav')) $('#gav').onclick = async () => {
     const p = Object.fromEntries($$('[data-av]').map((x) => [x.dataset.av, x.value.trim()]));
     if (p.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email)) return $('#errv').textContent = 'El correo de contacto no es válido.';
