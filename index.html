@@ -1268,7 +1268,7 @@ function renderSide() {
     if (/franquic/i.test(curG.name || '')) h += `<button data-href="acuerdos.html"><span>Acuerdos y firmas</span></button><button data-href="peticiones.html"><span>Portal del franquiciado</span></button>${S.me.role === 'admin' ? '<button data-href="peticiones.html?ver"><span>Ver como franquiciado</span></button>' : ''}`;
     h += `<button class="nb" data-newboard="${esc(curG.id)}">+ Nuevo tablero</button>`;
   }
-  if (S.me.role === 'admin') h += `<div class="sec">Administración</div><button data-go="team" aria-current="${cur('team')}">Equipo y accesos</button><button data-go="automatizaciones" aria-current="${cur('automatizaciones')}">Automatizaciones</button><button data-go="firma-pulima" aria-current="${cur('firma-pulima')}">Firma con Pulima</button><button data-href="acuerdos.html">Acuerdos de franquicia</button>`;
+  if (S.me.role === 'admin') h += `<div class="sec">Administración</div><button data-go="team" aria-current="${cur('team')}">Equipo y accesos</button><button data-go="automatizaciones" aria-current="${cur('automatizaciones')}">Automatizaciones</button><button data-go="firma-pulima" aria-current="${cur('firma-pulima')}">Firma con Pulima</button>`;
   h += `</nav><button type="button" class="sq-inst sq-inst-side" title="Instalar Silaquia en este equipo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15"/></svg><span>Instalar Silaquia</span></button><div class="me">${avatar(S.me.email)}<div class="who"><b>${esc(S.me.name)}</b><span>${esc(S.me.email)}</span></div><button class="btn ghost sm" id="logout" title="Salir">Salir</button></div>`;
   el.innerHTML = h;
   el.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => go({ kind: b.dataset.go }));
