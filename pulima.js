@@ -1,6 +1,7 @@
 /* Silaquia · firmar con Pulima (25/12/2026). Opcional por empresa: sin clave conectada, la ficha no enseña nada nuevo a quien no es administrador.
    - Ficha del local › Firmas: mandar a firmar un PDF, seguirlo y abrir el firmado, el certificado y el rastro.
-   - Acuerdos: tarjeta de conexión en Ajustes y rastro de los acuerdos que se mandan con Pulima.
+   - Acuerdos: la misma tarjeta de conexión en Ajustes, y rastro de los acuerdos que se mandan con Pulima.
+   - Menú «Firma con Pulima» (administrador): activar, con ida y vuelta a Pulima o pegando la clave, y desactivar.
    Quién manda y quién ve lo decide el servidor (firma_ext_puede). Las llamadas a Pulima las hace la función «pulima»; aquí nunca se ve la clave guardada. */
 import { cliente, verUrl } from './archivos.js?v=20261224sil';
 
@@ -33,7 +34,7 @@ export function css() {
   .pu-f { list-style:none; margin:0; padding:0; display:grid; gap:4px; font-size:14px; } .pu-f span { color:var(--muted,#5b6675); } .pu-b { display:flex; gap:8px; flex-wrap:wrap; } .pu-b a.btn { text-decoration:none; }
   .pu-e details { font-size:13px; } .pu-e summary { cursor:pointer; min-height:28px; } .pu-e ol { margin:6px 0 0; padding-left:20px; display:grid; gap:3px; } .pu-e code { font-size:11px; overflow-wrap:anywhere; }
   .pu-d { width:min(640px,100%); max-height:calc(100dvh - 32px); overflow:auto; display:grid; gap:12px; } .pu-d h3 { margin:0; } .pu-d fieldset { border:1px solid var(--line,#e2e6eb); border-radius:12px; padding:10px 12px; margin:0; display:grid; gap:8px; grid-template-columns:1fr 1fr; } .pu-d legend { font-weight:700; font-size:13px; padding:0 4px; }
-  .pu-d fieldset .an { grid-column:1/-1; display:flex; gap:8px; align-items:end; } .pu-d fieldset .an label { flex:1; } .pu-d .er { color:var(--bad,#b4233a); margin:0; font-size:14px; } .pu-d .er:empty { display:none; }
+  .pu-d fieldset .an { grid-column:1/-1; display:flex; gap:8px; align-items:end; } .pu-d fieldset .an label { flex:1; } .pu-d .er { color:var(--bad,#b4233a); margin:0; font-size:14px; } .pu-d .er:empty, .pu-er:empty { display:none; } .pu-er { color:var(--bad,#b4233a); margin:0; font-size:14px; }
   @media (max-width:560px) { .pu-d fieldset { grid-template-columns:1fr; } }`;
   document.head.appendChild(s);
 }
@@ -67,10 +68,10 @@ export function fichaHtml(d, C) {
   css();
   const { con, envios } = d, admin = C.S.me.role === 'admin';
   const quien = (e) => C.member(e)?.name || e;
-  const como = !con.conectada ? (admin ? '<p class="sub">Para mandar documentos a firmar desde aquí, conecta antes la cuenta de Pulima de la empresa. <a href="acuerdos.html?ajustes=1">Conectar Pulima</a></p>' : '<p class="sub">Pulima ya no está conectado. Lo que se mandó sigue aquí.</p>')
+  const como = !con.conectada ? (admin ? '<p class="sub">Para mandar documentos a firmar desde aquí, activa antes Pulima para tu empresa. <a href="./?z=equipo#firma-pulima">Activar Pulima</a></p>' : '<p class="sub">Pulima ya no está conectado. Lo que se mandó sigue aquí.</p>')
     : `<p class="sub">Sube un PDF y elige quién lo firma. A cada persona le llega un correo de Pulima, por orden. El documento firmado, su certificado y el rastro se guardan aquí.</p>
-      ${con.prueba ? '<div class="lc-note"><span><b>Pulima está conectado con una clave de pruebas.</b> Puedes probar el circuito entero, pero lo que se firme no tiene validez.</span></div>' : ''}
-      ${con.error ? `<div class="lc-note"><span><b>Pulima no acepta la clave.</b> ${admin ? '<a href="acuerdos.html?ajustes=1">Poner una clave nueva</a>' : 'Avisa a tu administrador.'}</span></div>` : '<div style="margin-top:10px"><button class="btn primary" id="pu-mandar">Mandar a firmar</button></div>'}`;
+      ${con.prueba ? '<div class="lc-note"><span><b>Pulima está conectado con una cuenta de pruebas.</b> Puedes probar el circuito entero, pero lo que se firme no tiene validez.</span></div>' : ''}
+      ${con.error ? `<div class="lc-note"><span><b>Pulima ya no acepta la conexión.</b> ${admin ? '<a href="./?z=equipo#firma-pulima">Volver a activarlo</a>' : 'Avisa a tu administrador.'}</span></div>` : '<div style="margin-top:10px"><button class="btn primary" id="pu-mandar">Mandar a firmar</button></div>'}`;
   return `<div class="card"><h3>Documentos para firmar</h3>${como}<div class="pu-l">${envios.map((e) => envioHtml(e, quien)).join('') || (con.conectada ? '<div class="empty">Todavía no se ha mandado ningún documento a firmar.</div>' : '')}</div></div>`;
 }
 export function bindFicha(el, l, fq, d, C, again) {
@@ -128,28 +129,49 @@ function mandar(l, fq, d, C, again) {
   };
 }
 
-/* ---------- Acuerdos › Ajustes: conectar (solo administradores) ---------- */
-export async function ajustes(caja, sb, quien) {
+/* ---------- conectar (solo administradores): menú «Firma con Pulima» y Acuerdos › Ajustes ---------- */
+const ACU = { campo: 'f', ok: 'b ok', b: 'b', p: 'msg', er: 'err' }, EQU = { campo: 'field', ok: 'btn primary', b: 'btn', p: 'pu-m', er: 'pu-er' }; // clases de cada pantalla
+export async function ajustes(caja, sb, quien, k = ACU) {
   css();
-  const c = await conexion(sb);
-  if (c.sin) { caja.hidden = true; return; } // la base de datos todavía no lo tiene
+  const [c, op] = await Promise.all([conexion(sb), window.__sqVc ? {} : llamar({ op: 'opciones' }).catch(() => ({}))]); // sin respuesta, queda pegar la clave
+  if (c.sin) { // la base de datos todavía no lo tiene
+    if (k === ACU) caja.hidden = true; else caja.innerHTML = `<p class="${k.p}">No se ha podido cargar. Vuelve a entrar dentro de un rato.</p>`;
+    return;
+  }
   caja.hidden = false;
-  const form = `<form><label class="f">Clave de Pulima<input name="clave" type="password" autocomplete="off" spellcheck="false" required placeholder="clave_…"></label>
-    <p class="err" role="alert"></p><button class="b ok">${c.conectada ? 'Cambiar la clave' : 'Conectar'}</button></form>`;
-  caja.innerHTML = `<h2>Firmar con Pulima</h2>${c.conectada ? `<p style="margin:0 0 8px"><b style="color:${c.error ? 'var(--bad)' : 'var(--okd)'}">${c.error ? 'Pulima ya no acepta esta clave' : 'Conectado'}</b> · cuenta ${esc(c.cuenta || '')} · clave acabada en ${esc(c.clave_final)}</p>
-      ${c.prueba ? '<p class="msg"><b>Es una clave de pruebas.</b> Desde la ficha del salón puedes probar el circuito entero. En Acuerdos solo sirve para las copias de prueba, porque lo firmado no tiene validez.</p>' : ''}
-      <p class="msg">La conectó ${esc(quien(c.por))} el ${fh(c.desde)}.</p><details ${c.error ? 'open' : ''}><summary style="cursor:pointer;min-height:32px">Poner otra clave</summary>${form}</details><button class="b" id="pu-des" style="margin-top:10px">Desconectar</button>`
-    : `<p class="msg" style="margin-top:0">Es opcional. Con Pulima conectado puedes mandar a firmar documentos desde la ficha del salón y elegirlo en los acuerdos. Sin él, todo sigue como hasta ahora.</p>
-      <ol class="msg" style="padding-left:20px"><li>Entra en <a href="https://pulima.es/conexiones" target="_blank" rel="noopener">pulima.es/conexiones</a> con la cuenta de la empresa.</li><li>Escribe «Silaquia» como nombre del programa y crea la clave.</li><li>Cópiala y pégala aquí. Se guarda cifrada y no se vuelve a enseñar.</li></ol>${form}`}`;
-  const f = caja.querySelector('form'), er = caja.querySelector('.err');
+  const pegar = `<ol class="${k.p}" style="padding-left:20px"><li>Entra en <a href="https://pulima.es/conexiones" target="_blank" rel="noopener">pulima.es/conexiones</a> con la cuenta de la empresa.</li><li>Escribe «Silaquia» como nombre del programa y crea la clave.</li><li>Cópiala y pégala aquí. Se guarda cifrada y no se vuelve a enseñar.</li></ol>
+    <form><label class="${k.campo}"><span>Clave de Pulima</span><input class="input" name="clave" type="password" autocomplete="off" spellcheck="false" required placeholder="clave_…"></label><button class="${op.activar ? k.b : k.ok}" style="margin-top:10px">${c.conectada ? 'Cambiar la clave' : 'Conectar'}</button></form>`;
+  const plegado = (t, abierto) => `<details ${abierto ? 'open' : ''}><summary style="cursor:pointer;min-height:32px">${t}</summary>${pegar}</details>`;
+  const activar = (t, principal) => (op.activar ? `<div><button class="${principal ? k.ok : k.b}" data-act>${t}</button></div>` : '');
+  caja.innerHTML = `${k === ACU ? '<h2>Firmar con Pulima</h2>' : ''}${c.conectada ? `<p style="margin:0 0 8px"><b class="pu-p ${c.error ? 'bad' : 'ok'}">${c.error ? 'Pulima ya no acepta la conexión' : 'Activada'}</b> · cuenta ${esc(c.cuenta || '')}${c.con_permiso ? '' : ` · clave acabada en ${esc(c.clave_final)}`}</p>
+      ${c.prueba ? `<p class="${k.p}"><b>Es una conexión de pruebas.</b> Desde la ficha del salón puedes probar el circuito entero. En Acuerdos solo sirve para las copias de prueba, porque lo firmado no tiene validez.</p>` : ''}
+      <p class="${k.p}">La activó ${esc(quien(c.por))} el ${fh(c.desde)}.</p>${activar(c.error ? 'Volver a activar' : 'Activar con otra cuenta de Pulima', c.error)}${plegado('Poner una clave a mano', c.error && !op.activar)}<div><button class="${k.b}" data-des style="margin-top:10px">Desactivar</button></div>`
+    : `<p class="${k.p}" style="margin-top:0">Está apagado. Al activarlo, quien lleva cada salón puede mandar documentos a firmar desde su ficha, y en los acuerdos se puede elegir Pulima. Sin activarlo, nadie ve nada nuevo.</p>
+      ${op.activar ? `<p class="${k.p}">Se abre Pulima: entra o crea la cuenta de tu empresa y pulsa «Permitir». Vuelves aquí con todo conectado.</p>${activar('Activar', true)}${plegado('Prefiero pegar una clave')}` : pegar}`}
+    <p class="${k.er}" role="alert"></p>`;
+  const f = caja.querySelector('form'), er = caja.querySelector('[role="alert"]');
   f.onsubmit = async (e) => {
     e.preventDefault(); const b = f.querySelector('button'); b.disabled = true; er.textContent = '';
-    try { await llamar({ op: 'conectar', clave: f.elements.clave.value }); await ajustes(caja, sb, quien); }
+    try { await llamar({ op: 'conectar', clave: f.elements.clave.value }); await ajustes(caja, sb, quien, k); }
     catch (x) { er.textContent = x.message; b.disabled = false; }
   };
-  const des = caja.querySelector('#pu-des');
+  const act = caja.querySelector('[data-act]');
+  if (act) act.onclick = async () => {
+    act.disabled = true; er.textContent = '';
+    try { location.href = (await llamar({ op: 'autorizar' })).url; }
+    catch (x) { er.textContent = x.message; act.disabled = false; }
+  };
+  const des = caja.querySelector('[data-des]');
   if (des) des.onclick = async () => {
-    if (!confirm('Ya no se podrá mandar nada nuevo con Pulima. Lo que está en firma se sigue recibiendo. ¿Desconectar?')) return;
-    try { await llamar({ op: 'desconectar' }); await ajustes(caja, sb, quien); } catch (x) { alert(x.message); }
+    if (!confirm('Ya no se podrá mandar nada nuevo con Pulima. Lo que está en firma se sigue recibiendo. ¿Desactivar?')) return;
+    try { await llamar({ op: 'desconectar' }); await ajustes(caja, sb, quien, k); } catch (x) { er.textContent = x.message; }
   };
 }
+export async function render(el, C) { // Administración › Firma con Pulima. Ruta: #firma-pulima
+  if (C.S.me?.role !== 'admin') return C.go({ kind: 'home' });
+  el.innerHTML = `<div class="page">${C.headHtml('Firma con Pulima', 'Manda documentos a firmar desde Silaquia. Es opcional y lo activa cada empresa.')}<div class="card" id="pu-aj"><div class="empty">Cargando…</div></div></div>`;
+  C.bindMenu?.(el);
+  await ajustes(el.querySelector('#pu-aj'), C.sb, (e) => C.member(e)?.name || e, EQU);
+}
+// pulima.html: vuelta de Pulima después de «Permitir». La clave la recoge el servidor; por aquí solo pasa el código de un solo uso
+export const terminar = (codigo, estado) => llamar({ op: 'terminar', codigo, estado });
