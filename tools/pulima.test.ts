@@ -23,31 +23,42 @@ const q = async (s: string, v: unknown[] = []): Promise<Any[]> => (await db.quer
 const leer = (f: string) => Deno.readTextFileSync(new URL(f, import.meta.url));
 await db.query(leer('./pulima/base.sql'));
 const MIG = leer('../supabase/migrations/20261225210000_firmar_con_pulima.sql');
-await db.query(MIG); await db.query(MIG); ok('la migración se aplica, y repetirla no rompe nada');
+const ACT = leer('../supabase/migrations/20261225230000_pulima_activar.sql');
+await db.query(MIG); await db.query(MIG); await db.query(ACT); await db.query(ACT); ok('las migraciones se aplican, y repetirlas no rompe nada');
 
 /* ---------- Pulima simulado: la parte de su API que usa Silaquia ---------- */
-const REAL = 'clave_real_' + 'a'.repeat(43), PRUEBA = 'clave_prueba_' + 'b'.repeat(43), SECRETO = 'aviso_de_prueba';
-const P = { caido: false, envios: new Map<string, Any>(), numeros: new Map<string, string>(), avisos: {} as Record<string, string>, anuladas: new Set<string>(), estropea: false, llamadas: [] as string[] };
+const REAL = 'clave_real_' + 'a'.repeat(43), PRUEBA = 'clave_prueba_' + 'b'.repeat(43), SECRETO = 'aviso_de_prueba', SECRETO_CLIENTE = 'cliente_de_prueba', VUELTA = 'https://silaquia.test/pulima.html';
+const P = { caido: false, envios: new Map<string, Any>(), numeros: new Map<string, string>(), avisos: {} as Record<string, string>, anuladas: new Set<string>(), estropea: false, llamadas: [] as string[],
+  codigos: new Map<string, Any>(), vivas: new Map<string, string>() }; // vivas: clave que vale ahora para cada cuenta conectada con «Activar»
+const duena = (clave: string) => [...P.vivas].find(([, k]) => k === clave)?.[0] ?? clave;
 const sim = Deno.serve({ port: PU, hostname: '127.0.0.1', onListen: () => {} }, async (req) => {
   const u = new URL(req.url), clave = (req.headers.get('Authorization') || '').slice(7), r = (b: unknown, s = 200) => Response.json(b, { status: s });
   const baja = /^\/bajar\/(\w+)\/(\w+)$/.exec(u.pathname); if (baja) return new Response(P.envios.get(baja[1]).datosArchivos[baja[2]]);
   P.llamadas.push(`${req.method} ${u.pathname}`);
   if (P.caido) return r({ error: 'fallo', mensaje: 'Algo ha fallado.' }, 500);
-  if (![REAL, PRUEBA].includes(clave) || P.anuladas.has(clave)) return r({ error: 'clave', mensaje: 'La clave no vale.' }, 401);
+  if (u.pathname === '/api/v1/conectar/token') {
+    const b = await req.json(), c = P.codigos.get(b.code); P.codigos.delete(b.code); // de un solo uso
+    if (b.client_id !== 'silaquia' || b.client_secret !== SECRETO_CLIENTE) return r({ error: 'programa_no_valido', mensaje: 'No.' }, 401);
+    if (b.grant_type !== 'authorization_code' || !c || b.redirect_uri !== c.vuelta || createHash('sha256').update(b.code_verifier).digest('base64url') !== c.reto) return r({ error: 'codigo_no_valido', mensaje: 'No.' }, 400);
+    const nueva = 'clave_real_' + crypto.randomUUID(); P.vivas.set(c.cuenta, nueva);
+    return r({ clave: nueva, empresa: 'Empresa Uno SL', conexion: 'Silaquia', prueba: false });
+  }
+  if (![REAL, PRUEBA, ...P.vivas.values()].includes(clave) || P.anuladas.has(clave)) return r({ error: 'clave', mensaje: 'La clave no vale.' }, 401);
   const prueba = clave === PRUEBA, ruta = u.pathname.replace('/api/v1/', '');
   if (ruta === 'cuenta') return r({ empresa: 'Empresa Uno SL', conexion: 'Silaquia', prueba, puede_enviar: true, motivo: null, documentos_disponibles: 10 });
+  if (ruta === 'conexion' && req.method === 'DELETE') { P.vivas.delete(duena(clave)); return r({ bien: true }); }
   if (ruta === 'avisos') { P.avisos[clave] = (await req.json()).url; return r({ url: P.avisos[clave], secreto: SECRETO }); }
   if (ruta === 'envios') {
     const num = clave + req.headers.get('Idempotency-Key'), f = await req.formData(), d = JSON.parse(String(f.get('datos'))), pdf = new Uint8Array(await (f.get('pdf') as File).arrayBuffer());
     if (!P.numeros.has(num)) {
       const id = 'e' + (P.envios.size + 1); P.numeros.set(num, id);
-      P.envios.set(id, { id, clave, datos: d, estado: 'preparando', motivo: null, mensaje: null, prueba, caduca: null, datosArchivos: { original: pdf }, archivos: { original: { sha256: sha(pdf), bytes: pdf.length }, firmado: null, certificado: null },
+      P.envios.set(id, { id, clave: duena(clave), datos: d, estado: 'preparando', motivo: null, mensaje: null, prueba, caduca: null, datosArchivos: { original: pdf }, archivos: { original: { sha256: sha(pdf), bytes: pdf.length }, firmado: null, certificado: null },
         firmantes: d.firmantes.map((x: Any, i: number) => ({ orden: i + 1, nombre: x.nombre, correo: x.correo, estado: 'pendiente', enviado: null, abierto: null, firmado: null, motivo_rechazo: null })), historial: [{ n: 1, tipo: 'creado', fecha: new Date().toISOString(), quien: null, motivo: null }] });
     }
     return r(ver(P.numeros.get(num)!), 201);
   }
   const m = /^envios\/(\w+)(?:\/(.+))?$/.exec(ruta)!, e = P.envios.get(m[1]);
-  if (!e || e.clave !== clave) return r({ error: 'no_existe', mensaje: 'No existe.' }, 404);
+  if (!e || e.clave !== duena(clave)) return r({ error: 'no_existe', mensaje: 'No existe.' }, 404);
   if (!m[2]) return r(ver(e.id));
   if (m[2].startsWith('archivos/')) return r({ url: `http://127.0.0.1:${PU}/bajar/${e.id}/${m[2].slice(9)}` });
   if (!['preparando', 'en_firma'].includes(e.estado)) return r({ error: 'envio_cerrado', mensaje: 'Ese envío ya está cerrado.' }, 409);
@@ -65,14 +76,14 @@ function firmar(id: string, i: number) {
 }
 async function avisar(id: string, { secreto = SECRETO, hace = 0 } = {}) {
   const e = P.envios.get(id), cuerpo = JSON.stringify({ evento: 'envio.' + e.estado, envio: id }), t = Math.floor(Date.now() / 1000) - hace;
-  const r = await fetch(P.avisos[e.clave], { method: 'POST', body: cuerpo, headers: { 'Aviso-Firma': `t=${t},v1=${createHmac('sha256', secreto).update(`${t}.${cuerpo}`).digest('hex')}` } });
+  const r = await fetch(P.avisos[P.vivas.get(e.clave) ?? e.clave], { method: 'POST', body: cuerpo, headers: { 'Aviso-Firma': `t=${t},v1=${createHmac('sha256', secreto).update(`${t}.${cuerpo}`).digest('hex')}` } });
   await r.body?.cancel(); await calma(); return r.status;
 }
 
 /* ---------- Silaquia ---------- */
 const sup = servidor(db, SB, `http://127.0.0.1:${FN}`);
 const proceso = new Deno.Command(Deno.execPath(), { args: ['run', '-A', new URL('../supabase/functions/pulima/index.ts', import.meta.url).pathname], stdout: 'null', stderr: 'piped', env: { DENO_SERVE_ADDRESS: `tcp:127.0.0.1:${FN}`, SUPABASE_URL: `http://127.0.0.1:${SB}`,
-  SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'servicio', TOKEN_KEY: btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))), PULIMA_URL: `http://127.0.0.1:${PU}` } }).spawn();
+  SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'servicio', TOKEN_KEY: btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))), PULIMA_URL: `http://127.0.0.1:${PU}`, PULIMA_CLIENTE_SECRETO: SECRETO_CLIENTE, PULIMA_VUELTA_URL: VUELTA } }).spawn();
 let registro = ''; const lector = proceso.stderr.pipeThrough(new TextDecoderStream()).pipeTo(new WritableStream({ write: (x) => { registro += x; } }));
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // Hasta que la cola no tenga nada que hacer ahora
@@ -178,9 +189,40 @@ try {
   a = await nuevo('prueba_de=1'); v = await mandarA(a); await otraVez(); e = await envio(v); assert.equal(e.prueba, true); salir(e.externo_id); firmar(e.externo_id, 0); firmar(e.externo_id, 1); await avisar(e.externo_id); assert.ok((await ac(a)).firmado_ref);
   firmar(abierto.externo_id, 0); firmar(abierto.externo_id, 1); await avisar(abierto.externo_id); assert.equal((await envio(abierto.id)).estado, 'completado');
   await q(`update firma_conexiones set quitada_at = now() - interval '2 days' where not activa`); await q('select pulima_repaso()'); assert.equal((await q('select clave from firma_conexiones where not activa'))[0].clave, null);
-  P.anuladas.add(PRUEBA); e = await enviar(); assert.equal(e.estado, 'fallido'); assert.ok((await rpc('jefa@uno.test', 'firma_ext_estado')).error); assert.equal((await avisosDe('jefa@uno.test')).enlace, './acuerdos.html?ajustes=1');
+  P.anuladas.add(PRUEBA); e = await enviar(); assert.equal(e.estado, 'fallido'); assert.ok((await rpc('jefa@uno.test', 'firma_ext_estado')).error); assert.equal((await avisosDe('jefa@uno.test')).enlace, './?z=equipo#firma-pulima');
   assert.equal((await llamar('jefa@uno.test', { op: 'desconectar' })).s, 200); assert.deepEqual(await rpc('jefa@uno.test', 'firma_ext_estado'), { conectada: false });
   ok('clave de pruebas solo para copias de prueba; cambiar la clave no pierde lo que está en firma; una clave anulada se avisa');
+
+  // «Activar»: ida a Pulima y vuelta con un código de un solo uso
+  const ida = async (email = 'jefa@uno.test') => { const r = await llamar(email, { op: 'autorizar' }); assert.equal(r.s, 200, JSON.stringify(r)); return new URL(r.url); };
+  const permitir = (u: URL) => { const g = (k: string) => u.searchParams.get(k)!, codigo = crypto.randomUUID(); P.codigos.set(codigo, { cuenta: g('cuenta'), reto: g('code_challenge'), vuelta: g('redirect_uri') }); return { op: 'terminar', codigo, estado: g('state') }; };
+  const activa = async () => (await q('select * from firma_conexiones where activa'))[0];
+  for (const op of ['opciones', 'autorizar', 'terminar']) { assert.equal((await llamar('area@uno.test', { op })).s, 403); assert.equal((await llamar('', { op })).s, 401); }
+  assert.equal((await llamar('jefa@uno.test', { op: 'opciones' })).activar, true);
+  let u = await ida(); assert.equal(u.origin + u.pathname, `http://127.0.0.1:${PU}/conectar`); assert.equal(u.searchParams.get('redirect_uri'), VUELTA); assert.equal(u.searchParams.get('code_challenge_method'), 'S256'); assert.match(u.searchParams.get('cuenta')!, /^[0-9a-f]{64}$/);
+  const [au] = await q('select * from firma_autorizaciones'); assert.ok(au.verificador.startsWith('c1.') && !JSON.stringify(au).includes(u.searchParams.get('state')!));
+  assert.match((await tabla('jefa@uno.test', 'firma_autorizaciones')).message, /permission denied/); assert.match(await rpc('jefa@uno.test', 'firma_ext_autorizacion_usar', { p_company: 'uno', p_email: 'x', p_estado: 'x' }), /permission denied/);
+  let vuelta = permitir(u); assert.match((await llamar('jefe@dos.test', vuelta)).error, /caducado/); assert.match((await llamar('jefa@uno.test', { ...vuelta, estado: 'x'.repeat(43) })).error, /caducado/); assert.equal(await activa(), undefined);
+  const fin = await llamar('jefa@uno.test', vuelta); assert.equal(fin.s, 200, JSON.stringify(fin)); assert.ok(!JSON.stringify(fin).includes('clave_')); assert.match((await llamar('jefa@uno.test', vuelta)).error, /caducado/);
+  let cn = await activa(); assert.ok(cn.con_permiso && cn.clave.startsWith('c1.')); assert.equal((await rpc('area@uno.test', 'firma_ext_estado')).conectada, true); assert.deepEqual(await rpc('jefe@dos.test', 'firma_ext_estado'), { conectada: false });
+  ok('activar: solo un administrador, con su sesión y una vez; la clave no pasa por el navegador y cada empresa va por separado');
+  u = await ida(); vuelta = permitir(u); await q(`update firma_autorizaciones set caduca_at = now()`); assert.match((await llamar('jefa@uno.test', vuelta)).error, /caducado/);
+  vuelta = permitir(await ida()); P.codigos.clear(); assert.match((await llamar('jefa@uno.test', vuelta)).error, /no ha aceptado/); assert.equal((await activa()).id, cn.id);
+  vuelta = permitir(await ida()); P.caido = true; assert.match((await llamar('jefa@uno.test', vuelta)).error, /no contesta/); P.caido = false; assert.equal((await activa()).id, cn.id);
+  ok('activar: caducado, código no válido o Pulima caído se explican y no tocan la conexión que había');
+  e = await enviar(); salir(e.externo_id); await avisar(e.externo_id); const vieja = cn.id;
+  assert.equal((await llamar('jefa@uno.test', permitir(await ida()))).s, 200); await calma(); cn = await activa(); assert.notEqual(cn.id, vieja); assert.equal((await envio(e.id)).conexion_id, cn.id);
+  await q('select pulima_repaso()'); await otraVez(); assert.equal((await q('select clave from firma_conexiones where id = $1', [vieja]))[0].clave, null); assert.equal(P.vivas.size, 1);
+  firmar(e.externo_id, 0); firmar(e.externo_id, 1); await avisar(e.externo_id); assert.equal((await envio(e.id)).estado, 'completado');
+  ok('volver a activar la misma cuenta: lo que estaba en firma sigue con la clave nueva');
+  e = await enviar(); salir(e.externo_id); await avisar(e.externo_id); assert.equal((await llamar('jefa@uno.test', { op: 'desconectar' })).s, 200);
+  await q('select pulima_repaso()'); await otraVez(); assert.equal(P.vivas.size, 1); firmar(e.externo_id, 0); firmar(e.externo_id, 1); await avisar(e.externo_id); assert.equal((await envio(e.id)).estado, 'completado');
+  await q('select pulima_repaso()'); await otraVez(); assert.equal(P.vivas.size, 0); assert.equal((await q('select clave from firma_conexiones where id = $1', [cn.id]))[0].clave, null);
+  ok('desactivar: se recibe lo que estaba en firma y después la clave se anula también en Pulima');
+  assert.equal((await llamar('jefa@uno.test', { op: 'conectar', clave: REAL })).s, 200); assert.equal((await activa()).con_permiso, false);
+  e = await enviar(); salir(e.externo_id); await avisar(e.externo_id); assert.equal((await llamar('jefa@uno.test', permitir(await ida()))).s, 200);
+  firmar(e.externo_id, 0); firmar(e.externo_id, 1); await avisar(e.externo_id); assert.equal((await envio(e.id)).estado, 'completado');
+  ok('pegar la clave sigue funcionando, y pasar de una clave pegada a «Activar» no pierde lo que está en firma');
   console.log(`\n${n} pruebas bien`);
 } catch (e) { console.error(registro.slice(-3000)); throw e; } finally {
   proceso.kill(); await proceso.status; await lector.catch(() => {}); await sup.shutdown(); await sim.shutdown(); await db.end();

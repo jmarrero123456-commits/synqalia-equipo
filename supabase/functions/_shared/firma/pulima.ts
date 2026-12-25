@@ -37,7 +37,33 @@ async function pedir(clave: string, metodo: string, ruta: string, o: { json?: un
 }
 const id = (x: string) => encodeURIComponent(x);
 
+/* ---------- «Activar»: permiso con código de un solo uso (OAuth 2.0 con PKCE) ----------
+   Solo está disponible con PULIMA_CLIENTE_SECRETO puesto. Las direcciones se pueden cambiar sin tocar el código. */
+export const puedeAutorizar = () => !!env('PULIMA_CLIENTE_SECRETO');
+const cliente = () => env('PULIMA_CLIENTE_ID') || 'silaquia';
+export function urlAutorizar(o: { cuenta: string; vuelta: string; estado: string; reto: string }): string {
+  const u = new URL(env('PULIMA_AUTORIZAR_URL') || `${base()}/conectar`);
+  for (const [k, v] of Object.entries({ response_type: 'code', client_id: cliente(), cuenta: o.cuenta, redirect_uri: o.vuelta, state: o.estado, code_challenge: o.reto, code_challenge_method: 'S256' })) u.searchParams.set(k, v);
+  return u.href;
+}
+// Cambia el código por la clave de la empresa. Va de servidor a servidor: la clave no pasa por el navegador
+export async function canjear(o: { codigo: string; verificador: string; vuelta: string }): Promise<string> {
+  let r: Response;
+  try {
+    r = await fetch(env('PULIMA_CANJE_URL') || `${base()}/api/v1/conectar/token`, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15_000), headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ grant_type: 'authorization_code', client_id: cliente(), client_secret: env('PULIMA_CLIENTE_SECRETO'), code: o.codigo, code_verifier: o.verificador, redirect_uri: o.vuelta }) });
+  } catch (e) { throw new ErrorPulima(0, 'sin_respuesta', 'Pulima no contesta: ' + (e as Error).name); }
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw new ErrorPulima(r.status, String(j?.error || 'error'), `Pulima ha contestado con el error ${r.status}`);
+  if (typeof j?.clave !== 'string') throw new ErrorPulima(502, 'respuesta', 'La respuesta de Pulima no se entiende');
+  return j.clave;
+}
+
 export const verCuenta = (clave: string): Promise<Cuenta> => pedir(clave, 'GET', 'cuenta');
+// La clave deja de valer allí. Si ya no valía, no hay nada que hacer
+export async function soltar(clave: string): Promise<void> {
+  try { await pedir(clave, 'DELETE', 'conexion'); } catch (e) { if (!(e instanceof ErrorPulima) || e.estado !== 401) throw e; }
+}
 export const ponerAvisos = (clave: string, url: string): Promise<{ url: string; secreto: string }> => pedir(clave, 'PUT', 'avisos', { json: { url } });
 export function enviar(clave: string, peticion: string, d: DatosEnvio, pdf: Uint8Array): Promise<EnvioP> {
   const body = new FormData();
