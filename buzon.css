@@ -549,3 +549,23 @@ body.bz-noscroll { overflow: hidden; }
 .bz-menw { position: relative; display: block; width: 100%; }
 .bz-menw > textarea { width: 100%; box-sizing: border-box; }
 .bz-ac.bz-men { left: 0; right: auto; width: min(360px, 100%); top: calc(100% + 4px); }
+
+/* buzón de otro proveedor: conectar y ajustes (25/12/2026) */
+.bz-gaj { font-size: 12.5px !important; color: var(--muted) !important; }
+.bz-idlg .bz-fbox { width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; }
+.bz-idlg .bz-fbox input, .bz-idlg .bz-fbox select { width: 100%; min-width: 0; box-sizing: border-box; height: 38px; border: 1px solid #8a97a6; border-radius: 8px; padding: 0 10px; font: inherit; font-size: 14px; color: var(--ink); background: var(--panel); box-shadow: none; }
+.bz-idlg .bz-fbox input:focus, .bz-idlg .bz-fbox select:focus { outline: 2px solid #0f766e; outline-offset: 1px; }
+.bz-idlg .bz-fbox input[readonly] { background: rgba(0, 0, 0, .05); }
+.bz-idlg .bz-link { justify-self: start; }
+.bz-ialiases { display: grid; gap: 8px; }
+.bz-ialias { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 32px; gap: 6px; align-items: center; }
+.bz-iserv summary { cursor: pointer; font-size: 13px; color: var(--ink); }
+.bz-iserv[open] { display: grid; gap: 10px; }
+.bz-iserv .bz-tkf { margin-top: 10px; }
+@media (max-width: 599px) {
+  .bz-idlg { padding-top: 16px; }
+  .bz-idlg .bz-fbox input, .bz-idlg .bz-fbox select, .bz-idlg .bz-fbox textarea { font-size: 16px; height: 44px; }
+  .bz-idlg .bz-fbox textarea { height: 62px; }
+  .bz-ialias { grid-template-columns: minmax(0, 1fr) 44px; }
+  .bz-ialias [data-al="email"] { grid-column: 1 / -1; }
+}

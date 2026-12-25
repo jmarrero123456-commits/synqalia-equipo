@@ -83,11 +83,14 @@
     return data;
   }
   /* ---------- Gmail (25/11): cada id de Gmail llega como «g~<cuenta>~<id>»; con eso se sabe a qué función va ---------- */
-  const GRE = /^g~[0-9a-f-]{36}~/i;
+  /* 25/12: los buzones de otros proveedores (dominio propio, por IMAP) usan lo mismo con «i~<cuenta>~<id>» → función «correo-imap» */
+  const GRE = /^[gi]~[0-9a-f-]{36}~/i;
   const isG = (v) => GRE.test(String(v || ''));
+  const isI = (v) => isG(v) && /^i/i.test(v);
+  const fnDe = (v) => (isI(v) ? 'correo-imap' : 'gmail');
   const gAcc = (v) => String(v || '').split('~')[1] || '';
-  const GALL = 'g~*~INBOX'; // «Todas las de Gmail»: Recibidos de todas las cuentas
-  const gInbox = (a) => `g~${a.id}~INBOX`;
+  const GALL = 'g~*~INBOX'; // «Todas»: Recibidos de todas las cuentas de este menú (Gmail y otros proveedores)
+  const gInbox = (a) => a.ref.replace(/~[^~]*$/, '~INBOX');
   const gCuenta = (ref) => st.gm.find((a) => a.id === gAcc(ref)) || null;
   async function multiList(srcs) {
     const rs = await Promise.allSettled(srcs.map((s) => raw(s.fn, 'lista', s.next ? { next: s.next } : s.args)));
@@ -103,18 +106,18 @@
   async function call(op, extra = {}) {
     if (op === 'lista') {
       if (extra.next && typeof extra.next === 'object') return multiList(extra.next.multi || []);
-      if (typeof extra.next === 'string') return raw(isG(extra.next) ? 'gmail' : 'buzon', op, extra);
-      if (extra.carpeta === GALL) return multiList(st.gm.map((a) => ({ fn: 'gmail', args: { ...extra, carpeta: gInbox(a), foco: null } })));
-      if (isG(extra.carpeta)) return raw('gmail', op, { ...extra, foco: null });
+      if (typeof extra.next === 'string') return raw(isG(extra.next) ? fnDe(extra.next) : 'buzon', op, extra);
+      if (extra.carpeta === GALL) return multiList(st.gm.map((a) => ({ fn: fnDe(a.ref), args: { ...extra, carpeta: gInbox(a), foco: null } })));
+      if (isG(extra.carpeta)) return raw(fnDe(extra.carpeta), op, { ...extra, foco: null });
       // «Todas»: Bandeja de Outlook + Recibidos de cada Gmail, mezclados por fecha
       if (st.cuenta === 'todas' && extra.carpeta === 'inbox' && st.gm.length) {
-        return multiList([{ fn: 'buzon', args: extra }, ...st.gm.map((a) => ({ fn: 'gmail', args: { ...extra, carpeta: gInbox(a), foco: null } }))]);
+        return multiList([{ fn: 'buzon', args: extra }, ...st.gm.map((a) => ({ fn: fnDe(a.ref), args: { ...extra, carpeta: gInbox(a), foco: null } }))]);
       }
       return raw('buzon', op, extra);
     }
     const refs = [extra.id, extra.conv, extra.draft, Array.isArray(extra.ids) ? extra.ids[0] : null, extra.cuenta];
-    if (refs.some(isG)) return raw('gmail', op, extra);
-    if (st.cuenta === 'gmail' && isG(st.gacc) && ['carpetas', 'carpetaNueva', 'personas'].includes(op)) return raw('gmail', op, { ...extra, cuenta: st.gacc });
+    if (refs.some(isG)) return raw(fnDe(refs.find(isG)), op, extra);
+    if (st.cuenta === 'gmail' && isG(st.gacc) && ['carpetas', 'carpetaNueva', 'personas'].includes(op)) return raw(fnDe(st.gacc), op, { ...extra, cuenta: st.gacc });
     return raw('buzon', op, extra);
   }
 
@@ -249,7 +252,7 @@
     const a = b.dataset.acc;
     if (a === 'gmail') {
       // sin cuentas: panel «Conectar Gmail»; con cuentas: la primera vez entra, y desde dentro abre el menú de cuentas
-      if (st.gm.length && (st.cuenta === 'gmail' || e.target.closest('.bz-caret'))) { gMenu(); return; }
+      if ((st.gm.length || st.imapOk) && (st.cuenta === 'gmail' || e.target.closest('.bz-caret'))) { gMenu(); return; }
       setCuenta('gmail', st.gacc && (st.gacc === GALL || gCuenta(st.gacc)) ? st.gacc : (st.gm[0] ? st.gm[0].ref : null));
       return;
     }
@@ -259,10 +262,10 @@
   function paintAcc() {
     root.querySelectorAll('[data-acc]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.acc === st.cuenta)));
     const g = gCuenta(st.gacc);
-    const lbl = $('.bz-gml');
-    lbl.textContent = st.cuenta === 'gmail' && st.gm.length > 1 ? (st.gacc === GALL ? 'Gmail · todas' : (g ? g.email.split('@')[0] : 'Gmail')) : 'Gmail';
+    const lbl = $('.bz-gml'), base = st.gm.some((a) => a.imap) ? 'Otros buzones' : 'Gmail';
+    lbl.textContent = st.cuenta === 'gmail' && (st.gm.length > 1 || g?.imap) ? (st.gacc === GALL ? `${base} · todos` : (g ? (g.imap ? g.email : g.email.split('@')[0]) : base)) : base;
     lbl.title = g ? g.email : '';
-    root.classList.toggle('bz-hasgm', st.gm.length > 0);
+    root.classList.toggle('bz-hasgm', st.gm.length > 0 || !!st.imapOk);
   }
   function setCuenta(c, gref) {
     gmenu.hidden = true;
@@ -272,9 +275,9 @@
       st.gacc = gref || null;
       if (st.gacc === GALL) { st.carpeta = GALL; st.carpetas = [{ id: GALL, nombre: 'Recibidos · todas las cuentas', sys: true }]; }
       else if (st.gacc) {
-        st.carpeta = `g~${gAcc(st.gacc)}~INBOX`;
+        st.carpeta = gInbox({ ref: st.gacc });
         st.carpetas = st.gmCarpetas.get(gAcc(st.gacc)) || [{ id: st.carpeta, nombre: 'Recibidos', sys: true }];
-        raw('gmail', 'carpetas', { cuenta: st.gacc }).then((r) => { st.gmCarpetas.set(gAcc(st.gacc), r.carpetas || []); if (st.cuenta === 'gmail' && gAcc(st.carpeta) === gAcc(st.gacc)) { st.carpetas = r.carpetas || []; paintFolders(); } }).catch(() => null);
+        raw(fnDe(st.gacc), 'carpetas', { cuenta: st.gacc }).then((r) => { st.gmCarpetas.set(gAcc(st.gacc), r.carpetas || []); if (st.cuenta === 'gmail' && gAcc(st.carpeta) === gAcc(st.gacc)) { st.carpetas = r.carpetas || []; paintFolders(); } }).catch(() => null);
       } else { st.carpeta = 'g~none'; st.carpetas = []; }
       if (isPF()) { st.filtro = 'todos'; paintChips(); root.classList.remove('bz-pf'); }
     } else {
@@ -286,24 +289,31 @@
   function gMenu() {
     if (!gmenu.hidden) { gmenu.hidden = true; return; }
     const it = (ref, txt, sub, color) => `<button type="button" role="menuitemradio" data-gref="${esc(ref)}" aria-checked="${st.cuenta === 'gmail' && st.gacc === ref}">${color ? `<i class="bz-accdot" style="background:${esc(color)}"></i>` : '<i class="bz-accdot all"></i>'}<span><b>${esc(txt)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>`;
-    gmenu.innerHTML = st.gm.map((a) => it(a.ref, a.email, a.conectada ? (a.nombre || '') : 'Hay que volver a conectarla', a.color)).join('')
-      + (st.gm.length > 1 ? it(GALL, 'Todas las de Gmail', 'Recibidos de todas las cuentas') : '')
-      + `<hr><button type="button" role="menuitem" data-gnew>+ Conectar otra cuenta de Gmail</button>`
+    gmenu.innerHTML = st.gm.map((a) => it(a.ref, a.email, a.conectada ? (a.imap && a.identidades.length > 1 ? 'También ' + a.identidades.slice(1).map((x) => x.email.split('@')[0] + '@').join(', ') : (a.nombre || '')) : (a.imap ? 'Escribe otra vez la contraseña' : 'Hay que volver a conectarla'), a.color)).join('')
+      + (st.gm.length > 1 ? it(GALL, st.gm.some((a) => a.imap) ? 'Todos estos buzones' : 'Todas las de Gmail', 'Recibidos de todas las cuentas') : '')
+      + `<hr><button type="button" role="menuitem" data-gnew>+ Conectar ${st.gm.some((a) => !a.imap) ? 'otra' : 'una'} cuenta de Gmail</button>`
+      + (st.imapOk ? '<button type="button" role="menuitem" data-inew>+ Conectar un buzón de otro proveedor</button>' : '')
+      + st.gm.filter((a) => a.imap).map((a) => `<button type="button" role="menuitem" class="bz-gaj" data-iaj="${esc(a.ref)}">Ajustes de ${esc(a.email)}…</button>`).join('')
       + (st.gm.length ? `<button type="button" role="menuitem" class="bz-gdel" data-gdel>Desconectar una cuenta…</button>` : '');
     gmenu.hidden = false;
     gmenu.querySelector('button')?.focus();
   }
   gmenu.addEventListener('click', (e) => {
     const r = e.target.closest('[data-gref]');
-    if (r) { const g = gCuenta(r.dataset.gref); if (g && !g.conectada) { gConnect(g.email); return; } setCuenta('gmail', r.dataset.gref); return; }
+    if (r) { const g = gCuenta(r.dataset.gref); if (g && !g.conectada) { if (g.imap) { gmenu.hidden = true; iConnect(g); } else gConnect(g.email); return; } setCuenta('gmail', r.dataset.gref); return; }
     if (e.target.closest('[data-gnew]')) { gmenu.hidden = true; gConnect(); return; }
+    if (e.target.closest('[data-inew]')) { gmenu.hidden = true; iConnect(); return; }
+    const aj = e.target.closest('[data-iaj]');
+    if (aj) { gmenu.hidden = true; iConnect(gCuenta(aj.dataset.iaj)); return; }
     if (e.target.closest('[data-gdel]')) { gmenu.hidden = true; gDisconnect(); }
   });
   gmenu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { gmenu.hidden = true; $('[data-acc="gmail"]').focus(); } });
   document.addEventListener('click', (e) => { if (!gmenu.hidden && !e.target.closest('.bz-gmenu') && !e.target.closest('[data-acc="gmail"]')) gmenu.hidden = true; });
   async function loadGmail() {
-    try { const r = await raw('gmail', 'cuentas'); st.gm = r.cuentas || []; st.gmCfg = r.configurado !== false; }
-    catch { st.gm = []; }
+    const [g, i] = await Promise.allSettled([raw('gmail', 'cuentas'), raw('correo-imap', 'cuentas')]);
+    st.gm = [...(g.value?.cuentas || []), ...(i.value?.cuentas || [])];
+    if (g.value) st.gmCfg = g.value.configurado !== false;
+    st.imapOk = i.value?.permitido === true; // por ahora solo lo ve el administrador
     paintAcc();
     return st.gm;
   }
@@ -314,15 +324,89 @@
   }
   async function gDisconnect() {
     const opts = st.gm.map((a, i) => `${i + 1}. ${a.email}`).join('\n');
-    const pick = st.gm.length === 1 ? '1' : prompt(`¿Qué cuenta de Gmail desconectas?\n${opts}\n\nEscribe el número:`);
+    const pick = st.gm.length === 1 ? '1' : prompt(`¿Qué cuenta desconectas?\n${opts}\n\nEscribe el número:`);
     const a = st.gm[Number(pick) - 1]; if (!a) return;
-    if (!confirm(`¿Desconectar ${a.email} de Silaquia?\n\nSe quita el permiso en Google. Tus correos siguen en Gmail; solo dejan de verse aquí.`)) return;
+    if (!confirm(`¿Desconectar ${a.email} de Silaquia?\n\n${a.imap ? 'Se borra la contraseña guardada. Tus correos siguen en tu proveedor' : 'Se quita el permiso en Google. Tus correos siguen en Gmail'}; solo dejan de verse aquí.`)) return;
     try {
-      await raw('gmail', 'desconectar', { cuenta: a.ref });
+      await raw(fnDe(a.ref), 'desconectar', { cuenta: a.ref });
       toast(`${a.email} desconectada`);
       await loadGmail();
       if (st.cuenta === 'gmail') setCuenta('gmail', st.gm[0]?.ref || null); else reload();
     } catch (e) { toast('No se pudo desconectar: ' + e.message); }
+  }
+  /* ---------- buzón de otro proveedor (25/12): dirección y contraseña se escriben aquí; la contraseña se guarda cifrada en el servidor ---------- */
+  function iConnect(a) {
+    document.querySelector('.bz-fdlg')?.remove();
+    const d = document.createElement('div'), tit = a ? `Ajustes de ${a.email}` : 'Conectar un buzón';
+    d.className = 'bz-viewer bz-fdlg bz-idlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', tit);
+    const fila = (x = {}) => `<div class="bz-ialias"><input type="email" data-al="email" aria-label="Otra dirección" placeholder="soporte@tudominio.es" autocomplete="off" value="${esc(x.email || '')}"><input type="text" data-al="nombre" aria-label="Nombre que verán" placeholder="Nombre que verán" maxlength="80" autocomplete="off" value="${esc(x.nombre || '')}"><button type="button" class="bz-ibtn" data-aldel aria-label="Quitar esta dirección">✕</button></div>`;
+    const sv = a?.servidores || {};
+    d.innerHTML = `<form class="bz-fbox" novalidate autocomplete="off">
+      <div class="bz-poph">${svg('move', 18)}<b>${esc(tit)}</b><button type="button" class="bz-ibtn" data-x aria-label="Cerrar">✕</button></div>
+      <label class="bz-tkf"><span>Dirección</span><input name="email" type="email" autocomplete="off" placeholder="hola@tudominio.es" value="${esc(a?.email || '')}"${a ? ' readonly' : ''}></label>
+      <label class="bz-tkf"><span>Contraseña del buzón</span><input name="clave" type="password" autocomplete="new-password" placeholder="${a?.conectada ? 'Déjala vacía para no cambiarla' : ''}"></label>
+      <label class="bz-tkf"><span>Nombre que verán</span><input name="nombre" type="text" maxlength="80" autocomplete="off" value="${esc(a?.nombre || '')}"></label>
+      <div class="bz-tkf"><span>Otras direcciones que entran en este buzón</span><div class="bz-ialiases">${(a?.identidades || []).slice(1).map(fila).join('')}</div><button type="button" class="bz-link" data-aladd>+ Añadir dirección</button></div>
+      <label class="bz-tkf"><span>Firma (opcional)</span><textarea name="firma" maxlength="2000">${esc(a?.firma || '')}</textarea></label>
+      <details class="bz-iserv"><summary>Servidores: <span data-prov>${a ? esc(sv.imap_host) : 'se buscan solos al escribir la dirección'}</span></summary>
+        <label class="bz-tkf"><span>Entrada (IMAP, puerto 993)</span><input name="imap_host" type="text" autocomplete="off" spellcheck="false" value="${esc(sv.imap_host || '')}"></label>
+        <label class="bz-tkf"><span>Salida (SMTP)</span><input name="smtp_host" type="text" autocomplete="off" spellcheck="false" value="${esc(sv.smtp_host || '')}"></label>
+        <label class="bz-tkf"><span>Puerto de salida</span><select name="smtp_puerto"><option value="465">465</option><option value="587"${sv.smtp_puerto === 587 ? ' selected' : ''}>587</option></select></label>
+        <label class="bz-tkf"><span>Usuario, si no es la dirección</span><input name="usuario" type="text" autocomplete="off" spellcheck="false" value="${esc(a && a.usuario !== a.email ? a.usuario : '')}"></label>
+      </details>
+      <p class="bz-msgst" aria-live="polite"></p>
+      <div class="bz-tkacts"><button type="submit" class="bz-btn gest">${svg('check', 15)}<span>${a ? 'Guardar' : 'Conectar'}</span></button><button type="button" class="bz-link" data-x>Cancelar</button></div>
+      <p class="bz-popnote">La contraseña se guarda cifrada y no se vuelve a mostrar. Antes de guardar se comprueba que el buzón puede recibir y enviar.</p>
+    </form>`;
+    document.body.appendChild(d);
+    const f = d.querySelector('form'), al = f.querySelector('.bz-ialiases'), prov = f.querySelector('[data-prov]'), det = f.querySelector('details');
+    const say = (t, bad) => { const p = f.querySelector('.bz-msgst'); p.textContent = t; p.classList.toggle('bad', !!bad); if (bad) p.scrollIntoView({ block: 'nearest' }); };
+    d.addEventListener('click', (e) => {
+      if (e.target.closest('[data-x]')) { d.remove(); return; } // fuera del cuadro no se cierra: se perdería lo escrito
+      if (e.target.closest('[data-aladd]')) { al.insertAdjacentHTML('beforeend', fila()); al.lastElementChild.querySelector('input').focus(); }
+      e.target.closest('[data-aldel]')?.closest('.bz-ialias').remove();
+    });
+    d.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); d.remove(); } });
+    let mirado = '', aviso = '', mirando = null;
+    const detectar = () => {
+      const email = f.email.value.trim().toLowerCase();
+      if (a || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email === mirado) return mirando;
+      mirado = email; aviso = '';
+      return mirando = (async () => {
+        try {
+          const r = await raw('correo-imap', 'detectar', { email });
+          if (mirado !== email) return;
+          if (r.proveedor === 'google' || r.proveedor === 'microsoft') {
+            aviso = r.proveedor === 'google' ? 'Este correo lo lleva Google: ciérralo y usa «Conectar una cuenta de Gmail», sin contraseña.' : 'Este correo lo lleva Microsoft 365: se conecta entrando con esa cuenta, no con contraseña.';
+            say(aviso, true); return;
+          }
+          const p = (r.proveedores || []).find((x) => x.id === r.proveedor);
+          say('');
+          if (p) { f.imap_host.value = p.imap_host; f.smtp_host.value = p.smtp_host; f.smtp_puerto.value = String(p.smtp_puerto); prov.textContent = p.nombre; }
+          else if (!f.imap_host.value) { prov.textContent = 'escríbelos tú'; det.open = true; say('No reconozco el proveedor. Copia los servidores de entrada y salida de su página de ayuda.'); }
+        } catch (e) { mirado = ''; say(e.message, true); }
+      })();
+    };
+    f.email.addEventListener('change', detectar);
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!f.email.value.trim()) { say('Escribe la dirección del buzón.', true); f.email.focus(); return; }
+      if (!f.clave.value && !a?.conectada) { say('Escribe la contraseña del buzón.', true); f.clave.focus(); return; }
+      const bot = f.querySelectorAll('button'); bot.forEach((x) => { x.disabled = true; });
+      try {
+        await detectar();
+        if (aviso) throw new Error(aviso);
+        if (!f.imap_host.value.trim() || !f.smtp_host.value.trim()) { det.open = true; throw new Error('Faltan los servidores de entrada y salida.'); }
+        say('Comprobando que recibe y envía…');
+        const alias = [...al.children].map((x) => ({ email: x.querySelector('[data-al="email"]').value.trim(), nombre: x.querySelector('[data-al="nombre"]').value.trim() })).filter((x) => x.email);
+        const r = await raw('correo-imap', 'conectar', { email: f.email.value.trim(), clave: f.clave.value, nombre: f.nombre.value.trim(), alias, firma: f.firma.value, imap_host: f.imap_host.value.trim(), smtp_host: f.smtp_host.value.trim(), smtp_puerto: Number(f.smtp_puerto.value), usuario: f.usuario.value.trim() || f.email.value.trim() });
+        f.clave.value = ''; d.remove();
+        toast(a ? 'Ajustes guardados ✓' : `Buzón conectado: ${r.cuenta.email} ✓`);
+        await loadGmail();
+        setCuenta('gmail', r.cuenta.ref);
+      } catch (err) { say(err.message, true); bot.forEach((x) => { x.disabled = false; }); }
+    });
+    (a ? f.clave : f.email).focus();
   }
   // «No leídos» se combina con los demás (26/11): No leídos + Te piden algo, No leídos + Urgente, No leídos + bandera…
   $('.bz-filters').addEventListener('click', (e) => {
@@ -406,7 +490,7 @@
     const fcol = root.classList.contains('bz-fcol');
     const curF = st.carpetas.find((f) => (f.wk || f.id) === st.carpeta);
     folders.innerHTML = `<button type="button" class="bz-fold" data-fold aria-expanded="${!fcol}" title="${fcol ? 'Mostrar carpetas' : 'Recoger carpetas'}" aria-label="${fcol ? 'Mostrar carpetas' : 'Recoger carpetas'}">${fcol ? '»' : '«'}</button><span class="bz-fmini">${esc(curF ? fname(curF) : '')}</span>`
-      + main.map(li).join('') + (st.carpeta === GALL ? '' : `<div class="bz-flbl">${st.cuenta === 'gmail' ? 'Etiquetas' : 'Mis carpetas'}</div>` + mine.map(li).join('') + `<button type="button" class="bz-fnew" data-fnew>+ ${st.cuenta === 'gmail' ? 'Nueva etiqueta' : 'Nueva carpeta'}</button>` + (st.cuenta === 'gmail' ? '' : `<button type="button" class="bz-fnew bz-fread" data-fread>✓ Marcar leídos hasta…</button>`));
+      + main.map(li).join('') + (st.carpeta === GALL ? '' : `<div class="bz-flbl">${st.cuenta === 'gmail' && !isI(st.gacc) ? 'Etiquetas' : 'Mis carpetas'}</div>` + mine.map(li).join('') + `<button type="button" class="bz-fnew" data-fnew>+ ${st.cuenta === 'gmail' && !isI(st.gacc) ? 'Nueva etiqueta' : 'Nueva carpeta'}</button>` + (st.cuenta === 'gmail' ? '' : `<button type="button" class="bz-fnew bz-fread" data-fread>✓ Marcar leídos hasta…</button>`));
     fsel.innerHTML = st.carpetas.map((f) => `<option value="${esc(f.wk || f.id)}"${(f.wk || f.id) === st.carpeta ? ' selected' : ''}>${esc(fname(f))}</option>`).join('');
     if (!st.carpetas.some((f) => (f.wk || f.id) === st.carpeta)) fsel.insertAdjacentHTML('afterbegin', `<option value="${esc(st.carpeta)}">${esc(WKN[st.carpeta] || 'Carpeta')}</option>`);
     fsel.value = st.carpeta;
@@ -429,7 +513,7 @@
     if (st.cuenta === 'gmail') {
       if (!isG(st.gacc)) return Promise.resolve();
       const ref = st.gacc;
-      return raw('gmail', 'carpetas', { cuenta: ref }).then((c) => { st.gmCarpetas.set(gAcc(ref), c.carpetas || []); if (st.gacc === ref && st.cuenta === 'gmail') { st.carpetas = c.carpetas || []; paintFolders(); } }).catch(() => null);
+      return raw(fnDe(ref), 'carpetas', { cuenta: ref }).then((c) => { st.gmCarpetas.set(gAcc(ref), c.carpetas || []); if (st.gacc === ref && st.cuenta === 'gmail') { st.carpetas = c.carpetas || []; paintFolders(); } }).catch(() => null);
     }
     return raw('buzon', 'carpetas').then((c) => { st.oCarpetas = c.carpetas || []; if (st.cuenta !== 'gmail') { st.carpetas = st.oCarpetas; paintFolders(); } }).catch(() => null);
   };
@@ -438,15 +522,16 @@
   /* ---------- carpeta nueva (25/11): se crea en Outlook; desde «Mover a…» se crea y se mueve ahí ---------- */
   function askFolder(onDone) {
     document.querySelector('.bz-fdlg')?.remove();
+    const donde = st.cuenta !== 'gmail' ? 'Outlook' : isI(st.gacc) ? gCuenta(st.gacc)?.email || 'tu buzón' : 'Gmail';
     const d = document.createElement('div');
     d.className = 'bz-viewer bz-fdlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Nueva carpeta');
     d.innerHTML = `<form class="bz-fbox" novalidate>
       <div class="bz-poph">${svg('move', 18)}<b>Nueva carpeta</b><button type="button" class="bz-ibtn" data-x aria-label="Cerrar">✕</button></div>
       <label class="bz-tkf"><span>Nombre</span><input name="nombre" type="text" maxlength="120" autocomplete="off" placeholder="Por ejemplo: Obras 2027" required></label>
-      <label class="bz-fchk"><input type="checkbox" name="dentro"> Dentro de la Bandeja de entrada</label>
+      <label class="bz-fchk"${donde === 'Outlook' ? '' : ' hidden'}><input type="checkbox" name="dentro"> Dentro de la Bandeja de entrada</label>
       <p class="bz-msgst" aria-live="polite"></p>
       <div class="bz-tkacts"><button type="submit" class="bz-btn gest">${svg('check', 15)}<span>${onDone ? 'Crear y mover aquí' : 'Crear carpeta'}</span></button><button type="button" class="bz-link" data-x>Cancelar</button></div>
-      <p class="bz-popnote">Se crea también en Outlook.</p>
+      <p class="bz-popnote">Se crea también en ${esc(donde)}.</p>
     </form>`;
     document.body.appendChild(d);
     const f = d.querySelector('form'), inp = f.querySelector('input[name="nombre"]'), say = (t, bad) => { const p = f.querySelector('.bz-msgst'); p.textContent = t; p.classList.toggle('bad', !!bad); };
@@ -458,7 +543,7 @@
       const nombre = inp.value.trim();
       if (!nombre) { say('Pon un nombre a la carpeta.', true); inp.focus(); return; }
       f.querySelectorAll('button').forEach((x) => { x.disabled = true; });
-      say('Creando en Outlook…');
+      say(`Creando en ${donde}…`);
       try {
         const r = await call('carpetaNueva', { nombre, dentro: f.dentro.checked ? 'inbox' : null });
         close();
@@ -635,8 +720,9 @@
     if (st.cuenta === 'gmail' && !st.gm.length && !isPF()) {
       list.innerHTML = '';
       statusEl.innerHTML = `<div class="bz-empty bz-gconnect"><b>Conecta tu Gmail</b><span>Vale para Gmail y para cuentas de Google Workspace. Podrás conectar más de una.</span>
-        <button type="button" class="bz-btn gest" data-gconnect>Conectar Gmail</button>${st.err ? `<small class="bad">${esc(st.err)}</small>` : ''}
+        <button type="button" class="bz-btn gest" data-gconnect>Conectar Gmail</button>${st.imapOk ? '<button type="button" class="bz-btn" data-iconnect>Conectar un buzón de otro proveedor</button>' : ''}${st.err ? `<small class="bad">${esc(st.err)}</small>` : ''}
         <small>Google te pedirá elegir la cuenta y dar permiso a Synqalia (el nombre anterior de Silaquia) para leer, ordenar y enviar tu correo.</small></div>`;
+      statusEl.querySelector('[data-iconnect]')?.addEventListener('click', () => { st.err = ''; iConnect(); });
       statusEl.querySelector('[data-gconnect]').addEventListener('click', () => { st.err = ''; gConnect(); });
       foot.innerHTML = '';
       return;
@@ -663,7 +749,7 @@
       const rest = ts.filter((t) => !pinSet.has(t.conv));
       statusEl.innerHTML = st.err ? `<div class="bz-empty err">${esc(st.err)} <button type="button" class="bz-link" data-retry>Reintentar</button></div>`
         : st.cargando && !ts.length ? '<div class="bz-empty">Cargando correos…</div>'
-        : !ts.length && !pt.length ? `<div class="bz-empty">${st.q ? 'No hay correos que coincidan con la búsqueda.' : st.nl ? 'No tienes correos sin leer aquí. 👌' : st.filtro === 'bandera' ? 'No hay correos con bandera en esta carpeta.' : 'No hay correos en los últimos 90 días.'}</div>`
+        : !ts.length && !pt.length ? `<div class="bz-empty">${st.q ? 'No hay correos que coincidan con la búsqueda.' : st.nl ? 'No tienes correos sin leer aquí. 👌' : st.filtro === 'bandera' ? 'No hay correos con bandera en esta carpeta.' : isI(st.carpeta) ? 'No hay correos en esta carpeta.' : 'No hay correos en los últimos 90 días.'}</div>`
         : st.q ? `<div class="bz-hint">Resultados en todo el buzón para «${esc(st.q)}»</div>` : '';
       const sw = usaFoco() ? `<span class="bz-foco" role="tablist" aria-label="Bandeja de entrada"><button type="button" role="tab" data-foco="prioritarios" aria-selected="${st.foco === 'prioritarios'}">Prioritarios</button><button type="button" role="tab" data-foco="otros" aria-selected="${st.foco === 'otros'}">Otros</button></span>` : '';
       let first = true;
@@ -673,7 +759,7 @@
       for (const t of rest) { const s = seccion(t.latest.fecha); if (s !== last && !st.q) { html += sec1(s); last = s; } html += rowHtml(t); }
       if (first && sw) html = sec1(st.foco === 'otros' ? 'Otros' : 'Prioritarios') + html;
       foot.innerHTML = st.next ? `<button type="button" class="bz-more-btn" data-more>${st.cargando ? 'Cargando…' : 'Cargar más'}</button>`
-        : (ts.length && !st.q ? '<p class="bz-hint">Aquí se ven los últimos 90 días. Para algo más antiguo, usa el buscador.</p>' : '');
+        : (ts.length && !st.q && !isI(st.carpeta) ? '<p class="bz-hint">Aquí se ven los últimos 90 días. Para algo más antiguo, usa el buscador.</p>' : '');
     }
     list.innerHTML = html;
   }
@@ -2016,8 +2102,9 @@
       pane.innerHTML = `<div class="bz-phead"><div class="bz-ptools"><button type="button" class="bz-back" data-cl>${svg('back', 20)}<span>Volver</span></button></div><h3>Correo nuevo</h3></div><p class="bz-msgst" aria-live="polite"></p><div class="bz-compose-slot"></div>`;
       slot = pane.querySelector('.bz-compose-slot');
     }
-    const yo = String((isG(o.target) ? gCuenta(o.target)?.email : st.outlook) || '').toLowerCase();
-    const notMe = (l) => (l || []).filter((p) => p && p.mail && String(p.mail).toLowerCase() !== yo);
+    const ic = isI(o.target) ? gCuenta(o.target) : null; // buzón con varias direcciones: ninguna de ellas va como destinatario
+    const yo = (ic ? ic.identidades.map((x) => x.email) : [(isG(o.target) ? gCuenta(o.target)?.email : st.outlook) || '']).map((x) => String(x).toLowerCase());
+    const notMe = (l) => (l || []).filter((p) => p && p.mail && !yo.includes(String(p.mail).toLowerCase()));
     // destinatarios de partida: se pueden quitar (✕) o añadir
     const ini = o.tipo === 'responder' ? { para: notMe([m.de]), cc: [] }
       : o.tipo === 'todos' ? { para: notMe([m.de, ...(m.para || [])]), cc: notMe(m.cc) }
@@ -2027,8 +2114,9 @@
       ${o.tipo === 'nuevo' ? `<label class="bz-f"><span>De</span><select name="cuenta" required>
         ${st.cuenta === 'todas' || (st.cuenta === 'gmail' && !st.gm.length) ? '<option value="" selected disabled>¿Desde qué cuenta?</option>' : ''}
         <option value="outlook"${st.cuenta === 'outlook' ? ' selected' : ''}>Outlook · ${esc(st.outlook || 'cuenta de trabajo')}</option>
-        ${st.gm.length ? st.gm.filter((a) => a.conectada).map((a) => `<option value="${esc(a.ref)}"${st.cuenta === 'gmail' && (gAcc(st.gacc) === a.id || (st.gacc === GALL && a === st.gm[0])) ? ' selected' : ''}>Gmail · ${esc(a.email)}</option>`).join('') : '<option value="gmail" disabled>Gmail · sin conectar</option>'}
+        ${st.gm.length ? st.gm.filter((a) => a.conectada).map((a) => (a.imap ? a.identidades : [a]).map((x, i) => `<option value="${esc(a.ref)}${a.imap ? '|' + esc(x.email) : ''}"${!i && st.cuenta === 'gmail' && (gAcc(st.gacc) === a.id || (st.gacc === GALL && a === st.gm[0])) ? ' selected' : ''}>${a.imap ? esc(x.nombre || 'Buzón') : 'Gmail'} · ${esc(x.email)}</option>`).join('')).join('') : '<option value="gmail" disabled>Gmail · sin conectar</option>'}
       </select></label>` : ''}
+      ${ic && ic.identidades.length > 1 ? `<label class="bz-f"><span>De</span><select name="desde">${ic.identidades.map((x) => `<option value="${esc(x.email)}"${x.email === m.desde ? ' selected' : ''}>${esc(x.nombre ? `${x.nombre} · ` : '')}${esc(x.email)}</option>`).join('')}</select></label>` : ''}
       <div class="bz-f"><span>Para</span><div class="bz-chips" data-chips="para"><input type="text" inputmode="email" aria-label="Para" placeholder="Escribe un nombre o correo"></div><input type="hidden" name="para"></div>
       <div class="bz-f"><span>CC</span><div class="bz-chips" data-chips="cc"><input type="text" inputmode="email" aria-label="CC" placeholder="Añadir en copia"></div><input type="hidden" name="cc"></div>
       ${o.tipo === 'nuevo' ? `<label class="bz-f"><span>Asunto</span><input name="asunto" type="text"></label>` : ''}
@@ -2039,7 +2127,7 @@
       <textarea name="texto" rows="${o.tipo === 'nuevo' ? 12 : 8}" placeholder="${o.tipo === 'reenviar' ? 'Añade un comentario (opcional)' : o.tipo === 'nuevo' ? 'Escribe o dicta el correo y pulsa «Perfeccionar»' : 'Escribe o dicta tu respuesta (aunque sea a lo bruto) y pulsa «Perfeccionar»'}">${esc(o.texto || '')}</textarea></label>
       <div class="bz-aibar"><span class="bz-aimic"></span><button type="button" class="bz-btn bz-aibtn" data-ai>✨ <span>Perfeccionar</span></button><button type="button" class="bz-link" data-undo hidden>Deshacer</button><button type="button" class="bz-link" data-otra hidden title="Borra la propuesta para que dictes o pidas otra">↻ Otra respuesta</button><span class="bz-aist" aria-live="polite"></span></div>
       ${ATTACH_HTML()}
-      <p class="bz-note">${isG(o.target) || st.cuenta === 'gmail' ? 'Tu firma de Gmail' : 'Tu firma de Outlook'} se añade sola al enviar${o.tipo !== 'nuevo' ? '; debajo va el correo original' : ''}. Hasta 25 MB en total.</p>
+      <p class="bz-note"></p>
       <div class="bz-cacts">
         <button type="submit" class="bz-btn send">Enviar</button>
         <button type="button" class="bz-btn" data-prog title="Elegir cuándo se envía">⏱ Programar</button>
@@ -2051,6 +2139,17 @@
     </form>`;
     const f = slot.querySelector('form');
     const chipFields = [...f.querySelectorAll('[data-chips]')].map((box) => chipField(box, ini[box.dataset.chips] || [], say));
+    // cada proveedor tiene su firma y su límite; con los buzones de otros proveedores no se puede programar
+    const segunCuenta = () => {
+      const ref = String(o.target || f.querySelector('select[name="cuenta"]')?.value || ''), i = isI(ref), g = isG(ref) || (!ref && st.cuenta === 'gmail');
+      const firma = i ? (gCuenta(ref)?.firma ? 'La firma de este buzón se añade' : '') : `${g ? 'Tu firma de Gmail' : 'Tu firma de Outlook'} se añade`;
+      f.querySelector('.bz-note').textContent = `${firma ? `${firma} sola al enviar${o.tipo !== 'nuevo' ? '; debajo va el correo original' : ''}. ` : o.tipo !== 'nuevo' ? 'Debajo va el correo original. ' : ''}Hasta ${i ? 10 : 25} MB en total.`;
+      f.querySelector('[data-prog]').hidden = i;
+      const fh = f.querySelector('.bz-offh'); if (fh) fh.hidden = i;
+      if (i) f.querySelector('.bz-prog-slot').innerHTML = '';
+    };
+    f.querySelector('select[name="cuenta"]')?.addEventListener('change', segunCuenta);
+    segunCuenta();
     o.commitChips = () => chipFields.every((c) => c.commit());
     // @menciones: quien nombras con @ entra en «Para» (si ya estaba en Para o CC, no se repite)
     { const ta0 = f.querySelector('textarea'), para = chipFields[0]; if (ta0 && para) mentionAC(ta0, (p) => { if (!chipFields.some((c) => c.has(p.mail))) para.add(p); say(`${p.nombre || p.mail} añadido en «Para».`); }); }
@@ -2137,7 +2236,8 @@
     const fd = new FormData(f);
     if (o.tipo === 'nuevo' && !fd.get('cuenta')) { say('Elige desde qué cuenta lo envías («De»).', true); f.querySelector('select[name="cuenta"]')?.focus(); return; }
     const prog = o.programar ? o.programar.toISOString() : null;
-    const body = { programar: prog, cuenta: fd.get('cuenta') || 'outlook', destinatarios: o.tipo === 'responder' || o.tipo === 'todos', tipo: o.tipo, id: o.target, texto: String(fd.get('texto') || ''), para: fd.get('para') || '', cc: fd.get('cc') || '', asunto: fd.get('asunto') || '', enviar };
+    const [cuenta, aliasNuevo] = String(fd.get('cuenta') || 'outlook').split('|'), desde = aliasNuevo || fd.get('desde');
+    const body = { programar: prog, cuenta, ...(desde ? { desde } : {}), destinatarios: o.tipo === 'responder' || o.tipo === 'todos', tipo: o.tipo, id: o.target, texto: String(fd.get('texto') || ''), para: fd.get('para') || '', cc: fd.get('cc') || '', asunto: fd.get('asunto') || '', enviar };
     if (enviar && !/[^@\s]+@[^@\s]+\.[^@\s]+/.test(body.para)) { say('Falta al menos un destinatario en «Para».', true); f.querySelector('[data-chips="para"] input')?.focus(); return; }
     const badCc = String(body.cc || '').split(/[;,\s]+/).filter(Boolean).find((x) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
     if (badCc) { say(`Revisa la copia (CC): «${badCc}» no es una dirección de correo.`, true); f.querySelector('[data-chips="cc"] input')?.focus(); return; }
@@ -2153,18 +2253,20 @@
     say(enviar ? (prog ? 'Programando…' : 'Enviando…') : 'Guardando en Borradores…');
     try {
       const esG = isG(body.cuenta) || isG(body.id);
+      let aviso = '';
       if (esG && o.att && o.att.count()) {
+        if ((isI(body.cuenta) || isI(body.id)) && o.att.total() > 10 * 1024 * 1024) throw new Error('Con este buzón los adjuntos pueden sumar hasta 10 MB.');
         if (o.att.total() > 18 * 1024 * 1024) throw new Error('Desde Silaquia, con Gmail, los adjuntos pueden sumar hasta 18 MB. Para más, envíalo desde Gmail.');
         say(`Subiendo ${o.att.count()} adjunto(s)…`);
-        await call('redactar', { ...body, adjuntos: await o.att.payload() });
+        aviso = (await call('redactar', { ...body, adjuntos: await o.att.payload() }))?.aviso;
       } else if (o.att && o.att.count()) {
         // 1) borrador preparado, 2) se suben los adjuntos (las imágenes pegadas van dentro del texto), 3) se envía
         const { draft } = await call('redactar', { ...body, inline: o.att.inlineCids(), preparar: true });
         await o.att.upload(draft);
         if (enviar) { say(prog ? 'Programando…' : 'Enviando…'); await call('enviarBorrador', { draft, tipo: o.tipo, programar: prog }); }
-      } else await call('redactar', body);
+      } else aviso = (await call('redactar', body))?.aviso;
       if (body.cc && typeof window.__sqRememberCc === 'function') window.__sqRememberCc(body.cc);
-      const okTxt = enviar ? (prog ? `Programado: sale ${progLabel(o.programar)} ✓` : 'Enviado ✓') : (esG ? 'Guardado en Borradores de Gmail' : 'Guardado en Borradores de Outlook');
+      const okTxt = enviar ? (prog ? `Programado: sale ${progLabel(o.programar)} ✓` : aviso || 'Enviado ✓') : (isI(body.cuenta) || isI(body.id) ? 'Guardado en Borradores' : esG ? 'Guardado en Borradores de Gmail' : 'Guardado en Borradores de Outlook');
       toast(okTxt);
       if (o.ext) { o.ext.slot.innerHTML = ''; o.ext.onDone?.(enviar, prog ? okTxt : null); return; }
       st.compose = null;
