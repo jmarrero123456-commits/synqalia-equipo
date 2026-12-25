@@ -758,7 +758,7 @@ import * as OB from './obras.js?v=20261224sil';
 import * as AC from './accesos.js?v=20261224co';
 import * as UP from './actualizaciones.js?v=1';
 import * as ORD from './ordenar.js?v=3';
-import * as LC from './locales.js?v=20261225fqe';
+import * as LC from './locales.js?v=20261225fqf';
 import * as MS from './maestro.js?v=20261224fqc';
 import * as PG from './pyg.js?v=20261224sil';
 import * as SK from './stock.js?v=20261224sil';
@@ -777,7 +777,7 @@ import * as MI from './menu-iconos.js?v=8';
 import * as ED from './educacion.js?v=20261224fqc';
 import * as CF from './cabecera-fija.js?v=20261223au';
 import * as AU from './automatizaciones.js?v=20261224sil';
-import * as PU from './pulima.js?v=20261225act';
+import * as PU from './pulima.js?v=20261225con';
 import * as PR from './precarga.js?v=17';
 { const st = document.createElement('style'); st.textContent = UP.CSS; document.head.appendChild(st); }
 LC.css();         // estilos comunes de las listas de locales: hacen falta aunque se entre directo a otra pantalla
@@ -1268,7 +1268,7 @@ function renderSide() {
     if (/franquic/i.test(curG.name || '')) h += `<button data-href="acuerdos.html"><span>Acuerdos y firmas</span></button><button data-href="peticiones.html"><span>Portal del franquiciado</span></button>${S.me.role === 'admin' ? '<button data-href="peticiones.html?ver"><span>Ver como franquiciado</span></button>' : ''}`;
     h += `<button class="nb" data-newboard="${esc(curG.id)}">+ Nuevo tablero</button>`;
   }
-  if (S.me.role === 'admin') h += `<div class="sec">Administración</div><button data-go="team" aria-current="${cur('team')}">Equipo y accesos</button><button data-go="automatizaciones" aria-current="${cur('automatizaciones')}">Automatizaciones</button><button data-go="firma-pulima" aria-current="${cur('firma-pulima')}">Firma con Pulima</button><button data-href="acuerdos.html">Acuerdos de franquicia</button>`;
+  if (S.me.role === 'admin') h += `<div class="sec">Administración</div><button data-go="team" aria-current="${cur('team')}">Equipo y accesos</button><button data-go="automatizaciones" aria-current="${cur('automatizaciones')}">Automatizaciones</button><button data-go="firma-pulima" aria-current="${cur('firma-pulima')}">Firma con Pulima</button>`;
   h += `</nav><button type="button" class="sq-inst sq-inst-side" title="Instalar Silaquia en este equipo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15"/></svg><span>Instalar Silaquia</span></button><div class="me">${avatar(S.me.email)}<div class="who"><b>${esc(S.me.name)}</b><span>${esc(S.me.email)}</span></div><button class="btn ghost sm" id="logout" title="Salir">Salir</button></div>`;
   el.innerHTML = h;
   el.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => go({ kind: b.dataset.go }));
