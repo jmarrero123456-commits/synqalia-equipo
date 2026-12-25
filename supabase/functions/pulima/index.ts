@@ -2,14 +2,18 @@
 // Desplegar con verify_jwt = false: los avisos de Pulima llegan sin sesión y se comprueban con su firma.
 //   POST /pulima/avisos/<conexión>      aviso de Pulima (cabecera Aviso-Firma)
 //   POST { op } con la sesión de la persona: conectar { clave } y desconectar (administrador), recordar { id }, tick (procesar ya la cola)
+//   POST { op } del administrador: opciones, autorizar (devuelve la dirección de Pulima) y terminar { codigo, estado }
 //   POST formulario con sesión: op=enviar, local, nombre, firmantes (JSON) y pdf
 //   POST { op: 'tick' } con x-cron-secret: el reloj de cada minuto
-// La lógica está en _shared/firma (portable). Variables: TOKEN_KEY, PULIMA_URL y PULIMA_AVISOS_URL (las dos últimas, opcionales).
+// La lógica está en _shared/firma (portable). Variables: TOKEN_KEY, y opcionales PULIMA_URL y PULIMA_AVISOS_URL. Para el botón «Activar»,
+// PULIMA_CLIENTE_SECRETO (sin él solo se puede pegar la clave) y, si no valen las de fábrica, PULIMA_CLIENTE_ID, PULIMA_AUTORIZAR_URL,
+// PULIMA_CANJE_URL y PULIMA_VUELTA_URL (la página pulima.html, tal como esté registrada en Pulima).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { clienteServicio, type Usuario, usuarioDePeticion } from '../_shared/auth.ts';
 import { env } from '../_shared/env.ts';
 import { almacen } from '../_shared/storage.ts';
 import * as M from '../_shared/firma/motor.ts';
+import { puedeAutorizar } from '../_shared/firma/pulima.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': env('APP_URL') || 'https://app.synqalia.com',
@@ -22,6 +26,7 @@ const m: M.Medios = {
   async rpc(f, a) { const { data, error } = await db.rpc(f, a); if (error) throw new Error(error.message); return data; },
   archivos: { subir: (cubo, ruta, bytes) => st.subir(cubo, ruta, bytes, 'application/pdf'), bajar: (r) => st.bajar(r), borrar: (r) => st.borrar(r) },
   avisosUrl: env('PULIMA_AVISOS_URL') || `${env('SUPABASE_URL')}/functions/v1/pulima`,
+  vueltaUrl: env('PULIMA_VUELTA_URL') || `${(env('APP_URL') || 'https://app.synqalia.com').replace(/\/+$/, '')}/pulima.html`,
 };
 // Adelanta la cola sin hacer esperar a nadie; si no termina, la recoge el reloj
 const adelantar = () => { M.tick(m).catch((e) => console.error('tick', e)); };
@@ -57,8 +62,11 @@ async function atender(req: Request): Promise<Response> {
     return json({ id });
   }
   const b = await req.json().catch(() => ({}));
-  if (b.op === 'conectar' || b.op === 'desconectar') {
+  if (['conectar', 'desconectar', 'opciones', 'autorizar', 'terminar'].includes(b.op)) {
     if (u.rol !== 'admin') return json({ error: 'Solo un administrador puede hacerlo.' }, 403);
+    if (b.op === 'opciones') return json({ activar: puedeAutorizar() });
+    if (b.op === 'autorizar') return json({ url: await M.autorizar(m, u.companyId, u.email) });
+    if (b.op === 'terminar') { const cuenta = await M.terminarAutorizacion(m, u.companyId, u.email, b); adelantar(); return json({ cuenta }); }
     if (b.op === 'conectar') return json({ cuenta: await M.conectar(m, u.companyId, u.email, b.clave) });
     await m.rpc('firma_ext_desconectar', { p_company: u.companyId, p_email: u.email });
     return json({ ok: true });

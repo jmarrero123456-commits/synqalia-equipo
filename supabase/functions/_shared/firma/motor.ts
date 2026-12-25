@@ -9,6 +9,7 @@ export interface Medios {
   rpc(funcion: string, args?: Record<string, unknown>): Promise<Any>;
   archivos: { subir(cubo: string, ruta: string, bytes: Uint8Array): Promise<string>; bajar(ref: string): Promise<Uint8Array>; borrar(ref: string): Promise<void> };
   avisosUrl: string; // dirección pública de la función; detrás va /avisos/<conexión>
+  vueltaUrl: string; // página de Silaquia a la que vuelve Pulima después de «Permitir» (pulima.html)
 }
 export class Aviso extends Error {} // error para enseñar tal cual a quien usa la aplicación
 export const MAX_PDF = 25 * 1024 * 1024, MAX_INTENTOS = 12;
@@ -18,8 +19,8 @@ export async function sha256(b: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', b as BufferSource)), (x) => x.toString(16).padStart(2, '0')).join('');
 }
 
-/* ---------- conectar: solo cuando un administrador pega la clave ---------- */
-export async function conectar(m: Medios, empresa: string, email: string, pegada: unknown): Promise<P.Cuenta> {
+/* ---------- conectar: cuando un administrador pega la clave o vuelve de Pulima con el permiso ---------- */
+export async function conectar(m: Medios, empresa: string, email: string, pegada: unknown, conPermiso = false): Promise<P.Cuenta> {
   const clave = String(pegada ?? '').trim();
   if (!/^clave_(real|prueba)_[\w-]{20,100}$/.test(clave)) throw new Aviso('Eso no parece una clave de Pulima. Cópiala entera: empieza por «clave_real_» o por «clave_prueba_».');
   const id = crypto.randomUUID();
@@ -31,8 +32,36 @@ export async function conectar(m: Medios, empresa: string, email: string, pegada
     if (e instanceof P.ErrorPulima) throw new Aviso(e.estado === 401 ? 'Pulima no reconoce esa clave. Comprueba que la has copiado entera y que no la has desconectado allí.' : e.repetir ? 'Pulima no contesta ahora mismo. Prueba otra vez dentro de un rato.' : e.message);
     throw e;
   }
-  await m.rpc('firma_ext_conectar', { p_company: empresa, p_email: email, p: { id, clave: await cifrar(clave), secreto: await cifrar(secreto), clave_final: clave.slice(-4), cuenta: cuenta.empresa, prueba: cuenta.prueba } });
+  await m.rpc('firma_ext_conectar', { p_company: empresa, p_email: email, p: { id, clave: await cifrar(clave), secreto: await cifrar(secreto), clave_final: clave.slice(-4), cuenta: cuenta.empresa, prueba: cuenta.prueba, con_permiso: conPermiso } });
   return cuenta;
+}
+
+/* ---------- «Activar»: ida a Pulima y vuelta con un código de un solo uso ---------- */
+const enTexto = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const azar = () => enTexto(crypto.getRandomValues(new Uint8Array(32)));
+const huella = (t: string) => sha256(new TextEncoder().encode(t));
+export async function autorizar(m: Medios, empresa: string, email: string): Promise<string> {
+  if (!P.puedeAutorizar()) throw new Aviso('La activación con un botón todavía no está disponible. Puedes conectar Pulima pegando la clave.');
+  const estado = azar(), verificador = azar();
+  const reto = enTexto(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verificador))));
+  await m.rpc('firma_ext_autorizar', { p_company: empresa, p_email: email, p: { estado_sha256: await huella(estado), verificador: await cifrar(verificador) } });
+  // A Pulima no le llega el nombre interno de la empresa, solo su huella: siempre la misma, para que volver a activar no cree otra conexión
+  return P.urlAutorizar({ cuenta: await huella('silaquia:' + empresa), vuelta: m.vueltaUrl, estado, reto });
+}
+// Lo termina la misma persona que lo empezó, con su sesión: así nadie puede conectar aquí la cuenta de Pulima de otro con un enlace preparado
+export async function terminarAutorizacion(m: Medios, empresa: string, email: string, d: { codigo: unknown; estado: unknown }): Promise<P.Cuenta> {
+  const codigo = String(d.codigo ?? ''), estado = String(d.estado ?? '');
+  const guardado = codigo && codigo.length <= 2000 && /^[\w-]{43}$/.test(estado) ? await m.rpc('firma_ext_autorizacion_usar', { p_company: empresa, p_email: email, p_estado: await huella(estado) }) : null;
+  if (!guardado) throw new Aviso('Este permiso ya se ha usado o ha caducado. Vuelve a pulsar «Activar».');
+  let clave: string;
+  try { clave = await P.canjear({ codigo, verificador: await descifrar(guardado), vuelta: m.vueltaUrl }); }
+  catch (e) {
+    if (!(e instanceof P.ErrorPulima)) throw e;
+    console.error('canje', e.estado, e.codigo);
+    if (e.estado === 401) throw new Aviso('Falta terminar de configurar la activación con Pulima. Mientras tanto puedes pegar la clave a mano.');
+    throw new Aviso(e.repetir ? 'Pulima no contesta ahora mismo. Vuelve a pulsar «Activar» dentro de un rato.' : 'Pulima no ha aceptado el permiso. Vuelve a pulsar «Activar».');
+  }
+  return await conectar(m, empresa, email, clave, true);
 }
 
 /* ---------- mandar un PDF desde la ficha ---------- */
@@ -141,18 +170,34 @@ async function consultar(m: Medios, e: Any) {
   } finally { if (!cerrado) for (const x of refs) await m.archivos.borrar(x).catch(() => {}); } // dos consultas a la vez: vale la primera
   if (e.conexion_error) await m.rpc('firma_ext_clave_mal', { p_conexion: e.conexion_id, p_error: null });
 }
+// Lo que sigue en firma pasa a la conexión nueva solo si su clave puede verlo: si es otra cuenta de Pulima, se queda donde está
+async function traspasar(m: Medios, empresa: string, id: string) {
+  const c = await m.rpc('firma_ext_conexion_leer', { p_company: empresa, p_id: id });
+  if (!c?.externo || !c.nueva?.clave) return;
+  try { await P.leer(await descifrar(c.nueva.clave), c.externo); } catch (x) { if (x instanceof P.ErrorPulima && x.estado === 404) return; throw x; }
+  await m.rpc('firma_ext_traspasar', { p_company: empresa, p_de: id, p_a: c.nueva.id });
+}
+async function soltar(m: Medios, empresa: string, id: string) {
+  const c = await m.rpc('firma_ext_conexion_leer', { p_company: empresa, p_id: id });
+  if (!c?.clave || c.activa || c.abiertos) return;
+  await P.soltar(await descifrar(c.clave));
+  await m.rpc('firma_ext_olvidar', { p_company: empresa, p_id: id });
+}
+async function hacer(m: Medios, t: Any) {
+  if (t.tipo === 'pulima.traspasar') return await traspasar(m, t.company_id, t.payload.conexion_id);
+  if (t.tipo === 'pulima.soltar') return await soltar(m, t.company_id, t.payload.conexion_id);
+  const e = await m.rpc('firma_ext_leer', { p_company: t.company_id, p_id: Number(t.payload?.envio_id) });
+  if (!e) throw new Error('el envío no existe');
+  if (t.tipo === 'pulima.enviar') await mandar(m, e, t.intentos >= MAX_INTENTOS);
+  else if (t.tipo === 'pulima.retirar') { if (e.externo_id && !e.cerrado_at && e.clave) { await quitar(await descifrar(e.clave), e.externo_id); await consultar(m, e); } }
+  else if (t.tipo === 'pulima.consultar') await consultar(m, e);
+  else throw new Error('tipo desconocido');
+}
 export async function tick(m: Medios): Promise<{ id: number; tipo: string; error: string | null }[]> {
   const hechos = [];
   for (const t of await m.rpc('pulima_tomar_trabajos', { p_max: 10 }) || []) {
     let error: string | null = null;
-    try {
-      const e = await m.rpc('firma_ext_leer', { p_company: t.company_id, p_id: Number(t.payload?.envio_id) });
-      if (!e) throw new Error('el envío no existe');
-      if (t.tipo === 'pulima.enviar') await mandar(m, e, t.intentos >= MAX_INTENTOS);
-      else if (t.tipo === 'pulima.retirar') { if (e.externo_id && !e.cerrado_at && e.clave) { await quitar(await descifrar(e.clave), e.externo_id); await consultar(m, e); } }
-      else if (t.tipo === 'pulima.consultar') await consultar(m, e);
-      else throw new Error('tipo desconocido');
-    } catch (x) { error = String((x as Error).message).slice(0, 500); console.error(t.tipo, error); }
+    try { await hacer(m, t); } catch (x) { error = String((x as Error).message).slice(0, 500); console.error(t.tipo, error); }
     await m.rpc('pulima_trabajo_fin', { p_id: t.id, p_error: error, p_repetir: t.intentos < MAX_INTENTOS });
     hechos.push({ id: Number(t.id), tipo: t.tipo, error });
   }

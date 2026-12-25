@@ -62,6 +62,7 @@ function icono(b) {
   if (d.go === 'home') return 'capas';
   if (d.go === 'team') return 'escudo';
   if (d.go === 'automatizaciones') return 'plan';
+  if (d.go === 'firma-pulima') return 'firma';
   if (d.space != null) return 'resumen';
   if (d.lcv) return POR_VISTA[d.lcv] || 'lista';
   if (d.obv) return POR_VISTA[d.obv] || 'martillo';
