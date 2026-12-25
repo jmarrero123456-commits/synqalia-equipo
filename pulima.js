@@ -34,7 +34,9 @@ export function css() {
   .pu-f { list-style:none; margin:0; padding:0; display:grid; gap:4px; font-size:14px; } .pu-f span { color:var(--muted,#5b6675); } .pu-b { display:flex; gap:8px; flex-wrap:wrap; } .pu-b a.btn { text-decoration:none; }
   .pu-e details { font-size:13px; } .pu-e summary { cursor:pointer; min-height:28px; } .pu-e ol { margin:6px 0 0; padding-left:20px; display:grid; gap:3px; } .pu-e code { font-size:11px; overflow-wrap:anywhere; }
   .pu-d { width:min(640px,100%); max-height:calc(100dvh - 32px); overflow:auto; display:grid; gap:12px; } .pu-d h3 { margin:0; } .pu-d fieldset { border:1px solid var(--line,#e2e6eb); border-radius:12px; padding:10px 12px; margin:0; display:grid; gap:8px; grid-template-columns:1fr 1fr; } .pu-d legend { font-weight:700; font-size:13px; padding:0 4px; }
-  .pu-d fieldset .an { grid-column:1/-1; display:flex; gap:8px; align-items:end; } .pu-d fieldset .an label { flex:1; } .pu-d .er { color:var(--bad,#b4233a); margin:0; font-size:14px; } .pu-d .er:empty, .pu-er:empty { display:none; } .pu-er { color:var(--bad,#b4233a); margin:0; font-size:14px; }
+  .pu-d fieldset .an { grid-column:1/-1; display:flex; gap:8px; align-items:end; } .pu-d fieldset .an label { flex:1; } .pu-d .er { color:var(--bad,#b4233a); margin:0; font-size:14px; } .pu-d .er:empty, .pu-er:empty { display:none; }
+  .pu-pasos { margin:4px 0 0; padding-left:20px; display:grid; gap:18px; } .pu-pasos p { margin:2px 0 8px; } .pu-pasos ol { margin:12px 0; } .pu-pasos details { margin-top:10px; }
+  .pu-pasos a.pu-ir.pu-ir { display:inline-flex; align-items:center; min-height:44px; padding:0 18px; border-radius:9px; background:#0b6b62; color:#fff; font-weight:700; font-size:14px; text-decoration:none; } .pu-pasos a.pu-ir:hover { filter:brightness(1.1); } .pu-er { color:var(--bad,#b4233a); margin:0; font-size:14px; }
   @media (max-width:560px) { .pu-d fieldset { grid-template-columns:1fr; } }`;
   document.head.appendChild(s);
 }
@@ -139,15 +141,20 @@ export async function ajustes(caja, sb, quien, k = ACU) {
     return;
   }
   caja.hidden = false;
-  const pegar = `<ol class="${k.p}" style="padding-left:20px"><li>Entra en <a href="https://pulima.es/conexiones" target="_blank" rel="noopener">pulima.es/conexiones</a> con la cuenta de la empresa.</li><li>Escribe «Silaquia» como nombre del programa y crea la clave.</li><li>Cópiala y pégala aquí. Se guarda cifrada y no se vuelve a enseñar.</li></ol>
+  const pegar = `<ol class="${k.p}" style="padding-left:20px"><li>Entra en <a href="https://pulima.es/conexiones" target="_blank" rel="noopener">pulima.es/conexiones</a> con la cuenta de tu empresa. Si ya habías entrado con otra, sal antes de esa.</li><li>Escribe «Silaquia» como nombre del programa y crea la clave.</li><li>Cópiala y pégala aquí. Se guarda cifrada y no se vuelve a enseñar.</li></ol>
     <form><label class="${k.campo}"><span>Clave de Pulima</span><input class="input" name="clave" type="password" autocomplete="off" spellcheck="false" required placeholder="clave_…"></label><button class="${op.activar ? k.b : k.ok}" style="margin-top:10px">${c.conectada ? 'Cambiar la clave' : 'Conectar'}</button></form>`;
   const plegado = (t, abierto) => `<details ${abierto ? 'open' : ''}><summary style="cursor:pointer;min-height:32px">${t}</summary>${pegar}</details>`;
   const activar = (t, principal) => (op.activar ? `<div><button class="${principal ? k.ok : k.b}" data-act>${t}</button></div>` : '');
-  caja.innerHTML = `${k === ACU ? '<h2>Firmar con Pulima</h2>' : ''}${c.conectada ? `<p style="margin:0 0 8px"><b class="pu-p ${c.error ? 'bad' : 'ok'}">${c.error ? 'Pulima ya no acepta la conexión' : 'Activada'}</b> · cuenta ${esc(c.cuenta || '')}${c.con_permiso ? '' : ` · clave acabada en ${esc(c.clave_final)}`}</p>
+  caja.innerHTML = `${k === ACU && c.conectada ? '<h2>Firmar con Pulima</h2>' : ''}${c.conectada ? `<p style="margin:0 0 8px"><b class="pu-p ${c.error ? 'bad' : 'ok'}">${c.error ? 'Pulima ya no acepta la conexión' : 'Activada'}</b> · cuenta ${esc(c.cuenta || '')}${c.con_permiso ? '' : ` · clave acabada en ${esc(c.clave_final)}`}</p>
       ${c.prueba ? `<p class="${k.p}"><b>Es una conexión de pruebas.</b> Desde la ficha del salón puedes probar el circuito entero. En Acuerdos solo sirve para las copias de prueba, porque lo firmado no tiene validez.</p>` : ''}
       <p class="${k.p}">La activó ${esc(quien(c.por))} el ${fh(c.desde)}.</p>${activar(c.error ? 'Volver a activar' : 'Activar con otra cuenta de Pulima', c.error)}${plegado('Poner una clave a mano', c.error && !op.activar)}<div><button class="${k.b}" data-des style="margin-top:10px">Desactivar</button></div>`
-    : `<p class="${k.p}" style="margin-top:0">Está apagado. Al activarlo, quien lleva cada salón puede mandar documentos a firmar desde su ficha, y en los acuerdos se puede elegir Pulima. Sin activarlo, nadie ve nada nuevo.</p>
-      ${op.activar ? `<p class="${k.p}">Se abre Pulima: entra o crea la cuenta de tu empresa y pulsa «Permitir». Vuelves aquí con todo conectado.</p>${activar('Activar', true)}${plegado('Prefiero pegar una clave')}` : pegar}`}
+    : `<h3 style="margin:0">Contrata Pulima para firmar tus documentos</h3>
+      <p class="${k.p}" style="margin:0">Con Pulima, tus clientes firman desde el móvil y el documento firmado vuelve solo a Silaquia. Es un servicio aparte y opcional: hasta que lo conectes, nadie de tu empresa ve nada nuevo.</p>
+      <ol class="pu-pasos"><li><b>Crea la cuenta de tu empresa</b><p class="${k.p}">Pulima todavía no está abierto a todo el mundo: para crear la cuenta hace falta un código. Si no lo tienes, pídelo en <a href="mailto:hola@pulima.es">hola@pulima.es</a>. De momento solo se pueden mandar documentos de prueba, que no tienen validez.</p>
+          <a class="pu-ir" href="https://pulima.es/cuenta" target="_blank" rel="noopener">Crear cuenta en Pulima</a></li>
+        <li><b>Conéctala con Silaquia</b><p class="${k.p}">${op.activar ? 'Entra en Pulima con la cuenta de tu empresa y pulsa «Permitir». Vuelves aquí con todo conectado.' : 'Vuelve a esta pantalla cuando tengas la cuenta. Solo se hace una vez.'}</p>
+          <button class="${k.b}" ${op.activar ? 'data-act' : 'data-con aria-expanded="false" aria-controls="pu-man"'}>Ya tengo cuenta · Conectar</button>
+          ${op.activar ? plegado('Prefiero pegar una clave') : `<div id="pu-man" hidden>${pegar}</div>`}</li></ol>`}
     <p class="${k.er}" role="alert"></p>`;
   const f = caja.querySelector('form'), er = caja.querySelector('[role="alert"]');
   f.onsubmit = async (e) => {
@@ -155,6 +162,8 @@ export async function ajustes(caja, sb, quien, k = ACU) {
     try { await llamar({ op: 'conectar', clave: f.elements.clave.value }); await ajustes(caja, sb, quien, k); }
     catch (x) { er.textContent = x.message; b.disabled = false; }
   };
+  const con = caja.querySelector('[data-con]'), man = caja.querySelector('#pu-man');
+  if (con) con.onclick = () => { man.hidden = !man.hidden; con.setAttribute('aria-expanded', String(!man.hidden)); if (!man.hidden) man.querySelector('a').focus(); };
   const act = caja.querySelector('[data-act]');
   if (act) act.onclick = async () => {
     act.disabled = true; er.textContent = '';
@@ -169,7 +178,7 @@ export async function ajustes(caja, sb, quien, k = ACU) {
 }
 export async function render(el, C) { // Administración › Firma con Pulima. Ruta: #firma-pulima
   if (C.S.me?.role !== 'admin') return C.go({ kind: 'home' });
-  el.innerHTML = `<div class="page">${C.headHtml('Firma con Pulima', 'Manda documentos a firmar desde Silaquia. Es opcional y lo activa cada empresa.')}<div class="card" id="pu-aj"><div class="empty">Cargando…</div></div></div>`;
+  el.innerHTML = `<div class="page">${C.headHtml('Firma con Pulima', 'Manda documentos a firmar desde Silaquia.')}<div class="card" id="pu-aj"><div class="empty">Cargando…</div></div></div>`;
   C.bindMenu?.(el);
   await ajustes(el.querySelector('#pu-aj'), C.sb, (e) => C.member(e)?.name || e, EQU);
 }
